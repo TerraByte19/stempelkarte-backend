@@ -32,6 +32,10 @@ public class SecurityConfig {
     @Value("${FRONTEND_URL:https://stempelkarte-frontend.vercel.app}")
     private String frontendUrl;
 
+    // Schluessel der Abo-Automatik (Render: ADMIN_API_KEY). Leer = Zugang aus.
+    @Value("${stempelkarte.admin-api-key:}")
+    private String adminApiKey;
+
     public SecurityConfig(JwtService jwtService, ShopRepository shopRepo,
                           StaffTokenRepository staffTokenRepo,
                           com.example.stemplekarte.repository.ApiKeyRepository apiKeyRepo,
@@ -118,6 +122,13 @@ public class SecurityConfig {
                         // Kontaktformular der Landing-Page
                         .requestMatchers("/api/public/**").permitAll()
                         .requestMatchers("/api/admin/login").permitAll()
+                        // Abo: die einzigen Admin-Endpunkte, die auch der
+                        // API-Schluessel der Automatik oeffnet (AdminApiKeyFilter,
+                        // Rolle ABO). Muss VOR der allgemeinen Admin-Regel stehen.
+                        .requestMatchers(org.springframework.http.HttpMethod.POST,
+                                "/api/admin/shops/*/extend").hasAnyRole("ADMIN", "ABO")
+                        .requestMatchers(org.springframework.http.HttpMethod.GET,
+                                "/api/admin/shops/subscriptions").hasAnyRole("ADMIN", "ABO")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         // Unterkonten der Filialen (Tarif Kette). Eigener Bereich:
                         // unter /api/shop/** bleibt ALLES beim Inhaber.
@@ -137,7 +148,10 @@ public class SecurityConfig {
                 .addFilterBefore(new StaffTokenFilter(staffTokenRepo),
                         JwtAuthFilter.class)
                 .addFilterBefore(new ApiKeyFilter(apiKeyRepo),
-                        StaffTokenFilter.class);
+                        StaffTokenFilter.class)
+                // Nach dem JwtAuthFilter: ein gueltiges Admin-Login geht vor.
+                .addFilterAfter(new AdminApiKeyFilter(adminApiKey),
+                        JwtAuthFilter.class);
 
         return http.build();
     }

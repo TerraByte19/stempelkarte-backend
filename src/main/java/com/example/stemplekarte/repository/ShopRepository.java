@@ -17,4 +17,10 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
     java.util.List<Shop> findByDemoTrue();
 
     java.util.List<Shop> findByTestBisNotNull();
+
+    // Laden mit Zeilensperre laden (AboService): zwei Zahlungen fuer denselben
+    // Laden zur selben Zeit rechnen nacheinander, keine geht verloren.
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select s from Shop s where s.id = :id")
+    Optional<Shop> ladeMitSperre(@org.springframework.data.repository.query.Param("id") String id);
 }

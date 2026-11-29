@@ -30,6 +30,9 @@ stempelkarte:
   reward-threshold: 10
   jwt-secret: ${JWT_SECRET:stempelkarte-super-secret-key-mindestens-32-zeichen-lang}
   admin-secret: ${ADMIN_SECRET:admin-geheim-nur-lokal}
+  # Schluessel der Abo-Automatik (Header X-Admin-Api-Key), nur fuer "Abo
+  # verlaengern" und "Abo-Liste". Mindestens 32 Zeichen. Leer = Zugang aus.
+  admin-api-key: ${ADMIN_API_KEY:}
   upload-path: ${UPLOAD_PATH:./uploads}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   # Adresse, die Kunden sehen (QR, Aufkleber, Mails). Leer = base-url. Siehe config.KundenLink.

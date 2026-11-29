@@ -185,6 +185,7 @@ public class AdminController {
 
     @GetMapping("/shops")
     public ResponseEntity<List<Map<String, Object>>> getAllShops() {
+        java.time.LocalDate heute = com.example.stemplekarte.service.AboService.heute();
         List<Map<String, Object>> result = shopRepo.findAllByOrderBySortOrderAscNameAsc().stream().map(shop -> {
             int cardCount = cardRepo.findByShopAndActiveTrue(shop).size();
             // Personen, nicht customer_card-Zeilen (bei Mehrfachkarten sonst doppelt).
@@ -212,6 +213,9 @@ public class AdminController {
             map.put("testTage", shop.testTageUebrig(java.time.Instant.now()));
             map.put("demo", shop.isDemo());
             map.put("ordner", shop.getAdminOrdner());
+            // Abo: bezahlt bis (nur Markierung, sperrt nichts).
+            map.put("paidUntil", shop.getPaidUntil() != null ? shop.getPaidUntil().toString() : null);
+            map.put("ueberfaelligTage", com.example.stemplekarte.service.AboService.ueberfaelligTage(shop, heute));
             return map;
         }).toList();
 

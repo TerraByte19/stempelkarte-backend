@@ -39,6 +39,13 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", msg));
     }
 
+    // Kaputtes JSON oder falscher Typ (Text statt Zahl): 400 statt "interner Fehler".
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> handleUnlesbar(
+            org.springframework.http.converter.HttpMessageNotReadableException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", "Ungültige Eingabe"));
+    }
+
     // Funktion nicht im Tarif (Basic): 402 mit code, damit das Frontend
     // "Ab Pro" zeigen kann. Bewusst NICHT 403: darauf loggt das Frontend
     // (src/api.js) den Laden aus.

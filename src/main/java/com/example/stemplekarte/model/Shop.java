@@ -270,6 +270,14 @@ public class Shop {
     @Column(name = "admin_ordner", length = 40)
     private String adminOrdner;
 
+    // Abo: bis einschliesslich welchem Tag bezahlt ist (AboService). Null =
+    // kein Abo erfasst (Tester, Demo, kostenlose Laeden) - dann passiert
+    // nichts. Nur eine Markierung fuer den Betreiber: ein ueberschrittenes
+    // Datum sperrt NICHTS. Gesperrt wird weiter nur von Hand (active) oder
+    // ueber die Testphase (testBis).
+    @Column(name = "paid_until")
+    private java.time.LocalDate paidUntil;
+
     @Column(name = "webhook_url", length = 500)
     private String webhookUrl;
 
@@ -708,6 +716,16 @@ public class Shop {
         long sek = java.time.Duration.between(jetzt, testBis).getSeconds();
         if (sek <= 0) return 0;
         return (int) Math.min(Integer.MAX_VALUE, (sek + 86_399) / 86_400);
+    }
+
+    // ── Abo ─────────────────────────────────────────────────────────────
+
+    public java.time.LocalDate getPaidUntil() { return paidUntil; }
+
+    /** Nur ueber AboService.verlaengern: dort wird gerechnet und die Zahlung gemerkt. */
+    public void setPaidUntil(java.time.LocalDate bis) {
+        this.paidUntil = bis;
+        this.updatedAt = Instant.now();
     }
 
     // ── Tarif ───────────────────────────────────────────────────────────
