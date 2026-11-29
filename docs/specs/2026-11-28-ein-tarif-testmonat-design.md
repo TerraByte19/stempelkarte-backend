@@ -40,12 +40,13 @@ und die Kundengrenze betrifft.
 Neue Klasse `service.Preis` (reine Rechnung, ohne Datenbank):
 
 ```
-monatsPreis(festerPreisCent, weitereFilialen, hoeherAb, heute)
+monatsPreis(festerPreisCent, kette, weitereFilialen, hoeherAb, heute)
 ```
 
 | Fall | Ergebnis |
 |---|---|
 | `festerPreisCent` gesetzt | dieser Betrag, Art `FEST` |
+| Laden ist Kette (`Tarif.KETTE`) | kein Betrag, Art `ANFRAGE` |
 | `weitereFilialen` >= 2 (also 3 Filialen oder mehr) | kein Betrag, Art `ANFRAGE` |
 | `weitereFilialen` == 1 | 49 € + 29 € = 78 €, Art `FILIALEN` |
 | keine Filiale, `hoeherAb` gesetzt und `heute` >= `hoeherAb` | 49 €, Art `GROSS` |
@@ -94,8 +95,13 @@ Zeilen zählen nicht, weil es sie nicht mehr gibt.
   nachgezählt (nur lesen).
 - Filialen: Die Tarif-Sperre für `POST /api/shop/me/orte` entfällt. Die Grenze
   `maxOrte` gilt weiter.
-- `POST /api/admin/shops/{id}/tarif` bleibt erreichbar und speichert weiter,
-  hat aber keine Wirkung mehr. Das Admin-Panel zeigt die Auswahl nicht mehr.
+- **Kette bleibt ein Schalter.** `Tarif.KETTE` schaltet die Filial-Unterkonten
+  frei (`FilialZugangService`, `OrteService.kette`, `JwtAuthFilter`) und wird
+  nicht angefasst. `POST /api/admin/shops/{id}/tarif` bleibt deshalb; das
+  Admin-Panel zeigt statt Basic/Pro/Kette nur noch „Einzelner Laden“ (PRO)
+  oder „Kette“. BASIC wird weiter angenommen und verhält sich wie PRO.
+- Der Läufer für den Sprung über 200 Karten lässt Ketten, Demo-Läden und
+  gesperrte Läden aus.
 
 ## Testphase
 
@@ -139,7 +145,7 @@ Zeilen zählen nicht, weil es sie nicht mehr gibt.
 
 - Neue Spalte `shops.fester_preis_cent` (Integer, nullable).
 - `POST /api/admin/shops/{id}/preis` mit `{"cent": 3900}` setzt, `{"cent": null}`
-  leert. Erlaubt 0 bis 100000, sonst 400. `{"hoeherAb": null}` im selben
+  leert. Erlaubt 0 bis 100000, sonst 400. `"hoeherAbLeeren": true` im selben
   Aufruf leert `preis_hoeher_ab`.
 - Nach dem Deploy trägt der User die Preise der Bestandsläden von Hand ein
   (UmaHub, Utopia, doppio, Hafermilch, King of Cut und weitere zahlende).
