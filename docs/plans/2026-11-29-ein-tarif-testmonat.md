@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Repos: Backend `C:\Project SK\Stemplekarte`, Frontend `C:\Project SK\stempelkarte-frontend`.
-- Zweig `ein-tarif` in beiden Repos, abgezweigt von `abo-verlaengerung`.
+- Zweig `ein-tarif` in beiden Repos, abgezweigt vom Stand von `main` (Backend: lokaler Zweig `abo-verlaengerung` = `origin/main` plus Spec und Plan).
 - **Nicht pushen.** Push nur auf Ansage des Users, Backend vor Frontend.
 - Neue DB-Spalten immer nullable (`ddl-auto update`). Nichts löschen, keine Spalte entfernen.
 - Sperren antworten mit HTTP 402, nie 403 (das Frontend loggt bei 403 aus).
@@ -55,61 +55,33 @@
 
 ---
 
-### Task 0: Vorarbeit – Abo-Verlängerung committen, Zweig anlegen
+### Task 0: Vorarbeit – Zweig anlegen
 
-**Files:** keine neuen. Committet wird der lose Stand von `abo-verlaengerung`.
+Die Abo-Verlängerung ist seit 2026-11-29 auf `main` und live (Backend `2aa8857`, Frontend `118be2d`). Sie muss nicht mehr committet werden. Der lokale Backend-Zweig `abo-verlaengerung` hat gegenüber `origin/main` nur noch die zwei Docs (Spec und dieser Plan).
 
-- [ ] **Step 1: Backend-Tests auf dem losen Stand laufen lassen**
+**Files:** keine.
 
-Run: `cd "C:\Project SK\Stemplekarte" && ./mvnw -o -q test`
-Expected: BUILD SUCCESS, keine Fehler. Bei Fehlern stoppen und dem User melden.
-
-- [ ] **Step 2: Backend committen**
+- [ ] **Step 1: Stand prüfen**
 
 ```bash
-cd "/c/Project SK/Stemplekarte"
-git add src/main/java/com/example/stemplekarte/controller/AdminController.java \
-  src/main/java/com/example/stemplekarte/controller/GlobalExceptionHandler.java \
-  src/main/java/com/example/stemplekarte/model/Shop.java \
-  src/main/java/com/example/stemplekarte/repository/ShopRepository.java \
-  src/main/java/com/example/stemplekarte/security/SecurityConfig.java \
-  src/main/resources/application.yml \
-  src/main/java/com/example/stemplekarte/controller/AboController.java \
-  src/main/java/com/example/stemplekarte/model/ShopPayment.java \
-  src/main/java/com/example/stemplekarte/repository/ShopPaymentRepository.java \
-  src/main/java/com/example/stemplekarte/security/AdminApiKeyFilter.java \
-  src/main/java/com/example/stemplekarte/service/AboService.java \
-  src/test/java/com/example/stemplekarte/security/AboVerlaengerungTest.java \
-  src/test/java/com/example/stemplekarte/security/AdminApiKeyFilterTest.java
-git commit -m "feat(abo): bezahlt bis, Verlaengern per Admin und API-Schluessel
-
-Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>"
-git status -sb
+cd "/c/Project SK/Stemplekarte" && git fetch -q origin && git status -sb && git diff --stat origin/main HEAD
+cd "/c/Project SK/stempelkarte-frontend" && git fetch -q origin && git status -sb && git log --oneline -1 origin/main
 ```
-Expected: Arbeitsordner sauber.
+Expected: Backend-Arbeitsordner sauber, Unterschied zu `origin/main` nur `docs/plans/2026-11-29-ein-tarif-testmonat.md` und `docs/specs/2026-11-28-ein-tarif-testmonat-design.md`. Frontend: uncommittete Dateien des Users (Landing, i18n, `App.jsx`, `design/`), sonst nichts. Steht im Backend mehr im Unterschied oder liegt dort etwas uncommitted: stoppen und den User fragen.
 
-- [ ] **Step 3: Frontend – nur die Abo-Dateien committen**
-
-Zuerst prüfen, dass `Admin.jsx` nur Abo-Änderungen enthält:
-
-Run: `cd "/c/Project SK/stempelkarte-frontend" && git diff --stat src/pages/Admin.jsx && git diff src/pages/Admin.jsx | grep "^[+-]" | grep -vi "abo\|paid\|bezahlt\|verlaenger\|verlänger" | head -40`
-Expected: nur Zeilen rund um Schild „bezahlt bis“ und Knopf „+1 Monat verlängern“. Steht dort etwas anderes (Preisseite, Impressum), stoppen und den User fragen.
-
-```bash
-git add src/pages/Admin.jsx src/lib/adminAbo.js src/lib/adminAbo.test.js
-git commit -m "feat(abo): Schild bezahlt bis und Knopf Verlaengern im Admin
-
-Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>"
-```
-Die übrigen geänderten Dateien (`App.jsx`, i18n, Landing) bleiben uncommitted.
-
-- [ ] **Step 4: Zweige anlegen**
+- [ ] **Step 2: Zweige anlegen**
 
 ```bash
 cd "/c/Project SK/Stemplekarte" && git checkout -b ein-tarif
 cd "/c/Project SK/stempelkarte-frontend" && git checkout -b ein-tarif
+git log --oneline -1 && git merge-base --is-ancestor origin/main HEAD && echo "enthaelt origin/main"
 ```
-Expected: beide Repos auf `ein-tarif`, die uncommitteten Frontend-Dateien wandern mit.
+Expected: beide Repos auf `ein-tarif`, die uncommitteten Frontend-Dateien wandern mit. Meldet der letzte Befehl im Frontend nicht „enthaelt origin/main“, ist der lokale Zweig hinter `main`: dann stoppen und den User fragen (ein Merge würde seine offenen Dateien berühren).
+
+- [ ] **Step 3: Backend-Tests als Ausgangspunkt**
+
+Run: `cd "/c/Project SK/Stemplekarte" && ./mvnw -o -q test`
+Expected: BUILD SUCCESS.
 
 ---
 
