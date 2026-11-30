@@ -253,35 +253,57 @@ public class EmailService {
                 + "<span style=\"font-size:14px;color:#70707c;\">" + zweiteZeile + "</span>");
     }
 
-    // ── 4. Testphase: endet bald / ist vorbei (an den Laden) ─────────────
+    // ── 4. Testphase: vier Mails an den Laden ─────────────────────────────
+
+    /** Die vier Mails rund um das Ende der Gratis-Testphase. */
+    public enum TestMail { WOCHE, MORGEN, VORBEI, GESPERRT }
 
     /**
-     * Erinnerung an den Laden. vorbei=false: endet am {bis}, vorbei=true:
-     * Scanner und Nachrichten sind jetzt gesperrt. Beides sagt klar, dass
-     * nichts geloescht wird. Nicht @Async: der Laeufer merkt sich nur eine
-     * Mail, die wirklich rausging.
+     * preisText: z. B. "29 € im Monat"; leer = kein Listenpreis (auf Anfrage).
+     * bis = Ende der Testphase. Gesperrt wird Shop.SCHONFRIST_TAGE spaeter.
+     * Nicht @Async: der Laeufer merkt sich nur eine Mail, die wirklich rausging.
      */
-    public boolean sendTestphaseMail(Shop shop, java.time.Instant bis, boolean vorbei, String dashboardUrl) {
-        String datum = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
-                .withZone(java.time.ZoneId.of("Europe/Berlin")).format(bis);
+    public boolean sendTestphaseMail(Shop shop, java.time.Instant bis, TestMail art, String preisText,
+                                     String dashboardUrl) {
+        java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
+                .withZone(java.time.ZoneId.of("Europe/Berlin"));
+        String datum = f.format(bis);
+        String sperrDatum = f.format(bis.plus(java.time.Duration.ofDays(Shop.SCHONFRIST_TAGE)));
         String hallo = "Hallo " + esc(shop.getName()) + ",<br><br>";
+        String preis = preisText == null || preisText.isBlank()
+                ? "Wir melden uns mit einem Angebot für deinen Laden."
+                : "Danach kostet Stampit <b>" + esc(preisText) + "</b> zzgl. MwSt., alle Funktionen inklusive.";
+        String bleibt = "<b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b> ";
+        String melden = "Melde dich bei uns, dann läuft alles ohne Pause weiter.";
+        String betreff;
         String ueberschrift;
         String text;
-        String betreff;
-        if (vorbei) {
-            betreff = "Deine Gratis-Testphase ist vorbei – Stampit";
-            ueberschrift = "Deine Testphase ist vorbei";
-            text = hallo + "deine 14 Tage gratis sind seit dem " + datum + " vorbei. "
-                    + "Scanner und Nachrichten sind jetzt gesperrt, bis dein Tarif eingerichtet ist.<br><br>"
-                    + "<b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b> "
-                    + "Melde dich bei uns, dann geht es sofort weiter.";
-        } else {
-            betreff = "Deine Gratis-Testphase endet am " + datum + " – Stampit";
-            ueberschrift = "Noch wenige Tage gratis";
-            text = hallo + "deine Gratis-Testphase endet am <b>" + datum + "</b>. "
-                    + "Danach sind Scanner und Nachrichten gesperrt, bis dein Tarif eingerichtet ist.<br><br>"
-                    + "Deine Kunden, Karten und Stempel bleiben erhalten. "
-                    + "Melde dich bei uns, dann richten wir deinen Tarif ein und alles läuft ohne Pause weiter.";
+        switch (art) {
+            case WOCHE -> {
+                betreff = "Dein Gratis-Monat endet am " + datum + " – Stampit";
+                ueberschrift = "Noch eine Woche gratis";
+                text = hallo + "dein Gratis-Monat endet am <b>" + datum + "</b>. " + preis + "<br><br>" + melden;
+            }
+            case MORGEN -> {
+                betreff = "Dein Gratis-Monat endet morgen – Stampit";
+                ueberschrift = "Morgen endet dein Gratis-Monat";
+                text = hallo + "dein Gratis-Monat endet am <b>" + datum + "</b>. " + preis + "<br><br>" + melden;
+            }
+            case VORBEI -> {
+                betreff = "Dein Gratis-Monat ist vorbei – Stampit";
+                ueberschrift = "Dein Gratis-Monat ist vorbei";
+                text = hallo + "dein Gratis-Monat ist seit dem " + datum + " vorbei. "
+                        + "Bis zum <b>" + sperrDatum + "</b> läuft noch alles weiter. "
+                        + "Danach sind Scanner und Nachrichten gesperrt.<br><br>"
+                        + preis + "<br><br>" + bleibt + melden;
+            }
+            default -> {
+                betreff = "Scanner und Nachrichten sind gesperrt – Stampit";
+                ueberschrift = "Scanner und Nachrichten sind gesperrt";
+                text = hallo + "dein Gratis-Monat ist seit dem " + datum + " vorbei. "
+                        + "Scanner und Nachrichten sind jetzt gesperrt.<br><br>"
+                        + bleibt + "Melde dich bei uns, dann geht es sofort weiter.";
+            }
         }
         // Mail an den Laden, bisher nur Deutsch.
         String html = seite(Texts.STANDARD, null, ueberschrift,

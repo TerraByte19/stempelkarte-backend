@@ -250,8 +250,9 @@ public class Shop {
     @Column(name = "test_bis")
     private Instant testBis;
 
-    // Welche Erinnerungs-Mail zur Testphase schon raus ist
-    // (TestphaseErinnerungService): null = keine, 1 = "endet bald", 2 = "vorbei".
+    // Welche Erinnerungs-Mail zur Testphase zuletzt raus ist
+    // (TestphaseErinnerungService): null = keine, 1 = eine Woche vorher,
+    // 4 = einen Tag vorher, 2 = Test vorbei, 3 = gesperrt.
     @Column(name = "test_mail_stufe")
     private Integer testMailStufe;
 

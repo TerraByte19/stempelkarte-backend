@@ -2,6 +2,7 @@ package com.example.stemplekarte.service;
 
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.ShopRepository;
+import com.example.stemplekarte.service.EmailService.TestMail;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -11,7 +12,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -20,7 +20,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Erinnerung zur Testphase: 3 Tage vorher und wenn vorbei, je einmal, nur tagsueber. */
+/** Erinnerung zur Testphase: vier Mails, je einmal, nur tagsueber. */
 class TestphaseErinnerungTest {
 
     // 12:00 Uhr Berlin (Winterzeit = UTC+1)
@@ -38,38 +38,69 @@ class TestphaseErinnerungTest {
         dienst = new TestphaseErinnerungService(repo, mail, "https://app.example.de/, https://zwei.example.de");
         shop = Shop.create("laden@example.de", "hash", "Laden", 3);
         when(repo.findByTestBisNotNull()).thenReturn(List.of(shop));
-        when(mail.sendTestphaseMail(any(), any(), anyBoolean(), anyString())).thenReturn(true);
+        when(mail.sendTestphaseMail(any(), any(), any(), anyString(), anyString())).thenReturn(true);
     }
 
     @Test
     void frueh_nochKeineMail() {
-        shop.setTestBis(MITTAG.plus(Duration.ofDays(5)));
+        shop.setTestBis(MITTAG.plus(Duration.ofDays(9)));
         assertThat(dienst.lauf(MITTAG)).isZero();
-        verify(mail, never()).sendTestphaseMail(any(), any(), anyBoolean(), anyString());
+        verify(mail, never()).sendTestphaseMail(any(), any(), any(), anyString(), anyString());
     }
 
     @Test
-    void dreiTageVorher_einmalBald_dannEinmalVorbei() {
-        Instant bis = MITTAG.plus(Duration.ofDays(3));
+    void vierMails_inDerRichtigenReihenfolge_jeEinmal() {
+        Instant bis = MITTAG.plus(Duration.ofDays(7));
         shop.setTestBis(bis);
+        String url = "https://app.example.de/dashboard";
+
         assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, false, "https://app.example.de/dashboard");
-        // Naechster Lauf: nicht nochmal.
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.WOCHE, "29 € im Monat", url);
         assertThat(dienst.lauf(MITTAG.plus(Duration.ofHours(1)))).isZero();
 
-        Instant danach = bis.plus(Duration.ofHours(1));
-        assertThat(dienst.lauf(danach)).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, true, "https://app.example.de/dashboard");
-        assertThat(dienst.lauf(danach.plus(Duration.ofDays(1)))).isZero();
-        verify(mail, times(2)).sendTestphaseMail(any(), any(), anyBoolean(), anyString());
+        assertThat(dienst.lauf(MITTAG.plus(Duration.ofDays(6)))).isEqualTo(1);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.MORGEN, "29 € im Monat", url);
+
+        assertThat(dienst.lauf(bis.plus(Duration.ofHours(1)))).isEqualTo(1);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.VORBEI, "29 € im Monat", url);
+        assertThat(dienst.lauf(bis.plus(Duration.ofDays(3)))).isZero();
+
+        assertThat(dienst.lauf(bis.plus(Duration.ofDays(7)).plus(Duration.ofHours(1)))).isEqualTo(1);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.GESPERRT, "29 € im Monat", url);
+        assertThat(dienst.lauf(bis.plus(Duration.ofDays(9)))).isZero();
+        verify(mail, times(4)).sendTestphaseMail(any(), any(), any(), anyString(), anyString());
     }
 
     @Test
-    void schonVorbei_nurDieVorbeiMail() {
+    void verpassteMails_werdenNichtNachgeholt_nurDieAktuelle() {
         shop.setTestBis(MITTAG.minus(Duration.ofDays(1)));
         assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
-        verify(mail).sendTestphaseMail(eq(shop), any(), eq(true), anyString());
-        verify(mail, never()).sendTestphaseMail(any(), any(), eq(false), anyString());
+        verify(mail).sendTestphaseMail(eq(shop), any(), eq(TestMail.VORBEI), anyString(), anyString());
+        verify(mail, times(1)).sendTestphaseMail(any(), any(), any(), anyString(), anyString());
+    }
+
+    @Test
+    void alteStufen_ausLaufendenTests_keineMailDoppelt() {
+        // Alte Stufe 1 ("endet bald", 3 Tage vorher): keine Wochen-Mail mehr.
+        shop.setTestBis(MITTAG.plus(Duration.ofDays(3)));
+        shop.setTestMailStufe(1);
+        assertThat(dienst.lauf(MITTAG)).isZero();
+        // Alte Stufe 2 ("vorbei"): nur noch die Sperr-Mail.
+        shop.setTestBis(MITTAG.minus(Duration.ofDays(2)));
+        shop.setTestMailStufe(2);
+        assertThat(dienst.lauf(MITTAG)).isZero();
+        assertThat(dienst.lauf(MITTAG.plus(Duration.ofDays(6)))).isEqualTo(1);
+        verify(mail).sendTestphaseMail(eq(shop), any(), eq(TestMail.GESPERRT), anyString(), anyString());
+    }
+
+    @Test
+    void preisText_nachArt() {
+        java.time.LocalDate heute = java.time.LocalDate.of(2026, 11, 29);
+        assertThat(TestphaseErinnerungService.preisText(shop, heute)).isEqualTo("29 € im Monat");
+        shop.setMaxOrte(1);
+        assertThat(TestphaseErinnerungService.preisText(shop, heute)).isEqualTo("78 € im Monat");
+        shop.setMaxOrte(2);
+        assertThat(TestphaseErinnerungService.preisText(shop, heute)).isEqualTo("");
     }
 
     @Test
@@ -81,7 +112,7 @@ class TestphaseErinnerungTest {
 
     @Test
     void mailNichtRaus_wirdSpaeterNochmalVersucht() {
-        when(mail.sendTestphaseMail(any(), any(), anyBoolean(), anyString())).thenReturn(false);
+        when(mail.sendTestphaseMail(any(), any(), any(), anyString(), anyString())).thenReturn(false);
         shop.setTestBis(MITTAG.plus(Duration.ofDays(2)));
         assertThat(dienst.lauf(MITTAG)).isZero();
         assertThat(shop.getTestMailStufe()).isZero();
@@ -101,6 +132,6 @@ class TestphaseErinnerungTest {
         Shop bezahlt = Shop.create("b@example.de", "hash", "B", 3);
         when(repo.findByTestBisNotNull()).thenReturn(List.of(bezahlt));
         assertThat(dienst.lauf(MITTAG)).isZero();
-        verify(mail, never()).sendTestphaseMail(any(), any(), anyBoolean(), anyString());
+        verify(mail, never()).sendTestphaseMail(any(), any(), any(), anyString(), anyString());
     }
 }
