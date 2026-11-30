@@ -336,7 +336,7 @@ public class KampagnenService {
      */
     void aktiviere(Kampagne k, Instant jetzt) {
         List<CustomerCard> empf = tx.execute(status -> {
-            // Inzwischen auf Basic gewechselt: nicht senden, als fertig mit 0 abschliessen.
+            // Inzwischen gesperrt (Testphase und Schonfrist vorbei): nicht senden, als fertig mit 0 abschliessen.
             Shop laden = shopRepo.findById(k.getShop().getId()).orElse(null);
             if (laden != null && !TarifPruefung.darf(laden, com.example.stemplekarte.model.Tarif.Funktion.KAMPAGNEN)) {
                 k.aktivieren(0);

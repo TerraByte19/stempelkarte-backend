@@ -16,7 +16,7 @@ import java.util.NoSuchElementException;
  * damit dessen Konstruktor und die Tests darauf unangetastet bleiben.
  *
  * Zwei Regeln nebeneinander:
- * - Basic/Pro: hoechstens neun weitere Orte, Anzahl vom Admin (Shop.maxOrte).
+ * - Normale Laeden: hoechstens neun weitere Orte, Anzahl vom Admin (Shop.maxOrte).
  *   Es zaehlen die ersten "erlaubt" in Anlagereihenfolge.
  * - Kette: beliebig viele (Notbremse KETTE_MAX). Es zaehlen die Orte, die
  *   das Hauptkonto eingeschaltet hat (ShopOrt.aktiv).
@@ -58,8 +58,9 @@ public class OrteService {
     }
 
     /**
-     * Wie viele weitere Orte der Laden anlegen darf. Basic: keine. Pro: vom
-     * Admin freigeschaltet, nie mehr als Apple zulaesst. Kette: KETTE_MAX.
+     * Wie viele weitere Orte der Laden anlegen darf. Gesperrt: keine. Sonst
+     * vom Admin freigeschaltet (Standard 0), nie mehr als Apple zulaesst.
+     * Kette: KETTE_MAX.
      */
     public static int erlaubt(Shop shop) {
         if (!TarifPruefung.darf(shop, Tarif.Funktion.FILIALEN)) return 0;

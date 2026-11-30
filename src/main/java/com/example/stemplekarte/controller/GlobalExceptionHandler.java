@@ -46,8 +46,8 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", "Ungültige Eingabe"));
     }
 
-    // Funktion nicht im Tarif (Basic): 402 mit code, damit das Frontend
-    // "Ab Pro" zeigen kann. Bewusst NICHT 403: darauf loggt das Frontend
+    // Testphase samt Schonfrist vorbei (gesperrt): 402 mit code, damit das
+    // Frontend den Sperr-Hinweis zeigen kann. Bewusst NICHT 403: darauf loggt das Frontend
     // (src/api.js) den Laden aus.
     @ExceptionHandler(com.example.stemplekarte.service.TarifPruefung.Gesperrt.class)
     public ResponseEntity<Map<String, String>> handleTarif(com.example.stemplekarte.service.TarifPruefung.Gesperrt e) {

@@ -40,7 +40,7 @@ class PreisStufenServiceTest {
         repo = mock(ShopRepository.class);
         karten = mock(CustomerCardRepository.class);
         mail = mock(EmailService.class);
-        dienst = new PreisStufenService(repo, karten, mail, "https://app.example.de/, https://zwei.example.de");
+        dienst = new PreisStufenService(repo, karten, mail, true, "https://app.example.de/, https://zwei.example.de");
         shop = Shop.create("laden@example.de", "hash", "Laden", 3);
         shop.setTestBis(null);   // zahlender Laden
         when(repo.findAll()).thenReturn(List.of(shop));
@@ -114,6 +114,53 @@ class PreisStufenServiceTest {
         assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
         assertThat(shop.getPreisHoeherAb()).isEqualTo(ERSTER);
         verify(mail, never()).sendPreisStufeMail(any(), any(), anyLong(), anyString());
+    }
+
+    @Test
+    void inDerTestphase_mailNochVorDerVorbeiMail_datumOhneMail_unddieTestMailNenntDenHoeherenPreis() {
+        shop.setTestBis(MITTAG.plus(Duration.ofDays(5)));
+        assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
+        verify(mail, never()).sendPreisStufeMail(any(), any(), anyLong(), anyString());
+        // Die naechste Testmail nennt schon 49 EUR (Datum liegt noch in der Zukunft).
+        assertThat(TestphaseErinnerungService.preisText(shop, LocalDate.of(2026, 11, 29)))
+                .isEqualTo("49 € im Monat");
+    }
+
+    @Test
+    void inDerSchonfrist_mailStufeVorbeiSchonVerschickt_bekommtDiePreisMail() {
+        shop.setTestBis(MITTAG.minus(Duration.ofDays(2)));
+        shop.setTestMailStufe(TestphaseErinnerungService.STUFE_VORBEI);
+        assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
+        verify(mail).sendPreisStufeMail(shop, ERSTER, 201L, "https://app.example.de/profil");
+        assertThat(shop.getPreisHoeherAb()).isEqualTo(ERSTER);
+    }
+
+    @Test
+    void inDerTestphase_stufeMorgenSchonVerschickt_aberVorbeiMailKommtNoch_keinePreisMail() {
+        shop.setTestBis(MITTAG.plus(Duration.ofHours(10)));
+        shop.setTestMailStufe(TestphaseErinnerungService.STUFE_MORGEN);
+        assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
+        verify(mail, never()).sendPreisStufeMail(any(), any(), anyLong(), anyString());
+    }
+
+    @Test
+    void ausgeschaltet_wirdNurDerGeplanteEinstiegUebersprungen() {
+        PreisStufenService aus = new PreisStufenService(repo, karten, mail, false, "https://app.example.de");
+        aus.lauf();
+        verify(repo, never()).findAll();
+        // lauf(Instant) bleibt unbedingt.
+        assertThat(aus.lauf(MITTAG)).isEqualTo(1);
+    }
+
+    @Test
+    void einKaputterLaden_brichtDieAnderenNichtAb() {
+        Shop kaputt = Shop.create("kaputt@example.de", "hash", "Kaputt", 3);
+        kaputt.setTestBis(null);
+        when(karten.countByCard_Shop(kaputt)).thenThrow(new IllegalStateException("db weg"));
+        when(repo.findAll()).thenReturn(List.of(kaputt, shop));
+        assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
+        assertThat(shop.getPreisHoeherAb()).isEqualTo(ERSTER);
+        assertThat(kaputt.getPreisHoeherAb()).isNull();
     }
 
     @Test

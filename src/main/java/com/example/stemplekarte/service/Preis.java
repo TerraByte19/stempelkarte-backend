@@ -50,6 +50,6 @@ public final class Preis {
     /** "29 €" oder "39,50 €" fuer Mails. */
     public static String euro(int cent) {
         if (cent % 100 == 0) return (cent / 100) + " €";
-        return (cent / 100) + "," + String.format("%02d", cent % 100) + " €";
+        return (cent / 100) + "," + String.format(java.util.Locale.ROOT, "%02d", cent % 100) + " €";
     }
 }

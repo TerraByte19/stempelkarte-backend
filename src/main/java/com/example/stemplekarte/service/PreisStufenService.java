@@ -19,7 +19,8 @@ import java.time.ZoneId;
  * Ersten des Folgemonats der hoehere Preis (Shop.preisHoeherAb). Der Laden
  * bekommt dazu einmal eine Mail; das Datum wird nur gesetzt, wenn der
  * Mailserver sie angenommen hat. Laeden in der Testphase bekommen das Datum
- * ohne Mail (der Preis steht in ihren Test-Mails).
+ * ohne Mail, solange noch eine Testmail mit dem Preis folgt (Stufe vor
+ * "vorbei"); in der Schonfrist gilt die normale Mail.
  *
  * Kein Zurueck von selbst: sinkt die Kartenzahl wieder, bleibt das Datum.
  * Ausgenommen: fester Preis, Filialen, Kette, Demo-Laden, gesperrte Laeden.
@@ -34,13 +35,23 @@ public class PreisStufenService {
     private final ShopRepository shopRepo;
     private final CustomerCardRepository kartenRepo;
     private final EmailService emailService;
+    private final boolean aktiv;
     private final String profilUrl;
 
+    /**
+     * aktiv (PREIS_STUFE_AKTIV, Standard aus): Schalter nur fuer den
+     * geplanten Lauf. Bestehende zahlende Laeden mit mehr als 200 Karten
+     * bekaemen sonst die Preis-Mail mit dem hoeheren Preis. Erst muss der
+     * Admin bei ihnen den festen Preis eintragen, danach PREIS_STUFE_AKTIV=true
+     * bei Render setzen.
+     */
     public PreisStufenService(ShopRepository shopRepo, CustomerCardRepository kartenRepo, EmailService emailService,
+                              @Value("${PREIS_STUFE_AKTIV:false}") boolean aktiv,
                               @Value("${FRONTEND_URL:https://stempelkarte-frontend.vercel.app}") String frontendUrl) {
         this.shopRepo = shopRepo;
         this.kartenRepo = kartenRepo;
         this.emailService = emailService;
+        this.aktiv = aktiv;
         // FRONTEND_URL kann eine Liste sein (CORS); die erste ist die App.
         String erste = frontendUrl.split(",")[0].trim();
         this.profilUrl = (erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste) + "/profil";
@@ -48,6 +59,10 @@ public class PreisStufenService {
 
     @Scheduled(fixedDelay = 6 * 60 * 60_000, initialDelay = 9 * 60_000)
     public void lauf() {
+        if (!aktiv) {
+            log.info("[PREIS] Lauf aus (PREIS_STUFE_AKTIV nicht gesetzt)");
+            return;
+        }
         try {
             lauf(Instant.now());
         } catch (Exception e) {
@@ -62,22 +77,35 @@ public class PreisStufenService {
         LocalDate ab = Preis.ersterDesFolgemonats(jetzt.atZone(BERLIN).toLocalDate());
         int gesetzt = 0;
         for (Shop shop : shopRepo.findAll()) {
-            if (!shop.isActive() || shop.isDemo()) continue;
-            if (shop.getPreisHoeherAb() != null || shop.getFesterPreisCent() != null) continue;
-            if (shop.getMaxOrte() > 0 || shop.getTarif() == Tarif.KETTE) continue;
-            long karten = kartenRepo.countByCard_Shop(shop);
-            if (karten <= Preis.KARTEN_GRENZE) continue;
-            boolean imTest = shop.getTestBis() != null;
-            if (!imTest) {
-                if (shop.getEmail() == null || shop.getEmail().isBlank()) continue;
-                if (!emailService.sendPreisStufeMail(shop, ab, karten, profilUrl)) continue;
+            try {
+                if (pruefe(shop, jetzt, ab)) gesetzt++;
+            } catch (Exception e) {
+                log.warn("[PREIS] Laden {} uebersprungen: {}", shop.getId(), e.getMessage());
             }
-            shop.setPreisHoeherAb(ab);
-            shopRepo.save(shop);
-            gesetzt++;
-            log.info("[PREIS] Laden {} hat {} Karten, hoeherer Preis ab {}{}", shop.getId(), karten, ab,
-                    imTest ? " (Testphase, ohne Mail)" : "");
         }
         return gesetzt;
+    }
+
+    /** true, wenn dem Laden ein Datum gesetzt wurde. */
+    private boolean pruefe(Shop shop, Instant jetzt, LocalDate ab) {
+        if (!shop.isActive() || shop.isDemo()) return false;
+        if (shop.getPreisHoeherAb() != null || shop.getFesterPreisCent() != null) return false;
+        if (shop.getMaxOrte() > 0 || shop.getTarif() == Tarif.KETTE) return false;
+        long karten = kartenRepo.countByCard_Shop(shop);
+        if (karten <= Preis.KARTEN_GRENZE) return false;
+        // Ohne Mail nur, solange noch eine Testmail mit dem Preis kommt
+        // (vor der "vorbei"-Mail, Laden noch nicht gesperrt).
+        boolean preisMailFolgt = shop.getTestBis() != null && !TarifPruefung.testVorbei(shop, jetzt)
+                && TestphaseErinnerungService.rang(shop.getTestMailStufe())
+                        < TestphaseErinnerungService.rang(TestphaseErinnerungService.STUFE_VORBEI);
+        if (!preisMailFolgt) {
+            if (shop.getEmail() == null || shop.getEmail().isBlank()) return false;
+            if (!emailService.sendPreisStufeMail(shop, ab, karten, profilUrl)) return false;
+        }
+        shop.setPreisHoeherAb(ab);
+        shopRepo.save(shop);
+        log.info("[PREIS] Laden {} hat {} Karten, hoeherer Preis ab {}{}", shop.getId(), karten, ab,
+                preisMailFolgt ? " (Testphase, Preis steht in der Testmail)" : "");
+        return true;
     }
 }

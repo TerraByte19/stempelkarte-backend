@@ -104,6 +104,24 @@ class TestphaseErinnerungTest {
     }
 
     @Test
+    void preisText_nenntDenPreisDerDanachGilt_auchWennDasDatumNochInDerZukunftLiegt() {
+        java.time.LocalDate heute = java.time.LocalDate.of(2026, 11, 29);
+        shop.setPreisHoeherAb(java.time.LocalDate.of(2026, 12, 1));
+        assertThat(TestphaseErinnerungService.preisText(shop, heute)).isEqualTo("49 € im Monat");
+        shop.setPreisHoeherAb(java.time.LocalDate.of(2026, 11, 1));
+        assertThat(TestphaseErinnerungService.preisText(shop, heute)).isEqualTo("49 € im Monat");
+    }
+
+    @Test
+    void testMail_mitVorgemerktemHoeherenPreis_nenntDie49Euro() {
+        Instant bis = MITTAG.plus(Duration.ofDays(7));
+        shop.setTestBis(bis);
+        shop.setPreisHoeherAb(java.time.LocalDate.of(2026, 12, 1));
+        assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.WOCHE, "49 € im Monat", "https://app.example.de/dashboard");
+    }
+
+    @Test
     void nachts_keineMail() {
         shop.setTestBis(MITTAG.plus(Duration.ofDays(1)));
         assertThat(dienst.lauf(Instant.parse("2026-11-04T22:00:00Z"))).isZero(); // 23 Uhr Berlin

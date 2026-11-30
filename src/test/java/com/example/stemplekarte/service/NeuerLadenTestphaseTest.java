@@ -19,7 +19,7 @@ import static org.mockito.Mockito.when;
 class NeuerLadenTestphaseTest {
 
     @Test
-    void register_setztVierzehnTage() {
+    void register_setztDreissigTage() {
         ShopRepository shopRepo = mock(ShopRepository.class);
         when(shopRepo.save(any())).thenAnswer(i -> i.getArgument(0));
         PasswordEncoder enc = mock(PasswordEncoder.class);

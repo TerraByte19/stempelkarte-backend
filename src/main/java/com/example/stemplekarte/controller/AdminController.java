@@ -219,6 +219,8 @@ public class AdminController {
             map.put("preisHoeherAb", shop.getPreisHoeherAb() != null ? shop.getPreisHoeherAb().toString() : null);
             map.put("testBis", shop.getTestBis() != null ? shop.getTestBis().toString() : null);
             map.put("testTage", shop.testTageUebrig(java.time.Instant.now()));
+            map.put("inSchonfrist", com.example.stemplekarte.service.TarifPruefung.inSchonfrist(shop, java.time.Instant.now()));
+            map.put("schonfristTage", shop.schonfristTageUebrig(java.time.Instant.now()));
             map.put("demo", shop.isDemo());
             map.put("ordner", shop.getAdminOrdner());
             // Abo: bezahlt bis (nur Markierung, sperrt nichts).

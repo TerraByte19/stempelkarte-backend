@@ -44,9 +44,15 @@ public class TestphaseErinnerungService {
         };
     }
 
-    /** "29 € im Monat"; leer, wenn es keinen Listenpreis gibt (auf Anfrage). */
+    /**
+     * "29 € im Monat"; leer, wenn es keinen Listenpreis gibt (auf Anfrage).
+     * Gerechnet wird zum spaeteren von heute und preisHoeherAb: die Mail
+     * nennt den Preis, der nach der Testphase wirklich gilt.
+     */
     static String preisText(Shop shop, java.time.LocalDate heute) {
-        Preis.Ergebnis p = Preis.fuer(shop, heute);
+        java.time.LocalDate ab = shop.getPreisHoeherAb();
+        java.time.LocalDate stichtag = ab != null && ab.isAfter(heute) ? ab : heute;
+        Preis.Ergebnis p = Preis.fuer(shop, stichtag);
         return p.cent() == null ? "" : Preis.euro(p.cent()) + " im Monat";
     }
 

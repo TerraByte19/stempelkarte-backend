@@ -156,7 +156,7 @@ public class WebhookService {
      */
     public void melde(Shop shop, String typ, Map<String, Object> daten) {
         if (shop == null || shop.getWebhookUrl() == null || shop.getWebhookUrl().isBlank()) return;
-        // Schnittstelle aus (Admin oder Tarif Basic): keine Ereignisse mehr.
+        // Schnittstelle aus (Admin hat sie ausgeschaltet): keine Ereignisse mehr.
         if (!shop.isApiAktiv()) return;
         try {
             Instant jetzt = Instant.now();

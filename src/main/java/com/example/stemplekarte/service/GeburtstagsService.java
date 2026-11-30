@@ -67,7 +67,7 @@ public class GeburtstagsService {
         int gestartet = 0;
         for (Shop shop : shopRepo.findAll()) {
             if (!shop.isActive() || !shop.isGeburtstagsgrussAktiv()) continue;
-            // Geburtstagsgruss zaehlt zu den automatischen Nachrichten (ab Pro).
+            // Geburtstagsgruss zaehlt zu den automatischen Nachrichten; gesperrte Laeden werden uebersprungen.
             if (!TarifPruefung.darf(shop, com.example.stemplekarte.model.Tarif.Funktion.AUTO_NACHRICHTEN)) continue;
             if (heute.equals(geprueft.get(shop.getId()))) continue;
             try {

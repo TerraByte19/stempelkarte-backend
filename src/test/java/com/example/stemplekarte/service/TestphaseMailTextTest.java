@@ -1,0 +1,52 @@
+package com.example.stemplekarte.service;
+
+import com.example.stemplekarte.model.Shop;
+import jakarta.mail.internet.MimeMessage;
+import org.junit.jupiter.api.Test;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.Instant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Die Texte der Testphasen-Mails: Sperrdatum und Satz ohne Listenpreis. */
+class TestphaseMailTextTest {
+
+    // 29.11.2026, 12:00 Uhr Berlin
+    private static final Instant ENDE = Instant.parse("2026-11-29T11:00:00Z");
+
+    private final JavaMailSender sender = mock(JavaMailSender.class);
+    private final EmailService mailer = new EmailService(sender);
+
+    private String html(EmailService.TestMail art, String preisText) throws Exception {
+        when(sender.createMimeMessage()).thenReturn(new JavaMailSenderImpl().createMimeMessage());
+        ReflectionTestUtils.setField(mailer, "enabled", true);
+        ReflectionTestUtils.setField(mailer, "from", "info@stampit-app.de");
+        ReflectionTestUtils.setField(mailer, "dailyLimit", 300);
+        Shop shop = Shop.create("laden@test.de", "hash", "Laden", 3);
+        assertThat(mailer.sendTestphaseMail(shop, ENDE, art, preisText, "https://app.test/dashboard")).isTrue();
+        var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(fang.capture());
+        return (String) fang.getValue().getContent();
+    }
+
+    @Test
+    void vorbeiMail_nenntDasSperrdatumSiebenTageNachTestende() throws Exception {
+        String h = html(EmailService.TestMail.VORBEI, "29 € im Monat");
+        assertThat(h).contains("seit dem 29.11.2026 vorbei");
+        assertThat(h).contains("Bis zum <b>06.12.2026</b>");
+        assertThat(h).contains("29 € im Monat");
+    }
+
+    @Test
+    void ohneListenpreis_stehtDerAngebotsSatz() throws Exception {
+        String h = html(EmailService.TestMail.WOCHE, "");
+        assertThat(h).contains("Wir melden uns mit einem Angebot für deinen Laden.");
+        assertThat(h).doesNotContain("Danach kostet Stampit");
+    }
+}

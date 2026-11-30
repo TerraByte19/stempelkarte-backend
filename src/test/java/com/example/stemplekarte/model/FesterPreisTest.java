@@ -27,6 +27,8 @@ class FesterPreisTest {
         assertThat(s.getFesterPreisCent()).isZero();
         s.setFesterPreisCent(null);
         assertThat(s.getFesterPreisCent()).isNull();
+        s.setFesterPreisCent(100000);
+        assertThat(s.getFesterPreisCent()).isEqualTo(100000);
         assertThatThrownBy(() -> s.setFesterPreisCent(-1)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> s.setFesterPreisCent(100001)).isInstanceOf(IllegalArgumentException.class);
     }
