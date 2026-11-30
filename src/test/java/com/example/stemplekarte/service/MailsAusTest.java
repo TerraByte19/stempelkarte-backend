@@ -180,9 +180,9 @@ class MailsAusTest {
 
     @Test
     void tarifStand_meldetDemDashboardObMailsAnSind() {
-        assertThat(TarifPruefung.stand(aus, 0).funktionen()).containsEntry("mails", false);
-        assertThat(TarifPruefung.stand(an, 0).funktionen()).containsEntry("mails", true);
+        assertThat(TarifPruefung.stand(aus, 0, 0).funktionen()).containsEntry("mails", false);
+        assertThat(TarifPruefung.stand(an, 0, 0).funktionen()).containsEntry("mails", true);
         // Der Tarif selbst aendert sich nicht.
-        assertThat(TarifPruefung.stand(aus, 0).funktionen()).containsEntry("newsletter", true);
+        assertThat(TarifPruefung.stand(aus, 0, 0).funktionen()).containsEntry("newsletter", true);
     }
 }

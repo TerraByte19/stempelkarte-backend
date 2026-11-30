@@ -356,14 +356,14 @@ class KampagnenServiceTest {
     }
 
     @Test
-    void faellig_aberInzwischenBasic_nichtGesendet() {
-        when(shop.getTarif()).thenReturn(com.example.stemplekarte.model.Tarif.BASIC);
+    void faellig_auchFruehererBasicLaden_wirdGesendet() {
+        when(shop.getTarif()).thenReturn(com.example.stemplekarte.model.Tarif.BASIC);   // ein Tarif
         basis(kundenkarte());
         Kampagne k = Kampagne.starte(shop, "Happy Hour", Zielgruppe.ALLE, 1, jetzt.minusSeconds(600), jetzt.minusSeconds(1));
         dienst.aktiviere(k, jetzt);
-        assertThat(k.getStatus()).isEqualTo(Kampagne.FERTIG);
-        assertThat(k.getEmpfaenger()).isZero();
-        verify(empfaengerRepo, never()).saveAll(any());
+        assertThat(k.laeuft()).isTrue();
+        assertThat(k.getEmpfaenger()).isEqualTo(1);
+        verify(empfaengerRepo).saveAll(any());
     }
 
     @Test

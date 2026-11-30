@@ -9,13 +9,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Sperre der Pro-Funktionen fuer Basic.
- *
- * Gesperrt wird nur, was der Laden NEU einschaltet oder verschickt.
- * Ausschalten, Loeschen und Ansehen geht immer, damit ein Laden nach dem
- * Wechsel auf Basic aufraeumen kann. Die Laeufer (Auto-Nachrichten,
- * Automationen, Geburtstag, geplante Kampagnen) ueberspringen Basic-Laeden;
- * nach einem Wechsel zurueck auf Pro laufen die Einstellungen weiter.
+ * Sperre nach der Gratis-Testphase. Tarif-Sperren gibt es nicht mehr (ein
+ * Tarif); pruefe(shop, f) prueft deshalb nur noch die Testphase. Die
+ * Ausnahme Gesperrt bleibt fuer den Handler, wird aber nicht mehr geworfen.
  */
 public final class TarifPruefung {
 
@@ -62,51 +58,64 @@ public final class TarifPruefung {
     public static final String TEST_VORBEI_TEXT =
             "Die Gratis-Testphase ist vorbei. Bitte melde dich bei Stampit, dann geht es sofort weiter.";
 
-    /** Null-sicher: ohne Testphase (bezahlt, Bestandsladen) nie vorbei. */
+    /**
+     * Null-sicher: ohne Testphase (bezahlt, Bestandsladen) nie vorbei.
+     * Gesperrt wird erst nach der Schonfrist (Shop.SCHONFRIST_TAGE).
+     */
     public static boolean testVorbei(Shop shop, Instant jetzt) {
-        Instant bis = shop.getTestBis();
+        Instant bis = shop.schonfristBis();
         return bis != null && !jetzt.isBefore(bis);
+    }
+
+    /** Testphase zu Ende, aber noch nichts gesperrt: roter Hinweis in der App. */
+    public static boolean inSchonfrist(Shop shop, Instant jetzt) {
+        Instant ende = shop.getTestBis();
+        return ende != null && !jetzt.isBefore(ende) && !testVorbei(shop, jetzt);
     }
 
     public static void pruefeTestphase(Shop shop) {
         if (testVorbei(shop, Instant.now())) throw new TestVorbei();
     }
 
-    /**
-     * Ohne Tarif (nur bei Test-Attrappen, echte Laeden haben immer einen) gilt
-     * alles als erlaubt. Nach der Testphase ist nichts erlaubt (die Laeufer
-     * ueberspringen den Laden).
-     */
+    /** Nach der Schonfrist ist nichts erlaubt (die Laeufer ueberspringen den Laden). */
     public static boolean darf(Shop shop, Tarif.Funktion f) {
-        if (testVorbei(shop, Instant.now())) return false;
-        Tarif t = shop.getTarif();
-        return t == null || t.erlaubt(f);
+        return !testVorbei(shop, Instant.now());
     }
 
     public static void pruefe(Shop shop, Tarif.Funktion f) {
         pruefeTestphase(shop);
-        if (!darf(shop, f)) throw new Gesperrt(f);
     }
 
     /**
-     * Fuer Dashboard und Profil. grenzeErreicht = Hinweis zeigen; es wird
-     * nichts gesperrt, neue Kunden melden sich weiter an.
+     * Fuer Dashboard und Profil. Die ersten sechs Felder sind fuer das alte
+     * Frontend geblieben (kundenGrenze immer null, grenzeErreicht immer
+     * false, funktionen alle true ausser dem Admin-Schalter mails).
+     * preisCent ist bei preisArt ANFRAGE null. testVorbei = gesperrt.
      */
-    /** funktionen: nur nach Tarif (nicht nach Testphase); testVorbei extra. */
     public record Stand(String tarif, Integer kundenGrenze, long kunden, boolean grenzeErreicht,
-                        Map<String, Boolean> funktionen, boolean testVorbei) {}
+                        Map<String, Boolean> funktionen, boolean testVorbei,
+                        long karten, int kartenGrenze, Integer preisCent, String preisArt,
+                        String preisHoeherAb, int weitereFilialen,
+                        boolean inSchonfrist, String schonfristBis) {}
 
-    public static Stand stand(Shop shop, long kunden) {
+    private static final java.time.ZoneId BERLIN = java.time.ZoneId.of("Europe/Berlin");
+
+    public static Stand stand(Shop shop, long kunden, long karten) {
+        Instant jetzt = Instant.now();
         Tarif t = shop.getTarif() != null ? shop.getTarif() : Tarif.STANDARD;
-        Integer grenze = t.kundenGrenze();
         Map<String, Boolean> funktionen = new LinkedHashMap<>();
         for (Tarif.Funktion f : Tarif.Funktion.values()) {
-            funktionen.put(f.name().toLowerCase(Locale.ROOT), t.erlaubt(f));
+            funktionen.put(f.name().toLowerCase(Locale.ROOT), true);
         }
         // Kein Tarif-Punkt, sondern der Schalter des Admins: false = alles
         // rund um E-Mail im Dashboard ausblenden (Newsletter, Mail-Hinweise).
         funktionen.put("mails", !shop.isMailsAus());
-        return new Stand(t.name(), grenze, kunden, grenze != null && kunden >= grenze, funktionen,
-                testVorbei(shop, Instant.now()));
+        Preis.Ergebnis preis = Preis.fuer(shop, java.time.LocalDate.now(BERLIN));
+        Instant schon = shop.schonfristBis();
+        return new Stand(t.name(), null, kunden, false, funktionen, testVorbei(shop, jetzt),
+                karten, Preis.KARTEN_GRENZE, preis.cent(), preis.art().name(),
+                shop.getPreisHoeherAb() != null ? shop.getPreisHoeherAb().toString() : null,
+                shop.getMaxOrte(), inSchonfrist(shop, jetzt),
+                schon != null ? schon.toString() : null);
     }
 }

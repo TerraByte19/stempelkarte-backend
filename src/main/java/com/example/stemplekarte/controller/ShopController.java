@@ -232,10 +232,13 @@ public class ShopController {
         map.put("tarif", shop.getTarif().name());
         // Tarif Kette: zaehlt der Hauptstandort als Filiale (sonst immer true).
         map.put("hauptIstFiliale", shop.isHauptIstFiliale());
-        // Testphase: null = keine, 0 = vorbei (nichts gesperrt, nur Hinweis).
+        // Testphase: testTage null = keine, 0 = zu Ende. Gesperrt ist erst testVorbei (nach der Schonfrist).
         map.put("testBis", shop.getTestBis() != null ? shop.getTestBis().toString() : null);
         map.put("testTage", shop.testTageUebrig(java.time.Instant.now()));
         map.put("testVorbei", com.example.stemplekarte.service.TarifPruefung.testVorbei(shop, java.time.Instant.now()));
+        // Schonfrist: Test vorbei, aber noch nichts gesperrt (7 Tage).
+        map.put("inSchonfrist", com.example.stemplekarte.service.TarifPruefung.inSchonfrist(shop, java.time.Instant.now()));
+        map.put("schonfristTage", shop.schonfristTageUebrig(java.time.Instant.now()));
         return map;
     }
 
@@ -248,14 +251,15 @@ public class ShopController {
         return Map.of("kioskSperreStunden", updated.getKioskSperreStunden());
     }
 
-    @Operation(summary = "Tarif, Kundengrenze und welche Funktionen enthalten sind",
-            description = "grenzeErreicht = Basic-Laden hat 100 Kunden oder mehr: nur ein Hinweis, "
-                    + "es wird nichts gesperrt. funktionen: false = ab Pro.")
+    @Operation(summary = "Preis, Kartenzahl und Testphase des Ladens",
+            description = "Ein Tarif mit allem. preisArt: KLEIN, GROSS, FILIALEN, FEST oder ANFRAGE "
+                    + "(dann preisCent = null). funktionen ist nur noch fuer alte App-Staende da.")
     @GetMapping("/tarif")
     public com.example.stemplekarte.service.TarifPruefung.Stand tarif(Authentication auth) {
         Shop shop = currentShop(auth);
         return com.example.stemplekarte.service.TarifPruefung.stand(shop,
-                customerCardRepo.countDistinctCustomersByShop(shop));
+                customerCardRepo.countDistinctCustomersByShop(shop),
+                customerCardRepo.countByCard_Shop(shop));
     }
 
     public record GeburtstagRequest(boolean enabled, String text) {}

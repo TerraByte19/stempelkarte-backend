@@ -73,10 +73,10 @@ class GeburtstagsgrussTest {
     }
 
     @Test
-    void basic_keinGruss() {
+    void basic_einTarif_gruss_kommtAuch() {
         when(shop.getTarif()).thenReturn(com.example.stemplekarte.model.Tarif.BASIC);
-        assertThat(dienst.lauf(um10)).isZero();
-        verify(kampagnen, never()).starte(any(), anyString(), anyString());
+        assertThat(dienst.lauf(um10)).isEqualTo(1);   // ein Tarif: auch ein frueherer Basic-Laden
+        verify(kampagnen).starte(eq(shop), eq("Alles Gute!"), eq("GEBURTSTAG_HEUTE"));
     }
 
     @Test

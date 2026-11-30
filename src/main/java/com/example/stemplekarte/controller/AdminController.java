@@ -576,12 +576,8 @@ public class AdminController {
     public record TarifRequest(String tarif) {}
 
     /**
-     * Tarif setzen: BASIC, PRO oder KETTE. Basic sperrt Kampagnen,
-     * Auto-Nachrichten, Automationen, Tagesangebot, Newsletter, API und
-     * Filialen (siehe model.Tarif). Einstellungen bleiben gespeichert und
-     * laufen nach einem Wechsel zurueck auf Pro weiter.
-     * hinweis: was sich fuer den Laden sofort aendert, damit der Admin nicht
-     * aus Versehen einer Filiale das Scannen nimmt.
+     * Schalter Kette: KETTE schaltet die Filial-Unterkonten frei, PRO schaltet
+     * sie ab. BASIC wird noch angenommen, verhaelt sich aber wie PRO (ein Tarif).
      */
     @PostMapping("/shops/{shopId}/tarif")
     public ResponseEntity<Map<String, Object>> setTarif(@PathVariable String shopId, @RequestBody TarifRequest req) {
@@ -597,10 +593,6 @@ public class AdminController {
         out.put("id", shop.getId());
         out.put("tarif", tarif.name());
         out.put("kundenGrenze", tarif.kundenGrenze());
-        if (tarif == com.example.stemplekarte.model.Tarif.BASIC && shop.getMaxOrte() > 0) {
-            out.put("hinweis", "Basic hat nur einen Standort: weitere Orte zählen nicht mehr, "
-                    + "Scans dort werden wie außerhalb des Ladens behandelt.");
-        }
         return ResponseEntity.ok(out);
     }
 

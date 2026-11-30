@@ -153,16 +153,12 @@ class AutoNachrichtenServiceTest {
     }
 
     @Test
-    void basic_einschaltenGesperrt_ausschaltenGeht_laeuferUeberspringt() {
+    void basic_einschalten_einTarif_basicDarfAuch() {
         when(shop.getTarif()).thenReturn(com.example.stemplekarte.model.Tarif.BASIC);
         when(autoRepo.findByShopAndTyp(shop, "WILLKOMMEN")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> dienst.einstellen("SHOP-1", AutoNachrichtTyp.WILLKOMMEN, true, ""))
-                .isInstanceOf(TarifPruefung.Gesperrt.class);
+        assertThat(dienst.einstellen("SHOP-1", AutoNachrichtTyp.WILLKOMMEN, true, "").aktiv()).isTrue();   // ein Tarif: auch ein frueherer Basic-Laden darf das
+        verify(autoRepo).save(any());
         assertThat(dienst.einstellen("SHOP-1", AutoNachrichtTyp.WILLKOMMEN, false, "").aktiv()).isFalse();
-
-        when(autoRepo.findAktive()).thenReturn(List.of(aktiv(AutoNachrichtTyp.ZWEITER_BESUCH, null)));
-        assertThat(dienst.lauf(um11)).isZero();
-        verify(kampagnen, never()).starte(any(), anyString(), anyString());
     }
 
     @Test
