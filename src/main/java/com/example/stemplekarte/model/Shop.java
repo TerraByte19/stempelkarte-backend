@@ -278,6 +278,18 @@ public class Shop {
     @Column(name = "paid_until")
     private java.time.LocalDate paidUntil;
 
+    // Ein Tarif (service.Preis): vom Admin fest eingetragener Monatspreis in
+    // Cent, netto. Null = die Rechnung gilt. Fuer Bestandslaeden, deren
+    // Preis bleibt.
+    @Column(name = "fester_preis_cent")
+    private Integer festerPreisCent;
+
+    // Ab diesem Tag gilt der hoehere Preis (mehr als 200 Kundenkarten).
+    // Setzt der PreisStufenService, faellt nie von selbst zurueck. Null =
+    // kleiner Preis.
+    @Column(name = "preis_hoeher_ab")
+    private java.time.LocalDate preisHoeherAb;
+
     @Column(name = "webhook_url", length = 500)
     private String webhookUrl;
 
@@ -691,7 +703,10 @@ public class Shop {
 
     // ── Testphase ───────────────────────────────────────────────────────
 
-    public static final int TEST_TAGE = 14;
+    public static final int TEST_TAGE = 30;
+
+    /** So lange laeuft nach dem Testende noch alles, bevor gesperrt wird. */
+    public static final int SCHONFRIST_TAGE = 7;
 
     public Instant getTestBis() { return testBis; }
 
@@ -718,6 +733,20 @@ public class Shop {
         return (int) Math.min(Integer.MAX_VALUE, (sek + 86_399) / 86_400);
     }
 
+    /** Ab hier sind Scanner und Nachrichten gesperrt. Null = keine Testphase. */
+    public Instant schonfristBis() {
+        return testBis == null ? null : testBis.plus(java.time.Duration.ofDays(SCHONFRIST_TAGE));
+    }
+
+    /** Angefangene Tage bis zur Sperre: 0 = gesperrt, null = keine Testphase. */
+    public Integer schonfristTageUebrig(Instant jetzt) {
+        Instant bis = schonfristBis();
+        if (bis == null) return null;
+        long sek = java.time.Duration.between(jetzt, bis).getSeconds();
+        if (sek <= 0) return 0;
+        return (int) Math.min(Integer.MAX_VALUE, (sek + 86_399) / 86_400);
+    }
+
     // ── Abo ─────────────────────────────────────────────────────────────
 
     public java.time.LocalDate getPaidUntil() { return paidUntil; }
@@ -725,6 +754,28 @@ public class Shop {
     /** Nur ueber AboService.verlaengern: dort wird gerechnet und die Zahlung gemerkt. */
     public void setPaidUntil(java.time.LocalDate bis) {
         this.paidUntil = bis;
+        this.updatedAt = Instant.now();
+    }
+
+    // ── Preis ───────────────────────────────────────────────────────────
+
+    public static final int FESTER_PREIS_MAX_CENT = 100_000;
+
+    public Integer getFesterPreisCent() { return festerPreisCent; }
+
+    /** Vom Admin. Null = Rechnung gilt wieder. */
+    public void setFesterPreisCent(Integer cent) {
+        if (cent != null && (cent < 0 || cent > FESTER_PREIS_MAX_CENT)) {
+            throw new IllegalArgumentException("Erlaubt sind 0 bis 1000 Euro");
+        }
+        this.festerPreisCent = cent;
+        this.updatedAt = Instant.now();
+    }
+
+    public java.time.LocalDate getPreisHoeherAb() { return preisHoeherAb; }
+
+    public void setPreisHoeherAb(java.time.LocalDate ab) {
+        this.preisHoeherAb = ab;
         this.updatedAt = Instant.now();
     }
 

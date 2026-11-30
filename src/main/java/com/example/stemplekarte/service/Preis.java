@@ -37,6 +37,12 @@ public final class Preis {
         return new Ergebnis(Art.KLEIN, KLEIN_CENT);
     }
 
+    public static Ergebnis fuer(com.example.stemplekarte.model.Shop shop, LocalDate heute) {
+        return monatsPreis(shop.getFesterPreisCent(),
+                shop.getTarif() == com.example.stemplekarte.model.Tarif.KETTE,
+                shop.getMaxOrte(), shop.getPreisHoeherAb(), heute);
+    }
+
     public static LocalDate ersterDesFolgemonats(LocalDate heute) {
         return heute.withDayOfMonth(1).plusMonths(1);
     }

@@ -23,10 +23,10 @@ class TestphaseTest {
     void tageZaehlen_angefangeneAufgerundet() {
         Shop s = Shop.create("a@b.de", "hash", "Laden", 3);
         s.setTestBis(jetzt.plus(Duration.ofDays(Shop.TEST_TAGE)));
-        assertThat(s.testTageUebrig(jetzt)).isEqualTo(14);
-        assertThat(s.testTageUebrig(jetzt.plusSeconds(1))).isEqualTo(14);
-        assertThat(s.testTageUebrig(jetzt.plus(Duration.ofDays(13)).plusSeconds(1))).isEqualTo(1);
-        assertThat(s.testTageUebrig(jetzt.plus(Duration.ofDays(14)))).isZero();
+        assertThat(s.testTageUebrig(jetzt)).isEqualTo(30);
+        assertThat(s.testTageUebrig(jetzt.plusSeconds(1))).isEqualTo(30);
+        assertThat(s.testTageUebrig(jetzt.plus(Duration.ofDays(29)).plusSeconds(1))).isEqualTo(1);
         assertThat(s.testTageUebrig(jetzt.plus(Duration.ofDays(30)))).isZero();
+        assertThat(s.testTageUebrig(jetzt.plus(Duration.ofDays(60)))).isZero();
     }
 }

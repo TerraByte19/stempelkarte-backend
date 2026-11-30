@@ -39,7 +39,7 @@ public class ShopService {
                 name,
                 maxTokens
         );
-        // Jeder neue Laden startet mit 14 Tagen gratis; der Admin markiert ihn
+        // Jeder neue Laden startet mit 30 Tagen gratis; der Admin markiert ihn
         // danach als bezahlt (testBis = null) oder verlaengert.
         shop.setTestBis(java.time.Instant.now().plus(java.time.Duration.ofDays(Shop.TEST_TAGE)));
         Shop saved = shopRepo.save(shop);
