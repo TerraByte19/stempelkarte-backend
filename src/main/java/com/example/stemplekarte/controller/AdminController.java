@@ -209,6 +209,14 @@ public class AdminController {
             map.put("apiFreigeschaltet", shop.isApiFreigeschaltet());
             map.put("tarif", shop.getTarif().name());
             map.put("kundenGrenze", shop.getTarif().kundenGrenze());
+            // Ein Tarif: Preis aus Kartenzahl und Filialen (service.Preis).
+            com.example.stemplekarte.service.Preis.Ergebnis preis = com.example.stemplekarte.service.Preis.fuer(
+                    shop, java.time.LocalDate.now(java.time.ZoneId.of("Europe/Berlin")));
+            map.put("karten", customerCardRepo.countByCard_Shop(shop));
+            map.put("preisCent", preis.cent());
+            map.put("preisArt", preis.art().name());
+            map.put("festerPreisCent", shop.getFesterPreisCent());
+            map.put("preisHoeherAb", shop.getPreisHoeherAb() != null ? shop.getPreisHoeherAb().toString() : null);
             map.put("testBis", shop.getTestBis() != null ? shop.getTestBis().toString() : null);
             map.put("testTage", shop.testTageUebrig(java.time.Instant.now()));
             map.put("demo", shop.isDemo());
@@ -641,6 +649,40 @@ public class AdminController {
         out.put("id", shop.getId());
         out.put("testBis", shop.getTestBis() != null ? shop.getTestBis().toString() : null);
         out.put("testTage", shop.testTageUebrig(jetzt));
+        return ResponseEntity.ok(out);
+    }
+
+    public record PreisRequest(Integer cent, Boolean hoeherAbLeeren) {}
+
+    /**
+     * Fester Monatspreis in Cent (netto) fuer diesen Laden; cent = null heisst:
+     * die Rechnung gilt wieder (29/49 Euro, Filialen). hoeherAbLeeren = true
+     * nimmt das Datum fuer den hoeheren Preis zurueck (z. B. nach einem
+     * Irrtum); der PreisStufenService setzt es wieder, solange der Laden
+     * ueber 200 Karten hat.
+     */
+    @PostMapping("/shops/{shopId}/preis")
+    public ResponseEntity<Map<String, Object>> setPreis(@PathVariable String shopId, @RequestBody PreisRequest req) {
+        Shop shop = shopRepo.findById(shopId).orElse(null);
+        if (shop == null) {
+            return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
+        }
+        try {
+            shop.setFesterPreisCent(req.cent());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+        if (Boolean.TRUE.equals(req.hoeherAbLeeren())) shop.setPreisHoeherAb(null);
+        shopRepo.save(shop);
+        log.info("[ADMIN] Preis laden={} festCent={} hoeherAbLeeren={}", shop.getId(), req.cent(), req.hoeherAbLeeren());
+        com.example.stemplekarte.service.Preis.Ergebnis preis = com.example.stemplekarte.service.Preis.fuer(
+                shop, java.time.LocalDate.now(java.time.ZoneId.of("Europe/Berlin")));
+        Map<String, Object> out = new HashMap<>();
+        out.put("id", shop.getId());
+        out.put("festerPreisCent", shop.getFesterPreisCent());
+        out.put("preisHoeherAb", shop.getPreisHoeherAb() != null ? shop.getPreisHoeherAb().toString() : null);
+        out.put("preisCent", preis.cent());
+        out.put("preisArt", preis.art().name());
         return ResponseEntity.ok(out);
     }
 
