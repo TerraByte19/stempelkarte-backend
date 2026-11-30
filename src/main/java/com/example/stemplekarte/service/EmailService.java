@@ -312,6 +312,27 @@ public class EmailService {
         return send(shop.getEmail(), "Stampit", null, betreff, html);
     }
 
+    /**
+     * Mehr als Preis.KARTEN_GRENZE Kundenkarten: ab dem Datum gilt der
+     * hoehere Preis. Geht nur an zahlende Laeden (PreisStufenService).
+     */
+    public boolean sendPreisStufeMail(Shop shop, java.time.LocalDate ab, long karten, String profilUrl) {
+        String datum = ab.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"));
+        String gross = com.example.stemplekarte.service.Preis.euro(com.example.stemplekarte.service.Preis.GROSS_CENT);
+        String ueberschrift = "Glückwunsch: über "
+                + com.example.stemplekarte.service.Preis.KARTEN_GRENZE + " Kundenkarten";
+        String text = "Hallo " + esc(shop.getName()) + ",<br><br>"
+                + "dein Laden hat jetzt <b>" + karten + " Kundenkarten</b>. "
+                + "Ab dem <b>" + datum + "</b> kostet Stampit deshalb <b>" + gross + " im Monat</b> zzgl. MwSt.<br><br>"
+                + "Es ändert sich sonst nichts: alle Funktionen bleiben, neue Kunden melden sich weiter an. "
+                + "Wenn du Fragen hast, antworte einfach auf diese Mail oder schreib uns.";
+        String html = seite(Texts.STANDARD, null, ueberschrift,
+                textBlock(ueberschrift, text) + knopfBlock("Deinen Preis ansehen", profilUrl, STAMPIT_FARBE),
+                null);
+        return send(shop.getEmail(), "Stampit", null,
+                "Ab " + datum + ": " + gross + " im Monat – Stampit", html);
+    }
+
     // ── intern ────────────────────────────────────────────────────────────
 
     /**
