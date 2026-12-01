@@ -322,6 +322,12 @@ public class Shop {
     @Column(name = "zahlung_sperr_grund", length = 12)
     private String zahlungSperrGrund;
 
+    // Der Inhaber hat "Konto loeschen" bestaetigt. Ab da gesperrt (Grund
+    // LOESCHUNG), nach LOESCH_FRIST_TAGE loescht LoeschAufraeumer den Laden.
+    // Null = keine Loeschung beantragt.
+    @Column(name = "loeschung_beantragt_am")
+    private Instant loeschungBeantragtAm;
+
     @Column(name = "webhook_url", length = 500)
     private String webhookUrl;
 
@@ -837,6 +843,8 @@ public class Shop {
 
     public static final String SPERRE_AUSFALL = "AUSFALL";
     public static final String SPERRE_ENDE = "ENDE";
+    public static final String SPERRE_LOESCHUNG = "LOESCHUNG";
+    public static final int LOESCH_FRIST_TAGE = 30;
 
     public Instant getZahlungGesperrtAb() { return zahlungGesperrtAb; }
     public String getZahlungSperrGrund() { return zahlungSperrGrund; }
@@ -844,18 +852,46 @@ public class Shop {
     /**
      * Frist setzen, den Grund laesst das stehen. Null loescht beides - so
      * hebt der Admin (Testphase, Verlaengerung) jede Sperre ganz auf.
+     * Ausnahme: waehrend einer Loeschung aendert hier nichts die Sperre,
+     * sonst hoebe eine Stripe-Meldung oder ein Admin-Knopf sie auf.
      */
     public void setZahlungGesperrtAb(Instant ab) {
+        if (loeschungBeantragtAm != null) return;
         this.zahlungGesperrtAb = ab;
         if (ab == null) this.zahlungSperrGrund = null;
         this.updatedAt = Instant.now();
     }
 
-    /** Frist mit Grund (SPERRE_AUSFALL, SPERRE_ENDE). */
+    /** Frist mit Grund (SPERRE_AUSFALL, SPERRE_ENDE). Waehrend einer Loeschung wirkungslos. */
     public void setZahlungGesperrtAb(Instant ab, String grund) {
+        if (loeschungBeantragtAm != null) return;
         this.zahlungGesperrtAb = ab;
         this.zahlungSperrGrund = ab == null ? null : grund;
         this.updatedAt = Instant.now();
+    }
+
+    public Instant getLoeschungBeantragtAm() { return loeschungBeantragtAm; }
+
+    /** Konto loeschen: sofort sperren. Nur ueber KontoLoeschung. */
+    public void loeschungBeantragen(Instant jetzt) {
+        this.loeschungBeantragtAm = jetzt;
+        this.zahlungGesperrtAb = jetzt;
+        this.zahlungSperrGrund = SPERRE_LOESCHUNG;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Admin nimmt die Loeschung zurueck: Feld, Sperre und Grund weg. Das Abo bleibt gekuendigt. */
+    public void loeschungZuruecknehmen() {
+        this.loeschungBeantragtAm = null;
+        this.zahlungGesperrtAb = null;
+        this.zahlungSperrGrund = null;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Tag der endgueltigen Loeschung, null = keine beantragt. */
+    public Instant loeschungAm() {
+        return loeschungBeantragtAm == null ? null
+                : loeschungBeantragtAm.plus(java.time.Duration.ofDays(LOESCH_FRIST_TAGE));
     }
 
     /** Gesperrt, weil Geld fehlt: faellt erst mit einer bezahlten Rechnung ueber 0 Euro. */

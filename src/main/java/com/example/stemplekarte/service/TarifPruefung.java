@@ -48,12 +48,20 @@ public final class TarifPruefung {
 
     public static final String GRUND_TEST = "TEST";
     public static final String GRUND_ZAHLUNG = "ZAHLUNG";
+    public static final String GRUND_LOESCHUNG = "LOESCHUNG";
+
+    /** Der Laden hat sein Konto geloescht; bis zur endgueltigen Loeschung ist alles gesperrt. */
+    public static final String LOESCHUNG_TEXT =
+            "Dieses Konto wird gelöscht. Bitte wende dich an Stampit, wenn das ein Versehen war.";
 
     /**
-     * Warum die Frist laeuft oder gesperrt ist: TEST (Gratis-Monat vorbei)
-     * oder ZAHLUNG (Abbuchung fehlgeschlagen, Abo beendet). Null = keine Frist.
+     * Warum die Frist laeuft oder gesperrt ist: TEST (Gratis-Monat vorbei),
+     * ZAHLUNG (Abbuchung fehlgeschlagen, Abo beendet) oder LOESCHUNG (Konto
+     * geloescht). Null = keine Frist.
      */
     public static String sperrGrund(Shop shop) {
+        // Vorrang: sonst hiesse der Grund TEST, wenn die Testphase frueher endete.
+        if (shop.getLoeschungBeantragtAm() != null) return GRUND_LOESCHUNG;
         Instant zahlung = shop.getZahlungGesperrtAb();
         Instant gesamt = shop.schonfristBis();
         if (gesamt == null) return null;
@@ -99,7 +107,9 @@ public final class TarifPruefung {
 
     public static void pruefeTestphase(Shop shop) {
         if (!testVorbei(shop, Instant.now())) return;
-        throw GRUND_ZAHLUNG.equals(sperrGrund(shop)) ? new TestVorbei(ZAHLUNG_OFFEN_TEXT) : new TestVorbei();
+        String grund = sperrGrund(shop);
+        if (GRUND_LOESCHUNG.equals(grund)) throw new TestVorbei(LOESCHUNG_TEXT);
+        throw GRUND_ZAHLUNG.equals(grund) ? new TestVorbei(ZAHLUNG_OFFEN_TEXT) : new TestVorbei();
     }
 
     /** Nach der Schonfrist ist nichts erlaubt (die Laeufer ueberspringen den Laden). */

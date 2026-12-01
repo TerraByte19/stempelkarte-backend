@@ -94,6 +94,8 @@ public class ZahlungService {
 
     /** Der Laden kann seine Zahlung selbst einrichten. */
     public boolean moeglich(Shop shop) {
+        // Konto wird geloescht: keine Bezahlseite mehr (checkout gibt dann 409).
+        if (shop.getLoeschungBeantragtAm() != null) return false;
         if (!api.bereit()) return false;
         if (!api.live() && !testLaeden.contains(shop.getId())) return false;
         Preis.Art art = Preis.fuer(shop).art();
