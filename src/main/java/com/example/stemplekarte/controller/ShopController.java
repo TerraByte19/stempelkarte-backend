@@ -252,7 +252,7 @@ public class ShopController {
     }
 
     @Operation(summary = "Preis, Kartenzahl und Testphase des Ladens",
-            description = "Ein Tarif mit allem. preisArt: KLEIN, GROSS, FILIALEN, FEST oder ANFRAGE "
+            description = "Ein Tarif mit allem. preisArt: NORMAL, FILIALEN, FEST oder ANFRAGE "
                     + "(dann preisCent = null). funktionen ist nur noch fuer alte App-Staende da.")
     @GetMapping("/tarif")
     public com.example.stemplekarte.service.TarifPruefung.Stand tarif(Authentication auth) {

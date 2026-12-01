@@ -44,15 +44,9 @@ public class TestphaseErinnerungService {
         };
     }
 
-    /**
-     * "29 € im Monat"; leer, wenn es keinen Listenpreis gibt (auf Anfrage).
-     * Gerechnet wird zum spaeteren von heute und preisHoeherAb: die Mail
-     * nennt den Preis, der nach der Testphase wirklich gilt.
-     */
-    static String preisText(Shop shop, java.time.LocalDate heute) {
-        java.time.LocalDate ab = shop.getPreisHoeherAb();
-        java.time.LocalDate stichtag = ab != null && ab.isAfter(heute) ? ab : heute;
-        Preis.Ergebnis p = Preis.fuer(shop, stichtag);
+    /** "39 € im Monat"; leer, wenn es keinen Listenpreis gibt (auf Anfrage). */
+    static String preisText(Shop shop) {
+        Preis.Ergebnis p = Preis.fuer(shop);
         return p.cent() == null ? "" : Preis.euro(p.cent()) + " im Monat";
     }
 
@@ -82,7 +76,6 @@ public class TestphaseErinnerungService {
     public int lauf(Instant jetzt) {
         int stunde = jetzt.atZone(BERLIN).getHour();
         if (stunde < 9 || stunde >= 20) return 0;
-        java.time.LocalDate heute = jetzt.atZone(BERLIN).toLocalDate();
         int gesendet = 0;
         for (Shop shop : shopRepo.findByTestBisNotNull()) {
             if (!shop.isActive() || shop.getEmail() == null || shop.getEmail().isBlank()) continue;
@@ -104,7 +97,7 @@ public class TestphaseErinnerungService {
                 continue;
             }
             if (rang(shop.getTestMailStufe()) >= rang(ziel)) continue;
-            if (emailService.sendTestphaseMail(shop, shop.getTestBis(), art, preisText(shop, heute), dashboardUrl)) {
+            if (emailService.sendTestphaseMail(shop, shop.getTestBis(), art, preisText(shop), dashboardUrl)) {
                 shop.setTestMailStufe(ziel);
                 shopRepo.save(shop);
                 gesendet++;

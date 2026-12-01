@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,18 +33,15 @@ class FesterPreisTest {
     }
 
     @Test
-    void preisFuerLaden_nimmtFestenPreisFilialenKetteUndDatum() {
-        LocalDate heute = LocalDate.of(2026, 11, 29);
+    void preisFuerLaden_nimmtFestenPreisFilialenUndKette() {
         Shop s = laden();
-        assertThat(Preis.fuer(s, heute).cent()).isEqualTo(2900);
-        s.setPreisHoeherAb(LocalDate.of(2026, 11, 1));
-        assertThat(Preis.fuer(s, heute).cent()).isEqualTo(4900);
+        assertThat(Preis.fuer(s).cent()).isEqualTo(3900);
         s.setMaxOrte(1);
-        assertThat(Preis.fuer(s, heute).cent()).isEqualTo(7800);
+        assertThat(Preis.fuer(s).cent()).isEqualTo(6800);
         s.setTarif(Tarif.KETTE);
-        assertThat(Preis.fuer(s, heute).art()).isEqualTo(Preis.Art.ANFRAGE);
+        assertThat(Preis.fuer(s).art()).isEqualTo(Preis.Art.ANFRAGE);
         s.setFesterPreisCent(12000);
-        assertThat(Preis.fuer(s, heute).cent()).isEqualTo(12000);
+        assertThat(Preis.fuer(s).cent()).isEqualTo(12000);
     }
 
     @Test

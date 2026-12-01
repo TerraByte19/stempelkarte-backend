@@ -94,11 +94,8 @@ public final class TarifPruefung {
      */
     public record Stand(String tarif, Integer kundenGrenze, long kunden, boolean grenzeErreicht,
                         Map<String, Boolean> funktionen, boolean testVorbei,
-                        long karten, int kartenGrenze, Integer preisCent, String preisArt,
-                        String preisHoeherAb, int weitereFilialen,
+                        long karten, Integer preisCent, String preisArt, int weitereFilialen,
                         boolean inSchonfrist, String schonfristBis) {}
-
-    private static final java.time.ZoneId BERLIN = java.time.ZoneId.of("Europe/Berlin");
 
     public static Stand stand(Shop shop, long kunden, long karten) {
         Instant jetzt = Instant.now();
@@ -110,11 +107,10 @@ public final class TarifPruefung {
         // Kein Tarif-Punkt, sondern der Schalter des Admins: false = alles
         // rund um E-Mail im Dashboard ausblenden (Newsletter, Mail-Hinweise).
         funktionen.put("mails", !shop.isMailsAus());
-        Preis.Ergebnis preis = Preis.fuer(shop, java.time.LocalDate.now(BERLIN));
+        Preis.Ergebnis preis = Preis.fuer(shop);
         Instant schon = shop.schonfristBis();
         return new Stand(t.name(), null, kunden, false, funktionen, testVorbei(shop, jetzt),
-                karten, Preis.KARTEN_GRENZE, preis.cent(), preis.art().name(),
-                shop.getPreisHoeherAb() != null ? shop.getPreisHoeherAb().toString() : null,
+                karten, preis.cent(), preis.art().name(),
                 shop.getMaxOrte(), inSchonfrist(shop, jetzt),
                 schon != null ? schon.toString() : null);
     }

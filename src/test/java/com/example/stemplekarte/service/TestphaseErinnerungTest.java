@@ -55,18 +55,18 @@ class TestphaseErinnerungTest {
         String url = "https://app.example.de/dashboard";
 
         assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.WOCHE, "29 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.WOCHE, "39 € im Monat", url);
         assertThat(dienst.lauf(MITTAG.plus(Duration.ofHours(1)))).isZero();
 
         assertThat(dienst.lauf(MITTAG.plus(Duration.ofDays(6)))).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.MORGEN, "29 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.MORGEN, "39 € im Monat", url);
 
         assertThat(dienst.lauf(bis.plus(Duration.ofHours(1)))).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.VORBEI, "29 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.VORBEI, "39 € im Monat", url);
         assertThat(dienst.lauf(bis.plus(Duration.ofDays(3)))).isZero();
 
         assertThat(dienst.lauf(bis.plus(Duration.ofDays(7)).plus(Duration.ofHours(1)))).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.GESPERRT, "29 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.GESPERRT, "39 € im Monat", url);
         assertThat(dienst.lauf(bis.plus(Duration.ofDays(9)))).isZero();
         verify(mail, times(4)).sendTestphaseMail(any(), any(), any(), anyString(), anyString());
     }
@@ -95,30 +95,11 @@ class TestphaseErinnerungTest {
 
     @Test
     void preisText_nachArt() {
-        java.time.LocalDate heute = java.time.LocalDate.of(2026, 11, 29);
-        assertThat(TestphaseErinnerungService.preisText(shop, heute)).isEqualTo("29 € im Monat");
+        assertThat(TestphaseErinnerungService.preisText(shop)).isEqualTo("39 € im Monat");
         shop.setMaxOrte(1);
-        assertThat(TestphaseErinnerungService.preisText(shop, heute)).isEqualTo("78 € im Monat");
+        assertThat(TestphaseErinnerungService.preisText(shop)).isEqualTo("68 € im Monat");
         shop.setMaxOrte(2);
-        assertThat(TestphaseErinnerungService.preisText(shop, heute)).isEqualTo("");
-    }
-
-    @Test
-    void preisText_nenntDenPreisDerDanachGilt_auchWennDasDatumNochInDerZukunftLiegt() {
-        java.time.LocalDate heute = java.time.LocalDate.of(2026, 11, 29);
-        shop.setPreisHoeherAb(java.time.LocalDate.of(2026, 12, 1));
-        assertThat(TestphaseErinnerungService.preisText(shop, heute)).isEqualTo("49 € im Monat");
-        shop.setPreisHoeherAb(java.time.LocalDate.of(2026, 11, 1));
-        assertThat(TestphaseErinnerungService.preisText(shop, heute)).isEqualTo("49 € im Monat");
-    }
-
-    @Test
-    void testMail_mitVorgemerktemHoeherenPreis_nenntDie49Euro() {
-        Instant bis = MITTAG.plus(Duration.ofDays(7));
-        shop.setTestBis(bis);
-        shop.setPreisHoeherAb(java.time.LocalDate.of(2026, 12, 1));
-        assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.WOCHE, "49 € im Monat", "https://app.example.de/dashboard");
+        assertThat(TestphaseErinnerungService.preisText(shop)).isEqualTo("");
     }
 
     @Test

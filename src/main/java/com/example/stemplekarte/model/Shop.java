@@ -285,12 +285,6 @@ public class Shop {
     @Column(name = "fester_preis_cent")
     private Integer festerPreisCent;
 
-    // Ab diesem Tag gilt der hoehere Preis (mehr als 200 Kundenkarten).
-    // Setzt der PreisStufenService, faellt nie von selbst zurueck. Null =
-    // kleiner Preis.
-    @Column(name = "preis_hoeher_ab")
-    private java.time.LocalDate preisHoeherAb;
-
     @Column(name = "webhook_url", length = 500)
     private String webhookUrl;
 
@@ -770,13 +764,6 @@ public class Shop {
             throw new IllegalArgumentException("Erlaubt sind 0 bis 1000 Euro");
         }
         this.festerPreisCent = cent;
-        this.updatedAt = Instant.now();
-    }
-
-    public java.time.LocalDate getPreisHoeherAb() { return preisHoeherAb; }
-
-    public void setPreisHoeherAb(java.time.LocalDate ab) {
-        this.preisHoeherAb = ab;
         this.updatedAt = Instant.now();
     }
 
