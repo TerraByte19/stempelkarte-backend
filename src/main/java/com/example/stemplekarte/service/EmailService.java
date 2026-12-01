@@ -407,18 +407,38 @@ public class EmailService {
         return send(ziel, "Stampit", null, betreff, html);
     }
 
+    /** Was beim Antrag "Konto loeschen" mit dem Stripe-Abo geschah. */
+    public enum AboBeiLoeschung {
+        /** Kein laufendes Abo (Ueberweisung, Testphase, laengst beendet). */
+        KEINS,
+        /** Bei Stripe sofort beendet. */
+        GEKUENDIGT,
+        /** Stripe hat abgelehnt oder war nicht erreichbar: Betreiber kuendigt von Hand. */
+        FEHLGESCHLAGEN
+    }
+
     /**
      * Bestaetigung an den Laden nach "Konto loeschen". datum = Tag der
      * endgueltigen Loeschung (TT.MM.JJJJ). Bis dahin nimmt der Betreiber
      * sie auf Zuruf im Admin-Panel zurueck.
+     *
+     * abo: frueher stand hier immer "Dein Abo ist gekündigt" - auch wenn
+     * Stripe die Kuendigung abgelehnt hatte und weiter abbuchte. Der Satz
+     * steht deshalb nur noch, wenn er stimmt.
      */
-    public boolean sendLoeschungMail(String an, String ladenName, String datum) {
+    public boolean sendLoeschungMail(String an, String ladenName, String datum, AboBeiLoeschung abo) {
         if (an == null || an.isBlank()) return false;
         String ueberschrift = "Dein Konto wird gelöscht";
+        String aboSatz = switch (abo == null ? AboBeiLoeschung.KEINS : abo) {
+            case GEKUENDIGT -> "Dein Abo ist gekündigt, es wird nichts mehr abgebucht.";
+            case FEHLGESCHLAGEN -> "Dein Abo konnten wir nicht automatisch kündigen. "
+                    + "Wir kümmern uns von Hand um die Kündigung.";
+            case KEINS -> "";
+        };
         String text = "Hallo " + esc(ladenName) + ",<br><br>"
                 + "wir haben deinen Wunsch erhalten, dein Stampit-Konto zu löschen. "
-                + "Scanner und Nachrichten sind ab sofort gesperrt, deine Kunden können keine Stempel mehr sammeln. "
-                + "Dein Abo ist gekündigt, es wird nichts mehr abgebucht.<br><br>"
+                + "Scanner und Nachrichten sind ab sofort gesperrt, deine Kunden können keine Stempel mehr sammeln."
+                + (aboSatz.isEmpty() ? "" : " " + aboSatz) + "<br><br>"
                 + "Am <b>" + esc(datum) + "</b> löschen wir deinen Laden mit allen Karten, Kunden und Stempeln endgültig.<br><br>"
                 + "War das ein Versehen? Bis dahin können wir die Löschung rückgängig machen. "
                 + "Antworte einfach auf diese Mail oder schreib an info@stampit-app.de.";

@@ -93,9 +93,13 @@ class ZahlungTest {
             };
         }
 
+        /** Gesetzt: jedes DELETE scheitert damit (Kuendigung abgelehnt). */
+        StripeFehler deleteFehler = null;
+
         @Override
         public JsonNode delete(String pfad) {
             aufrufe.add(new Aufruf("DELETE", pfad, Map.of()));
+            if (deleteFehler != null) throw deleteFehler;
             return node("{\"deleted\":true}");
         }
 

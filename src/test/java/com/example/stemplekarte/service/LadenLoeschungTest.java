@@ -100,6 +100,42 @@ class LadenLoeschungTest {
                 .andExpect(status().isNotFound());
     }
 
+    /**
+     * Aufraeumer-Rennen: der Admin nimmt die Loeschung zurueck, waehrend der
+     * Lauf um 03:30 seine Liste schon geladen hat. Frueher war der Laden dann
+     * trotzdem weg; jetzt prueft die Loesch-Transaktion den frischen Stand.
+     */
+    @Test
+    void wennFaellig_loeschtNurBeiStehendemAntragVorDerGrenze() {
+        Instant jetzt = Instant.parse("2026-12-01T10:00:00Z");
+        Instant grenze = jetzt.minus(Duration.ofDays(Shop.LOESCH_FRIST_TAGE));
+
+        Shop faellig = laden("Faellig");
+        faellig.loeschungBeantragen(jetzt.minus(Duration.ofDays(31)));
+        shops.save(faellig);
+
+        Shop zurueck = laden("Zurueck");
+        zurueck.loeschungBeantragen(jetzt.minus(Duration.ofDays(31)));
+        shops.save(zurueck);
+        // Admin nimmt zurueck, nachdem der Aufraeumer seine Liste geladen hat.
+        Shop zurueckFrisch = shops.findById(zurueck.getId()).orElseThrow();
+        zurueckFrisch.loeschungZuruecknehmen();
+        shops.save(zurueckFrisch);
+
+        Shop jung = laden("Jung");
+        jung.loeschungBeantragen(jetzt.minus(Duration.ofDays(29)));
+        shops.save(jung);
+
+        assertThat(loeschung.loeschenWennFaellig(faellig.getId(), grenze)).isTrue();
+        assertThat(loeschung.loeschenWennFaellig(zurueck.getId(), grenze)).isFalse();
+        assertThat(loeschung.loeschenWennFaellig(jung.getId(), grenze)).isFalse();
+        assertThat(loeschung.loeschenWennFaellig("gibt-es-nicht", grenze)).isFalse();
+
+        assertThat(shops.findById(faellig.getId())).isEmpty();
+        assertThat(shops.findById(zurueck.getId())).isPresent();
+        assertThat(shops.findById(jung.getId())).isPresent();
+    }
+
     @Test
     void abfrageFuerAufraeumer_nimmtNurAntraegeVorDerGrenze() {
         Instant jetzt = Instant.parse("2026-12-01T10:00:00Z");

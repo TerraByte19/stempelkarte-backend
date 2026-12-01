@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -71,6 +72,7 @@ class KontoLoeschenTest {
     void vorher() {
         stripe.aufrufe.clear();
         stripe.live = true;
+        stripe.deleteFehler = null;
         clearInvocations(mail);
     }
 
@@ -106,7 +108,8 @@ class KontoLoeschenTest {
         assertThat(TarifPruefung.testVorbei(f, Instant.now())).isTrue();
         assertThat(stripe.letzter("DELETE", "/v1/subscriptions/sub_" + s.getId())).isNotNull();
         assertThat(f.getStripeStatus()).isEqualTo("canceled");
-        verify(mail).sendLoeschungMail(eq(s.getEmail()), eq("Café Test"), anyString());
+        verify(mail).sendLoeschungMail(eq(s.getEmail()), eq("Café Test"), anyString(),
+                eq(EmailService.AboBeiLoeschung.GEKUENDIGT));
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
     }
 
@@ -116,6 +119,29 @@ class KontoLoeschenTest {
         mockMvc.perform(loeschen(JA).header("Authorization", inhaber(s))).andExpect(status().isOk());
         assertThat(stripe.aufrufe).noneMatch(a -> a.methode().equals("DELETE"));
         assertThat(frisch(s).getLoeschungBeantragtAm()).isNotNull();
+        verify(mail).sendLoeschungMail(eq(s.getEmail()), anyString(), anyString(),
+                eq(EmailService.AboBeiLoeschung.KEINS));
+    }
+
+    /**
+     * Stripe lehnt die Kuendigung ab: die Mail an den Laden darf nicht
+     * "gekündigt" sagen, der Betreiber bekommt den Auftrag, von Hand zu
+     * kuendigen, und das Abo gilt weiter als laufend (der Aufraeumer
+     * versucht es vor dem endgueltigen Loeschen noch einmal).
+     */
+    @Test
+    void kuendigungScheitert_mailSagtDieWahrheit() throws Exception {
+        Shop s = mitAbo();
+        stripe.deleteFehler = new StripeFehler(500, "api_error", "kaputt");
+        mockMvc.perform(loeschen(JA).header("Authorization", inhaber(s))).andExpect(status().isOk());
+
+        Shop f = frisch(s);
+        assertThat(f.getLoeschungBeantragtAm()).isNotNull();
+        assertThat(f.hatLaufendesAbo()).isTrue();
+        verify(mail).sendLoeschungMail(eq(s.getEmail()), anyString(), anyString(),
+                eq(EmailService.AboBeiLoeschung.FEHLGESCHLAGEN));
+        verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(),
+                org.mockito.ArgumentMatchers.contains("von Hand kündigen"));
     }
 
     @Test
@@ -126,7 +152,7 @@ class KontoLoeschenTest {
         String zweit = mockMvc.perform(loeschen(JA).header("Authorization", inhaber(s)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(zweit).isEqualTo(erst);
-        verify(mail, times(1)).sendLoeschungMail(anyString(), anyString(), anyString());
+        verify(mail, times(1)).sendLoeschungMail(anyString(), anyString(), anyString(), any());
     }
 
     @Test

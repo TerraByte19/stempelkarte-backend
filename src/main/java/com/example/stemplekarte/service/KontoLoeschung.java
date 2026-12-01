@@ -72,7 +72,10 @@ public class KontoLoeschung {
         if (abo != null && gekuendigt) aboAlsBeendetMerken(shopId, abo);
         String datum = DATUM.format(shop.loeschungAm());
 
-        mail.sendLoeschungMail(shop.getEmail(), shop.getName(), datum);
+        mail.sendLoeschungMail(shop.getEmail(), shop.getName(), datum,
+                abo == null ? EmailService.AboBeiLoeschung.KEINS
+                        : gekuendigt ? EmailService.AboBeiLoeschung.GEKUENDIGT
+                        : EmailService.AboBeiLoeschung.FEHLGESCHLAGEN);
         mail.sendBetreiberHinweis(betreiberMail, "Laden löscht sein Konto: " + shop.getName(),
                 "Laden " + shop.getName() + " (" + shop.getId() + ", " + shop.getEmail() + ") hat "
                         + "\"Konto löschen\" bestätigt. Endgültig gelöscht wird am " + datum + ". "

@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,7 +101,32 @@ public class LadenLoeschung {
     public String loeschen(String shopId) {
         Shop shop = shopRepo.findById(shopId)
                 .orElseThrow(() -> new NoSuchElementException("Laden nicht gefunden: " + shopId));
+        allesLoeschen(shop);
+        return shop.getName();
+    }
 
+    /**
+     * LoeschAufraeumer: loescht nur, wenn der Antrag noch steht und vor der
+     * Grenze liegt. Der Aufraeumer laedt seine Liste einmal am Anfang; nimmt
+     * der Admin waehrend des Laufs (03:30) eine Loeschung zurueck, war der
+     * Laden vorher trotzdem weg. Mit Zeilensperre wie zuruecknehmen, damit
+     * beide nacheinander laufen und hier der frische Stand gilt.
+     * Rueckgabe: true = geloescht, false = nicht (mehr) faellig, nichts getan.
+     */
+    @Transactional
+    public boolean loeschenWennFaellig(String shopId, Instant grenze) {
+        Shop shop = shopRepo.ladeMitSperre(shopId).orElse(null);
+        if (shop == null || shop.getLoeschungBeantragtAm() == null
+                || !shop.getLoeschungBeantragtAm().isBefore(grenze)) {
+            log.info("Laden {} nicht mehr zur Loeschung faellig, bleibt", shopId);
+            return false;
+        }
+        allesLoeschen(shop);
+        return true;
+    }
+
+    private void allesLoeschen(Shop shop) {
+        String shopId = shop.getId();
         // Kunden merken: wer danach bei keinem Laden mehr eine Karte hat,
         // wird mitgeloescht (sonst bleiben Name und Mail ohne Zweck liegen).
         Map<String, Customer> kunden = new LinkedHashMap<>();
@@ -153,6 +179,5 @@ public class LadenLoeschung {
 
         shopRepo.delete(shop);
         log.info("Laden {} ({}) vollstaendig geloescht", shop.getName(), shopId);
-        return shop.getName();
     }
 }
