@@ -259,7 +259,8 @@ public class EmailService {
     public enum TestMail { WOCHE, MORGEN, VORBEI, GESPERRT }
 
     /**
-     * preisText: z. B. "49 € im Monat"; leer = kein Listenpreis (auf Anfrage).
+     * preisText: z. B. "49 € im Monat" (netto, die Mail haengt "zzgl. MwSt." an);
+     * leer = kein Listenpreis (auf Anfrage).
      * bis = Ende der Testphase. Gesperrt wird Shop.SCHONFRIST_TAGE spaeter.
      * Nicht @Async: der Laeufer merkt sich nur eine Mail, die wirklich rausging.
      */
@@ -281,7 +282,7 @@ public class EmailService {
         String hallo = "Hallo " + esc(shop.getName()) + ",<br><br>";
         String preis = preisText == null || preisText.isBlank()
                 ? "Wir melden uns mit einem Angebot für deinen Laden."
-                : "Danach kostet Stampit <b>" + esc(preisText) + "</b> zzgl. MwSt., alle Funktionen inklusive.";
+                : "Danach kostet Stampit <b>" + esc(preisText) + "</b> netto zzgl. 19 % MwSt., alle Funktionen inklusive.";
         String bleibt = "<b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b> ";
         String melden = zahlungMoeglich
                 ? "Richte jetzt in der App unter „Dein Preis“ deine Zahlung ein, dann läuft alles ohne Pause weiter. "
@@ -340,7 +341,10 @@ public class EmailService {
     public boolean sendZahlungMail(String an, String ladenName, ZahlungMail art, String datum, String dashboardUrl) {
         if (an == null || an.isBlank()) return false;
         String hallo = "Hallo " + esc(ladenName) + ",<br><br>";
-        String rechnung = "Die Rechnung bekommst du jedes Mal per Mail von unserem Zahlungsdienst Stripe.";
+        // Preise sind netto: die Abbuchung ist der Betrag zzgl. MwSt., die
+        // Rechnung weist sie aus (Steuersatz STRIPE_TAX_RATE im ZahlungService).
+        String rechnung = "Die Rechnung mit ausgewiesener MwSt. bekommst du jedes Mal per Mail "
+                + "von unserem Zahlungsdienst Stripe.";
         String betreff;
         String ueberschrift;
         String text;

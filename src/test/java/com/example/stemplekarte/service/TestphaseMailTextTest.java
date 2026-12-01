@@ -14,7 +14,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Die Texte der Testphasen-Mails: Sperrdatum und Satz ohne Listenpreis. */
+/**
+ * Die Texte der Testphasen- und Zahlungs-Mails: Sperrdatum, Satz ohne
+ * Listenpreis, Preis als netto zzgl. MwSt. gekennzeichnet.
+ */
 class TestphaseMailTextTest {
 
     // 29.11.2026, 12:00 Uhr Berlin
@@ -41,6 +44,17 @@ class TestphaseMailTextTest {
         assertThat(h).contains("seit dem 29.11.2026 vorbei");
         assertThat(h).contains("Bis zum <b>06.12.2026</b>");
         assertThat(h).contains("49 € im Monat");
+    }
+
+    /**
+     * Stampit ist umsatzsteuerpflichtig, alle Preise sind netto. Stuende nur
+     * "49 € im Monat" in der Mail, haelt ein Laden das fuer den Endbetrag und
+     * wundert sich ueber 58,31 € auf dem Kontoauszug.
+     */
+    @Test
+    void preisImmerAlsNettoZzglMwStGekennzeichnet() throws Exception {
+        String h = html(EmailService.TestMail.WOCHE, "49 € im Monat");
+        assertThat(h).contains("<b>49 € im Monat</b> netto zzgl. 19 % MwSt.");
     }
 
     @Test
@@ -83,6 +97,7 @@ class TestphaseMailTextTest {
                 EmailService.ZahlungMail.EINGERICHTET_SPAETER, "29.12.2026", "https://app.test/dashboard")).isTrue();
         String h = gesendet();
         assertThat(h).contains("Die erste Abbuchung kommt am <b>29.12.2026</b>");
+        assertThat(h).contains("Die Rechnung mit ausgewiesener MwSt.");
         // Der Ladenname ist Nutzereingabe und wird entschaerft.
         assertThat(h).contains("Café &lt;Test&gt;").doesNotContain("<Test>");
     }
