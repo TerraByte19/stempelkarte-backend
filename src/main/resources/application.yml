@@ -33,6 +33,19 @@ stempelkarte:
   # Schluessel der Abo-Automatik (Header X-Admin-Api-Key), nur fuer "Abo
   # verlaengern" und "Abo-Liste". Mindestens 32 Zeichen. Leer = Zugang aus.
   admin-api-key: ${ADMIN_API_KEY:}
+  # ── Zahlung per SEPA-Lastschrift ueber Stripe (service.ZahlungService) ──
+  # Ohne STRIPE_SECRET_KEY ist alles aus. Mit einem Testschluessel (sk_test_)
+  # bekommen nur die Laeden aus STRIPE_TEST_SHOPS (Laden-IDs, mit Komma) den
+  # Knopf. STRIPE_TAX_RATE: Kennung eines Steuersatzes bei Stripe (txr_...),
+  # leer = keine Mehrwertsteuer auf der Rechnung. BETREIBER_MAIL: wohin
+  # Hinweise gehen (fehlgeschlagene Abbuchung), leer = MAIL_FROM.
+  stripe:
+    secret-key: ${STRIPE_SECRET_KEY:}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+    api-version: ${STRIPE_API_VERSION:2024-06-20}
+    tax-rate: ${STRIPE_TAX_RATE:}
+    test-shops: ${STRIPE_TEST_SHOPS:}
+    betreiber-mail: ${BETREIBER_MAIL:}
   upload-path: ${UPLOAD_PATH:./uploads}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   # Adresse, die Kunden sehen (QR, Aufkleber, Mails). Leer = base-url. Siehe config.KundenLink.

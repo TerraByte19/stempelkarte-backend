@@ -147,7 +147,7 @@ class MailsAusTest {
     @Test
     void testphasenErinnerung_gehtAnBeideLaeden() {
         EmailService mail = mock(EmailService.class);
-        when(mail.sendTestphaseMail(any(), any(), any(), anyString(), anyString())).thenReturn(true);
+        when(mail.sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(true);
         ShopRepository shops = mock(ShopRepository.class);
         // Mittags in Berlin, beide Laeden enden in zwei Tagen.
         Instant mittag = Instant.now().atZone(ZoneId.of("Europe/Berlin"))

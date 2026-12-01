@@ -12,6 +12,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -38,14 +39,14 @@ class TestphaseErinnerungTest {
         dienst = new TestphaseErinnerungService(repo, mail, "https://app.example.de/, https://zwei.example.de");
         shop = Shop.create("laden@example.de", "hash", "Laden", 3);
         when(repo.findByTestBisNotNull()).thenReturn(List.of(shop));
-        when(mail.sendTestphaseMail(any(), any(), any(), anyString(), anyString())).thenReturn(true);
+        when(mail.sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(true);
     }
 
     @Test
     void frueh_nochKeineMail() {
         shop.setTestBis(MITTAG.plus(Duration.ofDays(9)));
         assertThat(dienst.lauf(MITTAG)).isZero();
-        verify(mail, never()).sendTestphaseMail(any(), any(), any(), anyString(), anyString());
+        verify(mail, never()).sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean());
     }
 
     @Test
@@ -55,28 +56,28 @@ class TestphaseErinnerungTest {
         String url = "https://app.example.de/dashboard";
 
         assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.WOCHE, "49 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.WOCHE, "49 € im Monat", url, false);
         assertThat(dienst.lauf(MITTAG.plus(Duration.ofHours(1)))).isZero();
 
         assertThat(dienst.lauf(MITTAG.plus(Duration.ofDays(6)))).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.MORGEN, "49 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.MORGEN, "49 € im Monat", url, false);
 
         assertThat(dienst.lauf(bis.plus(Duration.ofHours(1)))).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.VORBEI, "49 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.VORBEI, "49 € im Monat", url, false);
         assertThat(dienst.lauf(bis.plus(Duration.ofDays(3)))).isZero();
 
         assertThat(dienst.lauf(bis.plus(Duration.ofDays(7)).plus(Duration.ofHours(1)))).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.GESPERRT, "49 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.GESPERRT, "49 € im Monat", url, false);
         assertThat(dienst.lauf(bis.plus(Duration.ofDays(9)))).isZero();
-        verify(mail, times(4)).sendTestphaseMail(any(), any(), any(), anyString(), anyString());
+        verify(mail, times(4)).sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean());
     }
 
     @Test
     void verpassteMails_werdenNichtNachgeholt_nurDieAktuelle() {
         shop.setTestBis(MITTAG.minus(Duration.ofDays(1)));
         assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
-        verify(mail).sendTestphaseMail(eq(shop), any(), eq(TestMail.VORBEI), anyString(), anyString());
-        verify(mail, times(1)).sendTestphaseMail(any(), any(), any(), anyString(), anyString());
+        verify(mail).sendTestphaseMail(eq(shop), any(), eq(TestMail.VORBEI), anyString(), anyString(), anyBoolean());
+        verify(mail, times(1)).sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean());
     }
 
     @Test
@@ -90,7 +91,7 @@ class TestphaseErinnerungTest {
         shop.setTestMailStufe(2);
         assertThat(dienst.lauf(MITTAG)).isZero();
         assertThat(dienst.lauf(MITTAG.plus(Duration.ofDays(6)))).isEqualTo(1);
-        verify(mail).sendTestphaseMail(eq(shop), any(), eq(TestMail.GESPERRT), anyString(), anyString());
+        verify(mail).sendTestphaseMail(eq(shop), any(), eq(TestMail.GESPERRT), anyString(), anyString(), anyBoolean());
     }
 
     @Test
@@ -111,7 +112,7 @@ class TestphaseErinnerungTest {
 
     @Test
     void mailNichtRaus_wirdSpaeterNochmalVersucht() {
-        when(mail.sendTestphaseMail(any(), any(), any(), anyString(), anyString())).thenReturn(false);
+        when(mail.sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(false);
         shop.setTestBis(MITTAG.plus(Duration.ofDays(2)));
         assertThat(dienst.lauf(MITTAG)).isZero();
         assertThat(shop.getTestMailStufe()).isZero();
@@ -131,6 +132,6 @@ class TestphaseErinnerungTest {
         Shop bezahlt = Shop.create("b@example.de", "hash", "B", 3);
         when(repo.findByTestBisNotNull()).thenReturn(List.of(bezahlt));
         assertThat(dienst.lauf(MITTAG)).isZero();
-        verify(mail, never()).sendTestphaseMail(any(), any(), any(), anyString(), anyString());
+        verify(mail, never()).sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean());
     }
 }

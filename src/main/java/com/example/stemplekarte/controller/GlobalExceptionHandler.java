@@ -73,6 +73,16 @@ public class GlobalExceptionHandler {
                 "code", "TEST_VORBEI"));
     }
 
+    // Stripe nicht erreichbar oder Fehler von Stripe. Die Meldung von Stripe
+    // bleibt im Log; nach aussen geht ein allgemeiner Satz. 502: Stripe
+    // wiederholt eine Meldung, die so beantwortet wird.
+    @ExceptionHandler(com.example.stemplekarte.service.StripeFehler.class)
+    public ResponseEntity<Map<String, String>> handleStripe(com.example.stemplekarte.service.StripeFehler e) {
+        log.warn("Stripe-Fehler: status={} code={} meldung={}", e.getStatus(), e.getCode(), e.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of(
+                "error", "Die Zahlungsseite ist gerade nicht erreichbar. Bitte versuch es gleich nochmal."));
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String, String>> handleConflict(IllegalStateException e) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", e.getMessage()));

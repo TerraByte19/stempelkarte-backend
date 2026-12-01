@@ -49,4 +49,67 @@ class TestphaseMailTextTest {
         assertThat(h).contains("Wir melden uns mit einem Angebot für deinen Laden.");
         assertThat(h).doesNotContain("Danach kostet Stampit");
     }
+
+    // ── Zahlung selbst einrichten ───────────────────────────────────────
+
+    private String gesendet() throws Exception {
+        var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(fang.capture());
+        return (String) fang.getValue().getContent();
+    }
+
+    private void bereit() {
+        when(sender.createMimeMessage()).thenReturn(new JavaMailSenderImpl().createMimeMessage());
+        ReflectionTestUtils.setField(mailer, "enabled", true);
+        ReflectionTestUtils.setField(mailer, "from", "info@stampit-app.de");
+        ReflectionTestUtils.setField(mailer, "dailyLimit", 300);
+    }
+
+    @Test
+    void wocheMail_mitZahlungSelbstEinrichten_fuehrtZurZahlung() throws Exception {
+        bereit();
+        Shop shop = Shop.create("laden@test.de", "hash", "Laden", 3);
+        assertThat(mailer.sendTestphaseMail(shop, ENDE, EmailService.TestMail.WOCHE, "49 € im Monat",
+                "https://app.test/dashboard", true)).isTrue();
+        String h = gesendet();
+        assertThat(h).contains("Zahlung einrichten").contains("Abgebucht wird erst, wenn der Gratis-Monat vorbei ist");
+        assertThat(h).doesNotContain("Melde dich bei uns");
+    }
+
+    @Test
+    void zahlungEingerichtet_nenntDieErsteAbbuchung() throws Exception {
+        bereit();
+        assertThat(mailer.sendZahlungMail("laden@test.de", "Café <Test>",
+                EmailService.ZahlungMail.EINGERICHTET_SPAETER, "29.12.2026", "https://app.test/dashboard")).isTrue();
+        String h = gesendet();
+        assertThat(h).contains("Die erste Abbuchung kommt am <b>29.12.2026</b>");
+        // Der Ladenname ist Nutzereingabe und wird entschaerft.
+        assertThat(h).contains("Café &lt;Test&gt;").doesNotContain("<Test>");
+    }
+
+    @Test
+    void zahlungFehlgeschlagen_nenntDasSperrdatum() throws Exception {
+        bereit();
+        assertThat(mailer.sendZahlungMail("laden@test.de", "Laden",
+                EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/dashboard")).isTrue();
+        String h = gesendet();
+        assertThat(h).contains("Bis zum <b>08.12.2026</b> läuft noch alles weiter")
+                .contains("Zahlung prüfen")
+                .contains("bleiben vollständig erhalten");
+    }
+
+    @Test
+    void betreiberHinweis_gehtOhneAdresseAnDenAbsender() throws Exception {
+        bereit();
+        assertThat(mailer.sendBetreiberHinweis("", "Abbuchung fehlgeschlagen: Laden", "Text <b>")).isTrue();
+        var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(fang.capture());
+        assertThat(fang.getValue().getAllRecipients()[0].toString()).isEqualTo("info@stampit-app.de");
+        assertThat((String) fang.getValue().getContent()).contains("Text &lt;b&gt;");
+    }
+
+    @Test
+    void zahlungMail_ohneAdresse_gehtNichtRaus() {
+        assertThat(mailer.sendZahlungMail(" ", "Laden", EmailService.ZahlungMail.FEHLGESCHLAGEN, "", "x")).isFalse();
+    }
 }

@@ -27,6 +27,8 @@ public class ShopPayment {
     /** Wer gebucht hat: Knopf im Admin-Panel oder die Automatik mit API-Schluessel. */
     public static final String QUELLE_ADMIN = "ADMIN";
     public static final String QUELLE_AUTOMATIK = "AUTOMATIK";
+    /** Bezahlte Rechnung von Stripe (SEPA-Lastschrift), gebucht von ZahlungBuchung. */
+    public static final String QUELLE_STRIPE = "STRIPE";
 
     @Id
     @Column(length = 40)

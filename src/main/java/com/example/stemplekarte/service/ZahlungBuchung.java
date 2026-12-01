@@ -1,0 +1,347 @@
+package com.example.stemplekarte.service;
+
+import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.model.ShopPayment;
+import com.example.stemplekarte.model.StripeEreignis;
+import com.example.stemplekarte.repository.ShopPaymentRepository;
+import com.example.stemplekarte.repository.ShopRepository;
+import com.example.stemplekarte.repository.StripeEreignisRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Schreibt den Stand von Stripe an den Laden: Abo, "bezahlt bis", Frist bis
+ * zur Sperre. Jede Methode ist eine Transaktion.
+ *
+ * <p>Reihenfolge in jeder Methode: erst den Laden mit Zeilensperre laden,
+ * dann den Stand frisch von Stripe holen, dann schreiben. So arbeiten zwei
+ * Meldungen zum selben Laden nacheinander, und die zweite sieht bei Stripe
+ * und in der Datenbank, was die erste hinterlassen hat. Stripe liefert
+ * Meldungen weder in der richtigen Reihenfolge noch einzeln.
+ *
+ * <p>Jedes Ereignis wirkt nur einmal (Tabelle stripe_events). Schlaegt die
+ * Verarbeitung fehl, rollt auch der Merker zurueck und Stripe schickt das
+ * Ereignis erneut.
+ */
+@Service
+public class ZahlungBuchung {
+
+    private static final Logger log = LoggerFactory.getLogger(ZahlungBuchung.class);
+
+    /** So lange laeuft nach einer fehlgeschlagenen Abbuchung noch alles. */
+    public static final int FRIST_TAGE = 7;
+
+    private static final Set<String> LAEUFT = Set.of("trialing", "active");
+    private static final Set<String> OFFEN = Set.of("past_due", "unpaid");
+    private static final Set<String> ENDE = Set.of("canceled", "incomplete_expired");
+
+    public enum Art { EINGERICHTET, FEHLGESCHLAGEN, ZURUECKGEHOLT, BEENDET }
+
+    /** Was nach der Transaktion per Mail rausgeht (ZahlungService). */
+    public record Nachricht(Art art, String shopId, String name, String email,
+                            Instant gesperrtAb, Instant naechsteAbbuchung, String stripeStatus) {}
+
+    /**
+     * Was die Meldung selbst ueber ihren Laden sagt. Damit wird der Laden
+     * gefunden, bevor irgendetwas von Stripe geholt wird. Jedes Feld darf
+     * null sein.
+     */
+    public record Hinweis(String shopId, String aboId, String kunde) {}
+
+    private final ShopRepository shops;
+    private final ShopPaymentRepository payments;
+    private final StripeEreignisRepository ereignisse;
+    private final StripeApi api;
+
+    public ZahlungBuchung(ShopRepository shops, ShopPaymentRepository payments,
+                          StripeEreignisRepository ereignisse, StripeApi api) {
+        this.shops = shops;
+        this.payments = payments;
+        this.ereignisse = ereignisse;
+        this.api = api;
+    }
+
+    /** Abo angelegt, geaendert oder beendet. */
+    @Transactional
+    public List<Nachricht> aboStand(String ereignisId, String typ, Hinweis hinweis, Instant jetzt) {
+        if (!neu(ereignisId, typ)) return List.of();
+        Shop shop = sperren(hinweis);
+        if (shop == null || hinweis.aboId() == null) return List.of();
+        JsonNode abo = abo(hinweis.aboId());
+        List<Nachricht> out = new ArrayList<>();
+        if (gehoertZu(shop, abo)) uebernehmen(shop, abo, jetzt, out);
+        shops.save(shop);
+        return out;
+    }
+
+    /** Rechnung bezahlt: Zahlung buchen, "bezahlt bis" setzen, Frist loeschen. */
+    @Transactional
+    public List<Nachricht> bezahlt(String ereignisId, String typ, Hinweis hinweis,
+                                   String rechnungId, Instant jetzt) {
+        if (!neu(ereignisId, typ)) return List.of();
+        Shop shop = sperren(hinweis);
+        if (shop == null || hinweis.aboId() == null || rechnungId == null) return List.of();
+        JsonNode rechnung = api.get("/v1/invoices/" + rechnungId);
+        JsonNode abo = abo(hinweis.aboId());
+        List<Nachricht> out = new ArrayList<>();
+        if (!gehoertZu(shop, abo)) return out;
+        // false = Rechnung eines alten, schon ersetzten Abos. Das Geld ist
+        // trotzdem da und wird gebucht; nur der Stand des Abos bleibt.
+        boolean aktuellesAbo = uebernehmen(shop, abo, jetzt, out);
+
+        String referenz = "STRIPE-" + rechnungId;
+        if (payments.findByReference(referenz).isEmpty()) {
+            LocalDate bis = zeitraumEnde(rechnung, abo);
+            if (bis == null) bis = jetzt.atZone(AboService.BERLIN).toLocalDate();
+            BigDecimal betrag = BigDecimal.valueOf(rechnung.path("amount_paid").asLong(0), 2);
+            LocalDate vorher = shop.getPaidUntil();
+            LocalDate nachher = vorher == null || bis.isAfter(vorher) ? bis : vorher;
+            Preis.Zahlweise z = Preis.Zahlweise.von(zahlweise(abo));
+            int monate = betrag.signum() == 0 ? 0 : (z != null ? z.monate() : 1);
+            payments.save(ShopPayment.create(shop.getId(), referenz, betrag, monate,
+                    vorher, nachher, ShopPayment.QUELLE_STRIPE));
+            shop.setPaidUntil(nachher);
+            log.info("[ZAHLUNG] gebucht: laden={} referenz={} betrag={} bezahltBis={}",
+                    shop.getId(), referenz, betrag, nachher);
+        }
+        if (aktuellesAbo && LAEUFT.contains(shop.getStripeStatus()) && shop.getZahlungGesperrtAb() != null) {
+            shop.setZahlungGesperrtAb(null);
+            log.info("[ZAHLUNG] Frist geloescht nach Zahlung: laden={}", shop.getId());
+        }
+        shops.save(shop);
+        return out;
+    }
+
+    /** Abbuchung fehlgeschlagen: Frist setzen, wenn noch keine laeuft. */
+    @Transactional
+    public List<Nachricht> fehlgeschlagen(String ereignisId, String typ, Hinweis hinweis, Instant jetzt) {
+        if (!neu(ereignisId, typ)) return List.of();
+        Shop shop = sperren(hinweis);
+        if (shop == null || hinweis.aboId() == null) return List.of();
+        JsonNode abo = abo(hinweis.aboId());
+        List<Nachricht> out = new ArrayList<>();
+        // Frisch geholt: hat Stripe inzwischen doch abgebucht (Status active),
+        // ist die Meldung ueberholt und setzt keine Frist mehr.
+        if (gehoertZu(shop, abo) && uebernehmen(shop, abo, jetzt, out)
+                && !LAEUFT.contains(shop.getStripeStatus())) {
+            fristSetzen(shop, jetzt, out);
+        }
+        shops.save(shop);
+        return out;
+    }
+
+    /** Der Laden hat eine Lastschrift bei seiner Bank zurueckgeholt. */
+    @Transactional
+    public List<Nachricht> zurueckgeholt(String ereignisId, String typ, String kundenId, Instant jetzt) {
+        if (!neu(ereignisId, typ)) return List.of();
+        Shop shop = sperren(new Hinweis(null, null, kundenId));
+        if (shop == null) return List.of();
+        if (shop.getZahlungGesperrtAb() == null) {
+            shop.setZahlungGesperrtAb(jetzt.plus(Duration.ofDays(FRIST_TAGE)));
+        }
+        shops.save(shop);
+        log.warn("[ZAHLUNG] Lastschrift zurueckgeholt: laden={} gesperrtAb={}",
+                shop.getId(), shop.getZahlungGesperrtAb());
+        return List.of(nachricht(Art.ZURUECKGEHOLT, shop));
+    }
+
+    /**
+     * Stripe-Kunde des Ladens, einmal je Laden angelegt. Mit Zeilensperre:
+     * zwei Klicks zur selben Zeit legen nicht zwei Kunden an, und gespeichert
+     * wird der frisch geladene Laden, kein veralteter Stand.
+     */
+    @Transactional
+    public String kunde(String shopId) {
+        Shop shop = shops.ladeMitSperre(shopId)
+                .orElseThrow(() -> new java.util.NoSuchElementException("Laden nicht gefunden"));
+        if (shop.getStripeCustomerId() != null) return shop.getStripeCustomerId();
+        java.util.Map<String, String> f = new java.util.LinkedHashMap<>();
+        f.put("email", shop.getEmail());
+        f.put("name", shop.getName());
+        f.put("metadata[shopId]", shop.getId());
+        String id = text(api.post("/v1/customers", f).path("id"));
+        if (id == null) throw new StripeFehler(0, "kein_kunde", "Stripe hat keinen Kunden angelegt");
+        shop.setStripeCustomerId(id);
+        shops.save(shop);
+        return id;
+    }
+
+    // ── intern ──────────────────────────────────────────────────────────
+
+    private boolean neu(String ereignisId, String typ) {
+        if (ereignisId == null || ereignisId.isBlank()) return true;
+        if (ereignisse.existsById(ereignisId)) {
+            log.info("[ZAHLUNG] Ereignis schon verarbeitet: {}", ereignisId);
+            return false;
+        }
+        ereignisse.save(StripeEreignis.create(ereignisId, typ));
+        return true;
+    }
+
+    /** Immer frisch von Stripe - und erst, wenn die Sperre am Laden gehalten wird. */
+    private JsonNode abo(String aboId) {
+        return api.get("/v1/subscriptions/" + aboId);
+    }
+
+    /**
+     * Laden zur Meldung, mit Zeilensperre. Null = gehoert zu keinem Laden.
+     * Vor der Sperre wird nur die Kennung gesucht, nie der Laden geladen.
+     */
+    private Shop sperren(Hinweis h) {
+        String shopId = h.shopId() != null && shops.existsById(h.shopId()) ? h.shopId() : null;
+        if (shopId == null && h.aboId() != null) shopId = einzige(shops.idsZuStripeAbo(h.aboId()));
+        if (shopId == null && h.kunde() != null) shopId = einzige(shops.idsZuStripeKunde(h.kunde()));
+        Shop shop = shopId == null ? null : shops.ladeMitSperre(shopId).orElse(null);
+        if (shop == null) {
+            log.warn("[ZAHLUNG] Meldung ohne passenden Laden: abo={} kunde={}", h.aboId(), h.kunde());
+        }
+        return shop;
+    }
+
+    private static String einzige(List<String> ids) {
+        return ids.size() == 1 ? ids.get(0) : null;
+    }
+
+    /** Das Abo gehoert dem Stripe-Kunden dieses Ladens (oder der Laden hat noch keinen). */
+    private boolean gehoertZu(Shop shop, JsonNode abo) {
+        String kunde = kennung(abo.path("customer"));
+        if (shop.getStripeCustomerId() != null && kunde != null && !shop.getStripeCustomerId().equals(kunde)) {
+            log.warn("[ZAHLUNG] Abo gehoert zu einem anderen Stripe-Kunden, ignoriert: laden={} abo={}",
+                    shop.getId(), text(abo.path("id")));
+            return false;
+        }
+        if (shop.getStripeCustomerId() == null && kunde != null) shop.setStripeCustomerId(kunde);
+        return true;
+    }
+
+    /**
+     * Stand des Abos an den Laden schreiben. false = das Abo ist ein altes,
+     * schon ersetztes - dann aendert sich am Stand nichts.
+     */
+    private boolean uebernehmen(Shop shop, JsonNode abo, Instant jetzt, List<Nachricht> out) {
+        String aboId = text(abo.path("id"));
+        String status = text(abo.path("status"));
+        if (aboId == null || status == null) return false;
+
+        boolean dasselbe = aboId.equals(shop.getStripeSubscriptionId());
+        if (shop.getStripeSubscriptionId() != null && !dasselbe && ENDE.contains(status)) {
+            log.info("[ZAHLUNG] Altes Abo beendet, ignoriert: laden={} abo={}", shop.getId(), aboId);
+            return false;
+        }
+        if (shop.hatLaufendesAbo() && !dasselbe) {
+            // Zwei Bezahlseiten wurden abgeschlossen: bei Stripe laufen jetzt zwei Abos.
+            log.error("[ZAHLUNG] ZWEITES ABO fuer Laden {}: alt={} neu={} - eines bitte in Stripe kuendigen",
+                    shop.getId(), shop.getStripeSubscriptionId(), aboId);
+        }
+        String statusAlt = dasselbe ? shop.getStripeStatus() : null;
+        boolean liefSchon = statusAlt != null && (LAEUFT.contains(statusAlt) || OFFEN.contains(statusAlt));
+
+        shop.setStripeAbo(aboId, status, zahlweise(abo), periodeBis(abo), kuendigung(abo));
+
+        if (LAEUFT.contains(status)) {
+            // Erst mit der ersten Abbuchung endet die Testphase. Solange das
+            // Abo selbst noch gratis laeuft (trialing), bleibt sie stehen:
+            // kuendigt der Laden vorher, gilt wieder der normale Gratis-Monat.
+            if ("active".equals(status) && shop.getTestBis() != null) shop.setTestBis(null);
+            if (!liefSchon) {
+                shop.setZahlungGesperrtAb(null);
+                out.add(nachricht(Art.EINGERICHTET, shop));
+                log.info("[ZAHLUNG] eingerichtet: laden={} abo={} status={} zahlweise={}",
+                        shop.getId(), aboId, status, shop.getZahlweise());
+            }
+        } else if (OFFEN.contains(status)) {
+            fristSetzen(shop, jetzt, out);
+        } else if (ENDE.contains(status)) {
+            // Laeuft der Gratis-Monat noch, regelt er die Sperre (Shop.schonfristBis).
+            if (shop.getZahlungGesperrtAb() == null && shop.getTestBis() == null) {
+                // Bis zum Ende des bezahlten Zeitraums; ohne bezahlten Zeitraum
+                // dieselbe Frist wie nach einer fehlgeschlagenen Abbuchung.
+                Instant ende = shop.getPaidUntil() != null
+                        ? shop.getPaidUntil().plusDays(1).atStartOfDay(AboService.BERLIN).toInstant()
+                        : jetzt.plus(Duration.ofDays(FRIST_TAGE));
+                shop.setZahlungGesperrtAb(ende.isBefore(jetzt) ? jetzt : ende);
+            }
+            if (!status.equals(statusAlt)) {
+                out.add(nachricht(Art.BEENDET, shop));
+                log.info("[ZAHLUNG] Abo beendet: laden={} gesperrtAb={}", shop.getId(), shop.getZahlungGesperrtAb());
+            }
+        }
+        return true;
+    }
+
+    private void fristSetzen(Shop shop, Instant jetzt, List<Nachricht> out) {
+        if (shop.getZahlungGesperrtAb() != null) return;
+        shop.setZahlungGesperrtAb(jetzt.plus(Duration.ofDays(FRIST_TAGE)));
+        out.add(nachricht(Art.FEHLGESCHLAGEN, shop));
+        log.warn("[ZAHLUNG] Abbuchung fehlgeschlagen: laden={} gesperrtAb={}",
+                shop.getId(), shop.getZahlungGesperrtAb());
+    }
+
+    private static Nachricht nachricht(Art art, Shop shop) {
+        return new Nachricht(art, shop.getId(), shop.getName(), shop.getEmail(),
+                shop.schonfristBis(), shop.getStripePeriodeBis(), shop.getStripeStatus());
+    }
+
+    // ── JSON von Stripe ─────────────────────────────────────────────────
+    // Neuere API-Versionen haben Felder verschoben; gelesen wird an beiden Stellen.
+
+    static String zahlweise(JsonNode abo) {
+        Preis.Zahlweise z = Preis.Zahlweise.von(text(abo.path("metadata").path("zahlweise")));
+        return z == null ? null : z.name();
+    }
+
+    static Instant periodeBis(JsonNode abo) {
+        JsonNode ende = abo.path("current_period_end");
+        if (!ende.isNumber()) ende = abo.path("items").path("data").path(0).path("current_period_end");
+        if (!ende.isNumber()) ende = abo.path("trial_end");
+        return ende.isNumber() ? Instant.ofEpochSecond(ende.asLong()) : null;
+    }
+
+    static boolean kuendigung(JsonNode abo) {
+        return abo.path("cancel_at_period_end").asBoolean(false) || abo.path("cancel_at").isNumber();
+    }
+
+    /** Abo einer Rechnung: frueher invoice.subscription, heute unter parent. */
+    static String aboDerRechnung(JsonNode rechnung) {
+        String id = kennung(rechnung.path("subscription"));
+        if (id == null) id = kennung(rechnung.path("parent").path("subscription_details").path("subscription"));
+        return id;
+    }
+
+    /**
+     * Letzter Tag, fuer den die Rechnung gilt (Berliner Datum). Das Ende bei
+     * Stripe ist der Augenblick, in dem der naechste Zeitraum beginnt - der
+     * letzte bezahlte Tag ist also der Tag eine Sekunde davor.
+     */
+    static LocalDate zeitraumEnde(JsonNode rechnung, JsonNode abo) {
+        long max = 0;
+        for (JsonNode zeile : rechnung.path("lines").path("data")) {
+            JsonNode ende = zeile.path("period").path("end");
+            if (ende.isNumber()) max = Math.max(max, ende.asLong());
+        }
+        Instant bis = max > 0 ? Instant.ofEpochSecond(max) : periodeBis(abo);
+        return bis == null ? null : bis.minusSeconds(1).atZone(AboService.BERLIN).toLocalDate();
+    }
+
+    /** Stripe liefert Verweise als Text oder als ganzes Objekt mit id. */
+    static String kennung(JsonNode n) {
+        if (n == null || n.isMissingNode() || n.isNull()) return null;
+        if (n.isTextual()) return n.asText().isBlank() ? null : n.asText();
+        return text(n.path("id"));
+    }
+
+    static String text(JsonNode n) {
+        return n == null || !n.isTextual() || n.asText().isBlank() ? null : n.asText();
+    }
+}

@@ -44,4 +44,47 @@ public final class Preis {
         if (cent % 100 == 0) return (cent / 100) + " €";
         return (cent / 100) + "," + String.format(java.util.Locale.ROOT, "%02d", cent % 100) + " €";
     }
+
+    // ── Zahlweise ───────────────────────────────────────────────────────
+
+    /**
+     * Wie lange im Voraus bezahlt wird. Jaehrlich zahlt der Laden 11 von 12
+     * Monaten, bei 2 Jahren 21 von 24. Der Monatsbetrag wird auf ganze Euro
+     * abgerundet: 49 EUR werden 44 EUR und 42 EUR, die Filiale mit 29 EUR
+     * kostet 26 EUR und 25 EUR. Dieselbe Regel steht auf der Preisseite
+     * (Pricing.jsx).
+     */
+    public enum Zahlweise {
+        MONAT(1, 1), JAHR(12, 11), ZWEI_JAHRE(24, 21);
+
+        private final int monate;
+        private final int bezahlt;
+
+        Zahlweise(int monate, int bezahlt) {
+            this.monate = monate;
+            this.bezahlt = bezahlt;
+        }
+
+        public int monate() { return monate; }
+
+        /** Null bei unbekanntem oder leerem Text. */
+        public static Zahlweise von(String text) {
+            if (text == null) return null;
+            try {
+                return valueOf(text.strip().toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+        }
+    }
+
+    /** Betrag im Monat bei dieser Zahlweise, in Cent, auf ganze Euro abgerundet. */
+    public static int monatsCent(int listenCent, Zahlweise z) {
+        return listenCent * z.bezahlt / z.monate / 100 * 100;
+    }
+
+    /** Was fuer den ganzen Zeitraum abgebucht wird, in Cent. */
+    public static int zeitraumCent(int listenCent, Zahlweise z) {
+        return monatsCent(listenCent, z) * z.monate;
+    }
 }

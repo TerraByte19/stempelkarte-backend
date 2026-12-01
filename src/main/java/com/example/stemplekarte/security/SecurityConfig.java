@@ -121,6 +121,10 @@ public class SecurityConfig {
                         .requestMatchers("/mail/**").permitAll()
                         // Kontaktformular der Landing-Page
                         .requestMatchers("/api/public/**").permitAll()
+                        // Meldungen von Stripe: ohne Login, dafuer mit Signatur
+                        // (ZahlungService.ereignis prueft sie).
+                        .requestMatchers(org.springframework.http.HttpMethod.POST,
+                                "/api/stripe/webhook").permitAll()
                         .requestMatchers("/api/admin/login").permitAll()
                         // Abo: die einzigen Admin-Endpunkte, die auch der
                         // API-Schluessel der Automatik oeffnet (AdminApiKeyFilter,

@@ -53,9 +53,19 @@ public class TestphaseErinnerungService {
     private final ShopRepository shopRepo;
     private final EmailService emailService;
     private final String dashboardUrl;
+    // Kann der Laden die Zahlung selbst einrichten, fuehrt die Mail dorthin.
+    private final ZahlungService zahlung;
 
+    /** Ohne Zahlung ueber Stripe - fuer Tests. */
+    TestphaseErinnerungService(ShopRepository shopRepo, EmailService emailService, String frontendUrl) {
+        this(shopRepo, emailService, frontendUrl, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public TestphaseErinnerungService(ShopRepository shopRepo, EmailService emailService,
-                                      @Value("${FRONTEND_URL:https://stempelkarte-frontend.vercel.app}") String frontendUrl) {
+                                      @Value("${FRONTEND_URL:https://stempelkarte-frontend.vercel.app}") String frontendUrl,
+                                      ZahlungService zahlung) {
+        this.zahlung = zahlung;
         this.shopRepo = shopRepo;
         this.emailService = emailService;
         // FRONTEND_URL kann eine Liste sein (CORS); die erste ist die App.
@@ -79,6 +89,8 @@ public class TestphaseErinnerungService {
         int gesendet = 0;
         for (Shop shop : shopRepo.findByTestBisNotNull()) {
             if (!shop.isActive() || shop.getEmail() == null || shop.getEmail().isBlank()) continue;
+            // Zahlung ist eingerichtet: nach dem Gratis-Monat wird abgebucht, nichts mehr zu erinnern.
+            if (shop.hatLaufendesAbo()) continue;
             Integer tage = shop.testTageUebrig(jetzt);
             if (tage == null) continue;
             int ziel;
@@ -97,7 +109,8 @@ public class TestphaseErinnerungService {
                 continue;
             }
             if (rang(shop.getTestMailStufe()) >= rang(ziel)) continue;
-            if (emailService.sendTestphaseMail(shop, shop.getTestBis(), art, preisText(shop), dashboardUrl)) {
+            boolean selbst = zahlung != null && zahlung.moeglich(shop);
+            if (emailService.sendTestphaseMail(shop, shop.getTestBis(), art, preisText(shop), dashboardUrl, selbst)) {
                 shop.setTestMailStufe(ziel);
                 shopRepo.save(shop);
                 gesendet++;

@@ -42,6 +42,9 @@ public class ShopController {
     private final ShopService shopService;
     private final CardService cardService;
     private final CustomerCardRepository customerCardRepo;
+    // Zahlung ueber Stripe. Optional, damit bestehende Tests den Controller weiter bauen koennen.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.ZahlungService zahlung;
     private final CloudinaryService cloudinaryService;
     private final EmailService emailService;
     private final SentNewsletterRepository sentNewsletterRepo;
@@ -259,7 +262,8 @@ public class ShopController {
         Shop shop = currentShop(auth);
         return com.example.stemplekarte.service.TarifPruefung.stand(shop,
                 customerCardRepo.countDistinctCustomersByShop(shop),
-                customerCardRepo.countByCard_Shop(shop));
+                customerCardRepo.countByCard_Shop(shop),
+                zahlung != null && zahlung.moeglich(shop));
     }
 
     public record GeburtstagRequest(boolean enabled, String text) {}

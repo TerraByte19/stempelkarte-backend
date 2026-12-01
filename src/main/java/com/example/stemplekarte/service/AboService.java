@@ -108,6 +108,8 @@ public class AboService {
 
         boolean testphaseBeendet = shop.getTestBis() != null;
         if (testphaseBeendet) shop.setTestBis(null);
+        // Von Hand bezahlt: eine Frist nach fehlgeschlagener Abbuchung ist damit erledigt.
+        if (shop.getZahlungGesperrtAb() != null) shop.setZahlungGesperrtAb(null);
         shop.setPaidUntil(nachher);
         shops.save(shop);
 

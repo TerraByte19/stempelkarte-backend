@@ -265,6 +265,15 @@ public class EmailService {
      */
     public boolean sendTestphaseMail(Shop shop, java.time.Instant bis, TestMail art, String preisText,
                                      String dashboardUrl) {
+        return sendTestphaseMail(shop, bis, art, preisText, dashboardUrl, false);
+    }
+
+    /**
+     * zahlungMoeglich: der Laden kann die Zahlung selbst einrichten
+     * (ZahlungService). Dann fuehrt die Mail dorthin statt zu "melde dich".
+     */
+    public boolean sendTestphaseMail(Shop shop, java.time.Instant bis, TestMail art, String preisText,
+                                     String dashboardUrl, boolean zahlungMoeglich) {
         java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
                 .withZone(java.time.ZoneId.of("Europe/Berlin"));
         String datum = f.format(bis);
@@ -274,7 +283,13 @@ public class EmailService {
                 ? "Wir melden uns mit einem Angebot für deinen Laden."
                 : "Danach kostet Stampit <b>" + esc(preisText) + "</b> zzgl. MwSt., alle Funktionen inklusive.";
         String bleibt = "<b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b> ";
-        String melden = "Melde dich bei uns, dann läuft alles ohne Pause weiter.";
+        String melden = zahlungMoeglich
+                ? "Richte jetzt in der App unter „Dein Preis“ deine Zahlung ein, dann läuft alles ohne Pause weiter. "
+                        + "Abgebucht wird erst, wenn der Gratis-Monat vorbei ist."
+                : "Melde dich bei uns, dann läuft alles ohne Pause weiter.";
+        String weiter = zahlungMoeglich
+                ? "Richte in der App unter „Dein Preis“ deine Zahlung ein, dann geht es sofort weiter."
+                : "Melde dich bei uns, dann geht es sofort weiter.";
         String betreff;
         String ueberschrift;
         String text;
@@ -302,14 +317,90 @@ public class EmailService {
                 ueberschrift = "Scanner und Nachrichten sind gesperrt";
                 text = hallo + "dein Gratis-Monat ist seit dem " + datum + " vorbei. "
                         + "Scanner und Nachrichten sind jetzt gesperrt.<br><br>"
-                        + bleibt + "Melde dich bei uns, dann geht es sofort weiter.";
+                        + bleibt + weiter;
             }
         }
         // Mail an den Laden, bisher nur Deutsch.
         String html = seite(Texts.STANDARD, null, ueberschrift,
-                textBlock(ueberschrift, text) + knopfBlock("Zum Dashboard", dashboardUrl, STAMPIT_FARBE),
+                textBlock(ueberschrift, text)
+                        + knopfBlock(zahlungMoeglich ? "Zahlung einrichten" : "Zum Dashboard", dashboardUrl, STAMPIT_FARBE),
                 null);
         return send(shop.getEmail(), "Stampit", null, betreff, html);
+    }
+
+    // ── 5. Zahlung per Lastschrift: Mails an den Laden ────────────────────
+
+    /** Mails rund um die Zahlung ueber Stripe (ZahlungService). */
+    public enum ZahlungMail { EINGERICHTET_SPAETER, EINGERICHTET_SOFORT, FEHLGESCHLAGEN, ZURUECKGEHOLT }
+
+    /**
+     * datum: bei EINGERICHTET die naechste Abbuchung, sonst der Tag, ab dem
+     * gesperrt wird (TT.MM.JJJJ, darf leer sein).
+     */
+    public boolean sendZahlungMail(String an, String ladenName, ZahlungMail art, String datum, String dashboardUrl) {
+        if (an == null || an.isBlank()) return false;
+        String hallo = "Hallo " + esc(ladenName) + ",<br><br>";
+        String rechnung = "Die Rechnung bekommst du jedes Mal per Mail von unserem Zahlungsdienst Stripe.";
+        String betreff;
+        String ueberschrift;
+        String text;
+        String knopf;
+        switch (art) {
+            case EINGERICHTET_SPAETER -> {
+                betreff = "Deine Zahlung ist eingerichtet – Stampit";
+                ueberschrift = "Deine Zahlung ist eingerichtet";
+                text = hallo + "danke, die SEPA-Lastschrift für Stampit ist eingerichtet. "
+                        + (datum.isBlank() ? "" : "Die erste Abbuchung kommt am <b>" + esc(datum) + "</b>, bis dahin ist alles gratis. ")
+                        + rechnung + "<br><br>IBAN ändern oder kündigen kannst du jederzeit in der App unter „Dein Preis“.";
+                knopf = "Zum Dashboard";
+            }
+            case EINGERICHTET_SOFORT -> {
+                betreff = "Deine Zahlung ist eingerichtet – Stampit";
+                ueberschrift = "Deine Zahlung ist eingerichtet";
+                text = hallo + "danke, die SEPA-Lastschrift für Stampit ist eingerichtet. "
+                        + "Die erste Abbuchung läuft jetzt"
+                        + (datum.isBlank() ? ". " : ", die nächste kommt am <b>" + esc(datum) + "</b>. ")
+                        + rechnung + "<br><br>IBAN ändern oder kündigen kannst du jederzeit in der App unter „Dein Preis“.";
+                knopf = "Zum Dashboard";
+            }
+            case FEHLGESCHLAGEN -> {
+                betreff = "Die Abbuchung für Stampit hat nicht geklappt";
+                ueberschrift = "Die Abbuchung hat nicht geklappt";
+                text = hallo + "wir konnten den Betrag für Stampit nicht von deinem Konto abbuchen. "
+                        + "Bitte prüfe deine IBAN in der App unter „Dein Preis“."
+                        + (datum.isBlank() ? "" : "<br><br>Bis zum <b>" + esc(datum) + "</b> läuft noch alles weiter. "
+                        + "Danach sind Scanner und Nachrichten gesperrt.")
+                        + "<br><br><b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b>";
+                knopf = "Zahlung prüfen";
+            }
+            default -> {
+                betreff = "Eine Lastschrift für Stampit wurde zurückgebucht";
+                ueberschrift = "Eine Lastschrift wurde zurückgebucht";
+                text = hallo + "eine Abbuchung für Stampit wurde von deiner Bank zurückgebucht. "
+                        + "War das ein Versehen, melde dich bitte kurz bei uns."
+                        + (datum.isBlank() ? "" : "<br><br>Bis zum <b>" + esc(datum) + "</b> läuft noch alles weiter. "
+                        + "Danach sind Scanner und Nachrichten gesperrt.")
+                        + "<br><br><b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b>";
+                knopf = "Zahlung prüfen";
+            }
+        }
+        String html = seite(Texts.STANDARD, null, ueberschrift,
+                textBlock(ueberschrift, text) + knopfBlock(knopf, dashboardUrl, STAMPIT_FARBE), null);
+        return send(an, "Stampit", null, betreff, html);
+    }
+
+    /**
+     * Kurzer Hinweis an den Betreiber (fehlgeschlagene Abbuchung, beendetes
+     * Abo). an leer = die Absender-Adresse MAIL_FROM.
+     */
+    public boolean sendBetreiberHinweis(String an, String betreff, String text) {
+        String ziel = an == null || an.isBlank() ? from : an;
+        if (ziel == null || ziel.isBlank()) {
+            log.warn("Betreiber-Hinweis ohne Empfänger: '{}'", betreff);
+            return false;
+        }
+        String html = seite(Texts.STANDARD, null, betreff, textBlock(betreff, esc(text)), null);
+        return send(ziel, "Stampit", null, betreff, html);
     }
 
     // ── intern ────────────────────────────────────────────────────────────

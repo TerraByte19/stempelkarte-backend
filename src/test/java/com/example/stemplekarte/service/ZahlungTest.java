@@ -1,0 +1,895 @@
+package com.example.stemplekarte.service;
+
+import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.model.ShopPayment;
+import com.example.stemplekarte.repository.ShopPaymentRepository;
+import com.example.stemplekarte.repository.ShopRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Zahlung per SEPA-Lastschrift: Bezahlseite, Meldungen von Stripe, Sperre.
+ * Stripe selbst ist eine Attrappe - es geht kein Aufruf ins Netz.
+ *
+ * Eigene Datenbank im Speicher - die Dev-Datei ./data bleibt unberuehrt.
+ */
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:zahlungtest;DB_CLOSE_DELAY=-1",
+        "stempelkarte.stripe.webhook-secret=" + ZahlungTest.GEHEIM,
+        "stempelkarte.stripe.betreiber-mail=betreiber@test.invalid",
+        "FRONTEND_URL=https://app.test.invalid, https://zwei.test.invalid"
+})
+@AutoConfigureMockMvc
+class ZahlungTest {
+
+    static final String GEHEIM = "whsec_nur_fuer_diesen_test";
+    // 01.12.2026, 11:00 Uhr Berlin
+    static final Instant JETZT = Instant.parse("2026-12-01T10:00:00Z");
+
+    /** Stripe als Attrappe: merkt sich jeden Aufruf, antwortet aus einer Tabelle. */
+    static class Attrappe implements StripeApi {
+        record Aufruf(String methode, String pfad, Map<String, String> felder) {}
+
+        final ObjectMapper json = new ObjectMapper();
+        final List<Aufruf> aufrufe = new ArrayList<>();
+        final Map<String, JsonNode> antworten = new HashMap<>();
+        boolean live = true;
+        int kunden = 0;
+
+        @Override public boolean bereit() { return true; }
+        @Override public boolean live() { return live; }
+
+        @Override
+        public JsonNode get(String pfad) {
+            aufrufe.add(new Aufruf("GET", pfad, Map.of()));
+            JsonNode a = antworten.get(pfad);
+            if (a == null) throw new StripeFehler(404, "resource_missing", "gibt es nicht: " + pfad);
+            return a;
+        }
+
+        @Override
+        public JsonNode post(String pfad, Map<String, String> felder) {
+            aufrufe.add(new Aufruf("POST", pfad, new java.util.LinkedHashMap<>(felder)));
+            return switch (pfad) {
+                case "/v1/customers" -> node("{\"id\":\"cus_" + (++kunden) + "\"}");
+                case "/v1/checkout/sessions" -> node("{\"url\":\"https://checkout.stripe.test/sitzung\"}");
+                case "/v1/billing_portal/sessions" -> node("{\"url\":\"https://portal.stripe.test/sitzung\"}");
+                default -> node("{\"id\":\"" + felder.getOrDefault("id", "x") + "\"}");
+            };
+        }
+
+        @Override
+        public JsonNode delete(String pfad) {
+            aufrufe.add(new Aufruf("DELETE", pfad, Map.of()));
+            return node("{\"deleted\":true}");
+        }
+
+        JsonNode node(String text) {
+            try {
+                return json.readTree(text);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        Aufruf letzter(String methode, String pfad) {
+            for (int i = aufrufe.size() - 1; i >= 0; i--) {
+                Aufruf a = aufrufe.get(i);
+                if (a.methode().equals(methode) && a.pfad().equals(pfad)) return a;
+            }
+            return null;
+        }
+    }
+
+    @TestConfiguration
+    static class Konfig {
+        @Bean
+        @Primary
+        Attrappe stripeAttrappe() { return new Attrappe(); }
+    }
+
+    @Autowired private ZahlungService zahlung;
+    @Autowired private Attrappe stripe;
+    @Autowired private ShopRepository shops;
+    @Autowired private ShopPaymentRepository payments;
+    @Autowired private AboService abo;
+    @Autowired private ZahlungBuchung buchung;
+    @Autowired private MockMvc mockMvc;
+    @MockitoBean private EmailService mail;
+
+    private int zaehler = 0;
+
+    @BeforeEach
+    void vorher() {
+        stripe.aufrufe.clear();
+        stripe.antworten.clear();
+        stripe.live = true;
+        // Unsere zwei Produkte gibt es bei Stripe schon.
+        stripe.antworten.put("/v1/products/stampit_abo", stripe.node("{\"id\":\"stampit_abo\"}"));
+        stripe.antworten.put("/v1/products/stampit_filiale", stripe.node("{\"id\":\"stampit_filiale\"}"));
+        zahlung.setNachher(Runnable::run);
+        clearInvocations(mail);
+    }
+
+    // ── Helfer ──────────────────────────────────────────────────────────
+
+    private Shop laden() {
+        return shops.save(Shop.create("zahl-" + UUID.randomUUID() + "@test.invalid", "hash", "Café Test", 3));
+    }
+
+    private Shop frisch(Shop s) {
+        return shops.findById(s.getId()).orElseThrow();
+    }
+
+    private String nr(String vor) {
+        return vor + "_" + (++zaehler) + "_" + UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    /** Legt das Abo bei der Attrappe ab und gibt seine Kennung zurueck. */
+    private String abo(String aboId, String kunde, Shop shop, String status, String zahlweise, Instant periodeBis) {
+        stripe.antworten.put("/v1/subscriptions/" + aboId, stripe.node("{"
+                + "\"id\":\"" + aboId + "\",\"customer\":\"" + kunde + "\",\"status\":\"" + status + "\","
+                + "\"metadata\":{\"shopId\":\"" + shop.getId() + "\",\"zahlweise\":\"" + zahlweise + "\"},"
+                + "\"current_period_end\":" + periodeBis.getEpochSecond() + ","
+                + "\"cancel_at_period_end\":false,\"items\":{\"data\":[]}}"));
+        return aboId;
+    }
+
+    private void rechnung(String rechnungId, String aboId, long cent, Instant bis) {
+        stripe.antworten.put("/v1/invoices/" + rechnungId, stripe.node("{"
+                + "\"id\":\"" + rechnungId + "\",\"subscription\":\"" + aboId + "\",\"amount_paid\":" + cent + ","
+                + "\"lines\":{\"data\":[{\"period\":{\"start\":1,\"end\":" + bis.getEpochSecond() + "}}]}}"));
+    }
+
+    private void melde(String typ, String objekt) {
+        melde(typ, objekt, JETZT);
+    }
+
+    private void melde(String typ, String objekt, Instant jetzt) {
+        melde(nr("evt"), typ, objekt, jetzt);
+    }
+
+    /** Meldung zu einem Abo: wie bei Stripe mit dem ganzen Objekt (Kunde, Metadaten). */
+    private void meldeAbo(String typ, String aboId) {
+        meldeAbo(nr("evt"), typ, aboId, JETZT);
+    }
+
+    private void meldeAbo(String ereignisId, String typ, String aboId, Instant jetzt) {
+        melde(ereignisId, typ, stripe.antworten.get("/v1/subscriptions/" + aboId).toString(), jetzt);
+    }
+
+    private void meldeRechnung(String typ, String rechnungId, Instant jetzt) {
+        melde(nr("evt"), typ, stripe.antworten.get("/v1/invoices/" + rechnungId).toString(), jetzt);
+    }
+
+    private void melde(String ereignisId, String typ, String objekt, Instant jetzt) {
+        byte[] text = ("{\"id\":\"" + ereignisId + "\",\"type\":\"" + typ + "\",\"data\":{\"object\":" + objekt + "}}")
+                .getBytes(StandardCharsets.UTF_8);
+        zahlung.ereignis(text, StripeSignatur.kopf(text, GEHEIM, jetzt.getEpochSecond()), jetzt);
+    }
+
+    /** Laden mit eingerichteter Zahlung (Abo laeuft, Status wie angegeben). */
+    private Shop eingerichtet(String aboId, String kunde, String status) {
+        Shop s = laden();
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        abo(aboId, kunde, s, status, "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", aboId);
+        clearInvocations(mail);
+        return frisch(s);
+    }
+
+    // ── Bezahlseite ─────────────────────────────────────────────────────
+
+    @Test
+    void checkout_legtKundeUndBezahlseiteAn_abbuchungErstNachDemTestmonat() {
+        Shop s = laden();
+        Instant testende = JETZT.plus(Duration.ofDays(10));
+        s.setTestBis(testende);
+        shops.save(s);
+
+        String url = zahlung.checkout(s, Preis.Zahlweise.MONAT, JETZT);
+
+        assertThat(url).isEqualTo("https://checkout.stripe.test/sitzung");
+        var kunde = stripe.letzter("POST", "/v1/customers");
+        assertThat(kunde.felder()).containsEntry("email", s.getEmail()).containsEntry("metadata[shopId]", s.getId());
+        assertThat(frisch(s).getStripeCustomerId()).isEqualTo("cus_" + stripe.kunden);
+
+        Map<String, String> f = stripe.letzter("POST", "/v1/checkout/sessions").felder();
+        assertThat(f).containsEntry("mode", "subscription")
+                .containsEntry("customer", frisch(s).getStripeCustomerId())
+                .containsEntry("payment_method_types[0]", "sepa_debit")
+                .containsEntry("client_reference_id", s.getId())
+                .containsEntry("line_items[0][price_data][product]", "stampit_abo")
+                .containsEntry("line_items[0][price_data][currency]", "eur")
+                .containsEntry("line_items[0][price_data][unit_amount]", "4900")
+                .containsEntry("line_items[0][price_data][recurring][interval]", "month")
+                .containsEntry("line_items[0][price_data][recurring][interval_count]", "1")
+                .containsEntry("line_items[0][quantity]", "1")
+                .containsEntry("subscription_data[metadata][shopId]", s.getId())
+                .containsEntry("subscription_data[metadata][zahlweise]", "MONAT")
+                .containsEntry("subscription_data[trial_end]", Long.toString(testende.getEpochSecond()))
+                .containsEntry("success_url", "https://app.test.invalid/dashboard?zahlung=ok")
+                .containsEntry("cancel_url", "https://app.test.invalid/dashboard?zahlung=abbruch");
+        assertThat(f).doesNotContainKey("line_items[1][quantity]");
+        // Ohne STRIPE_TAX_RATE steht keine Mehrwertsteuer auf der Rechnung.
+        assertThat(f).doesNotContainKey("subscription_data[default_tax_rates][0]");
+    }
+
+    @Test
+    void checkout_jaehrlichMitEinerFiliale_zweiZeilen() {
+        Shop s = laden();
+        s.setMaxOrte(1);
+        shops.save(s);
+
+        zahlung.checkout(s, Preis.Zahlweise.JAHR, JETZT);
+
+        Map<String, String> f = stripe.letzter("POST", "/v1/checkout/sessions").felder();
+        assertThat(f).containsEntry("line_items[0][price_data][unit_amount]", "52800")
+                .containsEntry("line_items[0][price_data][recurring][interval]", "year")
+                .containsEntry("line_items[0][price_data][recurring][interval_count]", "1")
+                .containsEntry("line_items[1][price_data][product]", "stampit_filiale")
+                .containsEntry("line_items[1][price_data][unit_amount]", "31200")
+                .containsEntry("line_items[1][price_data][recurring][interval]", "year")
+                .containsEntry("line_items[1][quantity]", "1");
+    }
+
+    @Test
+    void checkout_zweiJahre_einmalAlleZweiJahre() {
+        Shop s = laden();
+        zahlung.checkout(s, Preis.Zahlweise.ZWEI_JAHRE, JETZT);
+        Map<String, String> f = stripe.letzter("POST", "/v1/checkout/sessions").felder();
+        assertThat(f).containsEntry("line_items[0][price_data][unit_amount]", "100800")
+                .containsEntry("line_items[0][price_data][recurring][interval]", "year")
+                .containsEntry("line_items[0][price_data][recurring][interval_count]", "2");
+    }
+
+    @Test
+    void checkout_testmonatVorbeiOderFastVorbei_buchtSofortAb() {
+        Shop vorbei = laden();
+        vorbei.setTestBis(JETZT.minus(Duration.ofDays(3)));
+        shops.save(vorbei);
+        zahlung.checkout(vorbei, Preis.Zahlweise.MONAT, JETZT);
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .doesNotContainKey("subscription_data[trial_end]");
+
+        // Stripe verlangt mindestens 48 Stunden Gratis-Zeit.
+        Shop knapp = laden();
+        knapp.setTestBis(JETZT.plus(Duration.ofHours(30)));
+        shops.save(knapp);
+        zahlung.checkout(knapp, Preis.Zahlweise.MONAT, JETZT);
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .doesNotContainKey("subscription_data[trial_end]");
+    }
+
+    @Test
+    void checkout_schonBezahlterLaden_zahltNichtDoppelt() {
+        Shop s = laden();
+        s.setPaidUntil(LocalDate.of(2026, 12, 31));
+        shops.save(s);
+        zahlung.checkout(s, Preis.Zahlweise.MONAT, JETZT);
+        // Erste Abbuchung am 01.01.2027, 0 Uhr Berlin.
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("subscription_data[trial_end]",
+                        Long.toString(Instant.parse("2026-12-31T23:00:00Z").getEpochSecond()));
+    }
+
+    @Test
+    void checkout_zweitesMal_nimmtDenselbenKunden() {
+        Shop s = laden();
+        zahlung.checkout(s, Preis.Zahlweise.MONAT, JETZT);
+        String kunde = frisch(s).getStripeCustomerId();
+        stripe.aufrufe.clear();
+        zahlung.checkout(s, Preis.Zahlweise.MONAT, JETZT);
+        assertThat(stripe.letzter("POST", "/v1/customers")).isNull();
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder()).containsEntry("customer", kunde);
+    }
+
+    @Test
+    void checkout_fehlendesProdukt_wirdAngelegt() {
+        stripe.antworten.remove("/v1/products/stampit_abo");
+        // Eigener Dienst, damit der Merker "Produkt ist da" leer ist.
+        Shop s = laden();
+        ZahlungService neu = new ZahlungService(stripe, buchung, shops, mail, new ObjectMapper(),
+                GEHEIM, "", "", "", "https://app.test.invalid");
+        neu.checkout(s, Preis.Zahlweise.MONAT, JETZT);
+        assertThat(stripe.letzter("POST", "/v1/products").felder())
+                .containsEntry("id", "stampit_abo").containsEntry("name", "Stampit");
+    }
+
+    @Test
+    void checkout_mitSteuersatz_setztIhnAnsAbo() {
+        Shop s = laden();
+        ZahlungService mitSteuer = new ZahlungService(stripe, buchung, shops, mail, new ObjectMapper(),
+                GEHEIM, "txr_19", "", "", "https://app.test.invalid");
+        mitSteuer.checkout(s, Preis.Zahlweise.MONAT, JETZT);
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("subscription_data[default_tax_rates][0]", "txr_19");
+    }
+
+    @Test
+    void checkout_nichtFuerKetten_festePreise_undLaufendeAbos() {
+        Shop anfrage = laden();
+        anfrage.setMaxOrte(2);
+        shops.save(anfrage);
+        assertThat(zahlung.moeglich(anfrage)).isFalse();
+        assertThatThrownBy(() -> zahlung.checkout(anfrage, Preis.Zahlweise.MONAT, JETZT))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+
+        Shop fest = laden();
+        fest.setFesterPreisCent(3000);
+        shops.save(fest);
+        assertThat(zahlung.moeglich(fest)).isFalse();
+        assertThatThrownBy(() -> zahlung.checkout(fest, Preis.Zahlweise.MONAT, JETZT))
+                .isInstanceOf(ResponseStatusException.class);
+
+        Shop laeuft = eingerichtet(nr("sub"), nr("cus"), "active");
+        assertThatThrownBy(() -> zahlung.checkout(laeuft, Preis.Zahlweise.MONAT, JETZT))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("schon eingerichtet");
+
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions")).isNull();
+    }
+
+    @Test
+    void testschluessel_nurFuerFreigegebeneLaeden() {
+        stripe.live = false;
+        Shop s = laden();
+        assertThat(zahlung.moeglich(s)).isFalse();
+        assertThatThrownBy(() -> zahlung.checkout(s, Preis.Zahlweise.MONAT, JETZT))
+                .isInstanceOf(ResponseStatusException.class);
+
+        ZahlungService mitFreigabe = new ZahlungService(stripe, buchung, shops, mail, new ObjectMapper(),
+                GEHEIM, "", "SHOP-ANDERER, " + s.getId(), "", "https://app.test.invalid");
+        assertThat(mitFreigabe.moeglich(s)).isTrue();
+        assertThat(mitFreigabe.moeglich(laden())).isFalse();
+    }
+
+    @Test
+    void portal_brauchtEinenKunden() {
+        Shop ohne = laden();
+        assertThatThrownBy(() -> zahlung.portal(ohne)).isInstanceOf(ResponseStatusException.class);
+
+        Shop mit = eingerichtet(nr("sub"), nr("cus"), "active");
+        assertThat(zahlung.portal(mit)).isEqualTo("https://portal.stripe.test/sitzung");
+        assertThat(stripe.letzter("POST", "/v1/billing_portal/sessions").felder())
+                .containsEntry("customer", mit.getStripeCustomerId())
+                .containsEntry("return_url", "https://app.test.invalid/dashboard");
+    }
+
+    // ── Eingerichtet ────────────────────────────────────────────────────
+
+    @Test
+    void eingerichtet_beendetDieTestphase_undSchicktEineMail() {
+        Shop s = laden();
+        Instant testende = JETZT.plus(Duration.ofDays(10));
+        s.setTestBis(testende);
+        shops.save(s);
+        zahlung.checkout(s, Preis.Zahlweise.JAHR, JETZT);
+        String kunde = frisch(s).getStripeCustomerId();
+        String aboId = abo(nr("sub"), kunde, s, "trialing", "JAHR", testende);
+
+        melde("checkout.session.completed", "{\"id\":\"cs_1\",\"mode\":\"subscription\","
+                + "\"client_reference_id\":\"" + s.getId() + "\",\"customer\":\"" + kunde + "\","
+                + "\"subscription\":\"" + aboId + "\"}");
+
+        Shop danach = frisch(s);
+        // Der Gratis-Monat bleibt stehen, solange noch nichts abgebucht wurde.
+        assertThat(danach.getTestBis()).isEqualTo(testende);
+        assertThat(danach.getStripeSubscriptionId()).isEqualTo(aboId);
+        assertThat(danach.getStripeStatus()).isEqualTo("trialing");
+        assertThat(danach.getZahlweise()).isEqualTo("JAHR");
+        assertThat(danach.getStripePeriodeBis()).isEqualTo(Instant.ofEpochSecond(testende.getEpochSecond()));
+        assertThat(danach.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
+        verify(mail).sendZahlungMail(eq(s.getEmail()), eq("Café Test"),
+                eq(EmailService.ZahlungMail.EINGERICHTET_SPAETER), anyString(), eq("https://app.test.invalid/dashboard"));
+
+        // Stripe meldet dasselbe noch auf anderem Weg: keine zweite Mail.
+        meldeAbo("customer.subscription.created", aboId);
+        meldeAbo("customer.subscription.updated", aboId);
+        verify(mail, times(1)).sendZahlungMail(any(), any(), any(), any(), any());
+
+        // Der Gratis-Monat ist um, Stripe bucht ab: jetzt endet die Testphase.
+        abo(aboId, kunde, s, "active", "JAHR", testende.plus(Duration.ofDays(365)));
+        meldeAbo(nr("evt"), "customer.subscription.updated", aboId, testende.plusSeconds(60));
+        Shop aktiv = frisch(s);
+        assertThat(aktiv.getTestBis()).isNull();
+        assertThat(TarifPruefung.testVorbei(aktiv, testende.plus(Duration.ofDays(60)))).isFalse();
+        verify(mail, times(1)).sendZahlungMail(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void gekuendigtImGratisMonat_esGiltWiederDerNormaleGratisMonat() {
+        Shop s = laden();
+        Instant testende = JETZT.plus(Duration.ofDays(25));
+        s.setTestBis(testende);
+        s.setStripeCustomerId(nr("cus"));
+        shops.save(s);
+        String kunde = s.getStripeCustomerId();
+        String aboId = abo(nr("sub"), kunde, s, "trialing", "MONAT", testende);
+        meldeAbo("customer.subscription.created", aboId);
+
+        abo(aboId, kunde, s, "canceled", "MONAT", testende);
+        meldeAbo(nr("evt"), "customer.subscription.deleted", aboId, JETZT.plus(Duration.ofDays(3)));
+
+        Shop danach = frisch(s);
+        assertThat(danach.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_BEENDET);
+        assertThat(danach.getTestBis()).isEqualTo(testende);
+        assertThat(danach.getZahlungGesperrtAb()).isNull();
+        // Nicht gesperrt: der Rest des Gratis-Monats und die Schonfrist gelten weiter.
+        assertThat(TarifPruefung.testVorbei(danach, JETZT.plus(Duration.ofDays(4)))).isFalse();
+        assertThat(TarifPruefung.testVorbei(danach, testende.plus(Duration.ofDays(7)))).isTrue();
+        assertThat(TarifPruefung.sperrGrund(danach)).isEqualTo(TarifPruefung.GRUND_TEST);
+    }
+
+    @Test
+    void eingerichtet_nachDerSperre_hebtSieSofortAuf() {
+        Shop s = laden();
+        s.setTestBis(JETZT.minus(Duration.ofDays(20)));
+        shops.save(s);
+        assertThat(TarifPruefung.testVorbei(frisch(s), JETZT)).isTrue();
+
+        String aboId = abo(nr("sub"), nr("cus"), s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", aboId);
+
+        assertThat(TarifPruefung.testVorbei(frisch(s), JETZT)).isFalse();
+        verify(mail).sendZahlungMail(any(), any(), eq(EmailService.ZahlungMail.EINGERICHTET_SOFORT), any(), any());
+    }
+
+    @Test
+    void dasselbeEreignisZweimal_wirktEinmal() {
+        Shop s = laden();
+        String aboId = abo(nr("sub"), nr("cus"), s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String ereignis = nr("evt");
+        meldeAbo(ereignis, "customer.subscription.created", aboId, JETZT);
+        // Inzwischen steht bei Stripe etwas anderes; das wiederholte Ereignis darf es nicht uebernehmen.
+        abo(aboId, frisch(s).getStripeCustomerId(), s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo(ereignis, "customer.subscription.created", aboId, JETZT);
+        assertThat(frisch(s).getStripeStatus()).isEqualTo("active");
+    }
+
+    // ── Bezahlt ─────────────────────────────────────────────────────────
+
+    @Test
+    void bezahlt_buchtDieZahlung_undSetztBezahltBis() {
+        String aboId = nr("sub");
+        Shop s = eingerichtet(aboId, nr("cus"), "active");
+        Instant bis = Instant.parse("2027-01-01T10:00:00Z");
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 4900, bis);
+
+        meldeRechnung("invoice.paid", rechnungId, JETZT);
+
+        assertThat(frisch(s).getPaidUntil()).isEqualTo(LocalDate.of(2027, 1, 1));
+        ShopPayment p = payments.findByReference("STRIPE-" + rechnungId).orElseThrow();
+        assertThat(p.getShopId()).isEqualTo(s.getId());
+        assertThat(p.getAmount()).isEqualByComparingTo(new BigDecimal("49.00"));
+        assertThat(p.getMonths()).isEqualTo(1);
+        assertThat(p.getQuelle()).isEqualTo(ShopPayment.QUELLE_STRIPE);
+
+        // Stripe meldet dieselbe Rechnung mit neuer Ereignis-Kennung: keine zweite Buchung.
+        meldeRechnung("invoice.paid", rechnungId, JETZT);
+        assertThat(payments.findAll().stream().filter(x -> x.getShopId().equals(s.getId()))).hasSize(1);
+    }
+
+    @Test
+    void bezahlt_neueFormDerRechnung_wirdAuchVerstanden() {
+        String aboId = nr("sub");
+        Shop s = eingerichtet(aboId, nr("cus"), "active");
+        String rechnungId = nr("in");
+        stripe.antworten.put("/v1/invoices/" + rechnungId, stripe.node("{\"id\":\"" + rechnungId + "\","
+                + "\"parent\":{\"subscription_details\":{\"subscription\":\"" + aboId + "\"}},"
+                + "\"amount_paid\":52800,\"lines\":{\"data\":[{\"period\":{\"end\":"
+                + Instant.parse("2027-12-01T10:00:00Z").getEpochSecond() + "}}]}}"));
+
+        meldeRechnung("invoice.paid", rechnungId, JETZT);
+
+        assertThat(frisch(s).getPaidUntil()).isEqualTo(LocalDate.of(2027, 12, 1));
+    }
+
+    @Test
+    void bezahlt_gratisRechnungDerTestphase_setztBezahltBisAufsTestende() {
+        Shop s = laden();
+        s.setStripeCustomerId(nr("cus"));
+        shops.save(s);
+        Instant testende = Instant.parse("2026-12-20T10:00:00Z");
+        String aboId = abo(nr("sub"), s.getStripeCustomerId(), s, "trialing", "MONAT", testende);
+        String rechnungId = nr("in");
+        // Die Rechnung kommt vor der Meldung zum Abo: gefunden wird der Laden ueber den Kunden.
+        stripe.antworten.put("/v1/invoices/" + rechnungId, stripe.node("{\"id\":\"" + rechnungId + "\","
+                + "\"customer\":\"" + s.getStripeCustomerId() + "\",\"subscription\":\"" + aboId + "\","
+                + "\"amount_paid\":0,\"lines\":{\"data\":[{\"period\":{\"end\":" + testende.getEpochSecond() + "}}]}}"));
+
+        meldeRechnung("invoice.paid", rechnungId, JETZT);
+
+        assertThat(frisch(s).getPaidUntil()).isEqualTo(LocalDate.of(2026, 12, 20));
+        ShopPayment p = payments.findByReference("STRIPE-" + rechnungId).orElseThrow();
+        assertThat(p.getAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(p.getMonths()).isZero();
+    }
+
+    @Test
+    void bezahltBis_istDerTagVorDemNaechstenZeitraum() {
+        String aboId = nr("sub");
+        Shop s = eingerichtet(aboId, nr("cus"), "active");
+        String rechnungId = nr("in");
+        // Der naechste Zeitraum beginnt am 01.02.2027 um 0 Uhr Berlin: bezahlt ist bis 31.01.
+        rechnung(rechnungId, aboId, 4900, Instant.parse("2027-01-31T23:00:00Z"));
+        meldeRechnung("invoice.paid", rechnungId, JETZT);
+        assertThat(frisch(s).getPaidUntil()).isEqualTo(LocalDate.of(2027, 1, 31));
+    }
+
+    @Test
+    void rechnungEinesAltenAbos_wirdTrotzdemGebucht() {
+        String altesAbo = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(altesAbo, kunde, "active");
+        abo(altesAbo, kunde, s, "canceled", "MONAT", JETZT);
+        meldeAbo("customer.subscription.deleted", altesAbo);
+        String neuesAbo = abo(nr("sub"), kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", neuesAbo);
+
+        // Die letzte Rechnung des alten Abos wird erst jetzt als bezahlt gemeldet.
+        String rechnungId = nr("in");
+        rechnung(rechnungId, altesAbo, 4900, JETZT.plus(Duration.ofDays(10)));
+        melde("invoice.paid", "{\"id\":\"" + rechnungId + "\",\"customer\":\"" + kunde + "\",\"subscription\":\"" + altesAbo + "\"}");
+
+        assertThat(payments.findByReference("STRIPE-" + rechnungId)).isPresent();
+        // Am Stand des neuen Abos aendert das nichts.
+        assertThat(frisch(s).getStripeSubscriptionId()).isEqualTo(neuesAbo);
+        assertThat(frisch(s).getStripeStatus()).isEqualTo("active");
+    }
+
+    @Test
+    void fehlgeschlagen_aberInzwischenBezahlt_setztKeineFrist() {
+        String aboId = nr("sub");
+        Shop s = eingerichtet(aboId, nr("cus"), "active");
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 4900, JETZT.plus(Duration.ofDays(30)));
+        // Die Meldung "fehlgeschlagen" kommt verspaetet an; bei Stripe steht das Abo wieder auf active.
+        meldeRechnung("invoice.payment_failed", rechnungId, JETZT);
+        assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
+        verify(mail, never()).sendZahlungMail(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void rechnungOhneAbo_wirdUebergangen() {
+        String rechnungId = nr("in");
+        stripe.antworten.put("/v1/invoices/" + rechnungId,
+                stripe.node("{\"id\":\"" + rechnungId + "\",\"amount_paid\":1000}"));
+        long vorher = payments.count();
+        meldeRechnung("invoice.paid", rechnungId, JETZT);
+        assertThat(payments.count()).isEqualTo(vorher);
+    }
+
+    // ── Fehlgeschlagen und Sperre ───────────────────────────────────────
+
+    @Test
+    void fehlgeschlagen_setztDieFrist_sperrtNachSiebenTagen_undZahlungLoestSie() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 0, JETZT.plus(Duration.ofDays(30)));
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+
+        meldeRechnung("invoice.payment_failed", rechnungId, JETZT);
+
+        Instant frist = JETZT.plus(Duration.ofDays(7));
+        Shop offen = frisch(s);
+        assertThat(offen.getZahlungGesperrtAb()).isEqualTo(frist);
+        assertThat(offen.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_FEHLGESCHLAGEN);
+        assertThat(TarifPruefung.sperrGrund(offen)).isEqualTo(TarifPruefung.GRUND_ZAHLUNG);
+        assertThat(TarifPruefung.inSchonfrist(offen, JETZT.plus(Duration.ofDays(3)))).isTrue();
+        assertThat(TarifPruefung.testVorbei(offen, frist.minusSeconds(1))).isFalse();
+        assertThat(TarifPruefung.testVorbei(offen, frist)).isTrue();
+        assertThat(TarifPruefung.inSchonfrist(offen, frist)).isFalse();
+        verify(mail).sendZahlungMail(eq(s.getEmail()), any(), eq(EmailService.ZahlungMail.FEHLGESCHLAGEN),
+                eq("08.12.2026"), any());
+        verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
+
+        // Stripe versucht es erneut und scheitert wieder: Frist bleibt, keine zweite Mail.
+        meldeRechnung("invoice.payment_failed", rechnungId, JETZT.plus(Duration.ofDays(2)));
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(frist);
+        verify(mail, times(1)).sendZahlungMail(any(), any(), any(), any(), any());
+
+        // Der Laden korrigiert die IBAN, die Rechnung wird bezahlt.
+        abo(aboId, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        rechnung(rechnungId, aboId, 4900, JETZT.plus(Duration.ofDays(30)));
+        meldeRechnung("invoice.paid", rechnungId, JETZT.plus(Duration.ofDays(4)));
+        Shop wieder = frisch(s);
+        assertThat(wieder.getZahlungGesperrtAb()).isNull();
+        assertThat(wieder.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
+        assertThat(TarifPruefung.testVorbei(wieder, JETZT.plus(Duration.ofDays(40)))).isFalse();
+    }
+
+    @Test
+    void gesperrtWegenZahlung_nenntDenGrund() {
+        Shop s = laden();
+        s.setZahlungGesperrtAb(Instant.now().minusSeconds(60));
+        assertThatThrownBy(() -> TarifPruefung.pruefeTestphase(s))
+                .isInstanceOf(TarifPruefung.TestVorbei.class)
+                .hasMessage(TarifPruefung.ZAHLUNG_OFFEN_TEXT);
+
+        Shop test = laden();
+        test.setTestBis(Instant.now().minus(Duration.ofDays(30)));
+        assertThatThrownBy(() -> TarifPruefung.pruefeTestphase(test))
+                .hasMessage(TarifPruefung.TEST_VORBEI_TEXT);
+    }
+
+    @Test
+    void vonHandVerlaengert_loeschtDieFrist() {
+        Shop s = laden();
+        s.setZahlungGesperrtAb(JETZT.plus(Duration.ofDays(2)));
+        shops.save(s);
+        abo.verlaengern(s.getId(), 1, "HAND-" + UUID.randomUUID(), null, ShopPayment.QUELLE_ADMIN);
+        assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
+    }
+
+    @Test
+    void zurueckgeholt_setztDieFrist_undMeldetEsDemBetreiber() {
+        String kunde = nr("cus");
+        Shop s = eingerichtet(nr("sub"), kunde, "active");
+        String abbuchung = nr("ch");
+        stripe.antworten.put("/v1/charges/" + abbuchung,
+                stripe.node("{\"id\":\"" + abbuchung + "\",\"customer\":\"" + kunde + "\"}"));
+
+        melde("charge.dispute.created", "{\"id\":\"dp_1\",\"charge\":\"" + abbuchung + "\"}");
+
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
+        verify(mail).sendZahlungMail(eq(s.getEmail()), any(), eq(EmailService.ZahlungMail.ZURUECKGEHOLT), any(), any());
+        verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
+    }
+
+    // ── Beendet ─────────────────────────────────────────────────────────
+
+    @Test
+    void beendet_sperrtNachDemBezahltenZeitraum_neuesAboHebtAuf_altesWirdIgnoriert() {
+        String altesAbo = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(altesAbo, kunde, "active");
+        Shop mitDatum = frisch(s);
+        mitDatum.setPaidUntil(LocalDate.of(2026, 12, 31));
+        shops.save(mitDatum);
+
+        abo(altesAbo, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.deleted", altesAbo);
+
+        Shop beendet = frisch(s);
+        assertThat(beendet.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_BEENDET);
+        assertThat(beendet.hatLaufendesAbo()).isFalse();
+        // Gesperrt ab 01.01.2027, 0 Uhr Berlin.
+        assertThat(beendet.getZahlungGesperrtAb()).isEqualTo(Instant.parse("2026-12-31T23:00:00Z"));
+        verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
+        verify(mail, never()).sendZahlungMail(any(), any(), any(), any(), any());
+
+        // Der Laden richtet die Zahlung neu ein.
+        String neuesAbo = abo(nr("sub"), kunde, s, "trialing", "MONAT", Instant.parse("2026-12-31T23:00:00Z"));
+        meldeAbo("customer.subscription.created", neuesAbo);
+        Shop neu = frisch(s);
+        assertThat(neu.getStripeSubscriptionId()).isEqualTo(neuesAbo);
+        assertThat(neu.getZahlungGesperrtAb()).isNull();
+        assertThat(neu.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
+
+        // Eine verspaetete Meldung zum alten Abo aendert nichts mehr.
+        meldeAbo("customer.subscription.updated", altesAbo);
+        Shop danach = frisch(s);
+        assertThat(danach.getStripeSubscriptionId()).isEqualTo(neuesAbo);
+        assertThat(danach.getStripeStatus()).isEqualTo("trialing");
+    }
+
+    @Test
+    void beendet_ohneBezahltenZeitraum_sperrtNachSiebenTagen() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT);
+        meldeAbo("customer.subscription.deleted", aboId);
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
+        assertThat(TarifPruefung.testVorbei(danach, JETZT)).isFalse();
+        assertThat(TarifPruefung.testVorbei(danach, JETZT.plus(Duration.ofDays(7)))).isTrue();
+    }
+
+    @Test
+    void gekuendigt_zumPeriodenende_wirdAngezeigt() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        stripe.antworten.put("/v1/subscriptions/" + aboId, stripe.node("{\"id\":\"" + aboId + "\","
+                + "\"customer\":\"" + kunde + "\",\"status\":\"active\",\"metadata\":{\"shopId\":\"" + s.getId() + "\"},"
+                + "\"cancel_at_period_end\":true,"
+                + "\"items\":{\"data\":[{\"current_period_end\":" + JETZT.plus(Duration.ofDays(30)).getEpochSecond() + "}]}}"));
+        meldeAbo("customer.subscription.updated", aboId);
+
+        Shop danach = frisch(s);
+        assertThat(danach.isStripeKuendigung()).isTrue();
+        // Neue Form: das Periodenende steht an der Abo-Zeile.
+        assertThat(danach.getStripePeriodeBis()).isEqualTo(JETZT.plus(Duration.ofDays(30)));
+        // Die Zahlweise bleibt, auch wenn sie in dieser Meldung fehlt.
+        assertThat(danach.getZahlweise()).isEqualTo("MONAT");
+        var stand = TarifPruefung.stand(danach, 0, 0, true);
+        assertThat(stand.zahlungGekuendigt()).isTrue();
+        assertThat(stand.naechsteAbbuchung()).isNull();
+        assertThat(stand.zahlungMoeglich()).isTrue();
+    }
+
+    @Test
+    void unvollstaendigesAbo_zaehltWieEingerichtet_stattEinrichtenAnzubieten() {
+        Shop s = laden();
+        String aboId = abo(nr("sub"), nr("cus"), s, "incomplete", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", aboId);
+        Shop danach = frisch(s);
+        // Beide Aussagen muessen zusammenpassen: checkout lehnt ab, also bietet die App es nicht an.
+        assertThat(danach.hatLaufendesAbo()).isTrue();
+        assertThat(danach.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
+    }
+
+    @Test
+    void zahlenderLaden_wirdVonEinerTestphaseDesAdminsNichtGesperrt() {
+        Shop s = eingerichtet(nr("sub"), nr("cus"), "active");
+        s.setTestBis(JETZT.minus(Duration.ofDays(30)));
+        assertThat(s.schonfristBis()).isNull();
+        assertThat(TarifPruefung.testVorbei(s, JETZT)).isFalse();
+    }
+
+    @Test
+    void kunde_wirdEinmalAngelegt_undAmFrischenLadenGespeichert() {
+        Shop s = laden();
+        String erster = buchung.kunde(s.getId());
+        // In der Zwischenzeit aendert sich der Laden an anderer Stelle.
+        Shop anders = frisch(s);
+        anders.setMaxOrte(1);
+        shops.save(anders);
+        stripe.aufrufe.clear();
+        assertThat(buchung.kunde(s.getId())).isEqualTo(erster);
+        assertThat(stripe.letzter("POST", "/v1/customers")).isNull();
+        assertThat(frisch(s).getMaxOrte()).isEqualTo(1);
+        assertThat(frisch(s).getStripeCustomerId()).isEqualTo(erster);
+    }
+
+    // ── Fremdes ─────────────────────────────────────────────────────────
+
+    @Test
+    void aboEinesAnderenKunden_wirdNichtUebernommen() {
+        Shop s = laden();
+        s.setStripeCustomerId(nr("cus"));
+        shops.save(s);
+        String aboId = abo(nr("sub"), "cus_fremd", s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", aboId);
+        assertThat(frisch(s).getStripeSubscriptionId()).isNull();
+        assertThat(frisch(s).zahlungStatus()).isEqualTo(Shop.ZAHLUNG_OHNE);
+    }
+
+    @Test
+    void unbekanntesAbo_undUnbekannterTyp_stoerenNicht() {
+        melde("customer.subscription.updated", "{\"id\":\"sub_gibt_es_nicht\",\"customer\":\"cus_gibt_es_nicht\"}");
+        melde("payment_intent.created", "{\"id\":\"pi_1\"}");
+        melde("checkout.session.completed", "{\"id\":\"cs_2\",\"mode\":\"payment\"}");
+    }
+
+    // ── Signatur ────────────────────────────────────────────────────────
+
+    @Test
+    void falscheSignatur_wirdAbgelehnt() {
+        byte[] text = "{\"id\":\"evt_x\",\"type\":\"invoice.paid\",\"data\":{\"object\":{}}}".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> zahlung.ereignis(text, "t=1,v1=" + "00".repeat(32), JETZT))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        assertThatThrownBy(() -> zahlung.ereignis(text, null, JETZT))
+                .isInstanceOf(ResponseStatusException.class);
+        // Richtige Signatur, aber zu alt.
+        String alt = StripeSignatur.kopf(text, GEHEIM, JETZT.getEpochSecond() - 3600);
+        assertThatThrownBy(() -> zahlung.ereignis(text, alt, JETZT))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(stripe.aufrufe).isEmpty();
+    }
+
+    @Test
+    void endpunkt_ohneLogin_aberNurMitSignatur() throws Exception {
+        byte[] text = "{\"id\":\"evt_http\",\"type\":\"payment_intent.created\",\"data\":{\"object\":{\"id\":\"pi_2\"}}}"
+                .getBytes(StandardCharsets.UTF_8);
+        mockMvc.perform(post("/api/stripe/webhook").contentType(MediaType.APPLICATION_JSON).content(text))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/stripe/webhook").contentType(MediaType.APPLICATION_JSON).content(text)
+                        .header("Stripe-Signature", "t=1,v1=abc"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/stripe/webhook").contentType(MediaType.APPLICATION_JSON).content(text)
+                        .header("Stripe-Signature", StripeSignatur.kopf(text, GEHEIM, Instant.now().getEpochSecond())))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void bezahlseite_nurMitLogin() throws Exception {
+        mockMvc.perform(post("/api/shop/zahlung/checkout").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"zahlweise\":\"MONAT\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/shop/zahlung/portal"))
+                .andExpect(status().isForbidden());
+    }
+
+    // ── Filialen ────────────────────────────────────────────────────────
+
+    @Test
+    void filialen_neueFiliale_kommtAlsZeileInsAbo() {
+        String aboId = nr("sub");
+        Shop s = eingerichtet(aboId, nr("cus"), "active");
+        s.setMaxOrte(1);
+        shops.save(s);
+        stripe.aufrufe.clear();
+
+        String hinweis = zahlung.filialenNachziehen(frisch(s));
+
+        assertThat(hinweis).contains("angepasst");
+        assertThat(stripe.letzter("POST", "/v1/subscription_items").felder())
+                .containsEntry("subscription", aboId)
+                .containsEntry("price_data[product]", "stampit_filiale")
+                .containsEntry("price_data[unit_amount]", "2900")
+                .containsEntry("price_data[recurring][interval]", "month")
+                .containsEntry("quantity", "1");
+    }
+
+    @Test
+    void filialen_wegfallendeFiliale_wirdAusDemAboGeloescht() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        stripe.antworten.put("/v1/subscriptions/" + aboId, stripe.node("{\"id\":\"" + aboId + "\","
+                + "\"customer\":\"" + kunde + "\",\"status\":\"active\",\"items\":{\"data\":["
+                + "{\"id\":\"si_abo\",\"price\":{\"product\":\"stampit_abo\"}},"
+                + "{\"id\":\"si_filiale\",\"price\":{\"product\":\"stampit_filiale\"}}]}}"));
+        stripe.aufrufe.clear();
+
+        zahlung.filialenNachziehen(frisch(s));
+
+        assertThat(stripe.letzter("DELETE", "/v1/subscription_items/si_filiale")).isNotNull();
+        assertThat(stripe.letzter("DELETE", "/v1/subscription_items/si_abo")).isNull();
+    }
+
+    @Test
+    void filialen_abDreiStandorten_nurEinHinweis_undOhneAboNichts() {
+        Shop s = eingerichtet(nr("sub"), nr("cus"), "active");
+        s.setMaxOrte(2);
+        shops.save(s);
+        stripe.aufrufe.clear();
+        assertThat(zahlung.filialenNachziehen(frisch(s))).contains("von Hand");
+        assertThat(stripe.aufrufe).isEmpty();
+
+        Shop ohne = laden();
+        ohne.setMaxOrte(1);
+        assertThat(zahlung.filialenNachziehen(ohne)).isNull();
+    }
+}

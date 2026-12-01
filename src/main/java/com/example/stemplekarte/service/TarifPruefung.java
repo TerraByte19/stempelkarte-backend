@@ -39,6 +39,25 @@ public final class TarifPruefung {
      */
     public static class TestVorbei extends RuntimeException {
         public TestVorbei() { super(TEST_VORBEI_TEXT); }
+        public TestVorbei(String text) { super(text); }
+    }
+
+    /** Gesperrt, weil eine Abbuchung offen ist oder das Abo beendet wurde. */
+    public static final String ZAHLUNG_OFFEN_TEXT =
+            "Die Zahlung für Stampit ist offen. Bitte prüfe sie unter „Dein Preis“, dann geht es sofort weiter.";
+
+    public static final String GRUND_TEST = "TEST";
+    public static final String GRUND_ZAHLUNG = "ZAHLUNG";
+
+    /**
+     * Warum die Frist laeuft oder gesperrt ist: TEST (Gratis-Monat vorbei)
+     * oder ZAHLUNG (Abbuchung fehlgeschlagen, Abo beendet). Null = keine Frist.
+     */
+    public static String sperrGrund(Shop shop) {
+        Instant zahlung = shop.getZahlungGesperrtAb();
+        Instant gesamt = shop.schonfristBis();
+        if (gesamt == null) return null;
+        return zahlung != null && zahlung.equals(gesamt) ? GRUND_ZAHLUNG : GRUND_TEST;
     }
 
     /**
@@ -67,14 +86,20 @@ public final class TarifPruefung {
         return bis != null && !jetzt.isBefore(bis);
     }
 
-    /** Testphase zu Ende, aber noch nichts gesperrt: roter Hinweis in der App. */
+    /**
+     * Testphase zu Ende oder Abbuchung offen, aber noch nichts gesperrt:
+     * roter Hinweis in der App.
+     */
     public static boolean inSchonfrist(Shop shop, Instant jetzt) {
+        if (testVorbei(shop, jetzt)) return false;
+        if (shop.getZahlungGesperrtAb() != null) return true;
         Instant ende = shop.getTestBis();
-        return ende != null && !jetzt.isBefore(ende) && !testVorbei(shop, jetzt);
+        return ende != null && !jetzt.isBefore(ende);
     }
 
     public static void pruefeTestphase(Shop shop) {
-        if (testVorbei(shop, Instant.now())) throw new TestVorbei();
+        if (!testVorbei(shop, Instant.now())) return;
+        throw GRUND_ZAHLUNG.equals(sperrGrund(shop)) ? new TestVorbei(ZAHLUNG_OFFEN_TEXT) : new TestVorbei();
     }
 
     /** Nach der Schonfrist ist nichts erlaubt (die Laeufer ueberspringen den Laden). */
@@ -95,9 +120,23 @@ public final class TarifPruefung {
     public record Stand(String tarif, Integer kundenGrenze, long kunden, boolean grenzeErreicht,
                         Map<String, Boolean> funktionen, boolean testVorbei,
                         long karten, Integer preisCent, String preisArt, int weitereFilialen,
-                        boolean inSchonfrist, String schonfristBis) {}
+                        boolean inSchonfrist, String schonfristBis,
+                        boolean zahlungMoeglich, String zahlungStatus, String zahlweise,
+                        String naechsteAbbuchung, boolean zahlungGekuendigt, String sperrGrund,
+                        java.util.List<ZahlweisePreis> zahlweisen) {}
+
+    /**
+     * Was der Laden bei einer Zahlweise zahlt: monatCent ist der Betrag im
+     * Monat, zeitraumCent das, was auf einmal abgebucht wird. Netto.
+     */
+    public record ZahlweisePreis(String id, int monate, int monatCent, int zeitraumCent) {}
 
     public static Stand stand(Shop shop, long kunden, long karten) {
+        return stand(shop, kunden, karten, false);
+    }
+
+    /** zahlungMoeglich = ZahlungService.moeglich(shop): der Laden darf die Zahlung selbst einrichten. */
+    public static Stand stand(Shop shop, long kunden, long karten, boolean zahlungMoeglich) {
         Instant jetzt = Instant.now();
         Tarif t = shop.getTarif() != null ? shop.getTarif() : Tarif.STANDARD;
         Map<String, Boolean> funktionen = new LinkedHashMap<>();
@@ -112,6 +151,22 @@ public final class TarifPruefung {
         return new Stand(t.name(), null, kunden, false, funktionen, testVorbei(shop, jetzt),
                 karten, preis.cent(), preis.art().name(),
                 shop.getMaxOrte(), inSchonfrist(shop, jetzt),
-                schon != null ? schon.toString() : null);
+                schon != null ? schon.toString() : null,
+                zahlungMoeglich, shop.zahlungStatus(), shop.getZahlweise(),
+                shop.hatLaufendesAbo() && !shop.isStripeKuendigung() && shop.getStripePeriodeBis() != null
+                        ? shop.getStripePeriodeBis().toString() : null,
+                shop.isStripeKuendigung(), sperrGrund(shop), zahlweisen(preis, shop));
+    }
+
+    /** Leer, wenn es keinen Listenpreis gibt (fester Preis, auf Anfrage). */
+    static java.util.List<ZahlweisePreis> zahlweisen(Preis.Ergebnis preis, Shop shop) {
+        if (preis.art() != Preis.Art.NORMAL && preis.art() != Preis.Art.FILIALEN) return java.util.List.of();
+        int weitere = preis.art() == Preis.Art.FILIALEN ? Math.max(0, shop.getMaxOrte()) : 0;
+        java.util.List<ZahlweisePreis> out = new java.util.ArrayList<>();
+        for (Preis.Zahlweise z : Preis.Zahlweise.values()) {
+            int monat = Preis.monatsCent(Preis.GRUND_CENT, z) + weitere * Preis.monatsCent(Preis.FILIALE_CENT, z);
+            out.add(new ZahlweisePreis(z.name(), z.monate(), monat, monat * z.monate()));
+        }
+        return out;
     }
 }

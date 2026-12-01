@@ -285,6 +285,36 @@ public class Shop {
     @Column(name = "fester_preis_cent")
     private Integer festerPreisCent;
 
+    // Zahlung per SEPA-Lastschrift ueber Stripe (service.ZahlungService).
+    // Alles null = der Laden hat keine Zahlung eingerichtet. Die IBAN liegt
+    // nur bei Stripe, hier stehen nur die Kennungen.
+    @Column(name = "stripe_customer_id", length = 64)
+    private String stripeCustomerId;
+
+    @Column(name = "stripe_subscription_id", length = 64)
+    private String stripeSubscriptionId;
+
+    // Status des Abos bei Stripe: trialing, active, past_due, unpaid, canceled ...
+    @Column(name = "stripe_status", length = 30)
+    private String stripeStatus;
+
+    // service.Preis.Zahlweise: MONAT, JAHR oder ZWEI_JAHRE.
+    @Column(name = "zahlweise", length = 12)
+    private String zahlweise;
+
+    // Ende des laufenden Zeitraums bei Stripe = naechste Abbuchung.
+    @Column(name = "stripe_periode_bis")
+    private Instant stripePeriodeBis;
+
+    // Der Laden hat gekuendigt: das Abo endet mit dem laufenden Zeitraum.
+    @Column(name = "stripe_kuendigung")
+    private Boolean stripeKuendigung;
+
+    // Ab hier sind Scanner und Nachrichten gesperrt, weil eine Abbuchung
+    // fehlgeschlagen ist oder das Abo beendet wurde. Null = keine Frist.
+    @Column(name = "zahlung_gesperrt_ab")
+    private Instant zahlungGesperrtAb;
+
     @Column(name = "webhook_url", length = 500)
     private String webhookUrl;
 
@@ -728,9 +758,18 @@ public class Shop {
         return (int) Math.min(Integer.MAX_VALUE, (sek + 86_399) / 86_400);
     }
 
-    /** Ab hier sind Scanner und Nachrichten gesperrt. Null = keine Testphase. */
+    /**
+     * Ab hier sind Scanner und Nachrichten gesperrt: Ende der Testphase plus
+     * Schonfrist oder die Frist nach einer fehlgeschlagenen Abbuchung, je
+     * nachdem, was frueher kommt. Null = weder Testphase noch Zahlungsfrist.
+     */
     public Instant schonfristBis() {
-        return testBis == null ? null : testBis.plus(java.time.Duration.ofDays(SCHONFRIST_TAGE));
+        // Wird schon abgebucht (Abo active), sperrt eine vom Admin gesetzte Testphase nichts mehr.
+        Instant test = testBis == null || "active".equals(stripeStatus)
+                ? null : testBis.plus(java.time.Duration.ofDays(SCHONFRIST_TAGE));
+        if (test == null) return zahlungGesperrtAb;
+        if (zahlungGesperrtAb == null) return test;
+        return zahlungGesperrtAb.isBefore(test) ? zahlungGesperrtAb : test;
     }
 
     /** Angefangene Tage bis zur Sperre: 0 = gesperrt, null = keine Testphase. */
@@ -750,6 +789,65 @@ public class Shop {
     public void setPaidUntil(java.time.LocalDate bis) {
         this.paidUntil = bis;
         this.updatedAt = Instant.now();
+    }
+
+    // ── Zahlung ueber Stripe ────────────────────────────────────────────
+
+    public static final String ZAHLUNG_OHNE = "OHNE";
+    public static final String ZAHLUNG_EINGERICHTET = "EINGERICHTET";
+    public static final String ZAHLUNG_FEHLGESCHLAGEN = "FEHLGESCHLAGEN";
+    public static final String ZAHLUNG_BEENDET = "BEENDET";
+
+    public String getStripeCustomerId() { return stripeCustomerId; }
+
+    public void setStripeCustomerId(String id) {
+        this.stripeCustomerId = id;
+        this.updatedAt = Instant.now();
+    }
+
+    public String getStripeSubscriptionId() { return stripeSubscriptionId; }
+    public String getStripeStatus() { return stripeStatus; }
+    public String getZahlweise() { return zahlweise; }
+    public Instant getStripePeriodeBis() { return stripePeriodeBis; }
+    public boolean isStripeKuendigung() { return Boolean.TRUE.equals(stripeKuendigung); }
+
+    /** Stand des Abos, wie Stripe ihn meldet (ZahlungBuchung). */
+    public void setStripeAbo(String subscriptionId, String status, String zahlweise,
+                             Instant periodeBis, boolean kuendigung) {
+        this.stripeSubscriptionId = subscriptionId;
+        this.stripeStatus = status;
+        if (zahlweise != null) this.zahlweise = zahlweise;
+        this.stripePeriodeBis = periodeBis;
+        this.stripeKuendigung = kuendigung ? Boolean.TRUE : null;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Das Abo laeuft bei Stripe (auch mit offener Abbuchung). */
+    public boolean hatLaufendesAbo() {
+        return stripeSubscriptionId != null && stripeStatus != null
+                && java.util.Set.of("trialing", "active", "past_due", "unpaid", "incomplete").contains(stripeStatus);
+    }
+
+    public Instant getZahlungGesperrtAb() { return zahlungGesperrtAb; }
+
+    public void setZahlungGesperrtAb(Instant ab) {
+        this.zahlungGesperrtAb = ab;
+        this.updatedAt = Instant.now();
+    }
+
+    /** OHNE, EINGERICHTET, FEHLGESCHLAGEN oder BEENDET - fuer App und Admin. */
+    public String zahlungStatus() {
+        if (stripeSubscriptionId == null || stripeStatus == null) return ZAHLUNG_OHNE;
+        if ("canceled".equals(stripeStatus) || "incomplete_expired".equals(stripeStatus)) return ZAHLUNG_BEENDET;
+        if (zahlungGesperrtAb != null || "past_due".equals(stripeStatus) || "unpaid".equals(stripeStatus)) {
+            return ZAHLUNG_FEHLGESCHLAGEN;
+        }
+        // incomplete: die Bezahlseite ist abgeschlossen, die erste Abbuchung steht aus.
+        // Zaehlt wie eingerichtet, sonst boete die App "einrichten" an und checkout lehnte ab.
+        if ("trialing".equals(stripeStatus) || "active".equals(stripeStatus) || "incomplete".equals(stripeStatus)) {
+            return ZAHLUNG_EINGERICHTET;
+        }
+        return ZAHLUNG_OHNE;
     }
 
     // ── Preis ───────────────────────────────────────────────────────────

@@ -85,6 +85,9 @@ public class AboController {
         m.put("testBis", s.getTestBis() != null ? s.getTestBis().toString() : null);
         m.put("testVorbei", TarifPruefung.testVorbei(s, jetzt));
         m.put("ordner", s.getAdminOrdner());
+        // Zahlt der Laden per Stripe, bucht Stripe selbst: nicht von Hand verlaengern.
+        m.put("zahlungStatus", s.zahlungStatus());
+        m.put("zahlweise", s.getZahlweise());
         return m;
     }
 

@@ -63,6 +63,9 @@ public class AdminController {
     // NFC-Karten der Filialen. Optional, damit bestehende Tests den Controller weiter bauen koennen.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.repository.NfcTagRepository nfcTags;
+    // Zahlung ueber Stripe. Optional aus demselben Grund.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.ZahlungService zahlung;
 
     @Value("${stempelkarte.admin-secret:admin-geheim-nur-lokal}")
     private String adminSecret;
@@ -224,6 +227,14 @@ public class AdminController {
             // Abo: bezahlt bis (nur Markierung, sperrt nichts).
             map.put("paidUntil", shop.getPaidUntil() != null ? shop.getPaidUntil().toString() : null);
             map.put("ueberfaelligTage", com.example.stemplekarte.service.AboService.ueberfaelligTage(shop, heute));
+            // Zahlung per Lastschrift ueber Stripe.
+            map.put("zahlungStatus", shop.zahlungStatus());
+            map.put("zahlweise", shop.getZahlweise());
+            map.put("stripeCustomerId", shop.getStripeCustomerId());
+            map.put("naechsteAbbuchung", shop.getStripePeriodeBis() != null ? shop.getStripePeriodeBis().toString() : null);
+            map.put("zahlungGekuendigt", shop.isStripeKuendigung());
+            map.put("zahlungGesperrtAb", shop.getZahlungGesperrtAb() != null ? shop.getZahlungGesperrtAb().toString() : null);
+            map.put("sperrGrund", com.example.stemplekarte.service.TarifPruefung.sperrGrund(shop));
             return map;
         }).toList();
 
@@ -483,7 +494,13 @@ public class AdminController {
         shop.setMaxOrte(req.max());
         shopRepo.save(shop);
         log.info("[ADMIN] Weitere Orte laden={} max={}", shop.getId(), req.max());
-        return ResponseEntity.ok(Map.of("id", shop.getId(), "maxOrte", shop.getMaxOrte()));
+        Map<String, Object> out = new HashMap<>();
+        out.put("id", shop.getId());
+        out.put("maxOrte", shop.getMaxOrte());
+        // Zahlt der Laden per Stripe, zieht die Anzahl im Abo mit.
+        String hinweis = zahlung != null ? zahlung.filialenNachziehen(shop) : null;
+        if (hinweis != null) out.put("stripeHinweis", hinweis);
+        return ResponseEntity.ok(out);
     }
 
     public record ApiRequest(boolean freigeschaltet) {}
@@ -643,6 +660,9 @@ public class AdminController {
             bis = req.tage() == 0 ? null : jetzt.plus(java.time.Duration.ofDays(req.tage()));
         }
         shop.setTestBis(bis);
+        // Der Admin gibt Zeit oder markiert als bezahlt: eine Frist nach
+        // fehlgeschlagener Abbuchung ist damit aufgehoben.
+        shop.setZahlungGesperrtAb(null);
         shopRepo.save(shop);
         log.info("[ADMIN] Testphase laden={} tage={} bis={}", shop.getId(), req.tage(), bis);
         Map<String, Object> out = new HashMap<>();

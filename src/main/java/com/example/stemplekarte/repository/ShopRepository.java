@@ -18,6 +18,16 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
 
     java.util.List<Shop> findByTestBisNotNull();
 
+    // Zahlung ueber Stripe (ZahlungBuchung): Laden zu einem Abo oder Kunden.
+    // Bewusst nur die Kennung: der Laden selbst wird danach mit ladeMitSperre
+    // geladen. Ein vorher geladener Laden bliebe im Speicher der Transaktion
+    // und waere nach dem Warten auf die Sperre veraltet.
+    @org.springframework.data.jpa.repository.Query("select s.id from Shop s where s.stripeSubscriptionId = :abo")
+    java.util.List<String> idsZuStripeAbo(@org.springframework.data.repository.query.Param("abo") String abo);
+
+    @org.springframework.data.jpa.repository.Query("select s.id from Shop s where s.stripeCustomerId = :kunde")
+    java.util.List<String> idsZuStripeKunde(@org.springframework.data.repository.query.Param("kunde") String kunde);
+
     // Laden mit Zeilensperre laden (AboService): zwei Zahlungen fuer denselben
     // Laden zur selben Zeit rechnen nacheinander, keine geht verloren.
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)

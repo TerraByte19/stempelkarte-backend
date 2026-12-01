@@ -1,0 +1,54 @@
+package com.example.stemplekarte.controller;
+
+import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.security.JwtAuthFilter;
+import com.example.stemplekarte.service.Preis;
+import com.example.stemplekarte.service.ZahlungService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+/**
+ * Zahlung per SEPA-Lastschrift: der Laden wird auf die Seiten von Stripe
+ * geschickt. Den Stand liefert GET /api/shop/tarif.
+ */
+@Tag(name = "Zahlung", description = "SEPA-Lastschrift über Stripe")
+@RestController
+@RequestMapping("/api/shop/zahlung")
+public class ZahlungController {
+
+    private final ZahlungService zahlung;
+
+    public ZahlungController(ZahlungService zahlung) {
+        this.zahlung = zahlung;
+    }
+
+    public record CheckoutRequest(String zahlweise) {}
+
+    @Operation(summary = "Bezahlseite öffnen",
+            description = "zahlweise: MONAT, JAHR oder ZWEI_JAHRE. Antwort: die Adresse der Bezahlseite bei Stripe. "
+                    + "Den Preis bestimmt der Server.")
+    @PostMapping("/checkout")
+    public Map<String, String> checkout(@RequestBody CheckoutRequest req, Authentication auth) {
+        Preis.Zahlweise z = req == null ? null : Preis.Zahlweise.von(req.zahlweise());
+        if (z == null) throw new IllegalArgumentException("zahlweise muss MONAT, JAHR oder ZWEI_JAHRE sein");
+        return Map.of("url", zahlung.checkout(shop(auth), z));
+    }
+
+    @Operation(summary = "Kundenportal öffnen",
+            description = "IBAN ändern, Rechnungen ansehen, kündigen. Antwort: die Adresse bei Stripe.")
+    @PostMapping("/portal")
+    public Map<String, String> portal(Authentication auth) {
+        return Map.of("url", zahlung.portal(shop(auth)));
+    }
+
+    private static Shop shop(Authentication auth) {
+        return ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).shop();
+    }
+}
