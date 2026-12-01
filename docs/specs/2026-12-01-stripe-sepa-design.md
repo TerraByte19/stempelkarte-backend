@@ -90,6 +90,14 @@ Heute sperrt nur die abgelaufene Testphase (`TarifPruefung.testVorbei`). Ein
   „bezahlt bis"; ohne bezahlten Zeitraum ebenfalls 7 Tage. Läuft der
   Gratis-Monat noch, regelt er die Sperre.
 - Gelöscht bei `invoice.paid` und bei neu eingerichteter Zahlung.
+- Ausnahme (Sicherheitsprüfung 2026-12-01): Am Laden steht zusätzlich der
+  Grund `zahlungSperrGrund` (`AUSFALL` = fehlgeschlagen oder zurückgeholt,
+  `ENDE` = Abo beendet, leer = Altbestand, wie `ENDE`). Eine Sperre wegen
+  `AUSFALL` fällt nicht mit einem neuen Abo, sondern erst mit `invoice.paid`
+  über mehr als 0 €. Das Datum bleibt dabei stehen. Grund: Ein SEPA-Abo ist
+  sofort `active`, das Geld kommt Tage später. Sonst könnte ein Laden mit
+  geplatzter Lastschrift kündigen, neu abschließen und hätte jedes Mal neue
+  Gratis-Tage. Admin (Testphase setzen, Verlängern) löscht Frist und Grund.
 - `testVorbei` gilt künftig auch, wenn `zahlungGesperrtAb` erreicht ist. Die
   Sperre selbst (Scanner und Nachrichten aus, Prämien einlösen bleibt) ändert
   sich nicht. Der Text in der App nennt den Grund und zeigt den Knopf „Zahlung
