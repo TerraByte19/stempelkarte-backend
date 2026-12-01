@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
@@ -34,9 +35,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Abo-Schluessel (Rolle ABO) nicht.
  *
  * Das Stripe-Abo bleibt gekuendigt: Zuruecknehmen legt kein neues an, der
- * Laden richtet die Zahlung selbst neu ein. Und ein Laden ohne beantragte
- * Loeschung behaelt seine Sperre (AUSFALL) - vorher hob der Knopf jede
- * Sperre auf, egal welchen Grund sie hatte.
+ * Laden muss die Zahlung neu einrichten und bekommt dafuer die Frist wie
+ * nach jedem Abo-Ende. Vorher war er danach ganz ohne Frist frei, denn die
+ * Stripe-Meldung zur Kuendigung kam waehrend der Loeschsperre und setzte
+ * nichts. Eine Sperre von vor dem Antrag (AUSFALL) kommt mit ihrem Datum
+ * zurueck, statt zu verschwinden. Ein Laden ohne beantragte Loeschung
+ * behaelt seine Sperre - frueher hob der Knopf jede Sperre auf.
  *
  * Stripe ist die Attrappe aus ZahlungTest. Eigene Datenbank im Speicher.
  */
@@ -55,6 +59,7 @@ class LoeschungZuruecknehmenTest {
     @Autowired private ShopRepository shops;
     @Autowired private KontoLoeschung konto;
     @Autowired private ZahlungService zahlung;
+    @Autowired private ZahlungBuchung buchung;
     @Autowired private ZahlungTest.Attrappe stripe;
     @MockitoBean private EmailService mail;
 
@@ -74,7 +79,20 @@ class LoeschungZuruecknehmenTest {
         return s;
     }
 
+    private Shop mitAbo(String status) {
+        Shop s = laden();
+        s.setStripeCustomerId("cus_" + s.getId());
+        s.setStripeAbo("sub_" + s.getId(), status, "MONAT", Instant.now().plus(Duration.ofDays(30)), false);
+        return shops.save(s);
+    }
+
     private Shop frisch(Shop s) { return shops.findById(s.getId()).orElseThrow(); }
+
+    private void zuruecknehmen(Shop s) throws Exception {
+        mockMvc.perform(post("/api/admin/shops/" + s.getId() + "/loeschung-zuruecknehmen")
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk());
+    }
 
     @Test
     void admin_nimmtZurueck() throws Exception {
@@ -99,25 +117,107 @@ class LoeschungZuruecknehmenTest {
     }
 
     @Test
-    void abo_bleibtGekuendigt() throws Exception {
-        Shop s = laden();
-        s.setStripeCustomerId("cus_zurueck");
-        s.setStripeAbo("sub_" + s.getId(), "active", "MONAT", Instant.now().plus(Duration.ofDays(30)), false);
-        shops.save(s);
+    void abo_bleibtGekuendigt_undDerLadenBekommtEineFrist() throws Exception {
+        Shop s = mitAbo("active");
         konto.beantragen(s.getId(), Instant.now());
         stripe.aufrufe.clear();
 
-        mockMvc.perform(post("/api/admin/shops/" + s.getId() + "/loeschung-zuruecknehmen")
-                        .with(user("admin").roles("ADMIN")))
-                .andExpect(status().isOk());
+        Instant vorher = Instant.now();
+        zuruecknehmen(s);
+        Instant nachher = Instant.now();
 
         Shop f = frisch(s);
         assertThat(f.getStripeStatus()).isEqualTo("canceled");
         assertThat(f.hatLaufendesAbo()).isFalse();
         // Kein Stripe-Aufruf: weder ein neues Abo noch eine Kuendigung zuruecknehmen.
         assertThat(stripe.aufrufe).isEmpty();
-        // Der Laden kann die Zahlung wieder selbst einrichten.
+        // Der Laden kann die Zahlung wieder selbst einrichten - und muss es:
+        // ohne bezahlten Zeitraum dieselbe Frist wie nach jedem Abo-Ende.
         assertThat(zahlung.moeglich(f)).isTrue();
+        assertThat(f.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+        assertThat(f.getZahlungGesperrtAb()).isBetween(
+                vorher.plus(Duration.ofDays(ZahlungBuchung.FRIST_TAGE)).truncatedTo(ChronoUnit.MILLIS),
+                nachher.plus(Duration.ofDays(ZahlungBuchung.FRIST_TAGE)));
+    }
+
+    @Test
+    void stripeMeldetAboEnde_waehrendDerLoeschung_FristKommtBeimZuruecknehmen() throws Exception {
+        Shop s = mitAbo("active");
+        LocalDate bezahltBis = LocalDate.now(AboService.BERLIN).plusDays(10);
+        s.setPaidUntil(bezahltBis);
+        shops.save(s);
+        konto.beantragen(s.getId(), Instant.now());
+
+        // Stripe meldet die Kuendigung, waehrend die Loeschsperre steht: die
+        // Meldung setzt keine Frist (es gibt ja schon eine) und wird als
+        // verarbeitet gemerkt - eine Wiederholung aendert auch nichts.
+        String aboId = s.getStripeSubscriptionId();
+        stripe.antworten.put("/v1/subscriptions/" + aboId, stripe.node("{"
+                + "\"id\":\"" + aboId + "\",\"customer\":\"" + s.getStripeCustomerId() + "\",\"status\":\"canceled\","
+                + "\"metadata\":{\"shopId\":\"" + s.getId() + "\",\"zahlweise\":\"MONAT\"},"
+                + "\"current_period_end\":" + Instant.now().getEpochSecond() + ","
+                + "\"cancel_at_period_end\":false,\"items\":{\"data\":[]}}"));
+        buchung.aboStand("evt_" + UUID.randomUUID(), "customer.subscription.deleted",
+                new ZahlungBuchung.Hinweis(s.getId(), aboId, s.getStripeCustomerId()), Instant.now());
+        assertThat(frisch(s).getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_LOESCHUNG);
+
+        zuruecknehmen(s);
+
+        Shop f = frisch(s);
+        assertThat(f.getLoeschungBeantragtAm()).isNull();
+        // Bis zum Ende des bezahlten Zeitraums, wie ZahlungBuchung beim Abo-Ende.
+        assertThat(f.getZahlungGesperrtAb())
+                .isEqualTo(bezahltBis.plusDays(1).atStartOfDay(AboService.BERLIN).toInstant());
+        assertThat(f.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+    }
+
+    @Test
+    void ausfall_vorDemAntrag_kommtMitDemselbenDatumZurueck() throws Exception {
+        Shop s = mitAbo("past_due");
+        Instant frist = Instant.now().plus(Duration.ofDays(3)).truncatedTo(ChronoUnit.MILLIS);
+        s.setZahlungGesperrtAb(frist, Shop.SPERRE_AUSFALL);
+        shops.save(s);
+        konto.beantragen(s.getId(), Instant.now());
+        assertThat(frisch(s).getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_LOESCHUNG);
+
+        zuruecknehmen(s);
+
+        Shop f = frisch(s);
+        assertThat(f.getZahlungGesperrtAb()).isEqualTo(frist);
+        assertThat(f.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+        assertThat(f.sperreWegenAusfall()).isTrue();
+    }
+
+    @Test
+    void gratisMonat_bleibtWieErWar() throws Exception {
+        Shop s = laden();
+        Instant testBis = Instant.now().plus(Duration.ofDays(20)).truncatedTo(ChronoUnit.MILLIS);
+        s.setTestBis(testBis);
+        shops.save(s);
+        konto.beantragen(s.getId(), Instant.now());
+
+        zuruecknehmen(s);
+
+        Shop f = frisch(s);
+        assertThat(f.getZahlungGesperrtAb()).isNull();
+        assertThat(f.getZahlungSperrGrund()).isNull();
+        assertThat(f.getTestBis()).isEqualTo(testBis);
+    }
+
+    @Test
+    void vonHandBezahlt_ohneStripe_bekommtKeineFrist() throws Exception {
+        // Laeden, die per Ueberweisung zahlen (AboService), haben kein
+        // Stripe-Abo und keine Frist. Das bleibt nach dem Zuruecknehmen so.
+        Shop s = laden();
+        s.setPaidUntil(LocalDate.now(AboService.BERLIN).plusDays(5));
+        shops.save(s);
+        konto.beantragen(s.getId(), Instant.now());
+
+        zuruecknehmen(s);
+
+        Shop f = frisch(s);
+        assertThat(f.getZahlungGesperrtAb()).isNull();
+        assertThat(f.getZahlungSperrGrund()).isNull();
     }
 
     @Test
@@ -127,9 +227,7 @@ class LoeschungZuruecknehmenTest {
         s.setZahlungGesperrtAb(ab, Shop.SPERRE_AUSFALL);
         shops.save(s);
 
-        mockMvc.perform(post("/api/admin/shops/" + s.getId() + "/loeschung-zuruecknehmen")
-                        .with(user("admin").roles("ADMIN")))
-                .andExpect(status().isOk());
+        zuruecknehmen(s);
 
         Shop f = frisch(s);
         assertThat(f.getZahlungGesperrtAb()).isEqualTo(ab);

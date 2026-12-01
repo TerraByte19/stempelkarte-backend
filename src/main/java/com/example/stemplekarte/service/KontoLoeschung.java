@@ -67,13 +67,33 @@ public class KontoLoeschung {
         return shop.loeschungAm();
     }
 
-    /** Admin: Loeschung zuruecknehmen. Das Abo bleibt gekuendigt. */
+    /**
+     * Admin: Loeschung zuruecknehmen. Die Sperre von vor dem Antrag kommt
+     * zurueck. Das Abo bleibt gekuendigt, der Laden muss die Zahlung neu
+     * einrichten - dafuer bekommt er dieselbe Frist wie nach jedem Abo-Ende.
+     */
     @Transactional
     public void zuruecknehmen(String shopId) {
-        Shop shop = shops.findById(shopId)
+        zuruecknehmen(shopId, Instant.now());
+    }
+
+    @Transactional
+    void zuruecknehmen(String shopId, Instant jetzt) {
+        // Mit Zeilensperre wie ZahlungBuchung: eine Stripe-Meldung zur selben
+        // Zeit soll nicht den alten Stand zurueckschreiben.
+        Shop shop = shops.ladeMitSperre(shopId)
                 .orElseThrow(() -> new NoSuchElementException("Laden nicht gefunden"));
+        if (shop.getLoeschungBeantragtAm() == null) return;
         shop.loeschungZuruecknehmen();
+        // Die Kuendigung beim Antrag beendet das Abo; die Meldung von Stripe
+        // dazu kam waehrend der Loeschsperre und hat keine Frist gesetzt.
+        // Nur bei Laeden mit Stripe-Abo: wer von Hand zahlt (AboService,
+        // paidUntil) hatte vorher keine Frist und bekommt auch jetzt keine.
+        if (shop.getStripeSubscriptionId() != null && !shop.hatLaufendesAbo()) {
+            ZahlungBuchung.endeFristSetzen(shop, jetzt);
+        }
         shops.save(shop);
-        log.info("Admin: Loeschung von Laden {} zurueckgenommen", shopId);
+        log.info("Admin: Loeschung von Laden {} zurueckgenommen, gesperrtAb={} grund={}",
+                shopId, shop.getZahlungGesperrtAb(), shop.getZahlungSperrGrund());
     }
 }

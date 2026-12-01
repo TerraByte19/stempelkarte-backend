@@ -68,6 +68,7 @@ public class AdminController {
     // damit Tests, die den Controller von Hand bauen, weiter laufen.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.LadenLoeschung ladenLoeschung;
+    // Konto loeschen zuruecknehmen (Admin-Knopf). Optional wie oben.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.KontoLoeschung kontoLoeschung;
 

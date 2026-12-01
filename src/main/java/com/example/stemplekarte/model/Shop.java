@@ -328,6 +328,16 @@ public class Shop {
     @Column(name = "loeschung_beantragt_am")
     private Instant loeschungBeantragtAm;
 
+    // Sperre von vor dem Loeschantrag (Frist und Grund, beides null = keine).
+    // Der Antrag ueberschreibt sie mit LOESCHUNG; nimmt der Admin ihn zurueck,
+    // kommt sie genau so wieder. Sonst waere eine geplatzte Lastschrift
+    // (AUSFALL) mit "Konto loeschen, Support macht es rueckgaengig" erledigt.
+    @Column(name = "vor_loeschung_gesperrt_ab")
+    private Instant vorLoeschungGesperrtAb;
+
+    @Column(name = "vor_loeschung_sperr_grund", length = 12)
+    private String vorLoeschungSperrGrund;
+
     @Column(name = "webhook_url", length = 500)
     private String webhookUrl;
 
@@ -874,21 +884,32 @@ public class Shop {
 
     /** Konto loeschen: sofort sperren. Nur ueber KontoLoeschung. */
     public void loeschungBeantragen(Instant jetzt) {
+        // Ein zweiter Aufruf wuerde sonst LOESCHUNG als "alte Sperre" merken.
+        if (loeschungBeantragtAm == null) {
+            this.vorLoeschungGesperrtAb = zahlungGesperrtAb;
+            this.vorLoeschungSperrGrund = zahlungSperrGrund;
+        }
         this.loeschungBeantragtAm = jetzt;
         this.zahlungGesperrtAb = jetzt;
         this.zahlungSperrGrund = SPERRE_LOESCHUNG;
         this.updatedAt = Instant.now();
     }
 
-    /** Admin nimmt die Loeschung zurueck: Feld, Sperre und Grund weg. Das Abo bleibt gekuendigt. */
+    /**
+     * Admin nimmt die Loeschung zurueck: Feld weg, die Sperre von vor dem
+     * Antrag kommt zurueck (oder keine). Das Abo bleibt gekuendigt; die
+     * Frist dafuer setzt KontoLoeschung.zuruecknehmen.
+     */
     public void loeschungZuruecknehmen() {
         // Ohne beantragte Loeschung gehoert die Sperre zu einem anderen Grund
         // (AUSFALL, ENDE). Ein Klick auf den Admin-Knopf haette sie sonst
         // stillschweigend aufgehoben.
         if (loeschungBeantragtAm == null) return;
         this.loeschungBeantragtAm = null;
-        this.zahlungGesperrtAb = null;
-        this.zahlungSperrGrund = null;
+        this.zahlungGesperrtAb = vorLoeschungGesperrtAb;
+        this.zahlungSperrGrund = vorLoeschungSperrGrund;
+        this.vorLoeschungGesperrtAb = null;
+        this.vorLoeschungSperrGrund = null;
         this.updatedAt = Instant.now();
     }
 

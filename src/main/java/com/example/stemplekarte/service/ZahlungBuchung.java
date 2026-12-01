@@ -282,21 +282,31 @@ public class ZahlungBuchung {
         } else if (OFFEN.contains(status)) {
             fristSetzen(shop, jetzt, out);
         } else if (ENDE.contains(status)) {
-            // Laeuft der Gratis-Monat noch, regelt er die Sperre (Shop.schonfristBis).
-            if (shop.getZahlungGesperrtAb() == null && shop.getTestBis() == null) {
-                // Bis zum Ende des bezahlten Zeitraums; ohne bezahlten Zeitraum
-                // dieselbe Frist wie nach einer fehlgeschlagenen Abbuchung.
-                Instant ende = shop.getPaidUntil() != null
-                        ? shop.getPaidUntil().plusDays(1).atStartOfDay(AboService.BERLIN).toInstant()
-                        : jetzt.plus(Duration.ofDays(FRIST_TAGE));
-                shop.setZahlungGesperrtAb(ende.isBefore(jetzt) ? jetzt : ende, Shop.SPERRE_ENDE);
-            }
+            endeFristSetzen(shop, jetzt);
             if (!status.equals(statusAlt)) {
                 out.add(nachricht(Art.BEENDET, shop));
                 log.info("[ZAHLUNG] Abo beendet: laden={} gesperrtAb={}", shop.getId(), shop.getZahlungGesperrtAb());
             }
         }
         return true;
+    }
+
+    /**
+     * Frist nach dem Ende eines Abos (Grund ENDE). Auch KontoLoeschung
+     * braucht sie: nimmt der Admin eine Loeschung zurueck, ist das Abo
+     * gekuendigt, und die Stripe-Meldung dazu kam waehrend der Loeschsperre
+     * und hat nichts gesetzt.
+     */
+    static void endeFristSetzen(Shop shop, Instant jetzt) {
+        // Laeuft schon eine Frist, oder regelt der Gratis-Monat die Sperre
+        // (Shop.schonfristBis), bleibt es dabei.
+        if (shop.getZahlungGesperrtAb() != null || shop.getTestBis() != null) return;
+        // Bis zum Ende des bezahlten Zeitraums; ohne bezahlten Zeitraum
+        // dieselbe Frist wie nach einer fehlgeschlagenen Abbuchung.
+        Instant ende = shop.getPaidUntil() != null
+                ? shop.getPaidUntil().plusDays(1).atStartOfDay(AboService.BERLIN).toInstant()
+                : jetzt.plus(Duration.ofDays(FRIST_TAGE));
+        shop.setZahlungGesperrtAb(ende.isBefore(jetzt) ? jetzt : ende, Shop.SPERRE_ENDE);
     }
 
     private void fristSetzen(Shop shop, Instant jetzt, List<Nachricht> out) {

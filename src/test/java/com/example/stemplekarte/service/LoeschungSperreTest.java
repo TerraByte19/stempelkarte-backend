@@ -76,6 +76,28 @@ class LoeschungSperreTest {
     }
 
     @Test
+    void zuruecknehmen_bringtDieSperreVonVorherZurueck() {
+        Shop s = laden();
+        Instant ausfall = JETZT.plus(Duration.ofDays(3));
+        s.setZahlungGesperrtAb(ausfall, Shop.SPERRE_AUSFALL);
+        s.loeschungBeantragen(JETZT);
+        // Ein zweiter Antrag darf LOESCHUNG nicht als "alte Sperre" merken.
+        s.loeschungBeantragen(JETZT.plusSeconds(60));
+        s.loeschungZuruecknehmen();
+
+        assertThat(s.getZahlungGesperrtAb()).isEqualTo(ausfall);
+        assertThat(s.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+        assertThat(s.sperreWegenAusfall()).isTrue();
+
+        // Ein spaeterer Antrag ohne Sperre bringt beim Zuruecknehmen keine alte mit.
+        s.setZahlungGesperrtAb(null);
+        s.loeschungBeantragen(JETZT);
+        s.loeschungZuruecknehmen();
+        assertThat(s.getZahlungGesperrtAb()).isNull();
+        assertThat(s.getZahlungSperrGrund()).isNull();
+    }
+
+    @Test
     void ohneAntrag_keinLoeschDatum() {
         assertThat(laden().loeschungAm()).isNull();
         assertThat(TarifPruefung.sperrGrund(laden())).isNull();
