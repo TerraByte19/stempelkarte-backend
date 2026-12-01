@@ -68,6 +68,8 @@ public class AdminController {
     // damit Tests, die den Controller von Hand bauen, weiter laufen.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.LadenLoeschung ladenLoeschung;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.KontoLoeschung kontoLoeschung;
 
     @Value("${stempelkarte.admin-secret:admin-geheim-nur-lokal}")
     private String adminSecret;
@@ -237,6 +239,8 @@ public class AdminController {
             map.put("zahlungGekuendigt", shop.isStripeKuendigung());
             map.put("zahlungGesperrtAb", shop.getZahlungGesperrtAb() != null ? shop.getZahlungGesperrtAb().toString() : null);
             map.put("sperrGrund", com.example.stemplekarte.service.TarifPruefung.sperrGrund(shop));
+            // Konto loeschen beantragt: Tag der endgueltigen Loeschung, sonst null.
+            map.put("loeschungAm", shop.loeschungAm() != null ? shop.loeschungAm().toString() : null);
             return map;
         }).toList();
 
@@ -747,6 +751,17 @@ public class AdminController {
         String name = ladenLoeschung.loeschen(shopId);
         log.info("Admin: Shop {} ({}) geloescht", name, shopId);
         return ResponseEntity.ok(Map.of("message", "Shop " + name + " geloescht"));
+    }
+
+    /**
+     * Konto loeschen zuruecknehmen (vor dem Loeschtag): Sperre und Datum weg.
+     * Das Abo bleibt gekuendigt - der Laden richtet die Zahlung auf der
+     * Website neu ein, oder der Admin setzt eine Testphase.
+     */
+    @PostMapping("/shops/{shopId}/loeschung-zuruecknehmen")
+    public Map<String, Object> loeschungZuruecknehmen(@PathVariable String shopId) {
+        kontoLoeschung.zuruecknehmen(shopId);
+        return Map.of("ok", true);
     }
 
     public record CreateShopRequest(String email, String password, String name, int maxTokens,

@@ -882,6 +882,10 @@ public class Shop {
 
     /** Admin nimmt die Loeschung zurueck: Feld, Sperre und Grund weg. Das Abo bleibt gekuendigt. */
     public void loeschungZuruecknehmen() {
+        // Ohne beantragte Loeschung gehoert die Sperre zu einem anderen Grund
+        // (AUSFALL, ENDE). Ein Klick auf den Admin-Knopf haette sie sonst
+        // stillschweigend aufgehoben.
+        if (loeschungBeantragtAm == null) return;
         this.loeschungBeantragtAm = null;
         this.zahlungGesperrtAb = null;
         this.zahlungSperrGrund = null;
