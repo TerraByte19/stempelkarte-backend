@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -20,6 +21,8 @@ import static org.mockito.Mockito.when;
  * Abo sofort kuendigen (Konto loeschen). Klappt es bei Stripe nicht, darf
  * der Laden NICHT als gekuendigt gelten - sonst bucht Stripe weiter ab und
  * niemand merkt es. Kennt Stripe das Abo nicht mehr (404), ist es schon weg.
+ * Gespeichert wird der Laden hier nicht: das macht KontoLoeschung frisch mit
+ * Zeilensperre, sonst schriebe ein veralteter Stand ueber Stripe-Meldungen.
  */
 class ZahlungKuendigungTest {
 
@@ -40,18 +43,16 @@ class ZahlungKuendigungTest {
     }
 
     @Test
-    void laufendesAbo_wirdGeloeschtUndAlsBeendetGemerkt() {
+    void laufendesAbo_wirdBeiStripeGeloescht_ohneDenLadenZuSpeichern() {
         assertThat(zahlung.aboSofortKuendigen(shop)).isTrue();
         verify(api).delete("/v1/subscriptions/sub_1");
-        assertThat(shop.getStripeStatus()).isEqualTo("canceled");
-        verify(shops).save(shop);
+        verify(shops, never()).save(any());
     }
 
     @Test
     void stripeKenntEsNichtMehr_giltAlsErledigt() {
         when(api.delete(anyString())).thenThrow(new StripeFehler(404, "resource_missing", "weg"));
         assertThat(zahlung.aboSofortKuendigen(shop)).isTrue();
-        assertThat(shop.getStripeStatus()).isEqualTo("canceled");
     }
 
     @Test

@@ -328,15 +328,22 @@ public class Shop {
     @Column(name = "loeschung_beantragt_am")
     private Instant loeschungBeantragtAm;
 
-    // Sperre von vor dem Loeschantrag (Frist und Grund, beides null = keine).
-    // Der Antrag ueberschreibt sie mit LOESCHUNG; nimmt der Admin ihn zurueck,
-    // kommt sie genau so wieder. Sonst waere eine geplatzte Lastschrift
-    // (AUSFALL) mit "Konto loeschen, Support macht es rueckgaengig" erledigt.
+    // Sperre wegen Zahlung waehrend einer Loeschung (Frist und Grund, beides
+    // null = keine). Der Antrag legt LOESCHUNG darueber; was danach Stripe,
+    // eine Ueberweisung oder der Admin an der Zahlungsfrist aendern, landet
+    // hier. Nimmt der Admin den Antrag zurueck, gilt genau dieser Stand.
+    // Sonst waere eine geplatzte Lastschrift (AUSFALL) mit "Konto loeschen,
+    // Support macht es rueckgaengig" erledigt.
     @Column(name = "vor_loeschung_gesperrt_ab")
     private Instant vorLoeschungGesperrtAb;
 
     @Column(name = "vor_loeschung_sperr_grund", length = 12)
     private String vorLoeschungSperrGrund;
+
+    // Lief beim Antrag ein Stripe-Abo? Dann hat erst der Antrag es beendet,
+    // und beim Zuruecknehmen gilt die Frist nach Abo-Ende. Null = nein.
+    @Column(name = "vor_loeschung_abo_lief")
+    private Boolean vorLoeschungAboLief;
 
     @Column(name = "webhook_url", length = 500)
     private String webhookUrl;
@@ -856,31 +863,69 @@ public class Shop {
     public static final String SPERRE_LOESCHUNG = "LOESCHUNG";
     public static final int LOESCH_FRIST_TAGE = 30;
 
+    /** Was gerade sperrt, auch die Loeschsperre. Fuer Scanner, Anzeige, TarifPruefung. */
     public Instant getZahlungGesperrtAb() { return zahlungGesperrtAb; }
     public String getZahlungSperrGrund() { return zahlungSperrGrund; }
 
     /**
+     * Frist wegen Zahlung (AUSFALL, ENDE) ohne die Loeschsperre: waehrend
+     * einer Loeschung die darunter gemerkte. Danach entscheidet die
+     * Zahlungslogik (ZahlungBuchung, AboService) - sonst hielte sie die
+     * Loeschsperre fuer eine laufende Frist und setzte nichts.
+     */
+    public Instant getZahlungsFrist() {
+        return loeschungBeantragtAm != null ? vorLoeschungGesperrtAb : zahlungGesperrtAb;
+    }
+
+    public String getZahlungsFristGrund() {
+        return loeschungBeantragtAm != null ? vorLoeschungSperrGrund : zahlungSperrGrund;
+    }
+
+    /**
      * Frist setzen, den Grund laesst das stehen. Null loescht beides - so
      * hebt der Admin (Testphase, Verlaengerung) jede Sperre ganz auf.
-     * Ausnahme: waehrend einer Loeschung aendert hier nichts die Sperre,
-     * sonst hoebe eine Stripe-Meldung oder ein Admin-Knopf sie auf.
+     * Waehrend einer Loeschung bleibt die Loeschsperre stehen; die Aenderung
+     * gilt der Zahlungsfrist darunter (getZahlungsFrist) und wirkt, sobald
+     * der Admin den Antrag zuruecknimmt.
      */
     public void setZahlungGesperrtAb(Instant ab) {
-        if (loeschungBeantragtAm != null) return;
+        if (loeschungBeantragtAm != null) {
+            this.vorLoeschungGesperrtAb = ab;
+            if (ab == null) zahlungspflichtWaehrendLoeschungErledigt();
+            this.updatedAt = Instant.now();
+            return;
+        }
         this.zahlungGesperrtAb = ab;
         if (ab == null) this.zahlungSperrGrund = null;
         this.updatedAt = Instant.now();
     }
 
-    /** Frist mit Grund (SPERRE_AUSFALL, SPERRE_ENDE). Waehrend einer Loeschung wirkungslos. */
+    /** Frist mit Grund (SPERRE_AUSFALL, SPERRE_ENDE). Waehrend einer Loeschung wie oben. */
     public void setZahlungGesperrtAb(Instant ab, String grund) {
-        if (loeschungBeantragtAm != null) return;
+        if (loeschungBeantragtAm != null) {
+            this.vorLoeschungGesperrtAb = ab;
+            this.vorLoeschungSperrGrund = ab == null ? null : grund;
+            if (ab == null) zahlungspflichtWaehrendLoeschungErledigt();
+            this.updatedAt = Instant.now();
+            return;
+        }
         this.zahlungGesperrtAb = ab;
         this.zahlungSperrGrund = ab == null ? null : grund;
         this.updatedAt = Instant.now();
     }
 
+    // Frist aufgehoben (Ueberweisung gebucht, Testphase gesetzt, Rechnung
+    // bezahlt): dann zaehlt auch das beim Antrag beendete Abo nicht mehr,
+    // sonst setzte das Zuruecknehmen gleich wieder eine Frist nach Abo-Ende.
+    private void zahlungspflichtWaehrendLoeschungErledigt() {
+        this.vorLoeschungSperrGrund = null;
+        this.vorLoeschungAboLief = null;
+    }
+
     public Instant getLoeschungBeantragtAm() { return loeschungBeantragtAm; }
+
+    /** Lief beim Loeschantrag ein Stripe-Abo, und ist das seitdem nicht erledigt? */
+    public boolean aboLiefBeimLoeschAntrag() { return Boolean.TRUE.equals(vorLoeschungAboLief); }
 
     /** Konto loeschen: sofort sperren. Nur ueber KontoLoeschung. */
     public void loeschungBeantragen(Instant jetzt) {
@@ -888,6 +933,7 @@ public class Shop {
         if (loeschungBeantragtAm == null) {
             this.vorLoeschungGesperrtAb = zahlungGesperrtAb;
             this.vorLoeschungSperrGrund = zahlungSperrGrund;
+            this.vorLoeschungAboLief = hatLaufendesAbo() ? Boolean.TRUE : null;
         }
         this.loeschungBeantragtAm = jetzt;
         this.zahlungGesperrtAb = jetzt;
@@ -896,9 +942,10 @@ public class Shop {
     }
 
     /**
-     * Admin nimmt die Loeschung zurueck: Feld weg, die Sperre von vor dem
-     * Antrag kommt zurueck (oder keine). Das Abo bleibt gekuendigt; die
-     * Frist dafuer setzt KontoLoeschung.zuruecknehmen.
+     * Admin nimmt die Loeschung zurueck: Feld weg, es gilt wieder die
+     * Zahlungsfrist darunter (von vor dem Antrag oder seitdem geaendert,
+     * oder keine). Das Abo bleibt gekuendigt; die Frist dafuer setzt
+     * KontoLoeschung.zuruecknehmen.
      */
     public void loeschungZuruecknehmen() {
         // Ohne beantragte Loeschung gehoert die Sperre zu einem anderen Grund
@@ -910,6 +957,7 @@ public class Shop {
         this.zahlungSperrGrund = vorLoeschungSperrGrund;
         this.vorLoeschungGesperrtAb = null;
         this.vorLoeschungSperrGrund = null;
+        this.vorLoeschungAboLief = null;
         this.updatedAt = Instant.now();
     }
 
@@ -919,9 +967,12 @@ public class Shop {
                 : loeschungBeantragtAm.plus(java.time.Duration.ofDays(LOESCH_FRIST_TAGE));
     }
 
-    /** Gesperrt, weil Geld fehlt: faellt erst mit einer bezahlten Rechnung ueber 0 Euro. */
+    /**
+     * Gesperrt, weil Geld fehlt: faellt erst mit einer bezahlten Rechnung ueber
+     * 0 Euro. Zaehlt auch unter einer Loeschsperre (getZahlungsFrist).
+     */
     public boolean sperreWegenAusfall() {
-        return zahlungGesperrtAb != null && SPERRE_AUSFALL.equals(zahlungSperrGrund);
+        return getZahlungsFrist() != null && SPERRE_AUSFALL.equals(getZahlungsFristGrund());
     }
 
     /** OHNE, EINGERICHTET, FEHLGESCHLAGEN oder BEENDET - fuer App und Admin. */

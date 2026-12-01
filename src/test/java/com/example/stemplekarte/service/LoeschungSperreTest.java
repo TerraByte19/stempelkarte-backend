@@ -15,7 +15,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * NFC ohne neue Abfragen gesperrt sind (TarifPruefung.testVorbei). Gefahr:
  * Stripe-Meldungen und Admin-Knoepfe heben diese Frist sonst wieder auf
  * (setZahlungGesperrtAb(null)). Waehrend der Loeschung darf das nur
- * loeschungZuruecknehmen().
+ * loeschungZuruecknehmen(). Was Stripe oder der Admin in der Zeit an der
+ * Zahlungsfrist aendern, landet darunter und gilt nach dem Zuruecknehmen.
  */
 class LoeschungSperreTest {
 
@@ -92,6 +93,34 @@ class LoeschungSperreTest {
         // Ein spaeterer Antrag ohne Sperre bringt beim Zuruecknehmen keine alte mit.
         s.setZahlungGesperrtAb(null);
         s.loeschungBeantragen(JETZT);
+        s.loeschungZuruecknehmen();
+        assertThat(s.getZahlungGesperrtAb()).isNull();
+        assertThat(s.getZahlungSperrGrund()).isNull();
+    }
+
+    @Test
+    void waehrendDerLoeschung_aendertSichDieZahlungsfristDarunter() {
+        Shop s = laden();
+        s.setStripeAbo("sub_1", "active", "MONAT", JETZT.plus(Duration.ofDays(30)), false);
+        s.loeschungBeantragen(JETZT);
+        assertThat(s.aboLiefBeimLoeschAntrag()).isTrue();
+
+        Instant ende = JETZT.plus(Duration.ofDays(7));
+        s.setZahlungGesperrtAb(ende, Shop.SPERRE_ENDE);
+        // Die Loeschsperre bleibt, darunter steht jetzt die Frist nach Abo-Ende.
+        assertThat(s.getZahlungGesperrtAb()).isEqualTo(JETZT);
+        assertThat(s.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_LOESCHUNG);
+        assertThat(s.getZahlungsFrist()).isEqualTo(ende);
+        assertThat(s.getZahlungsFristGrund()).isEqualTo(Shop.SPERRE_ENDE);
+        assertThat(s.aboLiefBeimLoeschAntrag()).isTrue();
+
+        // Aufgehoben (Ueberweisung, Testphase): Frist und "Abo lief" weg.
+        s.setZahlungGesperrtAb(null);
+        assertThat(s.getZahlungsFrist()).isNull();
+        assertThat(s.getZahlungsFristGrund()).isNull();
+        assertThat(s.aboLiefBeimLoeschAntrag()).isFalse();
+        assertThat(s.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_LOESCHUNG);
+
         s.loeschungZuruecknehmen();
         assertThat(s.getZahlungGesperrtAb()).isNull();
         assertThat(s.getZahlungSperrGrund()).isNull();

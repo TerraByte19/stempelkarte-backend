@@ -107,6 +107,11 @@ public class ZahlungService {
      * Ende des Zeitraums. true = nichts mehr offen (beendet, schon weg oder
      * nie eins gehabt). false = Stripe hat abgelehnt, der Betreiber muss von
      * Hand kuendigen (KontoLoeschung schreibt ihm).
+     *
+     * Nur der Aufruf bei Stripe, der Laden wird hier nicht gespeichert: er
+     * kommt aus einer schon beendeten Transaktion, und ihn so zu speichern
+     * schriebe ueber, was eine Stripe-Meldung inzwischen gesetzt hat. Den
+     * Stand "canceled" merkt sich KontoLoeschung mit Zeilensperre.
      */
     public boolean aboSofortKuendigen(Shop shop) {
         if (!shop.hatLaufendesAbo()) return true;
@@ -123,10 +128,6 @@ public class ZahlungService {
                 return false;
             }
         }
-        // Gleich merken, nicht erst auf die Meldung von Stripe warten: das
-        // Profil zeigt sonst bis dahin "Zahlung laeuft".
-        shop.setStripeAbo(abo, "canceled", null, null, false);
-        shops.save(shop);
         return true;
     }
 
