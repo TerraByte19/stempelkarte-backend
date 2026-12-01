@@ -242,6 +242,8 @@ public class ShopController {
         // Schonfrist: Test vorbei, aber noch nichts gesperrt (7 Tage).
         map.put("inSchonfrist", com.example.stemplekarte.service.TarifPruefung.inSchonfrist(shop, java.time.Instant.now()));
         map.put("schonfristTage", shop.schonfristTageUebrig(java.time.Instant.now()));
+        // Konto loeschen beantragt: Tag der endgueltigen Loeschung (Profil, Dashboard). Sonst null.
+        map.put("loeschungAm", shop.loeschungAm() != null ? shop.loeschungAm().toString() : null);
         return map;
     }
 

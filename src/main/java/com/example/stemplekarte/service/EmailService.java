@@ -407,6 +407,25 @@ public class EmailService {
         return send(ziel, "Stampit", null, betreff, html);
     }
 
+    /**
+     * Bestaetigung an den Laden nach "Konto loeschen". datum = Tag der
+     * endgueltigen Loeschung (TT.MM.JJJJ). Bis dahin nimmt der Betreiber
+     * sie auf Zuruf im Admin-Panel zurueck.
+     */
+    public boolean sendLoeschungMail(String an, String ladenName, String datum) {
+        if (an == null || an.isBlank()) return false;
+        String ueberschrift = "Dein Konto wird gelöscht";
+        String text = "Hallo " + esc(ladenName) + ",<br><br>"
+                + "wir haben deinen Wunsch erhalten, dein Stampit-Konto zu löschen. "
+                + "Scanner und Nachrichten sind ab sofort gesperrt, deine Kunden können keine Stempel mehr sammeln. "
+                + "Dein Abo ist gekündigt, es wird nichts mehr abgebucht.<br><br>"
+                + "Am <b>" + esc(datum) + "</b> löschen wir deinen Laden mit allen Karten, Kunden und Stempeln endgültig.<br><br>"
+                + "War das ein Versehen? Bis dahin können wir die Löschung rückgängig machen. "
+                + "Antworte einfach auf diese Mail oder schreib an info@stampit-app.de.";
+        String html = seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null);
+        return send(an, "Stampit", null, "Dein Stampit-Konto wird gelöscht", html);
+    }
+
     // ── intern ────────────────────────────────────────────────────────────
 
     /**

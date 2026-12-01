@@ -102,6 +102,34 @@ public class ZahlungService {
         return art == Preis.Art.NORMAL || art == Preis.Art.FILIALEN;
     }
 
+    /**
+     * Konto loeschen: das Abo bei Stripe sofort beenden, nicht erst zum
+     * Ende des Zeitraums. true = nichts mehr offen (beendet, schon weg oder
+     * nie eins gehabt). false = Stripe hat abgelehnt, der Betreiber muss von
+     * Hand kuendigen (KontoLoeschung schreibt ihm).
+     */
+    public boolean aboSofortKuendigen(Shop shop) {
+        if (!shop.hatLaufendesAbo()) return true;
+        String abo = shop.getStripeSubscriptionId();
+        if (!api.bereit()) {
+            log.warn("Abo {} von Laden {} nicht gekuendigt: Stripe ist aus", abo, shop.getId());
+            return false;
+        }
+        try {
+            api.delete("/v1/subscriptions/" + abo);
+        } catch (StripeFehler e) {
+            if (!e.nichtGefunden()) {
+                log.error("Abo {} von Laden {} nicht gekuendigt: {}", abo, shop.getId(), e.getMessage());
+                return false;
+            }
+        }
+        // Gleich merken, nicht erst auf die Meldung von Stripe warten: das
+        // Profil zeigt sonst bis dahin "Zahlung laeuft".
+        shop.setStripeAbo(abo, "canceled", null, null, false);
+        shops.save(shop);
+        return true;
+    }
+
     // ── Bezahlseite ─────────────────────────────────────────────────────
 
     /** Legt die Bezahlseite bei Stripe an und gibt ihre Adresse zurueck. */
