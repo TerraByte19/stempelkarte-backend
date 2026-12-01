@@ -315,6 +315,13 @@ public class Shop {
     @Column(name = "zahlung_gesperrt_ab")
     private Instant zahlungGesperrtAb;
 
+    // Warum zahlungGesperrtAb gesetzt ist: AUSFALL (Lastschrift geplatzt
+    // oder zurueckgeholt) oder ENDE (Abo beendet). Eine Sperre wegen Ausfall
+    // faellt erst mit einer bezahlten Rechnung, nicht schon mit einem neuen
+    // Abo. Null = Stand von vor diesem Feld, verhaelt sich wie ENDE.
+    @Column(name = "zahlung_sperr_grund", length = 12)
+    private String zahlungSperrGrund;
+
     @Column(name = "webhook_url", length = 500)
     private String webhookUrl;
 
@@ -828,11 +835,32 @@ public class Shop {
                 && java.util.Set.of("trialing", "active", "past_due", "unpaid", "incomplete").contains(stripeStatus);
     }
 
-    public Instant getZahlungGesperrtAb() { return zahlungGesperrtAb; }
+    public static final String SPERRE_AUSFALL = "AUSFALL";
+    public static final String SPERRE_ENDE = "ENDE";
 
+    public Instant getZahlungGesperrtAb() { return zahlungGesperrtAb; }
+    public String getZahlungSperrGrund() { return zahlungSperrGrund; }
+
+    /**
+     * Frist setzen, den Grund laesst das stehen. Null loescht beides - so
+     * hebt der Admin (Testphase, Verlaengerung) jede Sperre ganz auf.
+     */
     public void setZahlungGesperrtAb(Instant ab) {
         this.zahlungGesperrtAb = ab;
+        if (ab == null) this.zahlungSperrGrund = null;
         this.updatedAt = Instant.now();
+    }
+
+    /** Frist mit Grund (SPERRE_AUSFALL, SPERRE_ENDE). */
+    public void setZahlungGesperrtAb(Instant ab, String grund) {
+        this.zahlungGesperrtAb = ab;
+        this.zahlungSperrGrund = ab == null ? null : grund;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Gesperrt, weil Geld fehlt: faellt erst mit einer bezahlten Rechnung ueber 0 Euro. */
+    public boolean sperreWegenAusfall() {
+        return zahlungGesperrtAb != null && SPERRE_AUSFALL.equals(zahlungSperrGrund);
     }
 
     /** OHNE, EINGERICHTET, FEHLGESCHLAGEN oder BEENDET - fuer App und Admin. */

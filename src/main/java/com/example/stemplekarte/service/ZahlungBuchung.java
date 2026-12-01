@@ -101,10 +101,11 @@ public class ZahlungBuchung {
         boolean aktuellesAbo = uebernehmen(shop, abo, jetzt, out);
 
         String referenz = "STRIPE-" + rechnungId;
+        long cent = rechnung.path("amount_paid").asLong(0);
         if (payments.findByReference(referenz).isEmpty()) {
             LocalDate bis = zeitraumEnde(rechnung, abo);
             if (bis == null) bis = jetzt.atZone(AboService.BERLIN).toLocalDate();
-            BigDecimal betrag = BigDecimal.valueOf(rechnung.path("amount_paid").asLong(0), 2);
+            BigDecimal betrag = BigDecimal.valueOf(cent, 2);
             LocalDate vorher = shop.getPaidUntil();
             LocalDate nachher = vorher == null || bis.isAfter(vorher) ? bis : vorher;
             Preis.Zahlweise z = Preis.Zahlweise.von(zahlweise(abo));
@@ -116,8 +117,14 @@ public class ZahlungBuchung {
                     shop.getId(), referenz, betrag, nachher);
         }
         if (aktuellesAbo && LAEUFT.contains(shop.getStripeStatus()) && shop.getZahlungGesperrtAb() != null) {
-            shop.setZahlungGesperrtAb(null);
-            log.info("[ZAHLUNG] Frist geloescht nach Zahlung: laden={}", shop.getId());
+            if (shop.sperreWegenAusfall() && cent <= 0) {
+                // Gratis-Rechnung (Testzeitraum des neuen Abos): kein Geld, kein Ende des Ausfalls.
+                log.info("[ZAHLUNG] Rechnung ueber 0 Euro, Frist wegen Ausfall bleibt: laden={} gesperrtAb={}",
+                        shop.getId(), shop.getZahlungGesperrtAb());
+            } else {
+                shop.setZahlungGesperrtAb(null);
+                log.info("[ZAHLUNG] Frist geloescht nach Zahlung: laden={}", shop.getId());
+            }
         }
         shops.save(shop);
         return out;
@@ -147,9 +154,11 @@ public class ZahlungBuchung {
         if (!neu(ereignisId, typ)) return List.of();
         Shop shop = sperren(new Hinweis(null, null, kundenId));
         if (shop == null) return List.of();
-        if (shop.getZahlungGesperrtAb() == null) {
-            shop.setZahlungGesperrtAb(jetzt.plus(Duration.ofDays(FRIST_TAGE)));
-        }
+        // Laeuft schon eine Frist (etwa nach beendetem Abo), bleibt ihr Datum.
+        // Sie faellt aber ab jetzt nur noch mit Geld, nicht mit einem neuen Abo.
+        Instant ab = shop.getZahlungGesperrtAb() != null
+                ? shop.getZahlungGesperrtAb() : jetzt.plus(Duration.ofDays(FRIST_TAGE));
+        shop.setZahlungGesperrtAb(ab, Shop.SPERRE_AUSFALL);
         shops.save(shop);
         log.warn("[ZAHLUNG] Lastschrift zurueckgeholt: laden={} gesperrtAb={}",
                 shop.getId(), shop.getZahlungGesperrtAb());
@@ -255,7 +264,17 @@ public class ZahlungBuchung {
             // kuendigt der Laden vorher, gilt wieder der normale Gratis-Monat.
             if ("active".equals(status) && shop.getTestBis() != null) shop.setTestBis(null);
             if (!liefSchon) {
-                shop.setZahlungGesperrtAb(null);
+                if (shop.sperreWegenAusfall()) {
+                    // Ein SEPA-Abo ist sofort active, das Geld kommt erst Tage
+                    // spaeter. Fiele die Sperre hier, koennte ein Laden mit
+                    // geplatzter Lastschrift kuendigen, neu abschliessen und
+                    // waere frei - und beim naechsten Platzen gaebe es wieder
+                    // 7 Tage. Deshalb bleibt die Frist bis zur bezahlten Rechnung.
+                    log.warn("[ZAHLUNG] neues Abo nach Ausfall, Frist bleibt bis zur Zahlung: laden={} gesperrtAb={}",
+                            shop.getId(), shop.getZahlungGesperrtAb());
+                } else {
+                    shop.setZahlungGesperrtAb(null);
+                }
                 out.add(nachricht(Art.EINGERICHTET, shop));
                 log.info("[ZAHLUNG] eingerichtet: laden={} abo={} status={} zahlweise={}",
                         shop.getId(), aboId, status, shop.getZahlweise());
@@ -270,7 +289,7 @@ public class ZahlungBuchung {
                 Instant ende = shop.getPaidUntil() != null
                         ? shop.getPaidUntil().plusDays(1).atStartOfDay(AboService.BERLIN).toInstant()
                         : jetzt.plus(Duration.ofDays(FRIST_TAGE));
-                shop.setZahlungGesperrtAb(ende.isBefore(jetzt) ? jetzt : ende);
+                shop.setZahlungGesperrtAb(ende.isBefore(jetzt) ? jetzt : ende, Shop.SPERRE_ENDE);
             }
             if (!status.equals(statusAlt)) {
                 out.add(nachricht(Art.BEENDET, shop));
@@ -281,8 +300,12 @@ public class ZahlungBuchung {
     }
 
     private void fristSetzen(Shop shop, Instant jetzt, List<Nachricht> out) {
-        if (shop.getZahlungGesperrtAb() != null) return;
-        shop.setZahlungGesperrtAb(jetzt.plus(Duration.ofDays(FRIST_TAGE)));
+        if (shop.getZahlungGesperrtAb() != null) {
+            // Datum bleibt (keine neuen 7 Tage), aber der Grund ist jetzt Ausfall.
+            shop.setZahlungGesperrtAb(shop.getZahlungGesperrtAb(), Shop.SPERRE_AUSFALL);
+            return;
+        }
+        shop.setZahlungGesperrtAb(jetzt.plus(Duration.ofDays(FRIST_TAGE)), Shop.SPERRE_AUSFALL);
         out.add(nachricht(Art.FEHLGESCHLAGEN, shop));
         log.warn("[ZAHLUNG] Abbuchung fehlgeschlagen: laden={} gesperrtAb={}",
                 shop.getId(), shop.getZahlungGesperrtAb());

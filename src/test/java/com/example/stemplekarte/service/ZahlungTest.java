@@ -675,6 +675,189 @@ class ZahlungTest {
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
     }
 
+    // ── Sperre nach Ausfall faellt erst mit echtem Geld ─────────────────
+    // Vorher hob jedes neue Abo mit Status active/trialing die Frist auf.
+    // Ein Laden mit geplatzter oder zurueckgeholter Lastschrift konnte
+    // kuendigen, neu abschliessen und war sofort frei - bevor Geld da war.
+    // Platzte die neue Lastschrift, gab es wieder 7 Tage: Gratis-Tage am Fliessband.
+
+    /** Laden mit eingerichteter Zahlung, dessen Abbuchung fehlschlug, und der dann kuendigt. */
+    private Shop ausgefallenUndGekuendigt(String altesAbo, String kunde) {
+        Shop s = eingerichtet(altesAbo, kunde, "active");
+        String rechnungId = nr("in");
+        rechnung(rechnungId, altesAbo, 0, JETZT.plus(Duration.ofDays(30)));
+        abo(altesAbo, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeRechnung("invoice.payment_failed", rechnungId, JETZT);
+        abo(altesAbo, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo(nr("evt"), "customer.subscription.deleted", altesAbo, JETZT.plus(Duration.ofDays(1)));
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+        return danach;
+    }
+
+    @Test
+    void ausfall_kuendigenUndNeuAbschliessen_bleibtGesperrt_bisEineRechnungBezahltIst() {
+        String kunde = nr("cus");
+        Shop s = ausgefallenUndGekuendigt(nr("sub"), kunde);
+        Instant frist = JETZT.plus(Duration.ofDays(7));
+
+        // Neues Abo per Bezahlseite: SEPA gilt bei Stripe sofort als active, Geld ist noch keins da.
+        String neuesAbo = abo(nr("sub"), kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(32)));
+        meldeAbo(nr("evt"), "customer.subscription.created", neuesAbo, JETZT.plus(Duration.ofDays(2)));
+
+        Shop neu = frisch(s);
+        assertThat(neu.getStripeSubscriptionId()).isEqualTo(neuesAbo);
+        // Die Frist bleibt genau stehen: nicht kuerzer, nicht laenger.
+        assertThat(neu.getZahlungGesperrtAb()).isEqualTo(frist);
+        assertThat(neu.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+        assertThat(TarifPruefung.testVorbei(neu, frist)).isTrue();
+
+        // Platzt die neue Lastschrift, gibt es keine neuen 7 Tage.
+        String geplatzt = nr("in");
+        rechnung(geplatzt, neuesAbo, 0, JETZT.plus(Duration.ofDays(32)));
+        abo(neuesAbo, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(32)));
+        meldeRechnung("invoice.payment_failed", geplatzt, JETZT.plus(Duration.ofDays(6)));
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(frist);
+
+        // Erst die bezahlte Rechnung mit Betrag hebt die Sperre auf.
+        abo(neuesAbo, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(32)));
+        String bezahlt = nr("in");
+        rechnung(bezahlt, neuesAbo, 4900, JETZT.plus(Duration.ofDays(32)));
+        meldeRechnung("invoice.paid", bezahlt, JETZT.plus(Duration.ofDays(9)));
+        Shop frei = frisch(s);
+        assertThat(frei.getZahlungGesperrtAb()).isNull();
+        assertThat(frei.getZahlungSperrGrund()).isNull();
+        assertThat(TarifPruefung.testVorbei(frei, JETZT.plus(Duration.ofDays(9)))).isFalse();
+    }
+
+    @Test
+    void ausfall_gratisRechnungDesNeuenAbos_hebtDieSperreNichtAuf() {
+        String kunde = nr("cus");
+        Shop s = ausgefallenUndGekuendigt(nr("sub"), kunde);
+        Instant frist = JETZT.plus(Duration.ofDays(7));
+
+        String neuesAbo = abo(nr("sub"), kunde, s, "trialing", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo(nr("evt"), "customer.subscription.created", neuesAbo, JETZT.plus(Duration.ofDays(2)));
+        String gratis = nr("in");
+        rechnung(gratis, neuesAbo, 0, JETZT.plus(Duration.ofDays(30)));
+        meldeRechnung("invoice.paid", gratis, JETZT.plus(Duration.ofDays(2)));
+
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(frist);
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+        assertThat(TarifPruefung.testVorbei(danach, frist)).isTrue();
+    }
+
+    @Test
+    void zurueckgeholt_kuendigenUndNeuAbschliessen_bleibtGesperrt_bisEineRechnungBezahltIst() {
+        String altesAbo = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(altesAbo, kunde, "active");
+        String abbuchung = nr("ch");
+        stripe.antworten.put("/v1/charges/" + abbuchung,
+                stripe.node("{\"id\":\"" + abbuchung + "\",\"customer\":\"" + kunde + "\"}"));
+        melde("charge.dispute.created", "{\"id\":\"dp_2\",\"charge\":\"" + abbuchung + "\"}");
+        Instant frist = JETZT.plus(Duration.ofDays(7));
+        assertThat(frisch(s).getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+
+        abo(altesAbo, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo(nr("evt"), "customer.subscription.deleted", altesAbo, JETZT.plus(Duration.ofDays(1)));
+        String neuesAbo = abo(nr("sub"), kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(31)));
+        melde(nr("evt"), "checkout.session.completed", "{\"id\":\"cs_3\",\"mode\":\"subscription\","
+                + "\"client_reference_id\":\"" + s.getId() + "\",\"customer\":\"" + kunde + "\","
+                + "\"subscription\":\"" + neuesAbo + "\"}", JETZT.plus(Duration.ofDays(1)));
+
+        Shop neu = frisch(s);
+        assertThat(neu.getStripeSubscriptionId()).isEqualTo(neuesAbo);
+        assertThat(neu.getZahlungGesperrtAb()).isEqualTo(frist);
+        assertThat(TarifPruefung.testVorbei(neu, frist)).isTrue();
+
+        String bezahlt = nr("in");
+        rechnung(bezahlt, neuesAbo, 4900, JETZT.plus(Duration.ofDays(31)));
+        meldeRechnung("invoice.paid", bezahlt, JETZT.plus(Duration.ofDays(8)));
+        assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
+        assertThat(TarifPruefung.testVorbei(frisch(s), JETZT.plus(Duration.ofDays(8)))).isFalse();
+    }
+
+    @Test
+    void zurueckgeholt_nachBeendetemAbo_behaeltDasDatum_faelltAberNurMitGeld() {
+        String altesAbo = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(altesAbo, kunde, "active");
+        Shop mitDatum = frisch(s);
+        mitDatum.setPaidUntil(LocalDate.of(2026, 12, 31));
+        shops.save(mitDatum);
+        abo(altesAbo, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.deleted", altesAbo);
+        Instant ende = Instant.parse("2026-12-31T23:00:00Z");
+        assertThat(frisch(s).getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+
+        // Erst danach holt der Laden die letzte Lastschrift zurueck.
+        String abbuchung = nr("ch");
+        stripe.antworten.put("/v1/charges/" + abbuchung,
+                stripe.node("{\"id\":\"" + abbuchung + "\",\"customer\":\"" + kunde + "\"}"));
+        melde("charge.dispute.created", "{\"id\":\"dp_3\",\"charge\":\"" + abbuchung + "\"}");
+        Shop zurueck = frisch(s);
+        assertThat(zurueck.getZahlungGesperrtAb()).isEqualTo(ende);
+        assertThat(zurueck.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+
+        String neuesAbo = abo(nr("sub"), kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", neuesAbo);
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(ende);
+    }
+
+    @Test
+    void normalGekuendigt_undNeuAbgeschlossen_istSofortFrei() {
+        String altesAbo = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(altesAbo, kunde, "active");
+        abo(altesAbo, kunde, s, "canceled", "MONAT", JETZT);
+        meldeAbo("customer.subscription.deleted", altesAbo);
+        Shop beendet = frisch(s);
+        assertThat(beendet.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+        Instant spaeter = JETZT.plus(Duration.ofDays(10));
+        assertThat(TarifPruefung.testVorbei(beendet, spaeter)).isTrue();
+
+        String neuesAbo = abo(nr("sub"), kunde, s, "active", "MONAT", spaeter.plus(Duration.ofDays(30)));
+        meldeAbo(nr("evt"), "customer.subscription.created", neuesAbo, spaeter);
+
+        Shop neu = frisch(s);
+        assertThat(neu.getZahlungGesperrtAb()).isNull();
+        assertThat(neu.getZahlungSperrGrund()).isNull();
+        assertThat(TarifPruefung.testVorbei(neu, spaeter)).isFalse();
+    }
+
+    @Test
+    void sperreOhneGrund_ausAlterZeit_faelltMitNeuemAboWieBisher() {
+        Shop s = laden();
+        s.setZahlungGesperrtAb(JETZT.minus(Duration.ofDays(1)));
+        shops.save(s);
+        assertThat(frisch(s).getZahlungSperrGrund()).isNull();
+
+        String aboId = abo(nr("sub"), nr("cus"), s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", aboId);
+
+        assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
+    }
+
+    @Test
+    void vonHandVerlaengert_loeschtAuchDenGrund() {
+        Shop s = laden();
+        s.setZahlungGesperrtAb(JETZT.plus(Duration.ofDays(2)), Shop.SPERRE_AUSFALL);
+        shops.save(s);
+        abo.verlaengern(s.getId(), 1, "HAND-" + UUID.randomUUID(), null, ShopPayment.QUELLE_ADMIN);
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isNull();
+        assertThat(danach.getZahlungSperrGrund()).isNull();
+
+        // Derselbe Weg wie im Admin-Panel (Testphase setzen): Frist weg, Grund weg.
+        Shop admin = laden();
+        admin.setZahlungGesperrtAb(JETZT.plus(Duration.ofDays(2)), Shop.SPERRE_AUSFALL);
+        admin.setZahlungGesperrtAb(null);
+        assertThat(admin.getZahlungSperrGrund()).isNull();
+    }
+
     // ── Beendet ─────────────────────────────────────────────────────────
 
     @Test
