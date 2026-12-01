@@ -71,6 +71,22 @@ Stattdessen das Markenband in den Farben des Kartendesigns.
 - In Texten, die Nutzer sehen: **keine Geviertstriche (—)**, normale
   Bindestriche verwenden.
 
+## Rückwärts-Verträglichkeit (Laden-App)
+
+Seit Dezember 2026 gibt es die Laden-App „Stampit Business". Ihr Code
+liegt im App-Paket und kommt nur mit einem Store-Update. **Eine App kann
+also Wochen älter sein als das Backend.**
+
+- Neue Pflichtfelder in bestehenden Endpunkten sind verboten. Neue Felder
+  im Request sind immer optional und haben einen Standardwert.
+- Felder in Antworten nicht umbenennen und nicht entfernen; neue Felder dürfen
+  dazukommen (alte Apps ignorieren sie).
+- Endpunkte nicht umbenennen. Wird einer ersetzt, bleibt der alte, bis keine
+  App-Version ihn mehr nutzt.
+- Sperren bleiben 402 mit `code`, nie 403 (403 meldet die App ab).
+- CORS: `capacitor://localhost` (iOS) und `https://localhost` (Android)
+  müssen in `SecurityConfig` bleiben, `AppCorsTest` hält das fest.
+
 ## Umgang
 
 Nicht pushen, ohne dass danach gefragt wurde. Erst Tests, dann berichten,
