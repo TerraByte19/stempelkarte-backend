@@ -13,4 +13,7 @@ public interface GeoVorfallRepository extends JpaRepository<GeoVorfall, String> 
     List<GeoVorfall> findTop100ByShopIdOrderByPassiertAmDesc(String shopId);
 
     long countByPassiertAmAfter(Instant zeitpunkt);
+
+    // Beim Loeschen eines Ladens (LadenLoeschung). Nur shop_id als Text, kein Fremdschluessel.
+    void deleteByShopId(String shopId);
 }

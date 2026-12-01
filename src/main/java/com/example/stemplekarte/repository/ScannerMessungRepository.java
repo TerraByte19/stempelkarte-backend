@@ -12,4 +12,7 @@ public interface ScannerMessungRepository extends JpaRepository<ScannerMessung, 
     List<ScannerMessung> findTop20000ByErstelltAmAfterOrderByErstelltAmDesc(Instant after);
 
     long countByShopIdAndErstelltAmAfter(String shopId, Instant after);
+
+    // Beim Loeschen eines Ladens (LadenLoeschung). Nur shop_id als Text, kein Fremdschluessel.
+    void deleteByShopId(String shopId);
 }

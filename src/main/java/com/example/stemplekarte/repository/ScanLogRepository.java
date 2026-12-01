@@ -101,4 +101,7 @@ public interface ScanLogRepository extends JpaRepository<ScanLog, String> {
             + "group by sl.ortId")
     List<Object[]> besucheJeFiliale(@Param("shopId") String shopId,
                                     @Param("customerId") String customerId, @Param("cardId") String cardId);
+
+    // Beim Loeschen eines Ladens (LadenLoeschung). Nur shop_id als Text, kein Fremdschluessel.
+    void deleteByShopId(String shopId);
 }

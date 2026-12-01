@@ -16,4 +16,7 @@ public interface PointsBookingRepository extends JpaRepository<PointsBooking, St
     // Fuer die Statistik: alle Buchungen eines Ladens ab einem Zeitpunkt.
     List<PointsBooking> findByShopIdAndCreatedAtAfterOrderByCreatedAtAsc(
             String shopId, Instant after);
+
+    // Beim Loeschen eines Ladens (LadenLoeschung). Nur shop_id als Text, kein Fremdschluessel.
+    void deleteByShopId(String shopId);
 }

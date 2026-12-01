@@ -33,4 +33,7 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select s from Shop s where s.id = :id")
     Optional<Shop> ladeMitSperre(@org.springframework.data.repository.query.Param("id") String id);
+
+    // LoeschAufraeumer: Laeden, deren Loeschung vor der Grenze beantragt wurde.
+    java.util.List<Shop> findByLoeschungBeantragtAmBefore(java.time.Instant grenze);
 }

@@ -3,7 +3,6 @@ package com.example.stemplekarte.controller;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Shop;
-import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.AppleDeviceRepository;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.CustomerCardRepository;
@@ -19,7 +18,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -66,6 +64,10 @@ public class AdminController {
     // Zahlung ueber Stripe. Optional aus demselben Grund.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.ZahlungService zahlung;
+    // Loeschen eines Ladens (auch fuer LoeschAufraeumer). Optional wie oben,
+    // damit Tests, die den Controller von Hand bauen, weiter laufen.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.LadenLoeschung ladenLoeschung;
 
     @Value("${stempelkarte.admin-secret:admin-geheim-nur-lokal}")
     private String adminSecret;
@@ -738,60 +740,13 @@ public class AdminController {
     }
 
     /**
-     * Löscht einen Shop komplett:
-     * Apple-Registrierungen → CustomerCards → StaffTokens → Cards → Shop
+     * Loescht einen Shop komplett (LadenLoeschung). Unbekannter Shop: 404.
      */
     @DeleteMapping("/shops/{shopId}")
-    @Transactional
     public ResponseEntity<Map<String, String>> deleteShop(@PathVariable String shopId) {
-        Shop shop = shopRepo.findById(shopId)
-                .orElseThrow(() -> new RuntimeException("Shop nicht gefunden"));
-
-        // 1. Alle Karten des Shops holen (aktive + inaktive)
-        List<Card> allCards = cardRepo.findByShop(shop);
-
-        // 2. CustomerCards + Apple-Registrierungen löschen
-        for (Card card : allCards) {
-            List<CustomerCard> customerCards = customerCardRepo.findByCard(card);
-            for (CustomerCard cc : customerCards) {
-                appleDeviceRepo.deleteBySerialNumber(cc.getId());
-            }
-            customerCardRepo.deleteAll(customerCards);
-            // Praemien-Katalog haengt per Fremdschluessel an der Karte.
-            rewards.deleteByCard(card);
-        }
-
-        // 3. Karten löschen
-        cardRepo.deleteAll(allCards);
-
-        // 4. Staff-Tokens löschen
-        List<StaffToken> tokens = staffTokenRepo.findByShop(shop);
-        staffTokenRepo.deleteAll(tokens);
-
-        // 4b. Newsletter-Verlauf und Kampagnen haengen per Fremdschluessel am
-        // Shop. Ohne das brach das Loeschen bei jedem Laden ab, der je einen
-        // Newsletter verschickt hatte.
-        sentNewsletters.deleteByShop(shop);
-        for (com.example.stemplekarte.model.Kampagne k : kampagnen.findByShop(shop)) {
-            kampagneEmpfaenger.deleteByKampagneId(k.getId());
-        }
-        kampagnen.deleteByShop(shop);
-        shopOrte.deleteByShop(shop);
-        // Logins der Filialen (Tarif Kette) haengen am Laden.
-        filialZugaenge.deleteByShop(shop);
-        korrekturLogs.deleteByShopId(shop.getId());
-        if (nfcTags != null) nfcTags.deleteByShopId(shop.getId());
-        rueckmeldungen.deleteByShop(shop);
-        autoNachrichten.deleteByShop(shop);
-        automationen.deleteByShop(shop);
-        apiKeys.deleteByShop(shop);
-        webhookEreignisse.deleteByShopId(shop.getId());
-
-        // 5. Shop löschen
-        shopRepo.delete(shop);
-
-        log.info("Admin: Shop {} ({}) vollstaendig geloescht", shop.getName(), shopId);
-        return ResponseEntity.ok(Map.of("message", "Shop " + shop.getName() + " geloescht"));
+        String name = ladenLoeschung.loeschen(shopId);
+        log.info("Admin: Shop {} ({}) geloescht", name, shopId);
+        return ResponseEntity.ok(Map.of("message", "Shop " + name + " geloescht"));
     }
 
     public record CreateShopRequest(String email, String password, String name, int maxTokens,
