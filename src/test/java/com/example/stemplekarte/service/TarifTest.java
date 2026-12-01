@@ -93,13 +93,13 @@ class TarifTest {
                 .containsEntry("api", true).containsEntry("mails", true);
         assertThat(st.kunden()).isEqualTo(150);
         assertThat(st.karten()).isEqualTo(180);
-        assertThat(st.preisCent()).isEqualTo(3900);
+        assertThat(st.preisCent()).isEqualTo(4900);
         assertThat(st.preisArt()).isEqualTo("NORMAL");
         assertThat(st.weitereFilialen()).isZero();
         assertThat(st.inSchonfrist()).isFalse();
         assertThat(st.schonfristBis()).isNull();
 
-        assertThat(TarifPruefung.stand(s, 150, 250).preisCent()).isEqualTo(3900);
+        assertThat(TarifPruefung.stand(s, 150, 250).preisCent()).isEqualTo(4900);
         s.setMaxOrte(2);
         TarifPruefung.Stand anfrage = TarifPruefung.stand(s, 150, 250);
         assertThat(anfrage.preisArt()).isEqualTo("ANFRAGE");

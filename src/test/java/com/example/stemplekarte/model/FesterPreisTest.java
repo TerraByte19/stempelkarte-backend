@@ -35,9 +35,9 @@ class FesterPreisTest {
     @Test
     void preisFuerLaden_nimmtFestenPreisFilialenUndKette() {
         Shop s = laden();
-        assertThat(Preis.fuer(s).cent()).isEqualTo(3900);
+        assertThat(Preis.fuer(s).cent()).isEqualTo(4900);
         s.setMaxOrte(1);
-        assertThat(Preis.fuer(s).cent()).isEqualTo(6800);
+        assertThat(Preis.fuer(s).cent()).isEqualTo(7800);
         s.setTarif(Tarif.KETTE);
         assertThat(Preis.fuer(s).art()).isEqualTo(Preis.Art.ANFRAGE);
         s.setFesterPreisCent(12000);

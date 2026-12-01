@@ -37,10 +37,10 @@ class TestphaseMailTextTest {
 
     @Test
     void vorbeiMail_nenntDasSperrdatumSiebenTageNachTestende() throws Exception {
-        String h = html(EmailService.TestMail.VORBEI, "39 € im Monat");
+        String h = html(EmailService.TestMail.VORBEI, "49 € im Monat");
         assertThat(h).contains("seit dem 29.11.2026 vorbei");
         assertThat(h).contains("Bis zum <b>06.12.2026</b>");
-        assertThat(h).contains("39 € im Monat");
+        assertThat(h).contains("49 € im Monat");
     }
 
     @Test

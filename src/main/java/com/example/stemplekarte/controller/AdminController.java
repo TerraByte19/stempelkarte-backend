@@ -656,7 +656,7 @@ public class AdminController {
 
     /**
      * Fester Monatspreis in Cent (netto) fuer diesen Laden; cent = null heisst:
-     * die Rechnung gilt wieder (39 Euro, Filialen extra).
+     * die Rechnung gilt wieder (49 Euro, Filialen extra).
      */
     @PostMapping("/shops/{shopId}/preis")
     public ResponseEntity<Map<String, Object>> setPreis(@PathVariable String shopId, @RequestBody PreisRequest req) {

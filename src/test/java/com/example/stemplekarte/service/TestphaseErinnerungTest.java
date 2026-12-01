@@ -55,18 +55,18 @@ class TestphaseErinnerungTest {
         String url = "https://app.example.de/dashboard";
 
         assertThat(dienst.lauf(MITTAG)).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.WOCHE, "39 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.WOCHE, "49 € im Monat", url);
         assertThat(dienst.lauf(MITTAG.plus(Duration.ofHours(1)))).isZero();
 
         assertThat(dienst.lauf(MITTAG.plus(Duration.ofDays(6)))).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.MORGEN, "39 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.MORGEN, "49 € im Monat", url);
 
         assertThat(dienst.lauf(bis.plus(Duration.ofHours(1)))).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.VORBEI, "39 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.VORBEI, "49 € im Monat", url);
         assertThat(dienst.lauf(bis.plus(Duration.ofDays(3)))).isZero();
 
         assertThat(dienst.lauf(bis.plus(Duration.ofDays(7)).plus(Duration.ofHours(1)))).isEqualTo(1);
-        verify(mail).sendTestphaseMail(shop, bis, TestMail.GESPERRT, "39 € im Monat", url);
+        verify(mail).sendTestphaseMail(shop, bis, TestMail.GESPERRT, "49 € im Monat", url);
         assertThat(dienst.lauf(bis.plus(Duration.ofDays(9)))).isZero();
         verify(mail, times(4)).sendTestphaseMail(any(), any(), any(), anyString(), anyString());
     }
@@ -95,9 +95,9 @@ class TestphaseErinnerungTest {
 
     @Test
     void preisText_nachArt() {
-        assertThat(TestphaseErinnerungService.preisText(shop)).isEqualTo("39 € im Monat");
+        assertThat(TestphaseErinnerungService.preisText(shop)).isEqualTo("49 € im Monat");
         shop.setMaxOrte(1);
-        assertThat(TestphaseErinnerungService.preisText(shop)).isEqualTo("68 € im Monat");
+        assertThat(TestphaseErinnerungService.preisText(shop)).isEqualTo("78 € im Monat");
         shop.setMaxOrte(2);
         assertThat(TestphaseErinnerungService.preisText(shop)).isEqualTo("");
     }

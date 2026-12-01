@@ -44,7 +44,7 @@ public class TestphaseErinnerungService {
         };
     }
 
-    /** "39 € im Monat"; leer, wenn es keinen Listenpreis gibt (auf Anfrage). */
+    /** "49 € im Monat"; leer, wenn es keinen Listenpreis gibt (auf Anfrage). */
     static String preisText(Shop shop) {
         Preis.Ergebnis p = Preis.fuer(shop);
         return p.cent() == null ? "" : Preis.euro(p.cent()) + " im Monat";

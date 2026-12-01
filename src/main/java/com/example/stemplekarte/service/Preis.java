@@ -6,7 +6,7 @@ package com.example.stemplekarte.service;
  * 3 Filialen "auf Anfrage", dann Filialen, sonst der eine Preis fuer alle.
  *
  * Der Preis haengt nicht an der Zahl der Kundenkarten (User 2026-12-01:
- * 39 Euro fuer alle, keine Stufen).
+ * 49 Euro fuer alle, keine Stufen).
  *
  * weitereFilialen = Shop.getMaxOrte(): was der Admin freigeschaltet hat,
  * nicht was der Laden angelegt hat.
@@ -15,7 +15,7 @@ public final class Preis {
 
     private Preis() {}
 
-    public static final int GRUND_CENT = 3900;
+    public static final int GRUND_CENT = 4900;
     public static final int FILIALE_CENT = 2900;
     /** Ab so vielen Filialen (Hauptstandort mitgezaehlt) gibt es keinen Listenpreis. */
     public static final int ANFRAGE_AB_FILIALEN = 3;
@@ -39,7 +39,7 @@ public final class Preis {
                 shop.getMaxOrte());
     }
 
-    /** "39 €" oder "39,50 €" fuer Mails. */
+    /** "49 €" oder "39,50 €" fuer Mails. */
     public static String euro(int cent) {
         if (cent % 100 == 0) return (cent / 100) + " €";
         return (cent / 100) + "," + String.format(java.util.Locale.ROOT, "%02d", cent % 100) + " €";

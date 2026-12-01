@@ -8,17 +8,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PreisTest {
 
     @Test
-    void einStandort_39Euro() {
+    void einStandort_49Euro() {
         Preis.Ergebnis e = Preis.monatsPreis(null, false, 0);
         assertThat(e.art()).isEqualTo(Preis.Art.NORMAL);
-        assertThat(e.cent()).isEqualTo(3900);
+        assertThat(e.cent()).isEqualTo(4900);
     }
 
     @Test
-    void eineWeitereFiliale_39plus29() {
+    void eineWeitereFiliale_49plus29() {
         Preis.Ergebnis e = Preis.monatsPreis(null, false, 1);
         assertThat(e.art()).isEqualTo(Preis.Art.FILIALEN);
-        assertThat(e.cent()).isEqualTo(6800);
+        assertThat(e.cent()).isEqualTo(7800);
     }
 
     @Test
@@ -49,7 +49,7 @@ class PreisTest {
 
     @Test
     void euro_glattOhneKomma_sonstZweiStellen() {
-        assertThat(Preis.euro(3900)).isEqualTo("39 €");
+        assertThat(Preis.euro(4900)).isEqualTo("49 €");
         assertThat(Preis.euro(3950)).isEqualTo("39,50 €");
         assertThat(Preis.euro(0)).isEqualTo("0 €");
     }

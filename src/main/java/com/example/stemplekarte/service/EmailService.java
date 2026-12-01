@@ -259,7 +259,7 @@ public class EmailService {
     public enum TestMail { WOCHE, MORGEN, VORBEI, GESPERRT }
 
     /**
-     * preisText: z. B. "39 € im Monat"; leer = kein Listenpreis (auf Anfrage).
+     * preisText: z. B. "49 € im Monat"; leer = kein Listenpreis (auf Anfrage).
      * bis = Ende der Testphase. Gesperrt wird Shop.SCHONFRIST_TAGE spaeter.
      * Nicht @Async: der Laeufer merkt sich nur eine Mail, die wirklich rausging.
      */
