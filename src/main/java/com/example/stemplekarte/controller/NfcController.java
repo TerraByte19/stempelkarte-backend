@@ -176,8 +176,8 @@ public class NfcController {
                 log.info("[NFC] kein Kunden-Cookie auf {} - weiter zur Kundenadresse, laden={} karte={}",
                         request.getServerName(), shop.getId(), card.getId());
                 // Eine gewaehlte Sprache (?lang=) geht mit hinueber.
-                String mitLang = Texts.gewaehlt(request.getParameter("lang")) != null
-                        ? "&lang=" + Texts.gewaehlt(request.getParameter("lang")) : "";
+                String gewaehlt = Texts.gewaehlt(request.getParameter("lang"));
+                String mitLang = gewaehlt != null ? "&lang=" + gewaehlt : "";
                 return ResponseEntity.status(302)
                         .header(HttpHeaders.LOCATION,
                                 KundenLink.nfc(props.baseUrl(), token) + "?weiter=1" + mitLang)
@@ -287,10 +287,14 @@ public class NfcController {
     }
 
     /**
-     * Dieselbe Regel wie auf Karten- und Anmeldeseite (Texts.sprache): die
-     * gespeicherte Sprache des Kunden zuerst, dann eine ausdrueckliche Wahl
-     * per ?lang=, sonst Deutsch. Accept-Language zaehlt dort nicht, also hier
-     * auch nicht.
+     * Gespeicherte Sprache des Kunden zuerst, dann ?lang=, sonst Deutsch.
+     * Accept-Language zaehlt wie auf Karten- und Anmeldeseite nicht.
+     *
+     * <p>Anders als auf der Kartenseite: dort gewinnt ?lang= (die Sprachleiste)
+     * und wird beim Kunden gespeichert. Hier gewinnt die gespeicherte Sprache,
+     * und ?lang= wird nie gespeichert. Grund: der NFC-Aufkleber traegt nie
+     * ?lang=, es kommt nur ueber unsere eigene Weiterleitung ohne Cookie
+     * hierher - also gerade dann, wenn der Kunde noch nicht erkannt ist.
      *
      * <p>Den Kunden kennt hier nur das Cookie. Ist es ungueltig oder zeigt es
      * ins Leere (geloeschter Kunde), bleibt es beim Rueckfall - die Seite

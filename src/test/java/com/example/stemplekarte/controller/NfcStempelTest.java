@@ -737,7 +737,10 @@ class NfcStempelTest {
         org.assertj.core.api.Assertions.assertThat(html)
                 .contains("<html lang=\"ar\" dir=\"rtl\">")
                 .contains(com.example.stemplekarte.i18n.Texts.t("ar", "nfc.unknown_customer_title"))
-                .contains("QR")
+                .contains(com.example.stemplekarte.i18n.Texts.t("ar", "nfc.unknown_customer_text"))
+                // Der Hinweis auf den privaten Tab ist der Kern der Seite (1a5db2a).
+                .contains("علامة التبويب الخاصة")
+                .doesNotContain("privaten Tab")
                 .doesNotContain("class='knopf'")
                 .doesNotContain("href='https://karte.test/" + KARTE);
     }

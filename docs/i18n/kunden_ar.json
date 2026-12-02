@@ -223,7 +223,7 @@
  "nfc.full_title": "اكتملت البطاقة!",
  "nfc.full_text": "{0} بانتظارك.",
  "nfc.stamped_title": "حصلت على ختم",
- "nfc.stamped_text": "لديك الآن {0} من {1} أختام. تمت إضافته إلى محفظتك.",
+ "nfc.stamped_text": "عدد أختامك الآن {0} من {1}. تمت إضافة الختم إلى محفظتك.",
  "nfc.redeemed_title": "تم استلام المكافأة",
  "nfc.redeemed_text": "{0} - يرجى إظهارها للموظفين.",
  "nfc.unknown_customer_title": "لم نتعرّف عليك",

@@ -716,7 +716,7 @@ public final class Texts {
         m.put("nfc.full_title", "اكتملت البطاقة!");
         m.put("nfc.full_text", "{0} بانتظارك.");
         m.put("nfc.stamped_title", "حصلت على ختم");
-        m.put("nfc.stamped_text", "لديك الآن {0} من {1} أختام. تمت إضافته إلى محفظتك.");
+        m.put("nfc.stamped_text", "عدد أختامك الآن {0} من {1}. تمت إضافة الختم إلى محفظتك.");
         m.put("nfc.redeemed_title", "تم استلام المكافأة");
         m.put("nfc.redeemed_text", "{0} - يرجى إظهارها للموظفين.");
         m.put("nfc.unknown_customer_title", "لم نتعرّف عليك");
