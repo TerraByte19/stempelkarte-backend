@@ -61,6 +61,12 @@ public class ZahlungService {
     private final Set<String> testLaeden;
     private final String betreiberMail;
     private final String dashboardUrl;
+    /**
+     * Rueckkehr von Stripe (Bezahlseite, Kundenportal). Eigene Seite ohne
+     * Login-Pflicht: Auf dem iPhone oeffnet Stripe ausserhalb der PWA, das
+     * Fenster dort kennt den Login der App nicht.
+     */
+    private final String rueckkehrUrl;
     private final Set<String> produkteDa = ConcurrentHashMap.newKeySet();
 
     // Mails gehen nach der Antwort an Stripe raus. Tests setzen Runnable::run.
@@ -85,7 +91,9 @@ public class ZahlungService {
         this.betreiberMail = betreiberMail == null ? "" : betreiberMail.strip();
         // FRONTEND_URL kann eine Liste sein (CORS); die erste ist die App.
         String erste = frontendUrl.split(",")[0].strip();
-        this.dashboardUrl = (erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste) + "/dashboard";
+        String app = erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste;
+        this.dashboardUrl = app + "/dashboard";
+        this.rueckkehrUrl = app + "/zahlung/fertig";
     }
 
     void setNachher(Executor nachher) { this.nachher = nachher; }
@@ -132,8 +140,8 @@ public class ZahlungService {
         f.put("client_reference_id", shop.getId());
         f.put("payment_method_types[0]", "sepa_debit");
         f.put("locale", sprache(shop));
-        f.put("success_url", dashboardUrl + "?zahlung=ok");
-        f.put("cancel_url", dashboardUrl + "?zahlung=abbruch");
+        f.put("success_url", rueckkehrUrl + "?ergebnis=ok");
+        f.put("cancel_url", rueckkehrUrl + "?ergebnis=abbruch");
         // Rechnungsanschrift und USt-IdNr. fuer die Rechnung des Ladens.
         f.put("billing_address_collection", "required");
         f.put("tax_id_collection[enabled]", "true");
@@ -218,10 +226,63 @@ public class ZahlungService {
         }
         Map<String, String> f = new LinkedHashMap<>();
         f.put("customer", shop.getStripeCustomerId());
-        f.put("return_url", dashboardUrl);
+        f.put("return_url", rueckkehrUrl + "?ergebnis=portal");
         String url = ZahlungBuchung.text(api.post("/v1/billing_portal/sessions", f).path("url"));
         if (url == null) throw new StripeFehler(0, "keine_adresse", "Stripe hat kein Kundenportal geliefert");
         return url;
+    }
+
+    // ── Rechnungen ──────────────────────────────────────────────────────
+
+    /** Eine Rechnung von Stripe, so schlank wie die App sie braucht. */
+    public record Rechnung(String nummer, String datum, long betragCent, String waehrung,
+                           String status, String pdfUrl, String ansehenUrl) {}
+
+    /** So viele Rechnungen holt die App (2 Jahre monatlich). */
+    static final int RECHNUNGEN_MAX = 24;
+
+    /**
+     * Die letzten Rechnungen des Ladens bei Stripe, neueste zuerst. Leer, wenn
+     * Stripe aus ist oder der Laden nie eine Zahlung eingerichtet hat.
+     * Entwuerfe zeigt Stripe dem Laden nicht, die App auch nicht.
+     */
+    public List<Rechnung> rechnungen(Shop angemeldet) {
+        Shop shop = shops.findById(angemeldet.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Laden nicht gefunden"));
+        String kunde = shop.getStripeCustomerId();
+        // Die Kennung geht in die Adresse: nur, was wie eine Kennung von Stripe aussieht.
+        if (!api.bereit() || kunde == null || !kunde.matches("[A-Za-z0-9_]+")) return List.of();
+        JsonNode antwort;
+        try {
+            antwort = api.get("/v1/invoices?customer=" + kunde + "&limit=" + RECHNUNGEN_MAX);
+        } catch (StripeFehler e) {
+            if (e.nichtGefunden() || "resource_missing".equals(e.getCode())) {
+                // Kunde bei Stripe geloescht (oder anderer Modus): nichts zu zeigen.
+                log.warn("[ZAHLUNG] Rechnungen: Kunde bei Stripe unbekannt: laden={} kunde={}", shop.getId(), kunde);
+                return List.of();
+            }
+            log.warn("[ZAHLUNG] Rechnungen nicht geladen: laden={} status={} code={} meldung={}",
+                    shop.getId(), e.getStatus(), e.getCode(), e.getMessage());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Die Rechnungen lassen sich gerade nicht laden. Bitte versuch es später nochmal.");
+        }
+        List<Rechnung> liste = new java.util.ArrayList<>();
+        for (JsonNode r : antwort.path("data")) {
+            String status = ZahlungBuchung.text(r.path("status"));
+            if (status == null || "draft".equals(status)) continue;
+            String datum = r.path("created").canConvertToLong()
+                    ? Instant.ofEpochSecond(r.path("created").asLong()).atZone(AboService.BERLIN).toLocalDate().toString()
+                    : null;
+            liste.add(new Rechnung(
+                    ZahlungBuchung.text(r.path("number")),
+                    datum,
+                    r.path("total").asLong(0),
+                    ZahlungBuchung.text(r.path("currency")),
+                    status,
+                    ZahlungBuchung.text(r.path("invoice_pdf")),
+                    ZahlungBuchung.text(r.path("hosted_invoice_url"))));
+        }
+        return liste;
     }
 
     // ── Filialen ────────────────────────────────────────────────────────

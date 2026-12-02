@@ -138,6 +138,14 @@ Läden ohne Stripe (Bestand, fester Preis, Ketten) sind davon nicht betroffen.
     Nur eingeloggter Laden. Preis und Anzahl bestimmt der Server, nie der
     Browser.
   - `POST /api/shop/zahlung/portal`, Antwort `{ url }`.
+  - `GET /api/shop/zahlung/rechnungen` (2026-12-02): die letzten 24 Rechnungen
+    des eingeloggten Ladens von Stripe (`/v1/invoices?customer=…&limit=24`),
+    neueste zuerst, als `[{ nummer, datum, betragCent, waehrung, status,
+    pdfUrl, ansehenUrl }]`. `datum` ist das Berliner Datum (`JJJJ-MM-TT`),
+    `status` wie bei Stripe (`paid`, `open`, `uncollectible`, `void`),
+    Entwürfe (`draft`) fallen weg. Ohne Stripe-Kunden oder ohne Schlüssel
+    leere Liste, ebenso wenn Stripe den Kunden nicht kennt. Andere Fehler von
+    Stripe: im Log, nach außen 502 mit verständlichem Satz.
   - `POST /api/stripe/webhook`: öffentlich, prüft die Signatur von Stripe am
     unveränderten Text der Anfrage. Ohne gültige Signatur 400.
 - `TarifPruefung.Stand` bekommt: `zahlungMoeglich`, `zahlungStatus` (`OHNE`,
@@ -161,8 +169,21 @@ Läden ohne Stripe (Bestand, fester Preis, Ketten) sind davon nicht betroffen.
 
 - `PreisSection` („Dein Preis"): Auswahl der Zahlweise, Knopf „Zahlung
   einrichten", danach Status, nächste Abbuchung und „Zahlung verwalten".
-- Rückkehr von Stripe auf `/dashboard?zahlung=ok` oder `?zahlung=abbruch` mit
-  kurzer Meldung.
+- Rückkehr von Stripe (seit 2026-12-02) auf `/zahlung/fertig?ergebnis=ok`,
+  `?ergebnis=abbruch` (Bezahlseite) und `?ergebnis=portal` (Kundenportal).
+  Grund: Auf dem iPhone öffnet Stripe außerhalb der installierten App; das
+  Fenster dort kennt den Login der App nicht, und `/dashboard` landete
+  ausgeloggt auf der Anmeldung. Die Seite braucht keinen Login: Ist der Laden
+  in diesem Fenster angemeldet, geht es weiter ins Profil (`/profil?zahlung=…`)
+  mit kurzer Meldung über „Dein Preis“. Sonst steht dort nur „Zahlung
+  eingerichtet / Abgebrochen / Fertig, du kannst dieses Fenster schließen“ und
+  ein Knopf „Zur App“ (Anmeldung). Alte Adressen `/dashboard?zahlung=ok|abbruch`
+  leiten auf die neue Seite um.
+- Wird die App wieder sichtbar (`visibilitychange`, `focus`), lädt sie den
+  Stand (`/api/shop/tarif`) neu, höchstens alle 5 Sekunden. So steht nach dem
+  Schließen des Stripe-Fensters „Lastschrift eingerichtet“ ohne Neustart da.
+- „Dein Preis“ zeigt unter der Zahlung die Rechnungen (Datum, Betrag, Status,
+  Link „PDF“), sobald je eine Lastschrift lief (`zahlungStatus` nicht `OHNE`).
 - Sperr-Hinweis und Schonfrist-Hinweis zeigen den passenden Knopf.
 - Admin: je Laden Zahlungsstatus, Zahlweise und Link zum Kunden bei Stripe.
 - Texte in Deutsch, Englisch, Arabisch, Türkisch.
@@ -223,3 +244,4 @@ Bewusst offen:
   Stripe: ein Gratis-Zeitraum muss mindestens 48 Stunden laufen).
 - Das Kundenportal braucht eine gespeicherte Einstellung im Stripe-Dashboard, je Modus.
 - Kommt der Laden mit abgelaufenem Login von Stripe zurück, sieht er die Bestätigung nicht.
+  (Seit 2026-12-02 erledigt: `/zahlung/fertig` braucht keinen Login.)

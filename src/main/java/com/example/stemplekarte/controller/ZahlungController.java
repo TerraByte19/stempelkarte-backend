@@ -7,11 +7,13 @@ import com.example.stemplekarte.service.ZahlungService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -46,6 +48,15 @@ public class ZahlungController {
     @PostMapping("/portal")
     public Map<String, String> portal(Authentication auth) {
         return Map.of("url", zahlung.portal(shop(auth)));
+    }
+
+    @Operation(summary = "Rechnungen des Ladens",
+            description = "Die letzten Rechnungen von Stripe (höchstens 24, neueste zuerst, ohne Entwürfe). "
+                    + "Leer, wenn der Laden keine Zahlung eingerichtet hat. datum ist das Berliner Datum (JJJJ-MM-TT), "
+                    + "status wie bei Stripe (paid, open, uncollectible, void).")
+    @GetMapping("/rechnungen")
+    public List<ZahlungService.Rechnung> rechnungen(Authentication auth) {
+        return zahlung.rechnungen(shop(auth));
     }
 
     private static Shop shop(Authentication auth) {

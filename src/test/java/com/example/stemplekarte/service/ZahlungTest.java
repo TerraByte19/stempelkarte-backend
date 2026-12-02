@@ -39,7 +39,9 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -130,6 +132,7 @@ class ZahlungTest {
     @Autowired private AboService abo;
     @Autowired private ZahlungBuchung buchung;
     @Autowired private MockMvc mockMvc;
+    @Autowired private com.example.stemplekarte.security.JwtService jwt;
     @MockitoBean private EmailService mail;
 
     private int zaehler = 0;
@@ -244,8 +247,9 @@ class ZahlungTest {
                 .containsEntry("subscription_data[metadata][shopId]", s.getId())
                 .containsEntry("subscription_data[metadata][zahlweise]", "MONAT")
                 .containsEntry("subscription_data[trial_end]", Long.toString(testende.getEpochSecond()))
-                .containsEntry("success_url", "https://app.test.invalid/dashboard?zahlung=ok")
-                .containsEntry("cancel_url", "https://app.test.invalid/dashboard?zahlung=abbruch");
+                // Eigene Rueckkehr-Seite ohne Login-Pflicht (iPhone: Stripe oeffnet ausserhalb der PWA).
+                .containsEntry("success_url", "https://app.test.invalid/zahlung/fertig?ergebnis=ok")
+                .containsEntry("cancel_url", "https://app.test.invalid/zahlung/fertig?ergebnis=abbruch");
         assertThat(f).doesNotContainKey("line_items[1][quantity]");
         // Ohne STRIPE_TAX_RATE steht keine Mehrwertsteuer auf der Rechnung.
         assertThat(f).doesNotContainKey("subscription_data[default_tax_rates][0]");
@@ -388,7 +392,99 @@ class ZahlungTest {
         assertThat(zahlung.portal(mit)).isEqualTo("https://portal.stripe.test/sitzung");
         assertThat(stripe.letzter("POST", "/v1/billing_portal/sessions").felder())
                 .containsEntry("customer", mit.getStripeCustomerId())
-                .containsEntry("return_url", "https://app.test.invalid/dashboard");
+                .containsEntry("return_url", "https://app.test.invalid/zahlung/fertig?ergebnis=portal");
+    }
+
+    // ── Rechnungen ──────────────────────────────────────────────────────
+
+    /** Legt die Rechnungsliste eines Kunden bei der Attrappe ab. */
+    private void rechnungsListe(String kunde, String... rechnungen) {
+        stripe.antworten.put("/v1/invoices?customer=" + kunde + "&limit=24",
+                stripe.node("{\"object\":\"list\",\"has_more\":false,\"data\":[" + String.join(",", rechnungen) + "]}"));
+    }
+
+    private static String stripeRechnung(String nummer, String status, long total, Instant erstellt) {
+        return "{\"id\":\"in_" + UUID.randomUUID().toString().substring(0, 8) + "\","
+                + "\"number\":" + (nummer == null ? "null" : "\"" + nummer + "\"") + ","
+                + "\"status\":\"" + status + "\",\"total\":" + total + ",\"currency\":\"eur\","
+                + "\"created\":" + erstellt.getEpochSecond() + ","
+                + "\"invoice_pdf\":\"https://pay.stripe.test/" + nummer + ".pdf\","
+                + "\"hosted_invoice_url\":\"https://pay.stripe.test/" + nummer + "\"}";
+    }
+
+    @Test
+    void rechnungen_ohneKunde_leer_undKeinAufrufBeiStripe() {
+        Shop ohne = laden();
+        assertThat(zahlung.rechnungen(ohne)).isEmpty();
+        assertThat(stripe.aufrufe).isEmpty();
+    }
+
+    @Test
+    void rechnungen_werdenSchlankAbgebildet_entwuerfeFallenWeg() {
+        Shop s = eingerichtet(nr("sub"), nr("cus"), "active");
+        rechnungsListe(s.getStripeCustomerId(),
+                // 31.12.2026, 23:30 Uhr UTC = 01.01.2027 in Berlin
+                stripeRechnung("STAMP-0002", "open", 5831, Instant.parse("2026-12-31T23:30:00Z")),
+                stripeRechnung(null, "draft", 5831, Instant.parse("2026-12-31T23:40:00Z")),
+                stripeRechnung("STAMP-0001", "paid", 5831, Instant.parse("2026-12-01T10:00:00Z")),
+                stripeRechnung("STAMP-0000", "uncollectible", 4900, Instant.parse("2026-11-01T10:00:00Z")));
+
+        List<ZahlungService.Rechnung> liste = zahlung.rechnungen(s);
+
+        assertThat(liste).extracting(ZahlungService.Rechnung::nummer)
+                .containsExactly("STAMP-0002", "STAMP-0001", "STAMP-0000");
+        ZahlungService.Rechnung erste = liste.get(0);
+        assertThat(erste.datum()).isEqualTo("2027-01-01");
+        assertThat(erste.betragCent()).isEqualTo(5831);
+        assertThat(erste.waehrung()).isEqualTo("eur");
+        assertThat(erste.status()).isEqualTo("open");
+        assertThat(erste.pdfUrl()).isEqualTo("https://pay.stripe.test/STAMP-0002.pdf");
+        assertThat(erste.ansehenUrl()).isEqualTo("https://pay.stripe.test/STAMP-0002");
+        assertThat(liste.get(1).status()).isEqualTo("paid");
+        assertThat(liste.get(2).status()).isEqualTo("uncollectible");
+        assertThat(stripe.letzter("GET", "/v1/invoices?customer=" + s.getStripeCustomerId() + "&limit=24")).isNotNull();
+    }
+
+    @Test
+    void rechnungen_stripeFehler_verstaendlicheMeldung_kundeUnbekannt_leer() {
+        Shop s = eingerichtet(nr("sub"), nr("cus"), "active");
+        // Keine Antwort hinterlegt: die Attrappe meldet "gibt es nicht".
+        assertThat(zahlung.rechnungen(s)).isEmpty();
+
+        StripeApi kaputt = new Attrappe() {
+            @Override public JsonNode get(String pfad) { throw new StripeFehler(500, "api_error", "kaputt"); }
+        };
+        ZahlungService neu = new ZahlungService(kaputt, buchung, shops, mail, new ObjectMapper(),
+                GEHEIM, "", "", "", "https://app.test.invalid");
+        assertThatThrownBy(() -> neu.rechnungen(s))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Rechnungen lassen sich gerade nicht laden");
+    }
+
+    @Test
+    void rechnungen_endpunkt_nurEigeneDaten() throws Exception {
+        mockMvc.perform(get("/api/shop/zahlung/rechnungen")).andExpect(status().isForbidden());
+
+        Shop mit = eingerichtet(nr("sub"), nr("cus"), "active");
+        rechnungsListe(mit.getStripeCustomerId(),
+                stripeRechnung("STAMP-0100", "paid", 5831, JETZT));
+        Shop fremd = laden();
+
+        mockMvc.perform(get("/api/shop/zahlung/rechnungen")
+                        .header("Authorization", "Bearer " + jwt.generateToken(mit.getId(), mit.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].nummer").value("STAMP-0100"))
+                .andExpect(jsonPath("$[0].betragCent").value(5831))
+                .andExpect(jsonPath("$[0].pdfUrl").value("https://pay.stripe.test/STAMP-0100.pdf"));
+
+        // Ein anderer Laden sieht nichts davon - er hat keinen eigenen Kunden bei Stripe.
+        stripe.aufrufe.clear();
+        mockMvc.perform(get("/api/shop/zahlung/rechnungen")
+                        .header("Authorization", "Bearer " + jwt.generateToken(fremd.getId(), fremd.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        assertThat(stripe.aufrufe).isEmpty();
     }
 
     // ── Eingerichtet ────────────────────────────────────────────────────
