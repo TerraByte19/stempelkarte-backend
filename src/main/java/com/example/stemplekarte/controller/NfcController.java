@@ -173,9 +173,7 @@ public class NfcController {
             }
             log.info("[NFC] kein Kunden-Cookie - Noch keine Karte, laden={} karte={} host={}",
                     shop.getId(), card.getId(), request.getServerName());
-            return seite("Noch keine Karte",
-                    "Leg kurz deine Treuekarte an, dann zählt jedes Antippen.",
-                    shop, false, anlegenKnopf(card));
+            return nichtErkannt(shop, card);
         }
         String customerId = kunde.get();
 
@@ -188,9 +186,7 @@ public class NfcController {
             // bei jedem Antippen in denselben Fehler.
             log.warn("[NFC] Cookie zeigt auf unbekannten Kunden {} - wird geloescht", customerId);
             KundenCookie.loeschen(response, card.getId());
-            return seite("Noch keine Karte",
-                    "Leg kurz deine Treuekarte an, dann zählt jedes Antippen.",
-                    shop, false, anlegenKnopf(card));
+            return nichtErkannt(shop, card);
         }
 
         // Abklingzeit: zweimal hintereinander antippen gibt sonst zwei
@@ -245,6 +241,31 @@ public class NfcController {
         }
 
         return seite(titel, text, shop, true);
+    }
+
+    /**
+     * Handy ohne (gueltiges) Kunden-Cookie: privater Tab, anderer Browser,
+     * geloeschter Verlauf oder wirklich neu - der Server kann das nicht
+     * unterscheiden.
+     *
+     * <p>Laden mit Anmeldung: Knopf "Karte anlegen". Wer schon eine Karte hat,
+     * findet sie mit derselben E-Mail bzw. Apple/Google wieder.
+     *
+     * <p>Laden mit "Karte ohne Anmeldung": kein Knopf. Dort waere jeder Klick
+     * ein neuer Kunde mit leerer Karte, und echte Kunden saessen am Ende auf
+     * mehreren halben Karten. Erkannt wird dann nur ueber den QR auf der
+     * Wallet-Karte an der Kasse; neue Karten gibt es ueber den QR-Aushang.
+     */
+    private ResponseEntity<String> nichtErkannt(Shop shop, Card card) {
+        if (shop.isAnmeldungOhneMail()) {
+            return seite("Wir erkennen dich nicht",
+                    "Öffne deine Karte in der Wallet und zeig den QR-Code an der Kasse. "
+                            + "Im privaten Tab funktioniert NFC nicht.",
+                    shop, false);
+        }
+        return seite("Noch keine Karte",
+                "Leg kurz deine Treuekarte an, dann zählt jedes Antippen.",
+                shop, false, anlegenKnopf(card));
     }
 
     private String anlegenKnopf(Card card) {

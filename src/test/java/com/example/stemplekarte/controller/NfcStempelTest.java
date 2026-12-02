@@ -398,6 +398,62 @@ class NfcStempelTest {
         org.assertj.core.api.Assertions.assertThat(antwort.getBody()).contains("Stempel erhalten");
     }
 
+    // ── Laden mit "Karte ohne Anmeldung" ──────────────────────────────────
+    // Ohne Cookie (privater Tab, anderer Browser, neues Handy) kennt der
+    // Server den Kunden nicht. Ohne Anmeldung gibt es auch keinen Weg, ihn
+    // wiederzufinden: jeder Klick auf "Karte anlegen" waere ein neuer Kunde
+    // mit leerer Karte. Der NFC-Weg darf deshalb nicht zum Anlegen fuehren.
+
+    private NfcController ohneMailController() {
+        NfcController c = controller(120);
+        Shop shop = cardRepo.findByNfcToken(TOKEN).orElseThrow().getShop();
+        when(shop.isAnmeldungOhneMail()).thenReturn(true);
+        return c;
+    }
+
+    @Test
+    void ohneMailLaden_ohneCookie_keinAnlegenKnopf_sondernQrUndPrivaterTabHinweis() {
+        com.example.stemplekarte.config.KundenLink.setze("https://karte.test");
+        NfcController c = ohneMailController();
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setServerName("karte.test");
+
+        String html = c.tippen(TOKEN, req, new MockHttpServletResponse()).getBody();
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("Wir erkennen dich nicht")
+                .contains("QR-Code")
+                .contains("privaten Tab")
+                .doesNotContain("Karte anlegen")
+                .doesNotContain("href='https://karte.test/" + KARTE + "'");
+        verify(service, never()).processScan(any(QrPayload.class), any(Shop.class), anyInt());
+    }
+
+    /** Cookie zeigt auf geloeschten Kunden: auch dann kein Anlegen ohne Anmeldung. */
+    @Test
+    void ohneMailLaden_cookieInsLeere_keinAnlegenKnopf() {
+        NfcController c = ohneMailController();
+        when(service.getOrCreateCustomerCard(KUNDE, KARTE)).thenThrow(new RuntimeException("weg"));
+
+        String html = c.tippen(TOKEN, mitCookie(echtesCookie()), new MockHttpServletResponse()).getBody();
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("Wir erkennen dich nicht")
+                .doesNotContain("Karte anlegen");
+    }
+
+    /** Laden mit Anmeldung: dieselbe E-Mail bzw. Apple/Google findet die alte Karte - Knopf bleibt. */
+    @Test
+    void ladenMitAnmeldung_ohneCookie_anlegenKnopfBleibt() {
+        NfcController c = controller(120);
+
+        String html = c.tippen(TOKEN, new MockHttpServletRequest(), new MockHttpServletResponse()).getBody();
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("Noch keine Karte")
+                .contains("Karte anlegen");
+    }
+
     @Test
     void cookieNameTraegtDieKarteUndNurHarmloseZeichen() {
         org.assertj.core.api.Assertions.assertThat(KundenCookie.name("CARD-AB12")).isEqualTo("sk_kunde_CARD-AB12");
