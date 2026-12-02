@@ -562,4 +562,245 @@ class NfcStempelTest {
         assertTrue(antwort.getBody().contains("Gilt hier nicht"));
         keinStempel();
     }
+
+    // ── Sprache der NFC-Seiten ────────────────────────────────────────────
+    // Die NFC-Seiten waren fest Deutsch, auch fuer Kunden, die ihre Karten-
+    // seite laengst auf Englisch, Tuerkisch oder Arabisch umgestellt hatten.
+    // Jetzt gilt dieselbe Regel wie auf Karten- und Anmeldeseite: Sprache des
+    // Kunden, sonst ?lang=, sonst Deutsch. Arabisch kommt mit dir="rtl".
+
+    /** Bekannter Kunde (per Cookie) mit gespeicherter Sprache. */
+    private void kundeSpricht(String lang) {
+        Customer k = mock(Customer.class);
+        when(k.getId()).thenReturn(KUNDE);
+        when(k.getLanguage()).thenReturn(lang);
+        when(service.findById(KUNDE)).thenReturn(Optional.of(k));
+    }
+
+    private String getippt(NfcController c, MockHttpServletRequest req) {
+        return c.tippen(TOKEN, req, new MockHttpServletResponse()).getBody();
+    }
+
+    @Test
+    void ohneSprache_bleibtEsDeutsch_mitLtr() {
+        NfcController c = controller(120);
+        when(scanLogRepo.findFirstByCustomerIdAndCardIdOrderByScannedAtDesc(KUNDE, KARTE))
+                .thenReturn(Optional.empty());
+
+        String html = getippt(c, mitCookie(echtesCookie()));
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("<html lang=\"de\" dir=\"ltr\">")
+                .contains("Stempel erhalten");
+    }
+
+    @Test
+    void kundeMitEnglisch_siehtDenStempelAufEnglisch() {
+        NfcController c = controller(120);
+        when(scanLogRepo.findFirstByCustomerIdAndCardIdOrderByScannedAtDesc(KUNDE, KARTE))
+                .thenReturn(Optional.empty());
+        when(cc.getCard().getRewardThreshold()).thenReturn(10);
+        kundeSpricht("en");
+
+        String html = getippt(c, mitCookie(echtesCookie()));
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("<html lang=\"en\" dir=\"ltr\">")
+                .contains("Stamp received")
+                .contains("You now have 3 of 10 stamps")
+                .doesNotContain("Stempel erhalten");
+    }
+
+    @Test
+    void kundeMitArabisch_bekommtRtlUndArabischenText() {
+        NfcController c = controller(120);
+        when(scanLogRepo.findFirstByCustomerIdAndCardIdOrderByScannedAtDesc(KUNDE, KARTE))
+                .thenReturn(Optional.empty());
+        kundeSpricht("ar");
+
+        String html = getippt(c, mitCookie(echtesCookie()));
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("<html lang=\"ar\" dir=\"rtl\">")
+                .contains(com.example.stemplekarte.i18n.Texts.t("ar", "nfc.stamped_title"))
+                .doesNotContain("Stempel erhalten");
+    }
+
+    @Test
+    void kundeMitTuerkisch_schonGestempeltAufTuerkisch() {
+        NfcController c = controller(120);
+        ScanLog vorhin = mock(ScanLog.class);
+        when(vorhin.getScannedAt()).thenReturn(Instant.now().minusSeconds(10));
+        when(scanLogRepo.findFirstByCustomerIdAndCardIdOrderByScannedAtDesc(KUNDE, KARTE))
+                .thenReturn(Optional.of(vorhin));
+        kundeSpricht("tr");
+
+        String html = getippt(c, mitCookie(echtesCookie()));
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("<html lang=\"tr\" dir=\"ltr\">")
+                .contains(com.example.stemplekarte.i18n.Texts.t("tr", "nfc.cooldown_title"))
+                .doesNotContain("Schon gestempelt");
+    }
+
+    /** Praemientext bleibt, wie der Laden ihn eingegeben hat - nur der Satz drumherum wechselt. */
+    @Test
+    void karteVoll_aufEnglisch_praemieBleibtWieEingegeben() {
+        NfcController c = controller(120);
+        when(scanLogRepo.findFirstByCustomerIdAndCardIdOrderByScannedAtDesc(KUNDE, KARTE))
+                .thenReturn(Optional.empty());
+        when(service.processScan(any(QrPayload.class), any(Shop.class), anyInt()))
+                .thenReturn(new ScanResult.Stamped(cc, "voll", 1));
+        kundeSpricht("en");
+
+        String html = getippt(c, mitCookie(echtesCookie()));
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("Card full!")
+                .contains("1 Kaffee gratis is waiting for you.");
+    }
+
+    /** Sperrseiten vor dem Stempeln kennen den Kunden schon - auch sie in seiner Sprache. */
+    @Test
+    void sperrseite_auchInDerSpracheDesKunden() {
+        NfcController c = controller(120);
+        when(cardRepo.findByNfcToken(TOKEN).orElseThrow().isPoints()).thenReturn(true);
+        kundeSpricht("en");
+
+        String html = getippt(c, mitCookie(echtesCookie()));
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("<html lang=\"en\" dir=\"ltr\">")
+                .contains("Not possible here")
+                .doesNotContain("Geht hier nicht");
+    }
+
+    /** Unbekanntes Handy: wie auf der Anmeldeseite waehlt ?lang= die Sprache, und der Knopf nimmt sie mit. */
+    @Test
+    void ohneCookie_langParameter_waehltSprache_undKnopfNimmtSieMit() {
+        com.example.stemplekarte.config.KundenLink.setze("https://karte.test");
+        NfcController c = controller(120);
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setServerName("karte.test");
+        req.setParameter("lang", "tr");
+
+        String html = getippt(c, req);
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("<html lang=\"tr\" dir=\"ltr\">")
+                .contains(com.example.stemplekarte.i18n.Texts.t("tr", "nfc.no_card_title"))
+                .contains(com.example.stemplekarte.i18n.Texts.t("tr", "nfc.create_button"))
+                .contains("href='https://karte.test/" + KARTE + "?lang=tr'")
+                .doesNotContain("Karte anlegen");
+    }
+
+    @Test
+    void unbekannteSprache_imParameter_istDeutsch() {
+        NfcController c = controller(120);
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("lang", "xx\"><script>");
+
+        String html = getippt(c, req);
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("<html lang=\"de\" dir=\"ltr\">")
+                .contains("Noch keine Karte")
+                .doesNotContain("<script>");
+    }
+
+    /** Die gespeicherte Wahl des Kunden schlaegt den Parameter. */
+    @Test
+    void kundenspracheHatVorrangVorLangParameter() {
+        NfcController c = controller(120);
+        when(scanLogRepo.findFirstByCustomerIdAndCardIdOrderByScannedAtDesc(KUNDE, KARTE))
+                .thenReturn(Optional.empty());
+        kundeSpricht("ar");
+        MockHttpServletRequest req = mitCookie(echtesCookie());
+        req.setParameter("lang", "en");
+
+        String html = getippt(c, req);
+
+        org.assertj.core.api.Assertions.assertThat(html).contains("<html lang=\"ar\" dir=\"rtl\">");
+    }
+
+    /** Laden "ohne Anmeldung": Verhalten wie gehabt (kein Knopf), nur uebersetzt. */
+    @Test
+    void ohneMailLaden_wirErkennenDichNicht_aufArabisch_ohneKnopf() {
+        com.example.stemplekarte.config.KundenLink.setze("https://karte.test");
+        NfcController c = ohneMailController();
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setServerName("karte.test");
+        req.setParameter("lang", "ar");
+
+        String html = getippt(c, req);
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("<html lang=\"ar\" dir=\"rtl\">")
+                .contains(com.example.stemplekarte.i18n.Texts.t("ar", "nfc.unknown_customer_title"))
+                .contains("QR")
+                .doesNotContain("class='knopf'")
+                .doesNotContain("href='https://karte.test/" + KARTE);
+    }
+
+    /** Die Weiterleitung zur Kundenadresse darf die gewaehlte Sprache nicht verlieren. */
+    @Test
+    void weiterleitung_nimmtLangMit() {
+        com.example.stemplekarte.config.KundenLink.setze("https://karte.test");
+        NfcController c = controller(120);
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setServerName("stempelkarte-backend.onrender.com");
+        req.setParameter("lang", "en");
+
+        ResponseEntity<String> antwort = c.tippen(TOKEN, req, new MockHttpServletResponse());
+
+        org.assertj.core.api.Assertions.assertThat(antwort.getHeaders().getLocation())
+                .hasToString("https://karte.test/t/" + TOKEN + "?weiter=1&lang=en");
+    }
+
+    /** Escaping unveraendert, auch in einer anderen Sprache. */
+    @Test
+    void escaping_bleibtAuchAufArabisch() {
+        NfcController c = controller(120);
+        when(scanLogRepo.findFirstByCustomerIdAndCardIdOrderByScannedAtDesc(KUNDE, KARTE))
+                .thenReturn(Optional.empty());
+        when(service.processScan(any(QrPayload.class), any(Shop.class), anyInt()))
+                .thenReturn(new ScanResult.Stamped(cc, "voll", 1));
+        when(cc.getCard().getRewardText()).thenReturn("<img src=x onerror=alert(1)>");
+        Shop shop = cc.getCard().getShop();
+        when(shop.getColorBackground()).thenReturn("red;}body{opacity:0");
+        when(shop.getName()).thenReturn("<script>alert(1)</script>");
+        kundeSpricht("ar");
+
+        String html = getippt(c, mitCookie(echtesCookie()));
+
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("dir=\"rtl\"")
+                .doesNotContain("<img src=x")
+                .doesNotContain("<script>alert(1)</script>")
+                .doesNotContain("opacity:0");
+    }
+
+    /**
+     * Fehlt eine Uebersetzung, setzt der Generator still Deutsch ein. Fuer die
+     * NFC-Seiten soll das auffallen - und die zwei Saetze, die es auch am
+     * Scanner gibt, sollen auf Deutsch dort und hier gleich bleiben.
+     */
+    @Test
+    void nfcTexte_vollstaendigUebersetzt_undDeutschWieAmScanner() {
+        var de = com.example.stemplekarte.i18n.Texts.alle("de");
+        long nfcSchluessel = de.keySet().stream().filter(k -> k.startsWith("nfc.")).count();
+        org.assertj.core.api.Assertions.assertThat(nfcSchluessel).isGreaterThanOrEqualTo(25);
+        for (String lang : new String[] {"en", "tr", "ar"}) {
+            var texte = com.example.stemplekarte.i18n.Texts.alle(lang);
+            de.forEach((k, v) -> {
+                if (k.startsWith("nfc.")) {
+                    org.assertj.core.api.Assertions.assertThat(texte.get(k)).as(lang + "." + k).isNotEqualTo(v);
+                }
+            });
+        }
+        org.assertj.core.api.Assertions.assertThat(de.get("nfc.no_location_text"))
+                .isEqualTo(com.example.stemplekarte.service.StandortPflicht.sperrText());
+        org.assertj.core.api.Assertions.assertThat(de.get("nfc.wrong_branch_text"))
+                .isEqualTo(com.example.stemplekarte.service.KartenGeltung.GILT_NICHT);
+    }
 }
