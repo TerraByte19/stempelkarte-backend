@@ -23,6 +23,24 @@ class ZahlweiseTest {
     }
 
     @Test
+    void festerPreisMitCent_monatlichGenau_sonstAufGanzeEuro() {
+        assertThat(Preis.monatsCent(3950, Preis.Zahlweise.MONAT)).isEqualTo(3950);
+        assertThat(Preis.monatsCent(3950, Preis.Zahlweise.JAHR)).isEqualTo(3600);
+        assertThat(Preis.monatsCent(3950, Preis.Zahlweise.ZWEI_JAHRE)).isEqualTo(3400);
+        assertThat(Preis.zeitraumCent(3950, Preis.Zahlweise.MONAT)).isEqualTo(3950);
+        assertThat(Preis.zeitraumCent(3950, Preis.Zahlweise.JAHR)).isEqualTo(43_200);
+        assertThat(Preis.zeitraumCent(3950, Preis.Zahlweise.ZWEI_JAHRE)).isEqualTo(81_600);
+    }
+
+    @Test
+    void kleinsterPreis_einEuro_wirdNie0() {
+        assertThat(Preis.monatsCent(100, Preis.Zahlweise.MONAT)).isEqualTo(100);
+        assertThat(Preis.monatsCent(100, Preis.Zahlweise.JAHR)).isEqualTo(91);
+        assertThat(Preis.monatsCent(100, Preis.Zahlweise.ZWEI_JAHRE)).isEqualTo(87);
+        assertThat(Preis.monatsCent(0, Preis.Zahlweise.JAHR)).isZero();
+    }
+
+    @Test
     void abgebucht_wird_der_ganze_zeitraum() {
         assertThat(Preis.zeitraumCent(Preis.GRUND_CENT, Preis.Zahlweise.MONAT)).isEqualTo(4900);
         assertThat(Preis.zeitraumCent(Preis.GRUND_CENT, Preis.Zahlweise.JAHR)).isEqualTo(52_800);

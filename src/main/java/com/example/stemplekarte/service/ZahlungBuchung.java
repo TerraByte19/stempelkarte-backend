@@ -375,6 +375,7 @@ public class ZahlungBuchung {
 
     /**
      * Rabatt des Abos an den Laden schreiben (nur zur Anzeige im Admin).
+     * Faellt der Rabatt weg, bleibt der letzte Code stehen.
      * Wirft nie: ein Fehler hier darf die Buchung nicht kippen, dann bleibt
      * der alte Stand stehen.
      *
@@ -396,13 +397,10 @@ public class ZahlungBuchung {
             JsonNode rabatt = rabatte.stream()
                     .filter(r -> kennung(r.path("promotion_code")) != null)
                     .findFirst().orElse(rabatte.isEmpty() ? null : rabatte.get(0));
-            if (rabatt == null) {
-                if (shop.getStripePromoId() != null || shop.getStripePromoCode() != null) {
-                    log.info("[ZAHLUNG] Rabatt entfernt: laden={} warCode={}", shop.getId(), shop.getStripePromoCode());
-                    shop.setStripePromo(null, null);
-                }
-                return;
-            }
+            // Kein Rabatt (mehr): der zuletzt benutzte Code bleibt stehen. Stripe
+            // nimmt einen befristeten Rabatt nach Ablauf vom Abo; im Admin soll
+            // trotzdem sichtbar bleiben, mit welchem Code der Laden gekommen ist.
+            if (rabatt == null) return;
             String promoId = kennung(rabatt.path("promotion_code"));
             String id;
             String code;
@@ -422,6 +420,8 @@ public class ZahlungBuchung {
                 if (code == null) code = id;
             }
             if (id == null) return;
+            // Spaltenbreiten: zu lang darf die Buchung nicht kippen. Nur zur Anzeige.
+            if (id.length() > 64) id = id.substring(0, 64);
             if (code != null && code.length() > 100) code = code.substring(0, 100);
             if (!id.equals(shop.getStripePromoId()) || !java.util.Objects.equals(code, shop.getStripePromoCode())) {
                 shop.setStripePromo(id, code);

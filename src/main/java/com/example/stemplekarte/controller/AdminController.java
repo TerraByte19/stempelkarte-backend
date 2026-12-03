@@ -66,6 +66,8 @@ public class AdminController {
     // Zahlung ueber Stripe. Optional aus demselben Grund.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.ZahlungService zahlung;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.support.TransactionTemplate tx;
 
     @Value("${stempelkarte.admin-secret:admin-geheim-nur-lokal}")
     private String adminSecret;
@@ -684,7 +686,8 @@ public class AdminController {
      * Zahlt der Laden per Stripe, wird das laufende Abo zuerst umgestellt
      * (ohne anteilige Verrechnung, ab der naechsten Abbuchung). Lehnt Stripe
      * ab, bleibt der alte Preis auch hier stehen - sonst wuerde der Laden
-     * etwas anderes zahlen, als das Admin-Panel zeigt.
+     * etwas anderes zahlen, als das Admin-Panel zeigt. Erlaubt sind 0 oder
+     * ab 1 Euro. Nochmals speichern gleicht das Abo auch bei gleichem Preis ab.
      */
     @PostMapping("/shops/{shopId}/preis")
     public ResponseEntity<Map<String, Object>> setPreis(@PathVariable String shopId, @RequestBody PreisRequest req) {
@@ -692,26 +695,42 @@ public class AdminController {
         if (shop == null) {
             return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
         }
-        Integer alt = shop.getFesterPreisCent();
+        Integer cent = req.cent();
+        // Nur 0 oder ab 1 Euro: Centbetraege darunter waeren bei Stripe 0 oder Unsinn.
+        if (cent != null && cent > 0 && cent < 100) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Erlaubt sind 0 oder 1 bis 1000 Euro"));
+        }
         try {
-            shop.setFesterPreisCent(req.cent());
+            // shop ist ohne offene Sitzung geladen (open-in-view aus): nur ein Arbeitsstand.
+            shop.setFesterPreisCent(cent);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
         String hinweis = null;
-        if (zahlung != null && !java.util.Objects.equals(alt, req.cent())) {
+        if (zahlung != null) {
+            // Auch bei gleichem Preis: so laesst sich ein Fehlstand bei Stripe durch
+            // nochmaliges Speichern heilen. Ohne laufendes Abo fragt das Stripe nicht.
             try {
                 hinweis = zahlung.festpreisNachziehen(shop);
             } catch (com.example.stemplekarte.service.StripeFehler e) {
-                shop.setFesterPreisCent(alt);
-                log.warn("[ADMIN] Preis nicht geaendert, Stripe lehnt ab: laden={} festCent={} fehler={}",
-                        shop.getId(), req.cent(), e.getMessage());
-                return ResponseEntity.status(502).body(Map.of("error",
-                        "Stripe hat die Änderung nicht angenommen, der Preis bleibt wie bisher. "
+                log.warn("[ADMIN] Preis nicht geaendert, Stripe-Fehler: laden={} festCent={} status={} code={} fehler={}",
+                        shop.getId(), cent, e.getStatus(), e.getCode(), e.getMessage());
+                // Keine Antwort (Zeitueberschreitung) oder Stripe-Stoerung: ob die
+                // Aenderung dort angekommen ist, weiss niemand.
+                boolean unklar = "nicht_erreichbar".equals(e.getCode()) || e.getStatus() >= 500;
+                return ResponseEntity.status(502).body(Map.of("error", unklar
+                        ? "Stripe nicht erreichbar, Stand unklar, bitte erneut speichern."
+                        : "Stripe hat die Änderung nicht angenommen, der Preis bleibt wie bisher. "
                                 + "Bitte später nochmal versuchen. (" + e.getMessage() + ")"));
             }
         }
-        shopRepo.save(shop);
+        // Frisch und gesperrt laden, nur den Preis setzen: was sich waehrend des
+        // Aufrufs bei Stripe am Laden geaendert hat (etwa ein Webhook), bleibt.
+        Shop gespeichert = festerPreisSpeichern(shopId, cent);
+        if (gespeichert == null) {
+            return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
+        }
+        shop = gespeichert;
         log.info("[ADMIN] Preis laden={} festCent={}", shop.getId(), req.cent());
         com.example.stemplekarte.service.Preis.Ergebnis preis = com.example.stemplekarte.service.Preis.fuer(shop);
         Map<String, Object> out = new HashMap<>();
@@ -721,6 +740,22 @@ public class AdminController {
         out.put("preisArt", preis.art().name());
         if (hinweis != null) out.put("stripeHinweis", hinweis);
         return ResponseEntity.ok(out);
+    }
+
+    /** Setzt nur festerPreisCent am frisch gesperrt geladenen Laden. Null = Laden weg. */
+    private Shop festerPreisSpeichern(String shopId, Integer cent) {
+        if (tx == null) {
+            Shop s = shopRepo.findById(shopId).orElse(null);
+            if (s == null) return null;
+            s.setFesterPreisCent(cent);
+            return shopRepo.save(s);
+        }
+        return tx.execute(status -> {
+            Shop s = shopRepo.ladeMitSperre(shopId).orElse(null);
+            if (s == null) return null;
+            s.setFesterPreisCent(cent);
+            return shopRepo.save(s);
+        });
     }
 
     public record DemoRequest(boolean demo) {}

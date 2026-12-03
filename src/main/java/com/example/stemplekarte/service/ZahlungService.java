@@ -45,6 +45,9 @@ public class ZahlungService {
     static final String PRODUKT_ABO = "stampit_abo";
     static final String PRODUKT_FILIALE = "stampit_filiale";
 
+    /** Stripe: Bezahlseite laeuft 30 Minuten bis 24 Stunden; eine Minute Puffer fuer die Uhr. */
+    static final Duration BEZAHLSEITE_GILT = Duration.ofMinutes(31);
+
     /** Stripe verlangt, dass ein Gratis-Zeitraum mindestens 48 Stunden laeuft. */
     private static final Duration TEST_MINDESTENS = Duration.ofHours(49);
 
@@ -170,6 +173,9 @@ public class ZahlungService {
         f.put("customer_update[name]", "auto");
         f.put("customer_update[address]", "auto");
         f.put("metadata[shopId]", shop.getId());
+        // Eine alte Bezahlseite soll nicht zum alten Preis abschliessen: nach
+        // gut einer halben Stunde ist sie weg. Stripe verlangt mindestens 30 Minuten.
+        f.put("expires_at", Long.toString(jetzt.plus(BEZAHLSEITE_GILT).getEpochSecond()));
         // Promo-Codes legt der Inhaber im Stripe-Dashboard an; der Laden tippt
         // sie auf der Bezahlseite ein. Welcher Code am Abo haengt, meldet
         // Stripe mit dem Abo (ZahlungBuchung.promo).
@@ -361,7 +367,18 @@ public class ZahlungService {
      *         speichert den neuen Preis dann nicht
      */
     public String festpreisNachziehen(Shop shop) {
-        return switch (abgleichen(shop, false)) {
+        Abgleich ergebnis = abgleichen(shop, false);
+        if (ergebnis == Abgleich.ANGEPASST || ergebnis == Abgleich.NICHTS) {
+            Preis.Ergebnis preis = Preis.fuer(shop);
+            if (preis.art() == Preis.Art.FEST && preis.cent() != null && preis.cent() == 0
+                    && shop.hatLaufendesAbo()) {
+                if (ergebnis == Abgleich.ANGEPASST) {
+                    log.info("[ZAHLUNG] Preis im Abo auf 0 Euro umgestellt: laden={}", shop.getId());
+                }
+                return NULL_EURO_HINWEIS;
+            }
+        }
+        return switch (ergebnis) {
             case NICHTS -> null;
             case ANFRAGE -> "Der Laden zahlt per Stripe. Ohne festen Preis ist der Preis jetzt auf Anfrage: "
                     + "bitte das Abo in Stripe von Hand anpassen.";
@@ -373,6 +390,10 @@ public class ZahlungService {
             }
         };
     }
+
+    /** Fester Preis 0 Euro bei laufendem Abo: Stripe bucht weiter (0 Euro), das Abo bleibt bestehen. */
+    public static final String NULL_EURO_HINWEIS =
+            "Abo läuft bei Stripe mit 0 € weiter – ggf. in Stripe kündigen.";
 
     private static final String UNVOLLSTAENDIG_HINWEIS = "Der Laden zahlt per Stripe, die erste Abbuchung "
             + "steht aber noch aus. Bitte das Abo in Stripe von Hand anpassen.";
@@ -386,6 +407,45 @@ public class ZahlungService {
     /** ANFRAGE und UNVOLLSTAENDIG: nichts bei Stripe geaendert, der Admin muss von Hand ran. */
     enum Abgleich { NICHTS, ANFRAGE, UNVOLLSTAENDIG, ANGEPASST }
 
+    static final String KEINE_ABO_ZEILE = "keine_abo_zeile";
+
+    /**
+     * Neues Abo eingerichtet: stimmt sein Preis noch? Eine Bezahlseite, die vor
+     * einer Preisaenderung des Admins geoeffnet wurde, legt das Abo zum alten
+     * Preis an. Dann wird es auf den aktuellen Preis umgestellt (ab der
+     * naechsten Abbuchung, wie jede Preisaenderung). Wirft nie: die Buchung
+     * ist da schon gespeichert; Probleme landen als Hinweis beim Betreiber.
+     */
+    void neuesAboPruefen(String shopId) {
+        Shop shop = shopId == null ? null : shops.findById(shopId).orElse(null);
+        if (shop == null) return;
+        try {
+            switch (abgleichen(shop, false)) {
+                case ANGEPASST -> log.info("[ZAHLUNG] Neues Abo hatte einen alten Preis, umgestellt: laden={} grundCent={} "
+                        + "weitere={}", shop.getId(), grundCent(shop), weitereFilialen(shop));
+                case ANFRAGE -> hinweise.melden("PREIS_ABGLEICH", shop.getId(), shop.getName(),
+                        "Abo mit altem Preis: " + shop.getName(),
+                        "Bei " + shop.getName() + " (" + shop.getId() + ") wurde ein Abo eingerichtet, der Preis ist "
+                                + "inzwischen aber auf Anfrage. Bitte das Abo in Stripe von Hand anpassen.");
+                case NICHTS, UNVOLLSTAENDIG -> { }
+            }
+        } catch (StripeFehler e) {
+            if (KEINE_ABO_ZEILE.equals(e.getCode())) {
+                // Kein Abo aus unserer Bezahlseite (von Hand in Stripe gebaut): nicht unsere Sache.
+                log.warn("[ZAHLUNG] Neues Abo ohne Zeile {}, Preis nicht geprueft: laden={}", PRODUKT_ABO, shop.getId());
+                return;
+            }
+            log.warn("[ZAHLUNG] Preis des neuen Abos nicht abgeglichen: laden={} fehler={}", shop.getId(), e.getMessage());
+            hinweise.melden("PREIS_ABGLEICH", shop.getId(), shop.getName(),
+                    "Abo-Preis nicht abgeglichen: " + shop.getName(),
+                    "Bei " + shop.getName() + " (" + shop.getId() + ") wurde ein Abo eingerichtet. Ob sein Preis "
+                            + "zum aktuellen Preis passt, ließ sich bei Stripe nicht prüfen (" + e.getMessage()
+                            + "). Bitte das Abo in Stripe ansehen.");
+        } catch (RuntimeException e) {
+            log.warn("[ZAHLUNG] Preis des neuen Abos nicht geprueft: laden={} fehler={}", shop.getId(), e.getMessage());
+        }
+    }
+
     /**
      * Bringt die Zeilen des laufenden Abos auf den Preis, den service.Preis
      * jetzt fuer den Laden ausrechnet: Zeile PRODUKT_ABO auf den Grundpreis
@@ -393,8 +453,10 @@ public class ZahlungService {
      * Filialen (keine Zeile bei 0). Alles in einem Aufruf bei Stripe - es
      * bleibt nie ein halb geaendertes Abo zurueck.
      *
-     * @param anteilig true = Stripe verrechnet den Unterschied anteilig (Filialen),
-     *                 false = keine Verrechnung, gilt ab der naechsten Abbuchung
+     * @param anteilig true = nur die Filial-Zeile, Stripe verrechnet den
+     *                 Unterschied anteilig (Admin aendert die Filialen);
+     *                 false = alle Zeilen, keine Verrechnung, gilt ab der
+     *                 naechsten Abbuchung (fester Preis, neues Abo)
      */
     Abgleich abgleichen(Shop shop, boolean anteilig) {
         if (!api.bereit() || !shop.hatLaufendesAbo()) return Abgleich.NICHTS;
@@ -422,10 +484,10 @@ public class ZahlungService {
         Map<String, String> f = new LinkedHashMap<>();
         int i = 0;
 
-        if (aboZeile == null) {
-            // Die Filialen lassen sich trotzdem nachziehen; den Grundpreis nur von Hand.
-            if (!anteilig) throw new StripeFehler(0, "keine_abo_zeile", "Im Abo fehlt die Zeile „Stampit“");
-            log.warn("[ZAHLUNG] Abo ohne Zeile {}: laden={} abo={}", PRODUKT_ABO, shop.getId(), aboId);
+        if (anteilig) {
+            // Filialen: die Grundzeile bleibt, wie sie ist.
+        } else if (aboZeile == null) {
+            throw new StripeFehler(0, KEINE_ABO_ZEILE, "Im Abo fehlt die Zeile „Stampit“");
         } else if (aboZeile.path("price").path("unit_amount").asLong(-1) != Preis.zeitraumCent(grund, z)) {
             String vor = "items[" + i++ + "]";
             f.put(vor + "[id]", ZahlungBuchung.text(aboZeile.path("id")));
@@ -546,6 +608,7 @@ public class ZahlungService {
         }
         for (ZahlungBuchung.Nachricht n : nachrichten) {
             nachher.execute(() -> schicken(n));
+            if (n.art() == ZahlungBuchung.Art.EINGERICHTET) nachher.execute(() -> neuesAboPruefen(n.shopId()));
         }
     }
 
