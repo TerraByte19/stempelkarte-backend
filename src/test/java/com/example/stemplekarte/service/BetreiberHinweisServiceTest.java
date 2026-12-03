@@ -96,6 +96,19 @@ class BetreiberHinweisServiceTest {
     }
 
     @Test
+    void create_kuerztOhneHalbesZeichen() {
+        // Emoji auf Position 254/255: ein Schnitt bei 255 wuerde das Paar trennen.
+        String betreff = "b".repeat(254) + "😀" + "rest";
+        BetreiberHinweis h = BetreiberHinweis.create("BEENDET", "SHOP-1", "Laden", betreff, "Text");
+        assertThat(h.getBetreff()).isEqualTo("b".repeat(254));
+
+        // Passt das ganze Paar hinein, bleibt es erhalten.
+        String ganz = "b".repeat(253) + "😀" + "rest";
+        assertThat(BetreiberHinweis.create("BEENDET", "SHOP-1", "Laden", ganz, "Text").getBetreff())
+                .isEqualTo("b".repeat(253) + "😀");
+    }
+
+    @Test
     void gelesen_markiertDenHinweis() {
         BetreiberHinweis h = BetreiberHinweis.create("BEENDET", "SHOP-1", "Laden", "Betreff", "Text");
         when(liste.findById(h.getId())).thenReturn(Optional.of(h));

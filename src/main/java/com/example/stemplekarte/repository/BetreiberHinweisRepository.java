@@ -7,7 +7,7 @@ import java.util.List;
 
 public interface BetreiberHinweisRepository extends JpaRepository<BetreiberHinweis, String> {
 
-    List<BetreiberHinweis> findTop100ByOrderByErstelltAmDesc();
+    List<BetreiberHinweis> findTop100ByOrderByErstelltAmDescIdDesc();
 
     List<BetreiberHinweis> findByGelesenFalse();
 

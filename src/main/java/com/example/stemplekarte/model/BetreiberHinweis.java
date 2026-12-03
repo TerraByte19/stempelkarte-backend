@@ -62,7 +62,10 @@ public class BetreiberHinweis {
     }
 
     private static String kuerze(String s, int max) {
-        return s.length() <= max ? s : s.substring(0, max);
+        if (s.length() <= max) return s;
+        // Kein halbes Surrogate-Paar (z. B. Emoji) stehen lassen.
+        if (Character.isHighSurrogate(s.charAt(max - 1))) max--;
+        return s.substring(0, max);
     }
 
     public void setGelesen(boolean gelesen) { this.gelesen = gelesen; }

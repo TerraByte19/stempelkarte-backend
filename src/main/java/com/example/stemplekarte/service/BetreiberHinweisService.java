@@ -57,7 +57,7 @@ public class BetreiberHinweisService {
 
     /** Die neuesten 100, neueste zuerst. */
     public List<BetreiberHinweis> letzte() {
-        return hinweise.findTop100ByOrderByErstelltAmDesc();
+        return hinweise.findTop100ByOrderByErstelltAmDescIdDesc();
     }
 
     public long ungelesen() {
