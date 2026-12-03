@@ -134,6 +134,8 @@ class ZahlungTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private com.example.stemplekarte.security.JwtService jwt;
     @MockitoBean private EmailService mail;
+    @Autowired private BetreiberHinweisService hinweise;
+    @Autowired private com.example.stemplekarte.repository.BetreiberHinweisRepository hinweisListe;
 
     private int zaehler = 0;
 
@@ -157,6 +159,12 @@ class ZahlungTest {
 
     private Shop frisch(Shop s) {
         return shops.findById(s.getId()).orElseThrow();
+    }
+
+    /** Steht der Betreiber-Hinweis zu diesem Laden im Admin-Panel? */
+    private boolean gespeichert(Shop s, String art) {
+        return hinweisListe.findAll().stream().anyMatch(h -> s.getId().equals(h.getShopId())
+                && art.equals(h.getArt()) && "Café Test".equals(h.getShopName()) && !h.isGelesen());
     }
 
     private String nr(String vor) {
@@ -329,8 +337,8 @@ class ZahlungTest {
         stripe.antworten.remove("/v1/products/stampit_abo");
         // Eigener Dienst, damit der Merker "Produkt ist da" leer ist.
         Shop s = laden();
-        ZahlungService neu = new ZahlungService(stripe, buchung, shops, mail, new ObjectMapper(),
-                GEHEIM, "", "", "", "https://app.test.invalid");
+        ZahlungService neu = new ZahlungService(stripe, buchung, shops, mail, hinweise, new ObjectMapper(),
+                GEHEIM, "", "", "https://app.test.invalid");
         neu.checkout(s, Preis.Zahlweise.MONAT, JETZT);
         assertThat(stripe.letzter("POST", "/v1/products").felder())
                 .containsEntry("id", "stampit_abo").containsEntry("name", "Stampit");
@@ -339,8 +347,8 @@ class ZahlungTest {
     @Test
     void checkout_mitSteuersatz_setztIhnAnsAbo() {
         Shop s = laden();
-        ZahlungService mitSteuer = new ZahlungService(stripe, buchung, shops, mail, new ObjectMapper(),
-                GEHEIM, "txr_19", "", "", "https://app.test.invalid");
+        ZahlungService mitSteuer = new ZahlungService(stripe, buchung, shops, mail, hinweise, new ObjectMapper(),
+                GEHEIM, "txr_19", "", "https://app.test.invalid");
         mitSteuer.checkout(s, Preis.Zahlweise.MONAT, JETZT);
         assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
                 .containsEntry("subscription_data[default_tax_rates][0]", "txr_19");
@@ -377,8 +385,8 @@ class ZahlungTest {
         assertThatThrownBy(() -> zahlung.checkout(s, Preis.Zahlweise.MONAT, JETZT))
                 .isInstanceOf(ResponseStatusException.class);
 
-        ZahlungService mitFreigabe = new ZahlungService(stripe, buchung, shops, mail, new ObjectMapper(),
-                GEHEIM, "", "SHOP-ANDERER, " + s.getId(), "", "https://app.test.invalid");
+        ZahlungService mitFreigabe = new ZahlungService(stripe, buchung, shops, mail, hinweise, new ObjectMapper(),
+                GEHEIM, "", "SHOP-ANDERER, " + s.getId(), "https://app.test.invalid");
         assertThat(mitFreigabe.moeglich(s)).isTrue();
         assertThat(mitFreigabe.moeglich(laden())).isFalse();
     }
@@ -454,8 +462,8 @@ class ZahlungTest {
         StripeApi kaputt = new Attrappe() {
             @Override public JsonNode get(String pfad) { throw new StripeFehler(500, "api_error", "kaputt"); }
         };
-        ZahlungService neu = new ZahlungService(kaputt, buchung, shops, mail, new ObjectMapper(),
-                GEHEIM, "", "", "", "https://app.test.invalid");
+        ZahlungService neu = new ZahlungService(kaputt, buchung, shops, mail, hinweise, new ObjectMapper(),
+                GEHEIM, "", "", "https://app.test.invalid");
         assertThatThrownBy(() -> neu.rechnungen(s))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Rechnungen lassen sich gerade nicht laden");
@@ -717,6 +725,7 @@ class ZahlungTest {
         verify(mail).sendZahlungMail(eq(s.getEmail()), any(), eq(EmailService.ZahlungMail.FEHLGESCHLAGEN),
                 eq("08.12.2026"), any());
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
+        assertThat(gespeichert(s, "FEHLGESCHLAGEN")).isTrue();
 
         // Stripe versucht es erneut und scheitert wieder: Frist bleibt, keine zweite Mail.
         meldeRechnung("invoice.payment_failed", rechnungId, JETZT.plus(Duration.ofDays(2)));
@@ -769,6 +778,7 @@ class ZahlungTest {
         assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
         verify(mail).sendZahlungMail(eq(s.getEmail()), any(), eq(EmailService.ZahlungMail.ZURUECKGEHOLT), any(), any());
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
+        assertThat(gespeichert(s, "ZURUECKGEHOLT")).isTrue();
     }
 
     // ── Sperre nach Ausfall faellt erst mit echtem Geld ─────────────────
@@ -974,6 +984,7 @@ class ZahlungTest {
         // Gesperrt ab 01.01.2027, 0 Uhr Berlin.
         assertThat(beendet.getZahlungGesperrtAb()).isEqualTo(Instant.parse("2026-12-31T23:00:00Z"));
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
+        assertThat(gespeichert(s, "BEENDET")).isTrue();
         verify(mail, never()).sendZahlungMail(any(), any(), any(), any(), any());
 
         // Der Laden richtet die Zahlung neu ein.

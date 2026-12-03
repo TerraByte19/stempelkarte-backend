@@ -395,16 +395,16 @@ public class EmailService {
 
     /**
      * Kurzer Hinweis an den Betreiber (fehlgeschlagene Abbuchung, beendetes
-     * Abo). an leer = die Absender-Adresse MAIL_FROM.
+     * Abo). Nur ueber BetreiberHinweisService, der ihn auch speichert.
+     * an leer = keine Mail (kein Rueckfall auf MAIL_FROM, die liest keiner).
      */
     public boolean sendBetreiberHinweis(String an, String betreff, String text) {
-        String ziel = an == null || an.isBlank() ? from : an;
-        if (ziel == null || ziel.isBlank()) {
-            log.warn("Betreiber-Hinweis ohne Empfänger: '{}'", betreff);
+        if (an == null || an.isBlank()) {
+            log.info("Betreiber-Hinweis ohne Empfänger, nur im Admin-Panel: '{}'", betreff);
             return false;
         }
         String html = seite(Texts.STANDARD, null, betreff, textBlock(betreff, esc(text)), null);
-        return send(ziel, "Stampit", null, betreff, html);
+        return send(an.strip(), "Stampit", null, betreff, html);
     }
 
     // ── intern ────────────────────────────────────────────────────────────

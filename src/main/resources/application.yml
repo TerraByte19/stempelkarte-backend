@@ -38,7 +38,8 @@ stempelkarte:
   # bekommen nur die Laeden aus STRIPE_TEST_SHOPS (Laden-IDs, mit Komma) den
   # Knopf. STRIPE_TAX_RATE: Kennung eines Steuersatzes bei Stripe (txr_...),
   # leer = keine Mehrwertsteuer auf der Rechnung. BETREIBER_MAIL: wohin
-  # Hinweise gehen (fehlgeschlagene Abbuchung), leer = MAIL_FROM.
+  # Hinweise zusaetzlich per Mail gehen (fehlgeschlagene Abbuchung), leer =
+  # keine Mail. Gespeichert und im Admin-Panel sichtbar sind sie immer.
   stripe:
     secret-key: ${STRIPE_SECRET_KEY:}
     webhook-secret: ${STRIPE_WEBHOOK_SECRET:}

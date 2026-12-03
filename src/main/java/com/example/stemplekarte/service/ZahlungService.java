@@ -55,11 +55,11 @@ public class ZahlungService {
     private final ZahlungBuchung buchung;
     private final ShopRepository shops;
     private final EmailService mail;
+    private final BetreiberHinweisService hinweise;
     private final ObjectMapper json;
     private final String webhookGeheimnis;
     private final String steuersatz;
     private final Set<String> testLaeden;
-    private final String betreiberMail;
     private final String dashboardUrl;
     /**
      * Rueckkehr von Stripe (Bezahlseite, Kundenportal). Eigene Seite ohne
@@ -73,22 +73,21 @@ public class ZahlungService {
     private Executor nachher = aufgabe -> Thread.startVirtualThread(aufgabe);
 
     public ZahlungService(StripeApi api, ZahlungBuchung buchung, ShopRepository shops,
-                          EmailService mail, ObjectMapper json,
+                          EmailService mail, BetreiberHinweisService hinweise, ObjectMapper json,
                           @Value("${stempelkarte.stripe.webhook-secret:}") String webhookGeheimnis,
                           @Value("${stempelkarte.stripe.tax-rate:}") String steuersatz,
                           @Value("${stempelkarte.stripe.test-shops:}") String testLaeden,
-                          @Value("${stempelkarte.stripe.betreiber-mail:}") String betreiberMail,
                           @Value("${FRONTEND_URL:https://stempelkarte-frontend.vercel.app}") String frontendUrl) {
         this.api = api;
         this.buchung = buchung;
         this.shops = shops;
         this.mail = mail;
+        this.hinweise = hinweise;
         this.json = json;
         this.webhookGeheimnis = webhookGeheimnis == null ? "" : webhookGeheimnis.strip();
         this.steuersatz = steuersatz == null ? "" : steuersatz.strip();
         this.testLaeden = Arrays.stream((testLaeden == null ? "" : testLaeden).split(","))
                 .map(String::strip).filter(s -> !s.isEmpty()).collect(Collectors.toUnmodifiableSet());
-        this.betreiberMail = betreiberMail == null ? "" : betreiberMail.strip();
         // FRONTEND_URL kann eine Liste sein (CORS); die erste ist die App.
         String erste = frontendUrl.split(",")[0].strip();
         String app = erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste;
@@ -428,25 +427,30 @@ public class ZahlungService {
                                 ? EmailService.ZahlungMail.EINGERICHTET_SPAETER
                                 : EmailService.ZahlungMail.EINGERICHTET_SOFORT,
                         naechste, dashboardUrl);
+                // Erst der Hinweis (wirft nie), dann die Mail an den Laden.
                 case FEHLGESCHLAGEN -> {
-                    mail.sendZahlungMail(n.email(), n.name(), EmailService.ZahlungMail.FEHLGESCHLAGEN, frist, dashboardUrl);
-                    mail.sendBetreiberHinweis(betreiberMail, "Abbuchung fehlgeschlagen: " + n.name(),
+                    hinweis(n, "Abbuchung fehlgeschlagen: " + n.name(),
                             "Bei " + n.name() + " (" + n.shopId() + ") ist eine Abbuchung fehlgeschlagen. "
                                     + "Der Laden hat eine Mail bekommen. Gesperrt wird am " + frist + ".");
+                    mail.sendZahlungMail(n.email(), n.name(), EmailService.ZahlungMail.FEHLGESCHLAGEN, frist, dashboardUrl);
                 }
                 case ZURUECKGEHOLT -> {
-                    mail.sendZahlungMail(n.email(), n.name(), EmailService.ZahlungMail.ZURUECKGEHOLT, frist, dashboardUrl);
-                    mail.sendBetreiberHinweis(betreiberMail, "Lastschrift zurückgeholt: " + n.name(),
+                    hinweis(n, "Lastschrift zurückgeholt: " + n.name(),
                             n.name() + " (" + n.shopId() + ") hat eine Lastschrift bei der Bank zurückgeholt. "
                                     + "Gesperrt wird am " + frist + ". Bitte in Stripe prüfen: zahlt der Laden "
                                     + "im nächsten Monat wieder, wird die Frist automatisch gelöscht.");
+                    mail.sendZahlungMail(n.email(), n.name(), EmailService.ZahlungMail.ZURUECKGEHOLT, frist, dashboardUrl);
                 }
-                case BEENDET -> mail.sendBetreiberHinweis(betreiberMail, "Abo beendet: " + n.name(),
+                case BEENDET -> hinweis(n, "Abo beendet: " + n.name(),
                         "Das Abo von " + n.name() + " (" + n.shopId() + ") ist bei Stripe beendet. "
                                 + "Gesperrt wird am " + frist + ".");
             }
         } catch (RuntimeException e) {
             log.warn("[ZAHLUNG] Mail '{}' an Laden {} nicht verschickt: {}", n.art(), n.shopId(), e.getMessage());
         }
+    }
+
+    private void hinweis(ZahlungBuchung.Nachricht n, String betreff, String text) {
+        hinweise.melden(n.art().name(), n.shopId(), n.name(), betreff, text);
     }
 }

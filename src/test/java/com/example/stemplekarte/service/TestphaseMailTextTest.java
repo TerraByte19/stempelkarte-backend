@@ -114,13 +114,22 @@ class TestphaseMailTextTest {
     }
 
     @Test
-    void betreiberHinweis_gehtOhneAdresseAnDenAbsender() throws Exception {
+    void betreiberHinweis_gehtAnDieBetreiberAdresse() throws Exception {
         bereit();
-        assertThat(mailer.sendBetreiberHinweis("", "Abbuchung fehlgeschlagen: Laden", "Text <b>")).isTrue();
+        assertThat(mailer.sendBetreiberHinweis("chef@test.de", "Abbuchung fehlgeschlagen: Laden", "Text <b>")).isTrue();
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
-        assertThat(fang.getValue().getAllRecipients()[0].toString()).isEqualTo("info@stampit-app.de");
+        assertThat(fang.getValue().getAllRecipients()[0].toString()).isEqualTo("chef@test.de");
         assertThat((String) fang.getValue().getContent()).contains("Text &lt;b&gt;");
+    }
+
+    /** Frueher ging der Hinweis ohne Adresse an MAIL_FROM - die liest keiner. Er steht jetzt im Admin-Panel. */
+    @Test
+    void betreiberHinweis_ohneAdresse_keinRueckfallAufDenAbsender() throws Exception {
+        bereit();
+        assertThat(mailer.sendBetreiberHinweis("", "Abbuchung fehlgeschlagen: Laden", "Text")).isFalse();
+        assertThat(mailer.sendBetreiberHinweis(null, "Abbuchung fehlgeschlagen: Laden", "Text")).isFalse();
+        verify(sender, org.mockito.Mockito.never()).send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
     }
 
     @Test
