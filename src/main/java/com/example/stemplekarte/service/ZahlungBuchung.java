@@ -122,12 +122,45 @@ public class ZahlungBuchung {
                 log.info("[ZAHLUNG] Rechnung ueber 0 Euro, Frist wegen Ausfall bleibt: laden={} gesperrtAb={}",
                         shop.getId(), shop.getZahlungGesperrtAb());
             } else {
+                log.info("[ZAHLUNG] Frist geloescht nach Zahlung: laden={} grund={} warAb={}",
+                        shop.getId(), shop.getZahlungSperrGrund(), shop.getZahlungGesperrtAb());
                 shop.setZahlungGesperrtAb(null);
-                log.info("[ZAHLUNG] Frist geloescht nach Zahlung: laden={}", shop.getId());
             }
+        } else if (aktuellesAbo && ENDE.contains(shop.getStripeStatus()) && shop.getZahlungGesperrtAb() != null
+                && cent > 0) {
+            // Abo schon beendet (etwa: Stripe kuendigt nach fehlgeschlagenen
+            // Versuchen), die offene Rechnung wird danach doch bezahlt. Der
+            // Ausfall ist erledigt; gesperrt wird wie bei jedem beendeten Abo
+            // am Ende des bezahlten Zeitraums - und der kann gerade laenger
+            // geworden sein.
+            Instant alt = shop.getZahlungGesperrtAb();
+            Instant ende = endeBezahlt(shop, jetzt);
+            if (shop.sperreWegenAusfall()) {
+                shop.setZahlungGesperrtAb(ende, Shop.SPERRE_ENDE);
+                log.info("[ZAHLUNG] Ausfall nachgezahlt, Abo beendet - Frist jetzt Ende des bezahlten Zeitraums: "
+                        + "laden={} vorher={} gesperrtAb={}", shop.getId(), alt, ende);
+            } else if (ende.isAfter(alt)) {
+                shop.setZahlungGesperrtAb(ende, Shop.SPERRE_ENDE);
+                log.info("[ZAHLUNG] Abo beendet, Zahlung verlaengert die Frist: laden={} vorher={} gesperrtAb={}",
+                        shop.getId(), alt, ende);
+            }
+            // Die Mail "Abo beendet" aus dieser Meldung nennt das neue Datum.
+            out.replaceAll(n -> nachricht(n.art(), shop));
         }
         shops.save(shop);
         return out;
+    }
+
+    /**
+     * Sperre nach beendetem Abo: Tag nach "bezahlt bis", 0 Uhr Berlin. Ohne
+     * bezahlten Zeitraum dieselbe Frist wie nach einer fehlgeschlagenen
+     * Abbuchung. Nie in der Vergangenheit.
+     */
+    private static Instant endeBezahlt(Shop shop, Instant jetzt) {
+        Instant ende = shop.getPaidUntil() != null
+                ? shop.getPaidUntil().plusDays(1).atStartOfDay(AboService.BERLIN).toInstant()
+                : jetzt.plus(Duration.ofDays(FRIST_TAGE));
+        return ende.isBefore(jetzt) ? jetzt : ende;
     }
 
     /** Abbuchung fehlgeschlagen: Frist setzen, wenn noch keine laeuft. */
@@ -286,10 +319,7 @@ public class ZahlungBuchung {
             if (shop.getZahlungGesperrtAb() == null && shop.getTestBis() == null) {
                 // Bis zum Ende des bezahlten Zeitraums; ohne bezahlten Zeitraum
                 // dieselbe Frist wie nach einer fehlgeschlagenen Abbuchung.
-                Instant ende = shop.getPaidUntil() != null
-                        ? shop.getPaidUntil().plusDays(1).atStartOfDay(AboService.BERLIN).toInstant()
-                        : jetzt.plus(Duration.ofDays(FRIST_TAGE));
-                shop.setZahlungGesperrtAb(ende.isBefore(jetzt) ? jetzt : ende, Shop.SPERRE_ENDE);
+                shop.setZahlungGesperrtAb(endeBezahlt(shop, jetzt), Shop.SPERRE_ENDE);
             }
             if (!status.equals(statusAlt)) {
                 out.add(nachricht(Art.BEENDET, shop));

@@ -1015,6 +1015,170 @@ class ZahlungTest {
         assertThat(TarifPruefung.testVorbei(danach, JETZT.plus(Duration.ofDays(7)))).isTrue();
     }
 
+    // ── Nachzahlung nach beendetem Abo ──────────────────────────────────
+    // Gesehen im Stripe-Testmodus: die SEPA-Abbuchung platzt, Stripe beendet
+    // das Abo nach dem letzten Versuch, und der Laden zahlt danach die offene
+    // Rechnung im Kundenportal. Vorher blieb die Ausfall-Frist stehen und der
+    // Laden waere trotz Zahlung gesperrt worden.
+
+    /** Bezahlt bis 02.02.2027: gesperrt ab 03.02.2027, 0 Uhr Berlin. */
+    static final Instant BEZAHLT_ENDE = Instant.parse("2027-02-02T23:00:00Z");
+
+    /** Laden, dessen Abbuchung geplatzt ist: Abo past_due, Frist wegen Ausfall. */
+    private Shop ausgefallen(String aboId, String kunde) {
+        Shop s = eingerichtet(aboId, kunde, "active");
+        Shop mitDatum = frisch(s);
+        mitDatum.setPaidUntil(LocalDate.of(2026, 12, 2));
+        shops.save(mitDatum);
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.updated", aboId);
+        Shop offen = frisch(s);
+        assertThat(offen.getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
+        assertThat(offen.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+        return offen;
+    }
+
+    @Test
+    void nachzahlung_nachBeendetemAbo_hebtDenAusfallAuf_gesperrtErstNachDemBezahltenZeitraum() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = ausgefallen(aboId, kunde);
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 0, JETZT.plus(Duration.ofDays(30)));
+        meldeRechnung("invoice.payment_failed", rechnungId, JETZT.plus(Duration.ofSeconds(5)));
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo(nr("evt"), "customer.subscription.deleted", aboId, JETZT.plus(Duration.ofSeconds(6)));
+        assertThat(frisch(s).getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
+
+        // Der Laden zahlt die offene Rechnung mit neuer IBAN.
+        rechnung(rechnungId, aboId, 5831, BEZAHLT_ENDE);
+        meldeRechnung("invoice.paid", rechnungId, JETZT.plus(Duration.ofMinutes(8)));
+
+        Shop bezahlt = frisch(s);
+        assertThat(bezahlt.getPaidUntil()).isEqualTo(LocalDate.of(2027, 2, 2));
+        assertThat(bezahlt.getStripeStatus()).isEqualTo("canceled");
+        assertThat(bezahlt.getZahlungGesperrtAb()).isEqualTo(BEZAHLT_ENDE);
+        assertThat(bezahlt.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+        assertThat(TarifPruefung.testVorbei(bezahlt, JETZT.plus(Duration.ofDays(9)))).isFalse();
+        assertThat(TarifPruefung.testVorbei(bezahlt, BEZAHLT_ENDE)).isTrue();
+
+        // Spaete oder doppelte Meldungen zum beendeten Abo bringen den Ausfall nicht zurueck.
+        meldeAbo(nr("evt"), "customer.subscription.deleted", aboId, JETZT.plus(Duration.ofMinutes(9)));
+        meldeAbo(nr("evt"), "customer.subscription.updated", aboId, JETZT.plus(Duration.ofMinutes(10)));
+        Shop spaeter = frisch(s);
+        assertThat(spaeter.getZahlungGesperrtAb()).isEqualTo(BEZAHLT_ENDE);
+        assertThat(spaeter.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+
+        // Der Ausfall ist erledigt: ein neues Abo hebt die Sperre auf wie nach normaler Kuendigung.
+        String neuesAbo = abo(nr("sub"), kunde, s, "active", "MONAT", BEZAHLT_ENDE.plus(Duration.ofDays(30)));
+        meldeAbo(nr("evt"), "customer.subscription.created", neuesAbo, JETZT.plus(Duration.ofDays(1)));
+        assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
+    }
+
+    @Test
+    void nachzahlung_meldungAboBeendetKommtErstDanach_gleichesErgebnis() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = ausgefallen(aboId, kunde);
+        clearInvocations(mail);
+
+        // Bei Stripe ist das Abo schon beendet, die Meldung dazu kommt erst nach der Zahlung.
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 5831, BEZAHLT_ENDE);
+        meldeRechnung("invoice.paid", rechnungId, JETZT.plus(Duration.ofMinutes(8)));
+
+        Shop bezahlt = frisch(s);
+        assertThat(bezahlt.getStripeStatus()).isEqualTo("canceled");
+        assertThat(bezahlt.getZahlungGesperrtAb()).isEqualTo(BEZAHLT_ENDE);
+        assertThat(bezahlt.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+        // Die Mail "Abo beendet" an den Betreiber nennt schon das neue Datum.
+        verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(),
+                org.mockito.ArgumentMatchers.contains("03.02.2027"));
+
+        meldeAbo(nr("evt"), "customer.subscription.deleted", aboId, JETZT.plus(Duration.ofMinutes(9)));
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(BEZAHLT_ENDE);
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+        verify(mail, times(1)).sendBetreiberHinweis(any(), any(), any());
+    }
+
+    @Test
+    void nachzahlung_ueberNullEuro_nachBeendetemAbo_ausfallBleibt() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = ausgefallen(aboId, kunde);
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo(nr("evt"), "customer.subscription.deleted", aboId, JETZT.plus(Duration.ofSeconds(6)));
+
+        String gratis = nr("in");
+        rechnung(gratis, aboId, 0, BEZAHLT_ENDE);
+        meldeRechnung("invoice.paid", gratis, JETZT.plus(Duration.ofMinutes(8)));
+
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+    }
+
+    @Test
+    void beendet_zahlungVerlaengertBezahltBis_sperreFolgtDemNeuenEnde() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        Shop mitDatum = frisch(s);
+        mitDatum.setPaidUntil(LocalDate.of(2026, 12, 31));
+        shops.save(mitDatum);
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.deleted", aboId);
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(Instant.parse("2026-12-31T23:00:00Z"));
+        assertThat(frisch(s).getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+
+        // Eine letzte Rechnung wird noch bezahlt und verlaengert "bezahlt bis" auf den 31.01.2027.
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 4900, Instant.parse("2027-01-31T23:00:00Z"));
+        meldeRechnung("invoice.paid", rechnungId, JETZT.plus(Duration.ofDays(1)));
+
+        Shop danach = frisch(s);
+        assertThat(danach.getPaidUntil()).isEqualTo(LocalDate.of(2027, 1, 31));
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(Instant.parse("2027-01-31T23:00:00Z"));
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+    }
+
+    @Test
+    void unbezahlt_istAusfall_undErstDieBezahlteRechnungHebtDieFristAuf() {
+        // Stripe-Einstellung "alle Versuche fehlgeschlagen -> Abo als unbezahlt markieren".
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.updated", aboId);
+        abo(aboId, kunde, s, "unpaid", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo(nr("evt"), "customer.subscription.updated", aboId, JETZT.plus(Duration.ofDays(3)));
+
+        Instant frist = JETZT.plus(Duration.ofDays(7));
+        Shop offen = frisch(s);
+        assertThat(offen.getStripeStatus()).isEqualTo("unpaid");
+        assertThat(offen.hatLaufendesAbo()).isTrue();
+        assertThat(offen.getZahlungGesperrtAb()).isEqualTo(frist);
+        assertThat(offen.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+        assertThat(TarifPruefung.testVorbei(offen, frist)).isTrue();
+        verify(mail, times(1)).sendZahlungMail(any(), any(), eq(EmailService.ZahlungMail.FEHLGESCHLAGEN), any(), any());
+
+        // Stripe meldet das Abo wieder active, bevor die Rechnung als bezahlt gemeldet ist: Frist bleibt.
+        abo(aboId, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo(nr("evt"), "customer.subscription.updated", aboId, JETZT.plus(Duration.ofDays(8)));
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(frist);
+
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 4900, JETZT.plus(Duration.ofDays(30)));
+        meldeRechnung("invoice.paid", rechnungId, JETZT.plus(Duration.ofDays(8)));
+        Shop frei = frisch(s);
+        assertThat(frei.getZahlungGesperrtAb()).isNull();
+        assertThat(frei.getZahlungSperrGrund()).isNull();
+        assertThat(TarifPruefung.testVorbei(frei, JETZT.plus(Duration.ofDays(8)))).isFalse();
+    }
+
     @Test
     void gekuendigt_zumPeriodenende_wirdAngezeigt() {
         String aboId = nr("sub");
