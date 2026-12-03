@@ -45,8 +45,8 @@ public class ZahlungService {
     static final String PRODUKT_ABO = "stampit_abo";
     static final String PRODUKT_FILIALE = "stampit_filiale";
 
-    /** Stripe: Bezahlseite laeuft 30 Minuten bis 24 Stunden; eine Minute Puffer fuer die Uhr. */
-    static final Duration BEZAHLSEITE_GILT = Duration.ofMinutes(31);
+    /** Stripe: Bezahlseite laeuft 30 Minuten bis 24 Stunden; 5 Minuten Puffer fuer Uhr und vorherige Stripe-Aufrufe. */
+    static final Duration BEZAHLSEITE_GILT = Duration.ofMinutes(35);
 
     /** Stripe verlangt, dass ein Gratis-Zeitraum mindestens 48 Stunden laeuft. */
     private static final Duration TEST_MINDESTENS = Duration.ofHours(49);
