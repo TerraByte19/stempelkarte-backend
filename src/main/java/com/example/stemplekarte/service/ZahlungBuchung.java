@@ -102,7 +102,8 @@ public class ZahlungBuchung {
 
         String referenz = "STRIPE-" + rechnungId;
         long cent = rechnung.path("amount_paid").asLong(0);
-        if (payments.findByReference(referenz).isEmpty()) {
+        boolean neuGebucht = payments.findByReference(referenz).isEmpty();
+        if (neuGebucht) {
             LocalDate bis = zeitraumEnde(rechnung, abo);
             if (bis == null) bis = jetzt.atZone(AboService.BERLIN).toLocalDate();
             BigDecimal betrag = BigDecimal.valueOf(cent, 2);
@@ -127,12 +128,14 @@ public class ZahlungBuchung {
                 shop.setZahlungGesperrtAb(null);
             }
         } else if (aktuellesAbo && ENDE.contains(shop.getStripeStatus()) && shop.getZahlungGesperrtAb() != null
-                && cent > 0) {
+                && cent > 0 && neuGebucht) {
             // Abo schon beendet (etwa: Stripe kuendigt nach fehlgeschlagenen
             // Versuchen), die offene Rechnung wird danach doch bezahlt. Der
             // Ausfall ist erledigt; gesperrt wird wie bei jedem beendeten Abo
             // am Ende des bezahlten Zeitraums - und der kann gerade laenger
-            // geworden sein.
+            // geworden sein. Nur bei frisch gebuchtem Geld: dieselbe Rechnung,
+            // nochmals gemeldet, hebt etwa eine danach zurueckgeholte
+            // Lastschrift nicht wieder auf.
             Instant alt = shop.getZahlungGesperrtAb();
             Instant ende = endeBezahlt(shop, jetzt);
             if (shop.sperreWegenAusfall()) {
@@ -165,17 +168,24 @@ public class ZahlungBuchung {
 
     /** Abbuchung fehlgeschlagen: Frist setzen, wenn noch keine laeuft. */
     @Transactional
-    public List<Nachricht> fehlgeschlagen(String ereignisId, String typ, Hinweis hinweis, Instant jetzt) {
+    public List<Nachricht> fehlgeschlagen(String ereignisId, String typ, Hinweis hinweis,
+                                          String rechnungId, Instant jetzt) {
         if (!neu(ereignisId, typ)) return List.of();
         Shop shop = sperren(hinweis);
         if (shop == null || hinweis.aboId() == null) return List.of();
         JsonNode abo = abo(hinweis.aboId());
         List<Nachricht> out = new ArrayList<>();
-        // Frisch geholt: hat Stripe inzwischen doch abgebucht (Status active),
-        // ist die Meldung ueberholt und setzt keine Frist mehr.
+        // Frisch geholt: hat Stripe inzwischen doch abgebucht (Status active)
+        // oder ist die Rechnung inzwischen bezahlt (etwa nach beendetem Abo
+        // im Kundenportal), ist die Meldung ueberholt und setzt keine Frist.
         if (gehoertZu(shop, abo) && uebernehmen(shop, abo, jetzt, out)
                 && !LAEUFT.contains(shop.getStripeStatus())) {
-            fristSetzen(shop, jetzt, out);
+            if (rechnungBezahlt(rechnungId)) {
+                log.info("[ZAHLUNG] Fehlschlag ueberholt, Rechnung inzwischen bezahlt: laden={} rechnung={}",
+                        shop.getId(), rechnungId);
+            } else {
+                fristSetzen(shop, jetzt, out);
+            }
         }
         shops.save(shop);
         return out;
@@ -187,10 +197,13 @@ public class ZahlungBuchung {
         if (!neu(ereignisId, typ)) return List.of();
         Shop shop = sperren(new Hinweis(null, null, kundenId));
         if (shop == null) return List.of();
-        // Laeuft schon eine Frist (etwa nach beendetem Abo), bleibt ihr Datum.
-        // Sie faellt aber ab jetzt nur noch mit Geld, nicht mit einem neuen Abo.
-        Instant ab = shop.getZahlungGesperrtAb() != null
-                ? shop.getZahlungGesperrtAb() : jetzt.plus(Duration.ofDays(FRIST_TAGE));
+        // Wie fehlgeschlagen: in 7 Tagen gesperrt. Laeuft schon eine kuerzere
+        // Frist, bleibt sie; eine laengere (etwa Ende des bezahlten Zeitraums
+        // nach beendetem Abo) wird gekuerzt - das Geld dafuer ist ja wieder weg.
+        // Die Frist faellt ab jetzt nur noch mit Geld, nicht mit einem neuen Abo.
+        Instant sieben = jetzt.plus(Duration.ofDays(FRIST_TAGE));
+        Instant ab = shop.getZahlungGesperrtAb() != null && shop.getZahlungGesperrtAb().isBefore(sieben)
+                ? shop.getZahlungGesperrtAb() : sieben;
         shop.setZahlungGesperrtAb(ab, Shop.SPERRE_AUSFALL);
         shops.save(shop);
         log.warn("[ZAHLUNG] Lastschrift zurueckgeholt: laden={} gesperrtAb={}",
@@ -234,6 +247,22 @@ public class ZahlungBuchung {
     /** Immer frisch von Stripe - und erst, wenn die Sperre am Laden gehalten wird. */
     private JsonNode abo(String aboId) {
         return api.get("/v1/subscriptions/" + aboId);
+    }
+
+    /** Rechnung frisch von Stripe; null = keine Kennung oder bei Stripe unbekannt. */
+    private JsonNode rechnungFrisch(String rechnungId) {
+        if (rechnungId == null) return null;
+        try {
+            return api.get("/v1/invoices/" + rechnungId);
+        } catch (StripeFehler e) {
+            if (e.nichtGefunden()) return null;
+            throw e;
+        }
+    }
+
+    private boolean rechnungBezahlt(String rechnungId) {
+        JsonNode r = rechnungFrisch(rechnungId);
+        return r != null && "paid".equals(text(r.path("status")));
     }
 
     /**
@@ -311,6 +340,18 @@ public class ZahlungBuchung {
                 out.add(nachricht(Art.EINGERICHTET, shop));
                 log.info("[ZAHLUNG] eingerichtet: laden={} abo={} status={} zahlweise={}",
                         shop.getId(), aboId, status, shop.getZahlweise());
+            } else if ("active".equals(status) && OFFEN.contains(statusAlt) && shop.sperreWegenAusfall()) {
+                // Offenes Abo wieder active. Kam invoice.paid, als Stripe das
+                // Abo noch als past_due/unpaid zeigte, hat diese Meldung die
+                // Frist nicht geloescht. Ist die letzte Rechnung mit Geld
+                // bezahlt, ist der Ausfall erledigt.
+                JsonNode letzte = rechnungFrisch(kennung(abo.path("latest_invoice")));
+                if (letzte != null && "paid".equals(text(letzte.path("status")))
+                        && letzte.path("amount_paid").asLong(0) > 0) {
+                    log.info("[ZAHLUNG] Frist geloescht, Abo wieder active und letzte Rechnung bezahlt: "
+                            + "laden={} warAb={}", shop.getId(), shop.getZahlungGesperrtAb());
+                    shop.setZahlungGesperrtAb(null);
+                }
             }
         } else if (OFFEN.contains(status)) {
             fristSetzen(shop, jetzt, out);

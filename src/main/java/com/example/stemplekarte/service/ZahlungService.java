@@ -394,7 +394,7 @@ public class ZahlungService {
                     String aboId = ZahlungBuchung.aboDerRechnung(obj);
                     if (aboId == null) yield List.of();
                     yield buchung.fehlgeschlagen(id, typ, new ZahlungBuchung.Hinweis(null, aboId,
-                            ZahlungBuchung.kennung(obj.path("customer"))), jetzt);
+                            ZahlungBuchung.kennung(obj.path("customer"))), ZahlungBuchung.text(obj.path("id")), jetzt);
                 }
                 case "charge.dispute.created" -> {
                     String abbuchung = ZahlungBuchung.kennung(obj.path("charge"));

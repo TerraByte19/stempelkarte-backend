@@ -887,7 +887,7 @@ class ZahlungTest {
     }
 
     @Test
-    void zurueckgeholt_nachBeendetemAbo_behaeltDasDatum_faelltAberNurMitGeld() {
+    void zurueckgeholt_nachBeendetemAbo_hoechstensSiebenTage_faelltNurMitGeld() {
         String altesAbo = nr("sub");
         String kunde = nr("cus");
         Shop s = eingerichtet(altesAbo, kunde, "active");
@@ -896,21 +896,44 @@ class ZahlungTest {
         shops.save(mitDatum);
         abo(altesAbo, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
         meldeAbo("customer.subscription.deleted", altesAbo);
-        Instant ende = Instant.parse("2026-12-31T23:00:00Z");
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(Instant.parse("2026-12-31T23:00:00Z"));
         assertThat(frisch(s).getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
 
-        // Erst danach holt der Laden die letzte Lastschrift zurueck.
+        // Erst danach holt der Laden die letzte Lastschrift zurueck: das Geld fuer
+        // den Zeitraum bis 31.12. ist weg, gesperrt wird wie sonst in 7 Tagen.
         String abbuchung = nr("ch");
         stripe.antworten.put("/v1/charges/" + abbuchung,
                 stripe.node("{\"id\":\"" + abbuchung + "\",\"customer\":\"" + kunde + "\"}"));
         melde("charge.dispute.created", "{\"id\":\"dp_3\",\"charge\":\"" + abbuchung + "\"}");
+        Instant frist = JETZT.plus(Duration.ofDays(7));
         Shop zurueck = frisch(s);
-        assertThat(zurueck.getZahlungGesperrtAb()).isEqualTo(ende);
+        assertThat(zurueck.getZahlungGesperrtAb()).isEqualTo(frist);
         assertThat(zurueck.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
 
         String neuesAbo = abo(nr("sub"), kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
         meldeAbo("customer.subscription.created", neuesAbo);
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(frist);
+    }
+
+    @Test
+    void zurueckgeholt_kuerzereFristBleibt() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        Shop mitDatum = frisch(s);
+        mitDatum.setPaidUntil(LocalDate.of(2026, 12, 2));
+        shops.save(mitDatum);
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.deleted", aboId);
+        Instant ende = Instant.parse("2026-12-02T23:00:00Z");
         assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(ende);
+
+        String abbuchung = nr("ch");
+        stripe.antworten.put("/v1/charges/" + abbuchung,
+                stripe.node("{\"id\":\"" + abbuchung + "\",\"customer\":\"" + kunde + "\"}"));
+        melde("charge.dispute.created", "{\"id\":\"dp_4\",\"charge\":\"" + abbuchung + "\"}");
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(ende);
+        assertThat(frisch(s).getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
     }
 
     @Test
@@ -1177,6 +1200,122 @@ class ZahlungTest {
         assertThat(frei.getZahlungGesperrtAb()).isNull();
         assertThat(frei.getZahlungSperrGrund()).isNull();
         assertThat(TarifPruefung.testVorbei(frei, JETZT.plus(Duration.ofDays(8)))).isFalse();
+    }
+
+    /** Rechnung mit Status, wie Stripe sie frisch liefert (paid, open, ...). */
+    private void rechnung(String rechnungId, String aboId, long cent, Instant bis, String status) {
+        stripe.antworten.put("/v1/invoices/" + rechnungId, stripe.node("{"
+                + "\"id\":\"" + rechnungId + "\",\"subscription\":\"" + aboId + "\",\"amount_paid\":" + cent + ","
+                + "\"status\":\"" + status + "\","
+                + "\"lines\":{\"data\":[{\"period\":{\"start\":1,\"end\":" + bis.getEpochSecond() + "}}]}}"));
+    }
+
+    private void letzteRechnung(String aboId, String rechnungId) {
+        ((com.fasterxml.jackson.databind.node.ObjectNode) stripe.antworten.get("/v1/subscriptions/" + aboId))
+                .put("latest_invoice", rechnungId);
+    }
+
+    /** Ausfall, Abo beendet, offene Rechnung nachgezahlt: Frist ENDE am 03.02.2027. */
+    private Shop nachgezahlt(String aboId, String kunde, String rechnungId) {
+        Shop s = ausgefallen(aboId, kunde);
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo(nr("evt"), "customer.subscription.deleted", aboId, JETZT.plus(Duration.ofSeconds(6)));
+        rechnung(rechnungId, aboId, 5831, BEZAHLT_ENDE, "paid");
+        meldeRechnung("invoice.paid", rechnungId, JETZT.plus(Duration.ofMinutes(8)));
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(BEZAHLT_ENDE);
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+        return danach;
+    }
+
+    @Test
+    void zurueckgeholt_nachDerNachzahlung_wiederSiebenTage_auchWennDieRechnungNochmalKommt() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        String rechnungId = nr("in");
+        Shop s = nachgezahlt(aboId, kunde, rechnungId);
+
+        // Der Laden holt genau diese Zahlung bei seiner Bank zurueck.
+        Instant spaeter = JETZT.plus(Duration.ofDays(3));
+        String abbuchung = nr("ch");
+        stripe.antworten.put("/v1/charges/" + abbuchung,
+                stripe.node("{\"id\":\"" + abbuchung + "\",\"customer\":\"" + kunde + "\"}"));
+        melde(nr("evt"), "charge.dispute.created", "{\"id\":\"dp_5\",\"charge\":\"" + abbuchung + "\"}", spaeter);
+        Instant frist = spaeter.plus(Duration.ofDays(7));
+        Shop zurueck = frisch(s);
+        assertThat(zurueck.getZahlungGesperrtAb()).isEqualTo(frist);
+        assertThat(zurueck.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+
+        // Stripe meldet die schon gebuchte Rechnung noch einmal (neue Ereignis-Kennung): aendert nichts.
+        meldeRechnung("invoice.paid", rechnungId, spaeter.plus(Duration.ofMinutes(1)));
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(frist);
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+        assertThat(payments.findAll().stream().filter(p -> p.getShopId().equals(s.getId())
+                && p.getReference().equals("STRIPE-" + rechnungId))).hasSize(1);
+    }
+
+    @Test
+    void fehlschlag_verspaetetNachDerNachzahlung_bringtDenAusfallNichtZurueck() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        String rechnungId = nr("in");
+        Shop s = nachgezahlt(aboId, kunde, rechnungId);
+        clearInvocations(mail);
+
+        // Die Meldung zum Fehlschlag kommt erst jetzt an; bei Stripe ist die Rechnung bezahlt.
+        meldeRechnung("invoice.payment_failed", rechnungId, JETZT.plus(Duration.ofMinutes(9)));
+
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(BEZAHLT_ENDE);
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+        verify(mail, never()).sendZahlungMail(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void bezahltGemeldet_waehrendStripeNochUnpaidZeigt_aboWiederActive_hebtDieFristAuf() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "unpaid", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.updated", aboId);
+        Instant frist = JETZT.plus(Duration.ofDays(7));
+        assertThat(frisch(s).getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+
+        // invoice.paid kommt an, der frische Abruf zeigt das Abo aber noch als unpaid.
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 4900, JETZT.plus(Duration.ofDays(30)), "paid");
+        meldeRechnung("invoice.paid", rechnungId, JETZT.plus(Duration.ofDays(2)));
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(frist);
+
+        // Kurz danach: Abo wieder active, letzte Rechnung mit Geld bezahlt.
+        abo(aboId, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        letzteRechnung(aboId, rechnungId);
+        meldeAbo(nr("evt"), "customer.subscription.updated", aboId, JETZT.plus(Duration.ofDays(2)).plusSeconds(5));
+        Shop frei = frisch(s);
+        assertThat(frei.getStripeStatus()).isEqualTo("active");
+        assertThat(frei.getZahlungGesperrtAb()).isNull();
+        assertThat(frei.getZahlungSperrGrund()).isNull();
+    }
+
+    @Test
+    void aboWiederActive_letzteRechnungOhneGeld_fristBleibt() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.updated", aboId);
+        Instant frist = JETZT.plus(Duration.ofDays(7));
+
+        String gratis = nr("in");
+        rechnung(gratis, aboId, 0, JETZT.plus(Duration.ofDays(30)), "paid");
+        abo(aboId, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        letzteRechnung(aboId, gratis);
+        meldeAbo(nr("evt"), "customer.subscription.updated", aboId, JETZT.plus(Duration.ofDays(1)));
+
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(frist);
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
     }
 
     @Test
