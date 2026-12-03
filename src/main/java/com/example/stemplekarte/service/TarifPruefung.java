@@ -158,13 +158,19 @@ public final class TarifPruefung {
                 shop.isStripeKuendigung(), sperrGrund(shop), zahlweisen(preis, shop));
     }
 
-    /** Leer, wenn es keinen Listenpreis gibt (fester Preis, auf Anfrage). */
+    /**
+     * Leer, wenn es nichts zu zahlen gibt (auf Anfrage, fester Preis 0 Euro).
+     * Beim festen Preis wird er wie der Listenpreis abgerundet, ohne Filialen
+     * (er deckt alles ab) - genau wie auf der Bezahlseite (ZahlungService).
+     */
     static java.util.List<ZahlweisePreis> zahlweisen(Preis.Ergebnis preis, Shop shop) {
-        if (preis.art() != Preis.Art.NORMAL && preis.art() != Preis.Art.FILIALEN) return java.util.List.of();
-        int weitere = preis.art() == Preis.Art.FILIALEN ? Math.max(0, shop.getMaxOrte()) : 0;
+        if (preis.art() == Preis.Art.ANFRAGE) return java.util.List.of();
+        if (preis.art() == Preis.Art.FEST && (preis.cent() == null || preis.cent() <= 0)) return java.util.List.of();
+        int grund = ZahlungService.grundCent(shop);
+        int weitere = ZahlungService.weitereFilialen(shop);
         java.util.List<ZahlweisePreis> out = new java.util.ArrayList<>();
         for (Preis.Zahlweise z : Preis.Zahlweise.values()) {
-            int monat = Preis.monatsCent(Preis.GRUND_CENT, z) + weitere * Preis.monatsCent(Preis.FILIALE_CENT, z);
+            int monat = Preis.monatsCent(grund, z) + weitere * Preis.monatsCent(Preis.FILIALE_CENT, z);
             out.add(new ZahlweisePreis(z.name(), z.monate(), monat, monat * z.monate()));
         }
         return out;

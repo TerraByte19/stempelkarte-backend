@@ -99,12 +99,34 @@ public class ZahlungService {
 
     // ── Wer darf ────────────────────────────────────────────────────────
 
-    /** Der Laden kann seine Zahlung selbst einrichten. */
+    /**
+     * Der Laden kann seine Zahlung selbst einrichten: Listenpreis, Filialen
+     * oder fester Preis des Admins. Nicht bei "auf Anfrage" (Kette, ab drei
+     * Standorten) und nicht bei festem Preis 0 Euro - da gibt es nichts zu zahlen.
+     */
     public boolean moeglich(Shop shop) {
         if (!api.bereit()) return false;
         if (!api.live() && !testLaeden.contains(shop.getId())) return false;
-        Preis.Art art = Preis.fuer(shop).art();
-        return art == Preis.Art.NORMAL || art == Preis.Art.FILIALEN;
+        Preis.Ergebnis preis = Preis.fuer(shop);
+        return switch (preis.art()) {
+            case NORMAL, FILIALEN -> true;
+            case FEST -> preis.cent() != null && preis.cent() > 0;
+            case ANFRAGE -> false;
+        };
+    }
+
+    /**
+     * Monatlicher Listenpreis der Zeile PRODUKT_ABO: der feste Preis des
+     * Admins (deckt alles ab, auch Filialen) oder der eine Preis fuer alle.
+     */
+    static int grundCent(Shop shop) {
+        Preis.Ergebnis preis = Preis.fuer(shop);
+        return preis.art() == Preis.Art.FEST && preis.cent() != null ? preis.cent() : Preis.GRUND_CENT;
+    }
+
+    /** Anzahl der Zeile PRODUKT_FILIALE: nur bei Art FILIALEN, sonst keine Zeile. */
+    static int weitereFilialen(Shop shop) {
+        return Preis.fuer(shop).art() == Preis.Art.FILIALEN ? Math.max(0, shop.getMaxOrte()) : 0;
     }
 
     // ── Bezahlseite ─────────────────────────────────────────────────────
@@ -128,7 +150,8 @@ public class ZahlungService {
         }
 
         produkt(PRODUKT_ABO, "Stampit");
-        int weitere = Preis.fuer(shop).art() == Preis.Art.FILIALEN ? Math.max(0, shop.getMaxOrte()) : 0;
+        int grund = grundCent(shop);
+        int weitere = weitereFilialen(shop);
         if (weitere > 0) produkt(PRODUKT_FILIALE, "Stampit weitere Filiale");
 
         String kunde = buchung.kunde(shop.getId());
@@ -147,7 +170,11 @@ public class ZahlungService {
         f.put("customer_update[name]", "auto");
         f.put("customer_update[address]", "auto");
         f.put("metadata[shopId]", shop.getId());
-        zeile(f, "line_items[0]", PRODUKT_ABO, Preis.GRUND_CENT, zahlweise, 1);
+        // Promo-Codes legt der Inhaber im Stripe-Dashboard an; der Laden tippt
+        // sie auf der Bezahlseite ein. Welcher Code am Abo haengt, meldet
+        // Stripe mit dem Abo (ZahlungBuchung.promo).
+        f.put("allow_promotion_codes", "true");
+        zeile(f, "line_items[0]", PRODUKT_ABO, grund, zahlweise, 1);
         if (weitere > 0) zeile(f, "line_items[1]", PRODUKT_FILIALE, Preis.FILIALE_CENT, zahlweise, weitere);
         f.put("subscription_data[metadata][shopId]", shop.getId());
         f.put("subscription_data[metadata][zahlweise]", zahlweise.name());
@@ -160,8 +187,8 @@ public class ZahlungService {
         JsonNode sitzung = api.post("/v1/checkout/sessions", f);
         String url = ZahlungBuchung.text(sitzung.path("url"));
         if (url == null) throw new StripeFehler(0, "keine_adresse", "Stripe hat keine Bezahlseite geliefert");
-        log.info("[ZAHLUNG] Bezahlseite angelegt: laden={} zahlweise={} weitereFilialen={}",
-                shop.getId(), zahlweise, weitere);
+        log.info("[ZAHLUNG] Bezahlseite angelegt: laden={} zahlweise={} grundCent={} weitereFilialen={}",
+                shop.getId(), zahlweise, grund, weitere);
         return url;
     }
 
@@ -180,12 +207,18 @@ public class ZahlungService {
 
     private static void zeile(Map<String, String> f, String vor, String produkt, int listenCent,
                               Preis.Zahlweise z, int anzahl) {
+        preisDaten(f, vor, produkt, listenCent, z);
+        f.put(vor + "[quantity]", Integer.toString(anzahl));
+    }
+
+    /** price_data einer Zeile; vor = "line_items[0]", "items[1]" ... */
+    private static void preisDaten(Map<String, String> f, String vor, String produkt, int listenCent,
+                                   Preis.Zahlweise z) {
         f.put(vor + "[price_data][currency]", "eur");
         f.put(vor + "[price_data][product]", produkt);
         f.put(vor + "[price_data][unit_amount]", Integer.toString(Preis.zeitraumCent(listenCent, z)));
         f.put(vor + "[price_data][recurring][interval]", z == Preis.Zahlweise.MONAT ? "month" : "year");
         f.put(vor + "[price_data][recurring][interval_count]", z == Preis.Zahlweise.ZWEI_JAHRE ? "2" : "1");
-        f.put(vor + "[quantity]", Integer.toString(anzahl));
     }
 
     /** Unsere zwei Produkte mit fester Kennung, beim ersten Gebrauch angelegt. */
@@ -284,57 +317,156 @@ public class ZahlungService {
         return liste;
     }
 
-    // ── Filialen ────────────────────────────────────────────────────────
+    // ── Preis eines laufenden Abos ──────────────────────────────────────
+
+    /** Hinweis an den Admin, wenn sich der Preis eines laufenden Abos geaendert hat. */
+    public static final String AB_NAECHSTER_ABBUCHUNG =
+            "Das Abo bei Stripe ist angepasst. Der neue Preis gilt ab der nächsten Abbuchung.";
 
     /**
      * Der Admin hat die Zahl der Filialen geaendert: Anzahl im Abo nachziehen.
      * Gibt einen Hinweis fuer das Admin-Panel zurueck, null = nichts zu sagen.
      * Wirft nie - die Aenderung im Admin-Panel soll an Stripe nicht scheitern.
+     * Der Unterschied wird anteilig verrechnet (wie bisher).
      */
     public String filialenNachziehen(Shop shop) {
-        if (!api.bereit() || !shop.hatLaufendesAbo()) return null;
-        Preis.Art art = Preis.fuer(shop).art();
-        if (art != Preis.Art.NORMAL && art != Preis.Art.FILIALEN) {
-            return "Der Laden zahlt per Stripe. Der Preis ist jetzt auf Anfrage oder fest: "
-                    + "bitte das Abo in Stripe von Hand anpassen.";
-        }
-        int weitere = art == Preis.Art.FILIALEN ? Math.max(0, shop.getMaxOrte()) : 0;
-        Preis.Zahlweise z = Preis.Zahlweise.von(shop.getZahlweise());
-        if (z == null) z = Preis.Zahlweise.MONAT;
         try {
-            JsonNode abo = api.get("/v1/subscriptions/" + shop.getStripeSubscriptionId());
-            String zeileId = null;
-            for (JsonNode zeile : abo.path("items").path("data")) {
-                if (PRODUKT_FILIALE.equals(ZahlungBuchung.kennung(zeile.path("price").path("product")))) {
-                    zeileId = ZahlungBuchung.text(zeile.path("id"));
+            return switch (abgleichen(shop, true)) {
+                case NICHTS -> null;
+                case ANFRAGE -> "Der Laden zahlt per Stripe. Der Preis ist jetzt auf Anfrage: "
+                        + "bitte das Abo in Stripe von Hand anpassen.";
+                case UNVOLLSTAENDIG -> UNVOLLSTAENDIG_HINWEIS;
+                case ANGEPASST -> {
+                    log.info("[ZAHLUNG] Filialen im Abo nachgezogen: laden={} weitere={}",
+                            shop.getId(), weitereFilialen(shop));
+                    yield "Das Abo bei Stripe ist angepasst. Der Unterschied steht auf der nächsten Rechnung.";
                 }
-            }
-            if (weitere > 0 && zeileId != null) {
-                Map<String, String> f = new LinkedHashMap<>();
-                f.put("quantity", Integer.toString(weitere));
-                api.post("/v1/subscription_items/" + zeileId, f);
-            } else if (weitere > 0) {
-                produkt(PRODUKT_FILIALE, "Stampit weitere Filiale");
-                Map<String, String> f = new LinkedHashMap<>();
-                f.put("subscription", shop.getStripeSubscriptionId());
-                f.put("price_data[currency]", "eur");
-                f.put("price_data[product]", PRODUKT_FILIALE);
-                f.put("price_data[unit_amount]", Integer.toString(Preis.zeitraumCent(Preis.FILIALE_CENT, z)));
-                f.put("price_data[recurring][interval]", z == Preis.Zahlweise.MONAT ? "month" : "year");
-                f.put("price_data[recurring][interval_count]", z == Preis.Zahlweise.ZWEI_JAHRE ? "2" : "1");
-                f.put("quantity", Integer.toString(weitere));
-                api.post("/v1/subscription_items", f);
-            } else if (zeileId != null) {
-                api.delete("/v1/subscription_items/" + zeileId);
-            } else {
-                return null;
-            }
-            log.info("[ZAHLUNG] Filialen im Abo nachgezogen: laden={} weitere={}", shop.getId(), weitere);
-            return "Das Abo bei Stripe ist angepasst. Der Unterschied steht auf der nächsten Rechnung.";
+            };
         } catch (StripeFehler e) {
             log.warn("[ZAHLUNG] Filialen nachziehen fehlgeschlagen: laden={} fehler={}", shop.getId(), e.getMessage());
             return "Stripe hat die Änderung nicht angenommen. Bitte das Abo in Stripe von Hand anpassen.";
         }
+    }
+
+    /**
+     * Der Admin hat den festen Preis gesetzt, geaendert oder entfernt (shop
+     * traegt schon den neuen Wert, ist aber noch nicht gespeichert). Laeuft
+     * ein Abo, wird es auf den neuen Preis umgestellt - ohne anteilige
+     * Verrechnung, der neue Preis gilt ab der naechsten Abbuchung. Mit festem
+     * Preis faellt eine Filial-Zeile weg (der feste Preis deckt alles ab);
+     * ohne festen Preis gilt wieder der Listenpreis, Filialen inklusive.
+     *
+     * @return Hinweis fuers Admin-Panel, null = kein laufendes Abo oder nichts zu aendern
+     * @throws StripeFehler wenn Stripe die Aenderung ablehnt - der Aufrufer
+     *         speichert den neuen Preis dann nicht
+     */
+    public String festpreisNachziehen(Shop shop) {
+        return switch (abgleichen(shop, false)) {
+            case NICHTS -> null;
+            case ANFRAGE -> "Der Laden zahlt per Stripe. Ohne festen Preis ist der Preis jetzt auf Anfrage: "
+                    + "bitte das Abo in Stripe von Hand anpassen.";
+            case UNVOLLSTAENDIG -> UNVOLLSTAENDIG_HINWEIS;
+            case ANGEPASST -> {
+                log.info("[ZAHLUNG] Preis im Abo umgestellt: laden={} grundCent={} weitere={}",
+                        shop.getId(), grundCent(shop), weitereFilialen(shop));
+                yield AB_NAECHSTER_ABBUCHUNG;
+            }
+        };
+    }
+
+    private static final String UNVOLLSTAENDIG_HINWEIS = "Der Laden zahlt per Stripe, die erste Abbuchung "
+            + "steht aber noch aus. Bitte das Abo in Stripe von Hand anpassen.";
+
+    /**
+     * Abo-Status, in denen Stripe die Zeilen aendern laesst. Ein unvollstaendiges
+     * Abo (incomplete, erste Zahlung offen) laesst Stripe nicht umstellen.
+     */
+    private static final Set<String> UMSTELLBAR = Set.of("trialing", "active", "past_due", "unpaid");
+
+    /** ANFRAGE und UNVOLLSTAENDIG: nichts bei Stripe geaendert, der Admin muss von Hand ran. */
+    enum Abgleich { NICHTS, ANFRAGE, UNVOLLSTAENDIG, ANGEPASST }
+
+    /**
+     * Bringt die Zeilen des laufenden Abos auf den Preis, den service.Preis
+     * jetzt fuer den Laden ausrechnet: Zeile PRODUKT_ABO auf den Grundpreis
+     * (oder den festen Preis), Zeile PRODUKT_FILIALE auf die Zahl der weiteren
+     * Filialen (keine Zeile bei 0). Alles in einem Aufruf bei Stripe - es
+     * bleibt nie ein halb geaendertes Abo zurueck.
+     *
+     * @param anteilig true = Stripe verrechnet den Unterschied anteilig (Filialen),
+     *                 false = keine Verrechnung, gilt ab der naechsten Abbuchung
+     */
+    Abgleich abgleichen(Shop shop, boolean anteilig) {
+        if (!api.bereit() || !shop.hatLaufendesAbo()) return Abgleich.NICHTS;
+        if (Preis.fuer(shop).art() == Preis.Art.ANFRAGE) return Abgleich.ANFRAGE;
+        if (!UMSTELLBAR.contains(shop.getStripeStatus())) return Abgleich.UNVOLLSTAENDIG;
+        String aboId = shop.getStripeSubscriptionId();
+        if (!aboId.matches("[A-Za-z0-9_]+")) throw new StripeFehler(0, "abo_kennung", "Ungültige Abo-Kennung");
+
+        JsonNode abo = api.get("/v1/subscriptions/" + aboId);
+        JsonNode aboZeile = null;
+        JsonNode filialZeile = null;
+        for (JsonNode z : abo.path("items").path("data")) {
+            String produkt = ZahlungBuchung.kennung(z.path("price").path("product"));
+            if (PRODUKT_ABO.equals(produkt)) aboZeile = z;
+            else if (PRODUKT_FILIALE.equals(produkt)) filialZeile = z;
+        }
+        // Takt des Abos: wie es bei Stripe laeuft, sonst wie gespeichert, sonst monatlich.
+        Preis.Zahlweise z = zahlweise(aboZeile);
+        if (z == null) z = zahlweise(filialZeile);
+        if (z == null) z = Preis.Zahlweise.von(shop.getZahlweise());
+        if (z == null) z = Preis.Zahlweise.MONAT;
+
+        int grund = grundCent(shop);
+        int weitere = weitereFilialen(shop);
+        Map<String, String> f = new LinkedHashMap<>();
+        int i = 0;
+
+        if (aboZeile == null) {
+            // Die Filialen lassen sich trotzdem nachziehen; den Grundpreis nur von Hand.
+            if (!anteilig) throw new StripeFehler(0, "keine_abo_zeile", "Im Abo fehlt die Zeile „Stampit“");
+            log.warn("[ZAHLUNG] Abo ohne Zeile {}: laden={} abo={}", PRODUKT_ABO, shop.getId(), aboId);
+        } else if (aboZeile.path("price").path("unit_amount").asLong(-1) != Preis.zeitraumCent(grund, z)) {
+            String vor = "items[" + i++ + "]";
+            f.put(vor + "[id]", ZahlungBuchung.text(aboZeile.path("id")));
+            preisDaten(f, vor, PRODUKT_ABO, grund, z);
+        }
+
+        if (weitere > 0 && filialZeile != null) {
+            if (filialZeile.path("quantity").asInt(-1) != weitere
+                    || filialZeile.path("price").path("unit_amount").asLong(-1) != Preis.zeitraumCent(Preis.FILIALE_CENT, z)) {
+                String vor = "items[" + i++ + "]";
+                f.put(vor + "[id]", ZahlungBuchung.text(filialZeile.path("id")));
+                preisDaten(f, vor, PRODUKT_FILIALE, Preis.FILIALE_CENT, z);
+                f.put(vor + "[quantity]", Integer.toString(weitere));
+            }
+        } else if (weitere > 0) {
+            produkt(PRODUKT_FILIALE, "Stampit weitere Filiale");
+            String vor = "items[" + i++ + "]";
+            preisDaten(f, vor, PRODUKT_FILIALE, Preis.FILIALE_CENT, z);
+            f.put(vor + "[quantity]", Integer.toString(weitere));
+        } else if (filialZeile != null) {
+            String vor = "items[" + i++ + "]";
+            f.put(vor + "[id]", ZahlungBuchung.text(filialZeile.path("id")));
+            f.put(vor + "[deleted]", "true");
+        }
+
+        if (f.isEmpty()) return Abgleich.NICHTS;
+        if (!anteilig) f.put("proration_behavior", "none");
+        api.post("/v1/subscriptions/" + aboId, f);
+        return Abgleich.ANGEPASST;
+    }
+
+    /** Takt einer Abo-Zeile aus ihrem Preis bei Stripe; null = unbekannt. */
+    private static Preis.Zahlweise zahlweise(JsonNode zeile) {
+        if (zeile == null) return null;
+        JsonNode r = zeile.path("price").path("recurring");
+        String intervall = ZahlungBuchung.text(r.path("interval"));
+        int anzahl = r.path("interval_count").asInt(1);
+        if ("month".equals(intervall) && anzahl == 1) return Preis.Zahlweise.MONAT;
+        if ("year".equals(intervall) && anzahl == 1) return Preis.Zahlweise.JAHR;
+        if ("year".equals(intervall) && anzahl == 2) return Preis.Zahlweise.ZWEI_JAHRE;
+        return null;
     }
 
     // ── Meldungen von Stripe ────────────────────────────────────────────

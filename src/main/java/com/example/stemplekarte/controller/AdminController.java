@@ -233,6 +233,8 @@ public class AdminController {
             map.put("stripeCustomerId", shop.getStripeCustomerId());
             map.put("naechsteAbbuchung", shop.getStripePeriodeBis() != null ? shop.getStripePeriodeBis().toString() : null);
             map.put("zahlungGekuendigt", shop.isStripeKuendigung());
+            // Promo-Code aus dem Stripe-Dashboard, den der Laden eingegeben hat.
+            map.put("promoCode", shop.getStripePromoCode());
             map.put("zahlungGesperrtAb", shop.getZahlungGesperrtAb() != null ? shop.getZahlungGesperrtAb().toString() : null);
             map.put("sperrGrund", com.example.stemplekarte.service.TarifPruefung.sperrGrund(shop));
             return map;
@@ -676,7 +678,13 @@ public class AdminController {
 
     /**
      * Fester Monatspreis in Cent (netto) fuer diesen Laden; cent = null heisst:
-     * die Rechnung gilt wieder (49 Euro, Filialen extra).
+     * die Rechnung gilt wieder (49 Euro, Filialen extra). Der Preis gilt
+     * dauerhaft.
+     *
+     * Zahlt der Laden per Stripe, wird das laufende Abo zuerst umgestellt
+     * (ohne anteilige Verrechnung, ab der naechsten Abbuchung). Lehnt Stripe
+     * ab, bleibt der alte Preis auch hier stehen - sonst wuerde der Laden
+     * etwas anderes zahlen, als das Admin-Panel zeigt.
      */
     @PostMapping("/shops/{shopId}/preis")
     public ResponseEntity<Map<String, Object>> setPreis(@PathVariable String shopId, @RequestBody PreisRequest req) {
@@ -684,10 +692,24 @@ public class AdminController {
         if (shop == null) {
             return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
         }
+        Integer alt = shop.getFesterPreisCent();
         try {
             shop.setFesterPreisCent(req.cent());
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+        String hinweis = null;
+        if (zahlung != null && !java.util.Objects.equals(alt, req.cent())) {
+            try {
+                hinweis = zahlung.festpreisNachziehen(shop);
+            } catch (com.example.stemplekarte.service.StripeFehler e) {
+                shop.setFesterPreisCent(alt);
+                log.warn("[ADMIN] Preis nicht geaendert, Stripe lehnt ab: laden={} festCent={} fehler={}",
+                        shop.getId(), req.cent(), e.getMessage());
+                return ResponseEntity.status(502).body(Map.of("error",
+                        "Stripe hat die Änderung nicht angenommen, der Preis bleibt wie bisher. "
+                                + "Bitte später nochmal versuchen. (" + e.getMessage() + ")"));
+            }
         }
         shopRepo.save(shop);
         log.info("[ADMIN] Preis laden={} festCent={}", shop.getId(), req.cent());
@@ -697,6 +719,7 @@ public class AdminController {
         out.put("festerPreisCent", shop.getFesterPreisCent());
         out.put("preisCent", preis.cent());
         out.put("preisArt", preis.art().name());
+        if (hinweis != null) out.put("stripeHinweis", hinweis);
         return ResponseEntity.ok(out);
     }
 

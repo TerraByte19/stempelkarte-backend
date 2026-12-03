@@ -72,6 +72,8 @@ class ZahlungTest {
         final Map<String, JsonNode> antworten = new HashMap<>();
         boolean live = true;
         int kunden = 0;
+        /** POST an diese Pfade lehnt die Attrappe ab, wie Stripe mit einem Fehler. */
+        final java.util.Set<String> ablehnen = new java.util.HashSet<>();
 
         @Override public boolean bereit() { return true; }
         @Override public boolean live() { return live; }
@@ -87,6 +89,7 @@ class ZahlungTest {
         @Override
         public JsonNode post(String pfad, Map<String, String> felder) {
             aufrufe.add(new Aufruf("POST", pfad, new java.util.LinkedHashMap<>(felder)));
+            if (ablehnen.contains(pfad)) throw new StripeFehler(400, "parameter_invalid", "abgelehnt: " + pfad);
             return switch (pfad) {
                 case "/v1/customers" -> node("{\"id\":\"cus_" + (++kunden) + "\"}");
                 case "/v1/checkout/sessions" -> node("{\"url\":\"https://checkout.stripe.test/sitzung\"}");
@@ -143,6 +146,7 @@ class ZahlungTest {
     void vorher() {
         stripe.aufrufe.clear();
         stripe.antworten.clear();
+        stripe.ablehnen.clear();
         stripe.live = true;
         // Unsere zwei Produkte gibt es bei Stripe schon.
         stripe.antworten.put("/v1/products/stampit_abo", stripe.node("{\"id\":\"stampit_abo\"}"));
@@ -255,6 +259,8 @@ class ZahlungTest {
                 .containsEntry("subscription_data[metadata][shopId]", s.getId())
                 .containsEntry("subscription_data[metadata][zahlweise]", "MONAT")
                 .containsEntry("subscription_data[trial_end]", Long.toString(testende.getEpochSecond()))
+                // Promo-Codes aus dem Stripe-Dashboard kann der Laden auf der Bezahlseite eingeben.
+                .containsEntry("allow_promotion_codes", "true")
                 // Eigene Rueckkehr-Seite ohne Login-Pflicht (iPhone: Stripe oeffnet ausserhalb der PWA).
                 .containsEntry("success_url", "https://app.test.invalid/zahlung/fertig?ergebnis=ok")
                 .containsEntry("cancel_url", "https://app.test.invalid/zahlung/fertig?ergebnis=abbruch");
@@ -355,7 +361,7 @@ class ZahlungTest {
     }
 
     @Test
-    void checkout_nichtFuerKetten_festePreise_undLaufendeAbos() {
+    void checkout_nichtFuerKetten_festenPreisNull_undLaufendeAbos() {
         Shop anfrage = laden();
         anfrage.setMaxOrte(2);
         shops.save(anfrage);
@@ -363,11 +369,17 @@ class ZahlungTest {
         assertThatThrownBy(() -> zahlung.checkout(anfrage, Preis.Zahlweise.MONAT, JETZT))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
 
-        Shop fest = laden();
-        fest.setFesterPreisCent(3000);
-        shops.save(fest);
-        assertThat(zahlung.moeglich(fest)).isFalse();
-        assertThatThrownBy(() -> zahlung.checkout(fest, Preis.Zahlweise.MONAT, JETZT))
+        Shop kette = laden();
+        kette.setTarif(com.example.stemplekarte.model.Tarif.KETTE);
+        shops.save(kette);
+        assertThat(zahlung.moeglich(kette)).isFalse();
+
+        // Fester Preis 0 Euro: nichts zu zahlen, also auch nichts einzurichten.
+        Shop gratis = laden();
+        gratis.setFesterPreisCent(0);
+        shops.save(gratis);
+        assertThat(zahlung.moeglich(gratis)).isFalse();
+        assertThatThrownBy(() -> zahlung.checkout(gratis, Preis.Zahlweise.MONAT, JETZT))
                 .isInstanceOf(ResponseStatusException.class);
 
         Shop laeuft = eingerichtet(nr("sub"), nr("cus"), "active");
@@ -1439,7 +1451,11 @@ class ZahlungTest {
     @Test
     void filialen_neueFiliale_kommtAlsZeileInsAbo() {
         String aboId = nr("sub");
-        Shop s = eingerichtet(aboId, nr("cus"), "active");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        aboMitZeilen(aboId, kunde, s, "active", "{\"id\":\"si_abo\",\"quantity\":1,"
+                + "\"price\":{\"product\":\"stampit_abo\",\"unit_amount\":4900,"
+                + "\"recurring\":{\"interval\":\"month\",\"interval_count\":1}}}");
         s.setMaxOrte(1);
         shops.save(s);
         stripe.aufrufe.clear();
@@ -1447,12 +1463,16 @@ class ZahlungTest {
         String hinweis = zahlung.filialenNachziehen(frisch(s));
 
         assertThat(hinweis).contains("angepasst");
-        assertThat(stripe.letzter("POST", "/v1/subscription_items").felder())
-                .containsEntry("subscription", aboId)
-                .containsEntry("price_data[product]", "stampit_filiale")
-                .containsEntry("price_data[unit_amount]", "2900")
-                .containsEntry("price_data[recurring][interval]", "month")
-                .containsEntry("quantity", "1");
+        Map<String, String> f = stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder();
+        assertThat(f).containsEntry("items[0][price_data][product]", "stampit_filiale")
+                .containsEntry("items[0][price_data][unit_amount]", "2900")
+                .containsEntry("items[0][price_data][recurring][interval]", "month")
+                .containsEntry("items[0][quantity]", "1")
+                .doesNotContainKey("items[0][id]")
+                // Filialen: Stripe verrechnet den Unterschied anteilig (wie bisher).
+                .doesNotContainKey("proration_behavior");
+        // Die Zeile "Stampit" stimmt schon und bleibt unberuehrt.
+        assertThat(f).doesNotContainValue("si_abo");
     }
 
     @Test
@@ -1462,14 +1482,16 @@ class ZahlungTest {
         Shop s = eingerichtet(aboId, kunde, "active");
         stripe.antworten.put("/v1/subscriptions/" + aboId, stripe.node("{\"id\":\"" + aboId + "\","
                 + "\"customer\":\"" + kunde + "\",\"status\":\"active\",\"items\":{\"data\":["
-                + "{\"id\":\"si_abo\",\"price\":{\"product\":\"stampit_abo\"}},"
-                + "{\"id\":\"si_filiale\",\"price\":{\"product\":\"stampit_filiale\"}}]}}"));
+                + "{\"id\":\"si_abo\",\"price\":{\"product\":\"stampit_abo\",\"unit_amount\":4900}},"
+                + "{\"id\":\"si_filiale\",\"quantity\":1,\"price\":{\"product\":\"stampit_filiale\",\"unit_amount\":2900}}]}}"));
         stripe.aufrufe.clear();
 
         zahlung.filialenNachziehen(frisch(s));
 
-        assertThat(stripe.letzter("DELETE", "/v1/subscription_items/si_filiale")).isNotNull();
-        assertThat(stripe.letzter("DELETE", "/v1/subscription_items/si_abo")).isNull();
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
+                .containsEntry("items[0][id]", "si_filiale")
+                .containsEntry("items[0][deleted]", "true")
+                .hasSize(2);
     }
 
     @Test
@@ -1484,5 +1506,357 @@ class ZahlungTest {
         Shop ohne = laden();
         ohne.setMaxOrte(1);
         assertThat(zahlung.filialenNachziehen(ohne)).isNull();
+    }
+
+    // ── Fester Preis ────────────────────────────────────────────────────
+
+    /** Abo bei der Attrappe mit diesen Zeilen (JSON-Objekte, durch Komma getrennt). */
+    private void aboMitZeilen(String aboId, String kunde, Shop shop, String status, String zeilen) {
+        aboMitZeilen(aboId, kunde, shop, status, zeilen, "");
+    }
+
+    private void aboMitZeilen(String aboId, String kunde, Shop shop, String status, String zeilen, String mehr) {
+        stripe.antworten.put("/v1/subscriptions/" + aboId, stripe.node("{"
+                + "\"id\":\"" + aboId + "\",\"customer\":\"" + kunde + "\",\"status\":\"" + status + "\","
+                + "\"metadata\":{\"shopId\":\"" + shop.getId() + "\",\"zahlweise\":\"MONAT\"},"
+                + "\"current_period_end\":" + JETZT.plus(Duration.ofDays(30)).getEpochSecond() + ","
+                + "\"cancel_at_period_end\":false" + mehr + ",\"items\":{\"data\":[" + zeilen + "]}}"));
+    }
+
+    private static String zeile(String id, String produkt, int cent, String intervall, int anzahl, int menge) {
+        return "{\"id\":\"" + id + "\",\"quantity\":" + menge + ",\"price\":{\"product\":\"" + produkt + "\","
+                + "\"unit_amount\":" + cent + ",\"recurring\":{\"interval\":\"" + intervall + "\","
+                + "\"interval_count\":" + anzahl + "}}}";
+    }
+
+    @Test
+    void festerPreis_kannSelbstZahlen_eineZeile_ohneFilialen() {
+        Shop s = laden();
+        s.setFesterPreisCent(3900);
+        s.setMaxOrte(1); // der feste Preis deckt die Filiale mit ab
+        shops.save(s);
+        assertThat(zahlung.moeglich(s)).isTrue();
+
+        zahlung.checkout(s, Preis.Zahlweise.MONAT, JETZT);
+        Map<String, String> f = stripe.letzter("POST", "/v1/checkout/sessions").felder();
+        assertThat(f).containsEntry("line_items[0][price_data][product]", "stampit_abo")
+                .containsEntry("line_items[0][price_data][unit_amount]", "3900")
+                .containsEntry("line_items[0][price_data][recurring][interval]", "month")
+                .containsEntry("line_items[0][quantity]", "1")
+                .containsEntry("allow_promotion_codes", "true")
+                .doesNotContainKey("line_items[1][quantity]");
+    }
+
+    @Test
+    void festerPreis_jaehrlichUndZweiJahre_wieDerListenpreisAbgerundet() {
+        Shop s = laden();
+        s.setFesterPreisCent(3900);
+        shops.save(s);
+        // 39 Euro * 11/12 = 35,75 -> 35 Euro im Monat, 420 Euro im Jahr.
+        zahlung.checkout(s, Preis.Zahlweise.JAHR, JETZT);
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("line_items[0][price_data][unit_amount]", "42000")
+                .containsEntry("line_items[0][price_data][recurring][interval]", "year")
+                .containsEntry("line_items[0][price_data][recurring][interval_count]", "1");
+        // 39 Euro * 21/24 = 34,125 -> 34 Euro im Monat, 816 Euro fuer zwei Jahre.
+        zahlung.checkout(s, Preis.Zahlweise.ZWEI_JAHRE, JETZT);
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("line_items[0][price_data][unit_amount]", "81600")
+                .containsEntry("line_items[0][price_data][recurring][interval_count]", "2");
+    }
+
+    @Test
+    void festerPreis_gesetzt_laufendesAbo_neuerPreisAbNaechsterAbbuchung_filialZeileFaelltWeg() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        s.setMaxOrte(1);
+        shops.save(s);
+        aboMitZeilen(aboId, kunde, s, "active",
+                zeile("si_abo", "stampit_abo", 4900, "month", 1, 1) + ","
+                        + zeile("si_fil", "stampit_filiale", 2900, "month", 1, 1));
+        stripe.aufrufe.clear();
+
+        Shop neu = frisch(s);
+        neu.setFesterPreisCent(3900);
+        String hinweis = zahlung.festpreisNachziehen(neu);
+
+        assertThat(hinweis).contains("ab der nächsten Abbuchung");
+        Map<String, String> f = stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder();
+        assertThat(f).containsEntry("items[0][id]", "si_abo")
+                .containsEntry("items[0][price_data][product]", "stampit_abo")
+                .containsEntry("items[0][price_data][unit_amount]", "3900")
+                .containsEntry("items[0][price_data][currency]", "eur")
+                .containsEntry("items[0][price_data][recurring][interval]", "month")
+                .containsEntry("items[1][id]", "si_fil")
+                .containsEntry("items[1][deleted]", "true")
+                .containsEntry("proration_behavior", "none");
+        // Ein einziger Aufruf: nie ein halb umgestelltes Abo.
+        assertThat(stripe.aufrufe.stream().filter(a -> a.methode().equals("POST") || a.methode().equals("DELETE")))
+                .hasSize(1);
+    }
+
+    @Test
+    void festerPreis_entfernt_zurueckAufListenpreis_mitFiliale_imTaktDesAbos() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        s.setMaxOrte(1);
+        s.setFesterPreisCent(3900);
+        shops.save(s);
+        // Jaehrlich mit festem Preis: 420 Euro im Jahr.
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 42000, "year", 1, 1));
+        stripe.aufrufe.clear();
+
+        Shop neu = frisch(s);
+        neu.setFesterPreisCent(null);
+        String hinweis = zahlung.festpreisNachziehen(neu);
+
+        assertThat(hinweis).contains("ab der nächsten Abbuchung");
+        Map<String, String> f = stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder();
+        assertThat(f).containsEntry("items[0][id]", "si_abo")
+                .containsEntry("items[0][price_data][unit_amount]", "52800")
+                .containsEntry("items[0][price_data][recurring][interval]", "year")
+                .doesNotContainKey("items[1][id]")
+                .containsEntry("items[1][price_data][product]", "stampit_filiale")
+                .containsEntry("items[1][price_data][unit_amount]", "31200")
+                .containsEntry("items[1][quantity]", "1")
+                .containsEntry("proration_behavior", "none");
+    }
+
+    @Test
+    void festerPreis_ohneLaufendesAbo_gleicherPreis_oderKette_keineAenderungBeiStripe() {
+        // Ohne Abo: nichts bei Stripe.
+        Shop ohne = laden();
+        ohne.setFesterPreisCent(3900);
+        assertThat(zahlung.festpreisNachziehen(ohne)).isNull();
+        assertThat(stripe.aufrufe).isEmpty();
+
+        // Abo hat schon den Preis: nichts zu tun.
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 3900, "month", 1, 1));
+        stripe.aufrufe.clear();
+        Shop gleich = frisch(s);
+        gleich.setFesterPreisCent(3900);
+        assertThat(zahlung.festpreisNachziehen(gleich)).isNull();
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId)).isNull();
+
+        // Kette ohne festen Preis = auf Anfrage: nur ein Hinweis, kein Aufruf.
+        Shop kette = frisch(s);
+        kette.setTarif(com.example.stemplekarte.model.Tarif.KETTE);
+        kette.setFesterPreisCent(null);
+        stripe.aufrufe.clear();
+        assertThat(zahlung.festpreisNachziehen(kette)).contains("von Hand");
+        assertThat(stripe.aufrufe).isEmpty();
+    }
+
+    @Test
+    void festerPreis_unvollstaendigesAbo_nurHinweis() {
+        Shop s = laden();
+        String kunde = nr("cus");
+        String aboId = abo(nr("sub"), kunde, s, "incomplete", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", aboId);
+        stripe.aufrufe.clear();
+        Shop neu = frisch(s);
+        neu.setFesterPreisCent(3900);
+        assertThat(zahlung.festpreisNachziehen(neu)).contains("von Hand");
+        assertThat(stripe.aufrufe).isEmpty();
+    }
+
+    @Test
+    void festerPreis_imTestmonat_trialing_wirdAuchUmgestellt() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "trialing");
+        aboMitZeilen(aboId, kunde, s, "trialing", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1));
+        Shop neu = frisch(s);
+        neu.setFesterPreisCent(2900);
+        assertThat(zahlung.festpreisNachziehen(neu)).contains("ab der nächsten Abbuchung");
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
+                .containsEntry("items[0][price_data][unit_amount]", "2900")
+                .containsEntry("proration_behavior", "none");
+    }
+
+    @Test
+    void admin_festerPreis_stelltAboUm_undSagtAbWann() throws Exception {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1));
+
+        mockMvc.perform(post("/api/admin/shops/" + s.getId() + "/preis")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("admin").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"cent\":3900}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.festerPreisCent").value(3900))
+                .andExpect(jsonPath("$.preisArt").value("FEST"))
+                .andExpect(jsonPath("$.stripeHinweis").value(ZahlungService.AB_NAECHSTER_ABBUCHUNG));
+
+        assertThat(frisch(s).getFesterPreisCent()).isEqualTo(3900);
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
+                .containsEntry("items[0][price_data][unit_amount]", "3900");
+    }
+
+    @Test
+    void admin_festerPreis_stripeLehntAb_preisBleibtWieBisher() throws Exception {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        s.setFesterPreisCent(4500);
+        shops.save(s);
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 4500, "month", 1, 1));
+        stripe.ablehnen.add("/v1/subscriptions/" + aboId);
+
+        mockMvc.perform(post("/api/admin/shops/" + s.getId() + "/preis")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("admin").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"cent\":3900}"))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("bleibt wie bisher")));
+
+        assertThat(frisch(s).getFesterPreisCent()).isEqualTo(4500);
+    }
+
+    @Test
+    void admin_festerPreis_ohneZahlung_wieBisher_ohneHinweis() throws Exception {
+        Shop s = laden();
+        mockMvc.perform(post("/api/admin/shops/" + s.getId() + "/preis")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("admin").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"cent\":3900}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stripeHinweis").doesNotExist());
+        assertThat(frisch(s).getFesterPreisCent()).isEqualTo(3900);
+        assertThat(stripe.aufrufe).isEmpty();
+    }
+
+    @Test
+    void filialen_beiFestemPreis_bleibtDasAboWieEsIst() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        s.setFesterPreisCent(3900);
+        s.setMaxOrte(1);
+        shops.save(s);
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 3900, "month", 1, 1));
+        stripe.aufrufe.clear();
+        assertThat(zahlung.filialenNachziehen(frisch(s))).isNull();
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId)).isNull();
+    }
+
+    // ── Promo-Codes ─────────────────────────────────────────────────────
+
+    @Test
+    void promo_alteApi_rabattObjekt_codeTextWirdGeholt() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = laden();
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        aboMitZeilen(aboId, kunde, s, "active", "", ",\"discount\":{\"id\":\"di_1\","
+                + "\"promotion_code\":\"promo_1\",\"coupon\":{\"id\":\"c_1\",\"name\":\"Herbst\"}},"
+                + "\"discounts\":[\"di_1\"]");
+        stripe.antworten.put("/v1/promotion_codes/promo_1", stripe.node("{\"id\":\"promo_1\",\"code\":\"HERBST20\"}"));
+
+        meldeAbo("customer.subscription.created", aboId);
+
+        Shop danach = frisch(s);
+        assertThat(danach.getStripePromoId()).isEqualTo("promo_1");
+        assertThat(danach.getStripePromoCode()).isEqualTo("HERBST20");
+
+        // Naechste Meldung zum selben Code: kein neuer Abruf bei Stripe.
+        stripe.aufrufe.clear();
+        meldeAbo("customer.subscription.updated", aboId);
+        assertThat(stripe.letzter("GET", "/v1/promotion_codes/promo_1")).isNull();
+        assertThat(frisch(s).getStripePromoCode()).isEqualTo("HERBST20");
+
+        // Rabatt entfernt: Feld wird leer.
+        aboMitZeilen(aboId, kunde, s, "active", "", ",\"discount\":null,\"discounts\":[]");
+        meldeAbo("customer.subscription.updated", aboId);
+        assertThat(frisch(s).getStripePromoId()).isNull();
+        assertThat(frisch(s).getStripePromoCode()).isNull();
+    }
+
+    @Test
+    void promo_neueApi_nurKennungen_aboWirdMitExpandNachgeladen() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = laden();
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        aboMitZeilen(aboId, kunde, s, "active", "", ",\"discounts\":[\"di_2\"]");
+        stripe.antworten.put("/v1/subscriptions/" + aboId + "?expand[]=discounts", stripe.node("{\"id\":\"" + aboId + "\","
+                + "\"discounts\":[{\"id\":\"di_2\",\"promotion_code\":{\"id\":\"promo_2\",\"code\":\"WINTER\"},"
+                + "\"source\":{\"coupon\":\"c_2\",\"type\":\"coupon\"}}]}"));
+
+        meldeAbo("customer.subscription.created", aboId);
+
+        assertThat(frisch(s).getStripePromoId()).isEqualTo("promo_2");
+        assertThat(frisch(s).getStripePromoCode()).isEqualTo("WINTER");
+    }
+
+    @Test
+    void promo_gutscheinOhneCode_zeigtDenNamen() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = laden();
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        aboMitZeilen(aboId, kunde, s, "active", "", ",\"discounts\":[{\"id\":\"di_3\",\"promotion_code\":null,"
+                + "\"source\":{\"coupon\":{\"id\":\"c_3\",\"name\":\"Treue\"},\"type\":\"coupon\"}}]");
+
+        meldeAbo("customer.subscription.created", aboId);
+
+        assertThat(frisch(s).getStripePromoId()).isEqualTo("c_3");
+        assertThat(frisch(s).getStripePromoCode()).isEqualTo("Treue");
+    }
+
+    @Test
+    void promo_fehlerBeimNachladen_kipptDieBuchungNicht() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = laden();
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        // Promo-Code bei Stripe nicht abrufbar (Attrappe: 404), Expand ebenso.
+        aboMitZeilen(aboId, kunde, s, "active", "", ",\"discount\":{\"id\":\"di_4\",\"promotion_code\":\"promo_4\"}");
+        rechnung("in_promo", aboId, 4900, JETZT.plus(Duration.ofDays(30)));
+
+        meldeAbo("customer.subscription.created", aboId);
+        meldeRechnung("invoice.paid", "in_promo", JETZT);
+
+        Shop danach = frisch(s);
+        assertThat(danach.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
+        assertThat(danach.getPaidUntil()).isNotNull();
+        // Ohne Text steht wenigstens die Kennung da.
+        assertThat(danach.getStripePromoId()).isEqualTo("promo_4");
+        assertThat(danach.getStripePromoCode()).isEqualTo("promo_4");
+
+        // Nur Kennungen, Nachladen scheitert: Buchung laeuft trotzdem, Stand bleibt.
+        aboMitZeilen(aboId, kunde, s, "past_due", "", ",\"discounts\":[\"di_5\"]");
+        meldeAbo("customer.subscription.updated", aboId);
+        assertThat(frisch(s).getStripeStatus()).isEqualTo("past_due");
+        assertThat(frisch(s).getStripePromoId()).isEqualTo("promo_4");
+    }
+
+    @Test
+    void admin_ladenListe_zeigtDenPromoCode() throws Exception {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = laden();
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        aboMitZeilen(aboId, kunde, s, "active", "", ",\"discount\":{\"id\":\"di_6\","
+                + "\"promotion_code\":{\"id\":\"promo_6\",\"code\":\"START10\"}}");
+        meldeAbo("customer.subscription.created", aboId);
+
+        mockMvc.perform(get("/api/admin/shops")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '" + s.getId() + "')].promoCode").value("START10"));
     }
 }

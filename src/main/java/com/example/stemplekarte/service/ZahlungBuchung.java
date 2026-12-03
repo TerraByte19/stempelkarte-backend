@@ -319,6 +319,7 @@ public class ZahlungBuchung {
         boolean liefSchon = statusAlt != null && (LAEUFT.contains(statusAlt) || OFFEN.contains(statusAlt));
 
         shop.setStripeAbo(aboId, status, zahlweise(abo), periodeBis(abo), kuendigung(abo));
+        promo(shop, abo);
 
         if (LAEUFT.contains(status)) {
             // Erst mit der ersten Abbuchung endet die Testphase. Solange das
@@ -368,6 +369,102 @@ public class ZahlungBuchung {
             }
         }
         return true;
+    }
+
+    // ── Rabatt / Promo-Code ─────────────────────────────────────────────
+
+    /**
+     * Rabatt des Abos an den Laden schreiben (nur zur Anzeige im Admin).
+     * Wirft nie: ein Fehler hier darf die Buchung nicht kippen, dann bleibt
+     * der alte Stand stehen.
+     *
+     * Bis API-Version 2025-03-31 steht der Rabatt als Objekt unter discount,
+     * danach nur noch unter discounts - je nach Version als Objekte oder nur
+     * als Kennungen. Dann wird das Abo mit expand[]=discounts nachgeladen.
+     * Ohne Promo-Code (Gutschein direkt im Dashboard angehaengt) steht der
+     * Name des Gutscheins da.
+     */
+    private void promo(Shop shop, JsonNode abo) {
+        try {
+            List<JsonNode> rabatte = rabatte(abo);
+            if (rabatte.isEmpty() && hatRabattKennungen(abo)) {
+                String aboId = text(abo.path("id"));
+                // Die Kennung geht in die Adresse: nur, was wie eine Kennung von Stripe aussieht.
+                if (aboId == null || !aboId.matches("[A-Za-z0-9_]+")) return;
+                rabatte = rabatte(api.get("/v1/subscriptions/" + aboId + "?expand[]=discounts"));
+            }
+            JsonNode rabatt = rabatte.stream()
+                    .filter(r -> kennung(r.path("promotion_code")) != null)
+                    .findFirst().orElse(rabatte.isEmpty() ? null : rabatte.get(0));
+            if (rabatt == null) {
+                if (shop.getStripePromoId() != null || shop.getStripePromoCode() != null) {
+                    log.info("[ZAHLUNG] Rabatt entfernt: laden={} warCode={}", shop.getId(), shop.getStripePromoCode());
+                    shop.setStripePromo(null, null);
+                }
+                return;
+            }
+            String promoId = kennung(rabatt.path("promotion_code"));
+            String id;
+            String code;
+            if (promoId != null) {
+                id = promoId;
+                code = text(rabatt.path("promotion_code").path("code"));
+                if (code == null && promoId.equals(shop.getStripePromoId()) && shop.getStripePromoCode() != null
+                        && !promoId.equals(shop.getStripePromoCode())) {
+                    code = shop.getStripePromoCode();
+                }
+                if (code == null) code = promoCodeText(promoId);
+            } else {
+                JsonNode gutschein = rabatt.path("coupon");
+                if (gutschein.isMissingNode() || gutschein.isNull()) gutschein = rabatt.path("source").path("coupon");
+                id = kennung(gutschein);
+                code = text(gutschein.path("name"));
+                if (code == null) code = id;
+            }
+            if (id == null) return;
+            if (code != null && code.length() > 100) code = code.substring(0, 100);
+            if (!id.equals(shop.getStripePromoId()) || !java.util.Objects.equals(code, shop.getStripePromoCode())) {
+                shop.setStripePromo(id, code);
+                log.info("[ZAHLUNG] Rabatt am Abo: laden={} id={} code={}", shop.getId(), id, code);
+            }
+        } catch (RuntimeException e) {
+            log.warn("[ZAHLUNG] Rabatt nicht gelesen, Buchung laeuft weiter: laden={} fehler={}",
+                    shop.getId(), e.getMessage());
+        }
+    }
+
+    /** Rabatte als Objekte, aus discount (alt) und discounts (neu), ohne Doppelte. */
+    static List<JsonNode> rabatte(JsonNode abo) {
+        List<JsonNode> out = new ArrayList<>();
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        List<JsonNode> kandidaten = new ArrayList<>();
+        kandidaten.add(abo.path("discount"));
+        abo.path("discounts").forEach(kandidaten::add);
+        for (JsonNode r : kandidaten) {
+            if (!r.isObject()) continue;
+            String id = text(r.path("id"));
+            if (id == null || ids.add(id)) out.add(r);
+        }
+        return out;
+    }
+
+    private static boolean hatRabattKennungen(JsonNode abo) {
+        for (JsonNode r : abo.path("discounts")) {
+            if (r.isTextual() && !r.asText().isBlank()) return true;
+        }
+        return false;
+    }
+
+    /** Text des Promo-Codes, wie der Laden ihn eingetippt hat; die Kennung, wenn Stripe ihn nicht liefert. */
+    private String promoCodeText(String promoId) {
+        if (!promoId.matches("[A-Za-z0-9_]+")) return null;
+        try {
+            String code = text(api.get("/v1/promotion_codes/" + promoId).path("code"));
+            return code != null ? code : promoId;
+        } catch (RuntimeException e) {
+            log.warn("[ZAHLUNG] Promo-Code {} nicht geladen: {}", promoId, e.getMessage());
+            return promoId;
+        }
     }
 
     private void fristSetzen(Shop shop, Instant jetzt, List<Nachricht> out) {

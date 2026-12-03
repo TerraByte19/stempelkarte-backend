@@ -310,6 +310,15 @@ public class Shop {
     @Column(name = "stripe_kuendigung")
     private Boolean stripeKuendigung;
 
+    // Rabatt auf dem Abo bei Stripe (Promo-Code, im Stripe-Dashboard angelegt,
+    // vom Laden auf der Bezahlseite eingegeben). Kennung und Text, wie der
+    // Laden ihn eingetippt hat. Null = kein Rabatt. Nur zur Anzeige im Admin.
+    @Column(name = "stripe_promo_id", length = 64)
+    private String stripePromoId;
+
+    @Column(name = "stripe_promo_code", length = 100)
+    private String stripePromoCode;
+
     // Ab hier sind Scanner und Nachrichten gesperrt, weil eine Abbuchung
     // fehlgeschlagen ist oder das Abo beendet wurde. Null = keine Frist.
     @Column(name = "zahlung_gesperrt_ab")
@@ -826,6 +835,16 @@ public class Shop {
         if (zahlweise != null) this.zahlweise = zahlweise;
         this.stripePeriodeBis = periodeBis;
         this.stripeKuendigung = kuendigung ? Boolean.TRUE : null;
+        this.updatedAt = Instant.now();
+    }
+
+    public String getStripePromoId() { return stripePromoId; }
+    public String getStripePromoCode() { return stripePromoCode; }
+
+    /** Rabatt auf dem Abo, wie Stripe ihn meldet (ZahlungBuchung). Null, null = keiner. */
+    public void setStripePromo(String id, String code) {
+        this.stripePromoId = id;
+        this.stripePromoCode = code;
         this.updatedAt = Instant.now();
     }
 

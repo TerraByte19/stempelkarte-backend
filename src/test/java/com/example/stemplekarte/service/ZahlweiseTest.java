@@ -56,10 +56,21 @@ class ZahlweiseTest {
     }
 
     @Test
-    void stand_ohneListenpreis_hatKeineZahlweisen() {
+    void stand_festerPreis_alleDreiZahlweisen_ohneFilialen() {
         Shop fest = Shop.create("z3@test.invalid", "hash", "Laden", 3);
-        fest.setFesterPreisCent(3000);
-        assertThat(TarifPruefung.stand(fest, 0, 0).zahlweisen()).isEmpty();
+        fest.setFesterPreisCent(3900);
+        fest.setMaxOrte(1); // der feste Preis deckt die Filiale ab
+        var liste = TarifPruefung.stand(fest, 0, 0).zahlweisen();
+        assertThat(liste).extracting(TarifPruefung.ZahlweisePreis::id).containsExactly("MONAT", "JAHR", "ZWEI_JAHRE");
+        assertThat(liste).extracting(TarifPruefung.ZahlweisePreis::monatCent).containsExactly(3900, 3500, 3400);
+        assertThat(liste).extracting(TarifPruefung.ZahlweisePreis::zeitraumCent).containsExactly(3900, 42_000, 81_600);
+    }
+
+    @Test
+    void stand_ohneZuZahlendenPreis_hatKeineZahlweisen() {
+        Shop gratis = Shop.create("z5@test.invalid", "hash", "Laden", 3);
+        gratis.setFesterPreisCent(0);
+        assertThat(TarifPruefung.stand(gratis, 0, 0).zahlweisen()).isEmpty();
 
         Shop anfrage = Shop.create("z4@test.invalid", "hash", "Laden", 3);
         anfrage.setMaxOrte(2);
