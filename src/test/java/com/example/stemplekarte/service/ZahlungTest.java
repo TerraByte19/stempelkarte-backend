@@ -104,8 +104,24 @@ class ZahlungTest {
                 case "/v1/customers" -> node("{\"id\":\"cus_" + (++kunden) + "\"}");
                 case "/v1/checkout/sessions" -> node("{\"url\":\"https://checkout.stripe.test/sitzung\"}");
                 case "/v1/billing_portal/sessions" -> node("{\"url\":\"https://portal.stripe.test/sitzung\"}");
+                case "/v1/invoiceitems" -> node("{\"id\":\"ii_" + (++posten) + "\"}");
+                case "/v1/tax_rates" -> node("{\"id\":\"txr_ohne_ust\"}");
                 default -> node("{\"id\":\"" + felder.getOrDefault("id", "x") + "\"}");
             };
+        }
+
+        /** Idempotency-Keys, wie Stripe sie bekam; gleicher Schluessel = gleiche Antwort, nichts Neues. */
+        final List<String> schluessel = new ArrayList<>();
+        final Map<String, JsonNode> schonAusgefuehrt = new HashMap<>();
+        int posten = 0;
+
+        @Override
+        public JsonNode post(String pfad, Map<String, String> felder, String idempotenz) {
+            schluessel.add(idempotenz);
+            if (idempotenz != null && schonAusgefuehrt.containsKey(idempotenz)) return schonAusgefuehrt.get(idempotenz);
+            JsonNode a = post(pfad, felder);
+            if (idempotenz != null) schonAusgefuehrt.put(idempotenz, a);
+            return a;
         }
 
         @Override
@@ -150,6 +166,7 @@ class ZahlungTest {
     @Autowired private BetreiberHinweisService hinweise;
     @Autowired private ZahlungsmittelAbgleich zahlungsmittel;
     @Autowired private com.example.stemplekarte.repository.BetreiberHinweisRepository hinweisListe;
+    @Autowired private com.example.stemplekarte.repository.StripeGebuehrRepository gebuehren;
 
     private int zaehler = 0;
 
@@ -161,6 +178,8 @@ class ZahlungTest {
         stripe.ablehnenMit = null;
         stripe.beimPost = null;
         stripe.fehlerBeimGet.clear();
+        stripe.schluessel.clear();
+        stripe.schonAusgefuehrt.clear();
         stripe.live = true;
         // Unsere zwei Produkte gibt es bei Stripe schon.
         stripe.antworten.put("/v1/products/stampit_abo", stripe.node("{\"id\":\"stampit_abo\"}"));
@@ -2945,5 +2964,256 @@ class ZahlungTest {
 
         assertThat(stripe.aufrufe).noneMatch(a -> a.methode().equals("POST"));
         assertThat(stripe.aufrufe).noneMatch(a -> a.pfad().startsWith("/v1/mandates/"));
+    }
+
+    // ── Ruecklastschrift-Gebuehr weitergeben ────────────────────────────
+    // Inhaber 04.12.2026: Stripe berechnet uns 3,50 EUR fuer eine geplatzte
+    // und 15 EUR fuer eine zurueckgeholte SEPA-Lastschrift. Das kommt als
+    // eigener Posten (ohne USt) auf die naechste Rechnung des Ladens - nur
+    // bei SEPA, nur bei echter Abbuchung, je Anlass genau einmal.
+
+    /** Abbuchung bei der Attrappe mit Zahlart und Status. */
+    private void abbuchungMitArt(String chargeId, String kunde, String art, String status) {
+        stripe.antworten.put("/v1/charges/" + chargeId, stripe.node("{\"id\":\"" + chargeId + "\","
+                + "\"customer\":\"" + kunde + "\",\"status\":\"" + status + "\",\"created\":"
+                + JETZT.getEpochSecond() + ",\"payment_method_details\":{\"type\":\"" + art + "\"},"
+                + "\"disputed\":false,\"refunded\":false}"));
+    }
+
+    /** Fehlgeschlagene Rechnung ueber betrag Cent mit dieser Abbuchung. */
+    private String geplatzteRechnung(String aboId, String chargeId, long betrag) {
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 0, JETZT.plus(Duration.ofDays(30)), "open");
+        com.fasterxml.jackson.databind.node.ObjectNode r =
+                (com.fasterxml.jackson.databind.node.ObjectNode) stripe.antworten.get("/v1/invoices/" + rechnungId);
+        r.put("amount_due", betrag);
+        if (chargeId != null) r.put("charge", chargeId);
+        return rechnungId;
+    }
+
+    private List<Attrappe.Aufruf> posten() {
+        return stripe.aufrufe.stream().filter(a -> a.methode().equals("POST") && a.pfad().equals("/v1/invoiceitems")).toList();
+    }
+
+    @Test
+    void gebuehr_sepaGeplatzt_postenAufDerNaechstenRechnung_jeAbbuchungEinmal() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "failed");
+        String rechnungId = geplatzteRechnung(aboId, ch, 4900);
+        String ereignis = nr("evt");
+        String text = stripe.antworten.get("/v1/invoices/" + rechnungId).toString();
+
+        melde(ereignis, "invoice.payment_failed", text, JETZT);
+
+        assertThat(posten()).hasSize(1);
+        assertThat(posten().get(0).felder()).containsEntry("customer", kunde)
+                .containsEntry("amount", "350").containsEntry("currency", "eur")
+                .containsEntry("metadata[shopId]", s.getId())
+                .containsEntry("metadata[stampit_gebuehr]", "FEHL-" + ch)
+                .doesNotContainKey("tax_rates[0]");
+        assertThat(posten().get(0).felder().get("description")).contains("Rücklastschrift-Gebühr").contains("01.12.2026");
+        assertThat(stripe.schluessel).contains("stampit-FEHL-" + ch);
+        assertThat(gebuehren.findById("FEHL-" + ch)).get()
+                .satisfies(g -> assertThat(g.getCent()).isEqualTo(350))
+                .satisfies(g -> assertThat(g.getShopId()).isEqualTo(s.getId()));
+        assertThat(gespeichert(s, "GEBUEHR")).isTrue();
+        assertThat(hinweisListe.findAll().stream().filter(h -> "GEBUEHR".equals(h.getArt()) && s.getId().equals(h.getShopId()))
+                .findFirst().orElseThrow().getText()).contains("3,50 €").contains("ohne Umsatzsteuer");
+
+        // Dieselbe Meldung nochmal und dieselbe Abbuchung unter neuer Meldung: keine zweite Gebuehr.
+        melde(ereignis, "invoice.payment_failed", text, JETZT);
+        meldeRechnung("invoice.payment_failed", rechnungId, JETZT.plusSeconds(60));
+        assertThat(posten()).hasSize(1);
+
+        // Stripe versucht es erneut, die neue Abbuchung platzt wieder: neue Gebuehr bei Stripe, neue bei uns.
+        String ch2 = nr("ch");
+        abbuchungMitArt(ch2, kunde, "sepa_debit", "failed");
+        rechnungsFeld(rechnungId, "charge", ch2);
+        meldeRechnung("invoice.payment_failed", rechnungId, JETZT.plus(Duration.ofDays(3)));
+        assertThat(posten()).hasSize(2);
+        assertThat(posten().get(1).felder()).containsEntry("metadata[stampit_gebuehr]", "FEHL-" + ch2);
+    }
+
+    @Test
+    void gebuehr_nichtBeiKarte_nichtOhneAbbuchung_nichtBeiNullEuro_nichtWennNichtGeplatzt() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+
+        String karte = nr("ch");
+        abbuchungMitArt(karte, kunde, "card", "failed");
+        meldeRechnung("invoice.payment_failed", geplatzteRechnung(aboId, karte, 4900), JETZT);
+
+        meldeRechnung("invoice.payment_failed", geplatzteRechnung(aboId, null, 4900), JETZT);
+
+        String null_ = nr("ch");
+        abbuchungMitArt(null_, kunde, "sepa_debit", "failed");
+        meldeRechnung("invoice.payment_failed", geplatzteRechnung(aboId, null_, 0), JETZT);
+
+        String laeuft = nr("ch");
+        abbuchungMitArt(laeuft, kunde, "sepa_debit", "pending");
+        meldeRechnung("invoice.payment_failed", geplatzteRechnung(aboId, laeuft, 4900), JETZT);
+
+        assertThat(posten()).isEmpty();
+        assertThat(gespeichert(s, "GEBUEHR")).isFalse();
+    }
+
+    @Test
+    void gebuehr_abbuchungUeberDenZahlungsvorgang_gefunden() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String ch = nr("ch");
+        String pi = nr("pi");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "failed");
+        zahlungsvorgang(pi, ch);
+        String rechnungId = geplatzteRechnung(aboId, null, 4900);
+        rechnungsFeld(rechnungId, "payment_intent", pi);
+        meldeRechnung("invoice.payment_failed", rechnungId, JETZT);
+        assertThat(posten()).hasSize(1);
+        assertThat(posten().get(0).felder()).containsEntry("metadata[stampit_gebuehr]", "FEHL-" + ch);
+    }
+
+    @Test
+    void gebuehr_rueckholung_sepa_15Euro_einmal_karteNicht() {
+        String kunde = nr("cus");
+        Shop s = eingerichtet(nr("sub"), kunde, "active");
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "succeeded");
+        String dp = nr("dp");
+        String text = "{\"id\":\"" + dp + "\",\"charge\":\"" + ch + "\"}";
+
+        // Stripe stellt dieselbe Meldung zweimal zu.
+        String ereignis = nr("evt");
+        melde(ereignis, "charge.dispute.created", text, JETZT);
+        melde(ereignis, "charge.dispute.created", text, JETZT);
+
+        assertThat(posten()).hasSize(1);
+        assertThat(posten().get(0).felder()).containsEntry("amount", "1500")
+                .containsEntry("customer", kunde)
+                .containsEntry("metadata[stampit_gebuehr]", "RUECK-" + dp);
+        assertThat(posten().get(0).felder().get("description")).contains("zurückgeholte Lastschrift");
+        // Sperre und Mail wie bisher.
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
+        verify(mail).sendZahlungMail(eq(s.getEmail()), any(), eq(EmailService.ZahlungMail.ZURUECKGEHOLT), any(), any());
+
+        String karte = nr("ch");
+        abbuchungMitArt(karte, kunde, "card", "succeeded");
+        melde("charge.dispute.created", "{\"id\":\"" + nr("dp") + "\",\"charge\":\"" + karte + "\"}");
+        assertThat(posten()).hasSize(1);
+    }
+
+    @Test
+    void gebuehr_stripeNichtErreichbar_meldungKommtNochmal_gebuehrGenauEinmal_mailEinmal() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "failed");
+        String rechnungId = geplatzteRechnung(aboId, ch, 4900);
+        String ereignis = nr("evt");
+        String text = stripe.antworten.get("/v1/invoices/" + rechnungId).toString();
+        stripe.ablehnen.add("/v1/invoiceitems");
+        stripe.ablehnenMit = new StripeFehler(0, "nicht_erreichbar", "Stripe ist nicht erreichbar");
+
+        assertThatThrownBy(() -> melde(ereignis, "invoice.payment_failed", text, JETZT)).isInstanceOf(StripeFehler.class);
+        // Die Buchung (Frist, Mail) ist schon durch.
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
+        assertThat(gebuehren.findById("FEHL-" + ch)).isEmpty();
+
+        stripe.ablehnen.clear();
+        stripe.ablehnenMit = null;
+        melde(ereignis, "invoice.payment_failed", text, JETZT.plusSeconds(60));
+
+        assertThat(gebuehren.findById("FEHL-" + ch)).isPresent();
+        assertThat(stripe.schluessel).containsOnly("stampit-FEHL-" + ch);
+        verify(mail, times(1)).sendZahlungMail(any(), any(), eq(EmailService.ZahlungMail.FEHLGESCHLAGEN), any(), any());
+    }
+
+    @Test
+    void gebuehr_stripeLehntAb_keinWiederholen_hinweisAnDenBetreiber() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "failed");
+        stripe.ablehnen.add("/v1/invoiceitems");
+
+        meldeRechnung("invoice.payment_failed", geplatzteRechnung(aboId, ch, 4900), JETZT);
+
+        assertThat(gebuehren.findById("FEHL-" + ch)).isEmpty();
+        assertThat(hinweisListe.findAll().stream().anyMatch(h -> s.getId().equals(h.getShopId())
+                && "GEBUEHR".equals(h.getArt()) && h.getBetreff().startsWith("Gebühr nicht weitergegeben"))).isTrue();
+    }
+
+    /** Gebuehr-Dienst mit eigener Steuer-Einstellung, an der Attrappe. */
+    private RuecklastschriftGebuehr gebuehrMitSteuer(String gebuehrSatz, String aboSatz) {
+        return new RuecklastschriftGebuehr(stripe, shops, gebuehren, hinweise, 350, 1500, gebuehrSatz, aboSatz);
+    }
+
+    @Test
+    void gebuehr_steuer_aboMit19Prozent_postenBekommtEigenenNullProzentSatz_einmalAngelegt() {
+        String kunde = nr("cus");
+        eingerichtet(nr("sub"), kunde, "active");
+        stripe.antworten.put("/v1/tax_rates?active=true&limit=100", stripe.node("{\"data\":["
+                + "{\"id\":\"txr_19\",\"percentage\":19.0,\"metadata\":{}}]}"));
+        RuecklastschriftGebuehr dienst = gebuehrMitSteuer("", "txr_19");
+
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "succeeded");
+        dienst.rueckholung(stripe.node("{\"id\":\"" + nr("dp") + "\"}"), stripe.antworten.get("/v1/charges/" + ch));
+
+        Attrappe.Aufruf satz = stripe.letzter("POST", "/v1/tax_rates");
+        assertThat(satz.felder()).containsEntry("percentage", "0").containsEntry("inclusive", "false")
+                .containsEntry("metadata[stampit]", RuecklastschriftGebuehr.OHNE_UST_MERKER);
+        assertThat(posten().get(0).felder()).containsEntry("tax_rates[0]", "txr_ohne_ust");
+
+        // Zweite Gebuehr: Satz gemerkt, nicht nochmal gesucht oder angelegt.
+        stripe.aufrufe.clear();
+        dienst.rueckholung(stripe.node("{\"id\":\"" + nr("dp") + "\"}"), stripe.antworten.get("/v1/charges/" + ch));
+        assertThat(stripe.letzter("GET", "/v1/tax_rates?active=true&limit=100")).isNull();
+        assertThat(stripe.letzter("POST", "/v1/tax_rates")).isNull();
+        assertThat(posten().get(0).felder()).containsEntry("tax_rates[0]", "txr_ohne_ust");
+    }
+
+    @Test
+    void gebuehr_steuer_vorhandenerNullProzentSatzWirdGefunden_undUmstellbarAuf19() {
+        String kunde = nr("cus");
+        eingerichtet(nr("sub"), kunde, "active");
+        stripe.antworten.put("/v1/tax_rates?active=true&limit=100", stripe.node("{\"data\":["
+                + "{\"id\":\"txr_schon_da\",\"percentage\":0,\"metadata\":{\"stampit\":\""
+                + RuecklastschriftGebuehr.OHNE_UST_MERKER + "\"}}]}"));
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "succeeded");
+
+        gebuehrMitSteuer("", "txr_19").rueckholung(stripe.node("{\"id\":\"" + nr("dp") + "\"}"),
+                stripe.antworten.get("/v1/charges/" + ch));
+        assertThat(stripe.letzter("POST", "/v1/tax_rates")).isNull();
+        assertThat(posten().get(0).felder()).containsEntry("tax_rates[0]", "txr_schon_da");
+
+        // Steuerberater sagt "doch 19 %": STRIPE_GEBUEHR_TAX_RATE auf den Satz des Abos.
+        stripe.aufrufe.clear();
+        gebuehrMitSteuer("txr_19", "txr_19").rueckholung(stripe.node("{\"id\":\"" + nr("dp") + "\"}"),
+                stripe.antworten.get("/v1/charges/" + ch));
+        assertThat(posten().get(0).felder()).containsEntry("tax_rates[0]", "txr_19");
+    }
+
+    @Test
+    void gebuehr_betragNull_istAus() {
+        String kunde = nr("cus");
+        eingerichtet(nr("sub"), kunde, "active");
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "succeeded");
+        new RuecklastschriftGebuehr(stripe, shops, gebuehren, hinweise, 0, 0, "", "")
+                .rueckholung(stripe.node("{\"id\":\"" + nr("dp") + "\"}"), stripe.antworten.get("/v1/charges/" + ch));
+        assertThat(posten()).isEmpty();
     }
 }

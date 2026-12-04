@@ -103,6 +103,13 @@ public class ZahlungService {
 
     void setNachher(Executor nachher) { this.nachher = nachher; }
 
+    // Ruecklastschrift-Gebuehr an den Laden weitergeben. Null (von Hand
+    // gebaute Instanz in Tests) = aus.
+    private RuecklastschriftGebuehr gebuehr;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setGebuehr(RuecklastschriftGebuehr gebuehr) { this.gebuehr = gebuehr; }
+
     // ── Wer darf ────────────────────────────────────────────────────────
 
     /**
@@ -566,6 +573,12 @@ public class ZahlungService {
         // Zahlungsmittel am Abo (ZahlungsmittelAbgleich): erst nach der Buchung,
         // damit der Laden das Abo schon kennt, und ohne sie je zu gefaehrden.
         Runnable danach = null;
+        // Gebuehr fuer eine geplatzte/zurueckgeholte Lastschrift: nach der
+        // Buchung und nach dem Verteilen der Mails, aber noch vor der Antwort
+        // an Stripe. Wirft sie (Stripe gerade nicht erreichbar), stellt Stripe
+        // die Meldung erneut zu: die Buchung erkennt sie als schon
+        // verarbeitet, die Gebuehr wird nachgeholt - doppelt kommt sie nie.
+        Runnable gebuehrDanach = null;
         try {
             nachrichten = switch (typ) {
                 case "checkout.session.completed" -> {
@@ -597,13 +610,16 @@ public class ZahlungService {
                 case "invoice.payment_failed" -> {
                     String aboId = ZahlungBuchung.aboDerRechnung(obj);
                     if (aboId == null) yield List.of();
+                    if (gebuehr != null) gebuehrDanach = () -> gebuehr.fehlschlag(obj);
                     yield buchung.fehlgeschlagen(id, typ, new ZahlungBuchung.Hinweis(null, aboId,
                             ZahlungBuchung.kennung(obj.path("customer"))), ZahlungBuchung.text(obj.path("id")), jetzt);
                 }
                 case "charge.dispute.created" -> {
                     String abbuchung = ZahlungBuchung.kennung(obj.path("charge"));
                     if (abbuchung == null) yield List.of();
-                    String kunde = ZahlungBuchung.kennung(api.get("/v1/charges/" + abbuchung).path("customer"));
+                    JsonNode charge = api.get("/v1/charges/" + abbuchung);
+                    String kunde = ZahlungBuchung.kennung(charge.path("customer"));
+                    if (gebuehr != null) gebuehrDanach = () -> gebuehr.rueckholung(obj, charge);
                     yield buchung.zurueckgeholt(id, typ, kunde, jetzt);
                 }
                 default -> List.of();
@@ -621,6 +637,7 @@ public class ZahlungService {
             if (n.art() == ZahlungBuchung.Art.EINGERICHTET) nachher.execute(() -> neuesAboPruefen(n.shopId()));
         }
         if (danach != null) nachher.execute(danach);
+        if (gebuehrDanach != null) gebuehrDanach.run();
     }
 
     private void schicken(ZahlungBuchung.Nachricht n) {

@@ -47,6 +47,13 @@ stempelkarte:
     tax-rate: ${STRIPE_TAX_RATE:}
     test-shops: ${STRIPE_TEST_SHOPS:}
     betreiber-mail: ${BETREIBER_MAIL:}
+    # Ruecklastschrift-Gebuehr an den Laden weitergeben (RuecklastschriftGebuehr),
+    # Cent, 0 = aus. Steuer: leer = ohne USt (eigener 0-%-Satz bei Stripe),
+    # sonst Kennung eines Stripe-Steuersatzes (z. B. derselbe wie STRIPE_TAX_RATE).
+    gebuehr:
+      fehlschlag-cent: ${STRIPE_GEBUEHR_FEHLSCHLAG_CENT:350}
+      rueckholung-cent: ${STRIPE_GEBUEHR_RUECKHOLUNG_CENT:1500}
+      tax-rate: ${STRIPE_GEBUEHR_TAX_RATE:}
   upload-path: ${UPLOAD_PATH:./uploads}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   # Adresse, die Kunden sehen (QR, Aufkleber, Mails). Leer = base-url. Siehe config.KundenLink.
