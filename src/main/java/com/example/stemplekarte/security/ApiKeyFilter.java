@@ -25,7 +25,7 @@ import java.util.List;
  * Ergebnis: ROLE_API mit ApiPrincipal(shop, label).
  *
  * Gesperrter Laden (TarifPruefung.testVorbei, dieselbe Pruefung wie am
- * Scanner): schreibende Aufrufe unter /api/v1 bekommen 402 mit JSON, lesende
+ * Scanner): schreibende Aufrufe mit Schluessel bekommen 402 mit JSON, lesende
  * gehen weiter - wie in der App, wo Dashboard und Kundenliste offen bleiben.
  * Frueher lief die Sperre hier vorbei: Kassen stempelten und buchten weiter.
  */
@@ -49,8 +49,13 @@ public class ApiKeyFilter extends OncePerRequestFilter {
                 : repo.findAktivByHash(ApiKeyService.hash(header.trim())).orElse(null);
         Shop shop = key != null ? key.getShop() : null;
         if (shop != null && shop.isActive() && shop.isApiAktiv()) {
-            if (schreibend(req) && SecurityConfig.istExterneApi(req)
-                    && TarifPruefung.testVorbei(shop, Instant.now())) {
+            // Bewusst OHNE Pfadbedingung: die rohe URI (getRequestURI) ist
+            // weder dekodiert noch normalisiert - /api/%761/stamps oder
+            // /api//v1/stamps landen trotzdem im Controller. Ein API-Schluessel
+            // schreibt ohnehin nur unter /api/v1, also gilt die Sperre fuer
+            // jede schreibende Anfrage mit Schluessel. Zweite Schicht:
+            // ApiV1Controller prueft selbst noch einmal.
+            if (schreibend(req) && TarifPruefung.testVorbei(shop, Instant.now())) {
                 // Gleich hier antworten: ohne Anmeldung wuerde der Einstiegspunkt
                 // daraus ein 401 machen, und die Kasse hielte den Schluessel fuer falsch.
                 log.warn("[API] GESPERRT laden={} grund={} {} {}", shop.getId(),

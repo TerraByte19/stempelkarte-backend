@@ -188,6 +188,12 @@ public class SecurityConfig {
         };
     }
 
+    /**
+     * Liest die ROHE URI (nicht dekodiert, nicht normalisiert): /api/%761/...
+     * faellt hier durch. Deshalb nur fuer die Wahl der Antwort (401-JSON
+     * oder 403) bei einer ohnehin abgewiesenen Anfrage verwenden, NIE fuer
+     * eine Freigabe oder Sperre - die entscheiden die requestMatchers oben.
+     */
     static boolean istExterneApi(jakarta.servlet.http.HttpServletRequest request) {
         String uri = request.getRequestURI();
         if (uri == null) return false;

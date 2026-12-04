@@ -6,6 +6,7 @@ import com.example.stemplekarte.security.ApiKeyFilter;
 import com.example.stemplekarte.service.ApiV1Service;
 import com.example.stemplekarte.service.CustomerService;
 import com.example.stemplekarte.service.PointsService;
+import com.example.stemplekarte.service.TarifPruefung;
 import com.example.stemplekarte.wallet.GoogleWalletService;
 import com.example.stemplekarte.wallet.WalletNotifier;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,6 +31,11 @@ import java.util.regex.Pattern;
  * (ApiKeyFilter, ROLE_API). Stempeln und Buchen laufen ueber dieselben
  * Dienste wie der Scanner - Geschenk-Sperre, Karte voll, Empfehlungsbonus
  * und Webhooks inklusive. Keine Geo-Pruefung: Server zu Server.
+ *
+ * Gesperrter Laden: schon der ApiKeyFilter weist Schreibendes mit 402 ab.
+ * Stempeln und Buchen pruefen hier trotzdem selbst (TarifPruefung, wie der
+ * Scanner) - falls eine Pfadvariante oder ein spaeterer Umbau am Filter
+ * vorbeifuehrt.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -100,6 +106,7 @@ public class ApiV1Controller {
     public StampResponse stamp(@RequestBody StampRequest req, Authentication auth) {
         ApiKeyFilter.ApiPrincipal p = api(auth);
         Shop shop = p.shop();
+        TarifPruefung.pruefeTestphase(shop);
         int count = req.count() == null || req.count() <= 0 ? 1 : Math.min(COUNT_MAX, req.count());
         ScanResult result = customerService.processScan(qr(req.customerId(), req.cardId()), shop, count, "API: " + p.label());
         var cc = result.customerCard();
@@ -143,6 +150,7 @@ public class ApiV1Controller {
     @PostMapping("/points")
     public PointsResponse points(@RequestBody PointsRequest req, Authentication auth) {
         ApiKeyFilter.ApiPrincipal p = api(auth);
+        TarifPruefung.pruefeTestphase(p.shop());
         PointsService.PointsResult e = pointsService.earn(qr(req.customerId(), req.cardId()), p.shop(),
                 req.amountCents(), "API: " + p.label());
         notifier.nachPunkteAenderung(e.customerCardId(), e.pointsX100(),

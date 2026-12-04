@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -110,6 +111,32 @@ class ApiV1ZugangTest {
                             .content("{\"customerId\":\"CUST-1\",\"cardId\":\"CARD-1\",\"amountCents\":500}"))
                     .andExpect(status().isPaymentRequired())
                     .andExpect(jsonPath("$.code").value("KONTO_GESPERRT"));
+        }
+    }
+
+    /**
+     * Die Sperre hing anfangs an der rohen URI (SecurityConfig.istExterneApi).
+     * /api/%761/stamps ist dort nicht /api/v1, landet aber nach dem Dekodieren
+     * trotzdem im Controller. Jetzt gilt die Sperre fuer jede schreibende
+     * Anfrage mit Schluessel - egal, wie der Pfad geschrieben ist.
+     */
+    @Test
+    void gesperrt_pfadvarianten_stempelnNie() throws Exception {
+        String key = gesperrterLaden(true);
+        String body = "{\"customerId\":\"CUST-1\",\"cardId\":\"CARD-1\"}";
+        mockMvc.perform(post(new URI("/api/%761/stamps")).header(ApiKeyFilter.HEADER, key)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isPaymentRequired())
+                .andExpect(jsonPath("$.code").value("KONTO_GESPERRT"));
+        for (String pfad : new String[]{"/api//v1/stamps", "/api/./v1/stamps", "/api/v1/./stamps",
+                "/api/v1/stamps;jsessionid=x", "/api/v1;x=y/stamps", "/api/v1/%73tamps", "/api/v1/stamps/"}) {
+            mockMvc.perform(post(new URI(pfad)).header(ApiKeyFilter.HEADER, key)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(r -> {
+                        int st = r.getResponse().getStatus();
+                        org.junit.jupiter.api.Assertions.assertTrue(st == 402 || st == 400,
+                                pfad + " -> " + st + " (erwartet 402 oder 400 von der Firewall)");
+                    });
         }
     }
 
