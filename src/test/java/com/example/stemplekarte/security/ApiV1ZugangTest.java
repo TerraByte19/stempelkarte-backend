@@ -7,8 +7,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -22,6 +25,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Externe API durch die ECHTE Filterkette: ohne oder mit falschem
  * X-Api-Key 401 mit JSON statt 403. Die uebrigen Bereiche bleiben bei 403 -
  * darauf meldet das Frontend ab (src/api.js).
+ *
+ * Gesperrter Laden (Zahlung offen bzw. Testphase samt Schonfrist vorbei):
+ * Stempeln und Buchen per API gingen frueher einfach weiter, weil der
+ * ApiKeyFilter die Sperre nicht kannte. Jetzt 402 mit JSON fuer alles
+ * Schreibende, Lesen bleibt offen - wie in der App.
  *
  * Eigene Datenbank im Speicher - die Dev-Datei ./data bleibt unberuehrt.
  */
@@ -70,6 +78,71 @@ class ApiV1ZugangTest {
         String key = apiKeys.anlegen(s.getId(), "Kasse").key();
         mockMvc.perform(get("/api/v1/cards").header(ApiKeyFilter.HEADER, key))
                 .andExpect(status().isOk());
+    }
+
+    /** Laden mit API-Schluessel, danach gesperrt (Schluessel anlegen geht gesperrt nicht). */
+    private String gesperrterLaden(boolean wegenZahlung) {
+        Shop s = shops.save(Shop.create("api-" + UUID.randomUUID() + "@test.invalid", "hash", "API-Test", 3));
+        s.setApiFreigeschaltet(true);
+        shops.save(s);
+        String key = apiKeys.anlegen(s.getId(), "Kasse").key();
+        if (wegenZahlung) {
+            s.setZahlungGesperrtAb(Instant.now().minus(Duration.ofHours(1)));
+        } else {
+            s.setTestBis(Instant.now().minus(Duration.ofDays(Shop.SCHONFRIST_TAGE + 1)));
+        }
+        shops.save(s);
+        return key;
+    }
+
+    @Test
+    void gesperrt_stempelnUndBuchen_402MitJson() throws Exception {
+        for (boolean wegenZahlung : new boolean[]{true, false}) {
+            String key = gesperrterLaden(wegenZahlung);
+            mockMvc.perform(post("/api/v1/stamps").header(ApiKeyFilter.HEADER, key)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"customerId\":\"CUST-1\",\"cardId\":\"CARD-1\"}"))
+                    .andExpect(status().isPaymentRequired())
+                    .andExpect(jsonPath("$.error").value("Konto gesperrt – Zahlung offen"))
+                    .andExpect(jsonPath("$.code").value("KONTO_GESPERRT"));
+            mockMvc.perform(post("/api/v1/points").header(ApiKeyFilter.HEADER, key)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"customerId\":\"CUST-1\",\"cardId\":\"CARD-1\",\"amountCents\":500}"))
+                    .andExpect(status().isPaymentRequired())
+                    .andExpect(jsonPath("$.code").value("KONTO_GESPERRT"));
+        }
+    }
+
+    @Test
+    void gesperrt_lesenGehtWeiter() throws Exception {
+        String key = gesperrterLaden(true);
+        mockMvc.perform(get("/api/v1/cards").header(ApiKeyFilter.HEADER, key))
+                .andExpect(status().isOk());
+    }
+
+    /** Die Sperre darf nicht verraten, ob es einen Laden gibt: falscher Schluessel bleibt 401. */
+    @Test
+    void gesperrt_falscherSchluessel_bleibt401() throws Exception {
+        gesperrterLaden(true);
+        mockMvc.perform(post("/api/v1/stamps").header(ApiKeyFilter.HEADER, "sk_gibtsnicht"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Kein gültiger API-Schlüssel"));
+    }
+
+    /** In der Schonfrist laeuft noch alles - die Anfrage kommt am Filter vorbei. */
+    @Test
+    void schonfrist_sperrtNochNicht() throws Exception {
+        Shop s = shops.save(Shop.create("api-" + UUID.randomUUID() + "@test.invalid", "hash", "API-Test", 3));
+        s.setApiFreigeschaltet(true);
+        shops.save(s);
+        String key = apiKeys.anlegen(s.getId(), "Kasse").key();
+        s.setTestBis(Instant.now().minus(Duration.ofDays(1)));
+        shops.save(s);
+        mockMvc.perform(post("/api/v1/stamps").header(ApiKeyFilter.HEADER, key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"customerId\":\"CUST-1\",\"cardId\":\"CARD-1\"}"))
+                .andExpect(r -> org.junit.jupiter.api.Assertions.assertNotEquals(402, r.getResponse().getStatus()))
+                .andExpect(r -> org.junit.jupiter.api.Assertions.assertNotEquals(401, r.getResponse().getStatus()));
     }
 
     @Test

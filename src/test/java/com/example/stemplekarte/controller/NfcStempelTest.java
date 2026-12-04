@@ -514,6 +514,24 @@ class NfcStempelTest {
                 org.mockito.ArgumentMatchers.eq("ORT-N"));
     }
 
+    /**
+     * Laden gesperrt (Zahlung offen): dieselbe Pruefung wie am Scanner,
+     * Kunde sieht "Stempeln gesperrt". Haelt fest, dass NFC nicht an der
+     * Sperre vorbeigeht (bisher ungetestet).
+     */
+    @Test
+    void gesperrterLaden_stempeltNicht() {
+        NfcController c = controller(120);
+        Shop shop = cardRepo.findByNfcToken(TOKEN).orElseThrow().getShop();
+        when(shop.schonfristBis()).thenReturn(java.time.Instant.now().minusSeconds(60));
+
+        ResponseEntity<String> antwort = c.tippen(TOKEN, mitCookie(echtesCookie()),
+                new MockHttpServletResponse());
+
+        assertTrue(antwort.getBody().contains("Stempeln gesperrt"));
+        keinStempel();
+    }
+
     @Test
     void gesperrteNfcKarte_stempeltNicht() {
         NfcController c = kettenController();
