@@ -83,7 +83,7 @@ class KarteNichtGefundenTest {
     @Test
     void jedeSpracheHatDenText() {
         for (String l : Texts.SPRACHEN) {
-            assertThat(Texts.alle(l)).containsKey("card.not_found_text");
+            assertThat(Texts.alle(l)).containsKey("card.not_found_text").containsKey("card.server_error_text");
         }
     }
 
@@ -92,6 +92,8 @@ class KarteNichtGefundenTest {
         ResponseEntity<String> r = LandingController.karteNichtGefunden("en",
                 new RuntimeException("kaputt"));
         assertThat(r.getStatusCode().value()).isEqualTo(500);
-        assertThat(r.getBody()).doesNotContain("kaputt").contains("lang=\"en\"");
+        assertThat(r.getBody()).doesNotContain("kaputt").contains("lang=\"en\"")
+                // kein "Karte gibt es nicht": sonst meldet sich der Kunde neu an
+                .doesNotContain("no longer exists").contains("Your card is safe");
     }
 }

@@ -953,8 +953,11 @@ public class LandingController {
             log.error("Kundenseite: unerwarteter Fehler", e);
         }
         String lang = Texts.gewaehlt(langParam) != null ? Texts.gewaehlt(langParam) : Texts.STANDARD;
-        String html = HinweisSeite.html(lang, t(lang, "card.not_found"), t(lang, "card.not_found_text"),
-                null, false, "");
+        // Bei 500 nicht "Karte gibt es nicht" sagen: sonst meldet sich ein Kunde mit
+        // gueltiger Karte neu an und es entstehen doppelte Karten.
+        String html = unbekannt
+                ? HinweisSeite.html(lang, t(lang, "card.not_found"), t(lang, "card.not_found_text"), null, false, "")
+                : HinweisSeite.html(lang, t(lang, "signup.err_generic"), t(lang, "card.server_error_text"), null, false, "");
         return ResponseEntity.status(unbekannt ? 404 : 500)
                 .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "no-store")
                 .contentType(MediaType.TEXT_HTML)
