@@ -158,8 +158,12 @@ public class WebhookService {
         if (shop == null || shop.getWebhookUrl() == null || shop.getWebhookUrl().isBlank()) return;
         // Schnittstelle aus (Admin hat sie ausgeschaltet): keine Ereignisse mehr.
         if (!shop.isApiAktiv()) return;
+        Instant jetzt = Instant.now();
+        // Gesperrt (Zahlung offen, dieselbe Pruefung wie am Scanner): pausiert,
+        // es wird nichts gesammelt und spaeter auch nichts nachgeholt. Vorher
+        // lief der Versand bei gesperrten Laeden einfach weiter.
+        if (TarifPruefung.testVorbei(shop, jetzt)) return;
         try {
-            Instant jetzt = Instant.now();
             String id = "WH-" + UUID.randomUUID().toString().substring(0, 12).toUpperCase();
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("id", id);
@@ -207,6 +211,15 @@ public class WebhookService {
             if (shop == null || shop.getWebhookUrl() == null || shop.getWebhookUrl().isBlank()) {
                 e.verworfen("Webhook entfernt");
                 repo.save(e);
+                continue;
+            }
+            // Seit dem Melden gesperrt: verwerfen statt warten. Liegen
+            // lassen wuerde die Warteschlange verstopfen (immer die aeltesten
+            // 50 zuerst), und nachgeholt wird nach der Sperre ohnehin nicht.
+            if (TarifPruefung.testVorbei(shop, jetzt)) {
+                e.verworfen("Konto gesperrt – Zahlung offen");
+                repo.save(e);
+                log.info("[WEBHOOK] Laden {}: {} verworfen, Laden gesperrt", shop.getId(), e.getId());
                 continue;
             }
             // Zieladresse vor JEDEM Versand pruefen: der Hostname koennte
@@ -326,6 +339,8 @@ public class WebhookService {
     public Stand teste(String shopId) {
         Shop shop = shopRepo.findById(shopId).orElseThrow(() -> new NoSuchElementException("Shop nicht gefunden"));
         if (shop.getWebhookUrl() == null) throw new IllegalArgumentException("Erst eine Adresse eintragen");
+        // Sonst schluckt melde() den Test bei gesperrtem Laden still.
+        TarifPruefung.pruefeTestphase(shop);
         melde(shop, "test", daten("hallo", "Stampit", "laden", shop.getName()));
         return stand(shop, null);
     }

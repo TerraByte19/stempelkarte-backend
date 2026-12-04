@@ -30,7 +30,8 @@ import static org.mockito.Mockito.when;
  * Webhooks: Ereignis landet signiert in der Ausgangstabelle, der Laeufer
  * stellt zu, wiederholt mit wachsendem Abstand und gibt nach fuenf
  * Versuchen auf. Einrichten nur mit https und Freischaltung, Geheimnis
- * einmal sichtbar.
+ * einmal sichtbar. Gesperrter Laden: nichts wird gesammelt oder
+ * zugestellt (lief frueher trotz Sperre weiter).
  */
 class WebhookServiceTest {
 
@@ -225,6 +226,40 @@ class WebhookServiceTest {
         ArgumentCaptor<WebhookEreignis> c = ArgumentCaptor.forClass(WebhookEreignis.class);
         verify(repo).save(c.capture());
         assertThat(c.getValue().getTyp()).isEqualTo("test");
+    }
+
+    // ── Gesperrter Laden: Webhooks pausieren ───────────────────────────
+
+    private void sperren() {
+        shop.setZahlungGesperrtAb(Instant.now().minus(Duration.ofHours(1)));
+    }
+
+    @Test
+    void gesperrt_meldeSammeltNichts() {
+        sperren();
+        dienst.melde(shop, "stamp.added", Map.of());
+        verify(repo, never()).save(any());
+    }
+
+    /** Vor der Sperre gemeldet, danach zugestellt: verworfen, nicht gesendet, nicht aufgehoben. */
+    @Test
+    void gesperrt_laufVerwirftOffeneOhneVersand() {
+        WebhookEreignis e = melden();
+        when(repo.findTop50ByStatusAndNaechsterVersuchLessThanEqualOrderByNaechsterVersuchAsc(eq("OFFEN"), any()))
+                .thenReturn(List.of(e));
+        sperren();
+
+        assertThat(dienst.lauf(Instant.now())).isZero();
+        assertThat(gesendet).isEmpty();
+        assertThat(e.getStatus()).isEqualTo(WebhookEreignis.FEHLER);
+        assertThat(e.getAntwort()).isEqualTo("Konto gesperrt – Zahlung offen");
+    }
+
+    @Test
+    void gesperrt_testEreignis_meldetDieSperre() {
+        sperren();
+        assertThatThrownBy(() -> dienst.teste(shop.getId())).isInstanceOf(TarifPruefung.TestVorbei.class);
+        verify(repo, never()).save(any());
     }
 
     @Test
