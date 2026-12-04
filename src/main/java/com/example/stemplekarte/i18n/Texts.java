@@ -96,6 +96,7 @@ public final class Texts {
         m.put("card.apple", "🍎 Zu Apple Wallet hinzufügen");
         m.put("card.google", "🤖 Zu Google Wallet hinzufügen");
         m.put("card.not_found", "Karte nicht gefunden");
+        m.put("card.not_found_text", "Der Link stimmt nicht oder die Karte gibt es nicht mehr. Frag im Laden nach dem aktuellen QR-Code.");
         m.put("card.review_google", "⭐ Bewerte uns bei Google");
         m.put("card.status", "🏅 Dein Status: ");
         m.put("card.demo_title", "🧪 Demo");
@@ -308,6 +309,7 @@ public final class Texts {
         m.put("card.apple", "🍎 Add to Apple Wallet");
         m.put("card.google", "🤖 Add to Google Wallet");
         m.put("card.not_found", "Card not found");
+        m.put("card.not_found_text", "The link is wrong or this card no longer exists. Ask the shop for the current QR code.");
         m.put("card.review_google", "⭐ Rate us on Google");
         m.put("card.status", "🏅 Your status: ");
         m.put("card.demo_title", "🧪 Demo");
@@ -520,6 +522,7 @@ public final class Texts {
         m.put("card.apple", "🍎 أضِف إلى Apple Wallet");
         m.put("card.google", "🤖 أضِف إلى Google Wallet");
         m.put("card.not_found", "البطاقة غير موجودة");
+        m.put("card.not_found_text", "الرابط غير صحيح أو أن البطاقة لم تعد موجودة. اطلب رمز QR الحالي من المتجر.");
         m.put("card.review_google", "⭐ قيّمنا على Google");
         m.put("card.status", "🏅 مستواك: ");
         m.put("card.demo_title", "🧪 تجربة");
@@ -732,6 +735,7 @@ public final class Texts {
         m.put("card.apple", "🍎 Apple Wallet'a ekle");
         m.put("card.google", "🤖 Google Wallet'a ekle");
         m.put("card.not_found", "Kart bulunamadı");
+        m.put("card.not_found_text", "Bağlantı yanlış ya da bu kart artık yok. İşletmeden güncel QR kodunu iste.");
         m.put("card.review_google", "⭐ Bizi Google'da değerlendir");
         m.put("card.status", "🏅 Durumun: ");
         m.put("card.demo_title", "🧪 Demo");
