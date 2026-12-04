@@ -39,6 +39,16 @@ public class KundenController {
         return ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).shop();
     }
 
+    /**
+     * Stempel setzen, Guthaben setzen und Aufladen vergeben Leistung wie der
+     * Scanner - also dieselbe Sperre (402 TEST_VORBEI). Vorher ging das hier
+     * bei gesperrtem Laden einfach weiter, samt Push auf die Wallet-Karte.
+     * Lesen (Liste, Gruppen) bleibt offen.
+     */
+    private void gesperrt(Authentication auth) {
+        com.example.stemplekarte.service.TarifPruefung.pruefeTestphase(currentShop(auth));
+    }
+
     @Operation(summary = "Kundenliste",
             description = "Eine Zeile pro Kundenkarte (aktive Karten), zuletzt gesehene zuerst. "
                     + "q sucht in Name und E-Mail, gruppe (NEU, STAMMGAST, GELEGENTLICH, WIRD_RUHIG, VERLOREN) filtert.")
@@ -77,6 +87,7 @@ public class KundenController {
     public KundenService.Kunde stempel(@PathVariable String customerCardId,
                                        @RequestBody StempelRequest req,
                                        Authentication auth) {
+        gesperrt(auth);
         CustomerCard cc = kundenService.korrigiereStempel(currentShop(auth), customerCardId, req.stamps());
         // Stiller Weg: Apple meldet ueber das changeMessage im Pass "Update!
         // Dein Stempelstand", Google bekommt nur den neuen Stand - "Neuer
@@ -93,6 +104,7 @@ public class KundenController {
     public KundenService.Kunde paket(@PathVariable String customerCardId,
                                      @RequestBody PaketRequest req,
                                      Authentication auth) {
+        gesperrt(auth);
         CustomerCard cc = kundenService.korrigierePaket(currentShop(auth), customerCardId, req.rest());
         notifier.nachStempelAenderung(cc);
         return kundenService.kunde(cc);
@@ -102,6 +114,7 @@ public class KundenController {
             description = "Wie an der Kasse: Paketgroesse der Karte wird dem Guthaben hinzugefuegt, Mitteilung aufs Handy.")
     @org.springframework.web.bind.annotation.PostMapping("/{customerCardId}/aufladen")
     public KundenService.Kunde aufladen(@PathVariable String customerCardId, Authentication auth) {
+        gesperrt(auth);
         CustomerCard cc = paketService.aufladen(currentShop(auth), customerCardId);
         notifier.nachStempelAenderung(cc, com.example.stemplekarte.wallet.GoogleWalletService.Meldung.AUFGELADEN);
         return kundenService.kunde(cc);
