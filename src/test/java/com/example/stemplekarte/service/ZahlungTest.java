@@ -148,6 +148,7 @@ class ZahlungTest {
     @Autowired private com.example.stemplekarte.security.JwtService jwt;
     @MockitoBean private EmailService mail;
     @Autowired private BetreiberHinweisService hinweise;
+    @Autowired private ZahlungsmittelAbgleich zahlungsmittel;
     @Autowired private com.example.stemplekarte.repository.BetreiberHinweisRepository hinweisListe;
 
     private int zaehler = 0;
@@ -188,13 +189,19 @@ class ZahlungTest {
         return vor + "_" + (++zaehler) + "_" + UUID.randomUUID().toString().substring(0, 8);
     }
 
+    /**
+     * Abos der Attrappe speichern die IBAN einer Nachzahlung schon als Standard
+     * (so legt Stampit sie inzwischen an). Ohne diese Einstellung: Abschnitt "IBAN der Nachzahlung".
+     */
+    static final String SPEICHERN = "\"payment_settings\":{\"save_default_payment_method\":\"on_subscription\"}";
+
     /** Legt das Abo bei der Attrappe ab und gibt seine Kennung zurueck. */
     private String abo(String aboId, String kunde, Shop shop, String status, String zahlweise, Instant periodeBis) {
         stripe.antworten.put("/v1/subscriptions/" + aboId, stripe.node("{"
                 + "\"id\":\"" + aboId + "\",\"customer\":\"" + kunde + "\",\"status\":\"" + status + "\","
                 + "\"metadata\":{\"shopId\":\"" + shop.getId() + "\",\"zahlweise\":\"" + zahlweise + "\"},"
                 + "\"current_period_end\":" + periodeBis.getEpochSecond() + ","
-                + "\"cancel_at_period_end\":false,\"items\":{\"data\":[]}}"));
+                + "\"cancel_at_period_end\":false,\"items\":{\"data\":[]}," + SPEICHERN + "}"));
         return aboId;
     }
 
@@ -356,7 +363,7 @@ class ZahlungTest {
         stripe.antworten.remove("/v1/products/stampit_abo");
         // Eigener Dienst, damit der Merker "Produkt ist da" leer ist.
         Shop s = laden();
-        ZahlungService neu = new ZahlungService(stripe, buchung, shops, mail, hinweise, new ObjectMapper(),
+        ZahlungService neu = new ZahlungService(stripe, buchung, shops, mail, hinweise, zahlungsmittel, new ObjectMapper(),
                 GEHEIM, "", "", "https://app.test.invalid");
         neu.checkout(s, Preis.Zahlweise.MONAT, JETZT);
         assertThat(stripe.letzter("POST", "/v1/products").felder())
@@ -366,7 +373,7 @@ class ZahlungTest {
     @Test
     void checkout_mitSteuersatz_setztIhnAnsAbo() {
         Shop s = laden();
-        ZahlungService mitSteuer = new ZahlungService(stripe, buchung, shops, mail, hinweise, new ObjectMapper(),
+        ZahlungService mitSteuer = new ZahlungService(stripe, buchung, shops, mail, hinweise, zahlungsmittel, new ObjectMapper(),
                 GEHEIM, "txr_19", "", "https://app.test.invalid");
         mitSteuer.checkout(s, Preis.Zahlweise.MONAT, JETZT);
         assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
@@ -410,7 +417,7 @@ class ZahlungTest {
         assertThatThrownBy(() -> zahlung.checkout(s, Preis.Zahlweise.MONAT, JETZT))
                 .isInstanceOf(ResponseStatusException.class);
 
-        ZahlungService mitFreigabe = new ZahlungService(stripe, buchung, shops, mail, hinweise, new ObjectMapper(),
+        ZahlungService mitFreigabe = new ZahlungService(stripe, buchung, shops, mail, hinweise, zahlungsmittel, new ObjectMapper(),
                 GEHEIM, "", "SHOP-ANDERER, " + s.getId(), "https://app.test.invalid");
         assertThat(mitFreigabe.moeglich(s)).isTrue();
         assertThat(mitFreigabe.moeglich(laden())).isFalse();
@@ -487,7 +494,7 @@ class ZahlungTest {
         StripeApi kaputt = new Attrappe() {
             @Override public JsonNode get(String pfad) { throw new StripeFehler(500, "api_error", "kaputt"); }
         };
-        ZahlungService neu = new ZahlungService(kaputt, buchung, shops, mail, hinweise, new ObjectMapper(),
+        ZahlungService neu = new ZahlungService(kaputt, buchung, shops, mail, hinweise, zahlungsmittel, new ObjectMapper(),
                 GEHEIM, "", "", "https://app.test.invalid");
         assertThatThrownBy(() -> neu.rechnungen(s))
                 .isInstanceOf(ResponseStatusException.class)
@@ -1369,8 +1376,10 @@ class ZahlungTest {
         melde(nr("evt"), "charge.dispute.created", "{\"id\":\"" + nr("dp") + "\",\"charge\":\"" + chargeId + "\"}", jetzt);
     }
 
+    /** Abfragen fuer "Geld da?" - die Frage nach der IBAN der Zahlung danach (ZahlungsmittelAbgleich) zaehlt nicht. */
     private long abfragenDerAbbuchung() {
-        return stripe.aufrufe.stream().filter(a -> a.pfad().startsWith("/v1/charges/")
+        return stripe.aufrufe.stream().filter(a -> !a.pfad().contains("expand[]=payment_method"))
+                .filter(a -> a.pfad().startsWith("/v1/charges/")
                 || a.pfad().startsWith("/v1/payment_intents/") || a.pfad().contains("expand[]=payments")).count();
     }
 
@@ -1850,7 +1859,8 @@ class ZahlungTest {
                 + "\"id\":\"" + aboId + "\",\"customer\":\"" + kunde + "\",\"status\":\"" + status + "\","
                 + "\"metadata\":{\"shopId\":\"" + shop.getId() + "\",\"zahlweise\":\"MONAT\"},"
                 + "\"current_period_end\":" + JETZT.plus(Duration.ofDays(30)).getEpochSecond() + ","
-                + "\"cancel_at_period_end\":false" + mehr + ",\"items\":{\"data\":[" + zeilen + "]}}"));
+                + "\"cancel_at_period_end\":false" + mehr + ",\"items\":{\"data\":[" + zeilen + "]},"
+                + SPEICHERN + "}"));
     }
 
     private static String zeile(String id, String produkt, int cent, String intervall, int anzahl, int menge) {
@@ -2398,5 +2408,350 @@ class ZahlungTest {
         assertThat(danach.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
         assertThat(danach.getStripePromoId()).hasSize(64).isEqualTo(lang.substring(0, 64));
         assertThat(danach.getStripePromoCode()).hasSize(100);
+    }
+
+    // ── IBAN der Nachzahlung ────────────────────────────────────────────
+    //
+    // Fehler: Eine Abbuchung platzt (falsche IBAN), der Laden zahlt die offene
+    // Rechnung auf der Rechnungsseite von Stripe mit einer neuen IBAN. Die
+    // Rechnung war bezahlt, am Abo blieb aber die alte IBAN - die naechste
+    // Abbuchung platzte wieder. Jetzt bekommt jedes Abo on_subscription, und
+    // nach jeder bezahlten Rechnung wird die IBAN der Zahlung zum Standard.
+
+    private static final long ALT = 1_700_000_000L;
+    private static final long NEU = 1_760_000_000L;
+    private static final String PFAD_ABO_MIT_IBAN = "?expand[]=default_payment_method&expand[]=customer";
+
+    /** Das Abo, wie ZahlungsmittelAbgleich es holt: Standard-IBAN und Stripe-Kunde als Objekte. */
+    private void aboMitIban(String aboId, String kunde, String status, String standard, long standardSeit,
+                            String kundeStandard, boolean speichern) {
+        stripe.antworten.put("/v1/subscriptions/" + aboId + PFAD_ABO_MIT_IBAN, stripe.node("{"
+                + "\"id\":\"" + aboId + "\",\"status\":\"" + status + "\","
+                + "\"default_payment_method\":" + (standard == null ? "null"
+                        : "{\"id\":\"" + standard + "\",\"created\":" + standardSeit + "}") + ","
+                + "\"customer\":{\"id\":\"" + kunde + "\",\"invoice_settings\":{\"default_payment_method\":"
+                + (kundeStandard == null ? "null" : "\"" + kundeStandard + "\"") + "}}"
+                + (speichern ? "," + SPEICHERN : "") + "}"));
+    }
+
+    /** Erfolgreicher Zahlungsvorgang mit dieser IBAN; kundeDerIban null = nicht beim Kunden gespeichert. */
+    private void bezahltMit(String intentId, String iban, String kundeDerIban, long seit, String mandat) {
+        stripe.antworten.put("/v1/payment_intents/" + intentId + "?expand[]=payment_method&expand[]=latest_charge",
+                stripe.node("{\"id\":\"" + intentId + "\",\"status\":\"succeeded\","
+                        + "\"payment_method\":{\"id\":\"" + iban + "\",\"type\":\"sepa_debit\",\"created\":" + seit
+                        + ",\"customer\":" + (kundeDerIban == null ? "null" : "\"" + kundeDerIban + "\"") + "},"
+                        + "\"latest_charge\":{\"id\":\"" + nr("ch") + "\",\"payment_method_details\":{\"sepa_debit\":"
+                        + "{\"mandate\":" + (mandat == null ? "null" : "\"" + mandat + "\"") + "}}}}"));
+    }
+
+    private void mandat(String id, String status, String typ) {
+        stripe.antworten.put("/v1/mandates/" + id, stripe.node("{\"id\":\"" + id + "\",\"status\":\"" + status
+                + "\",\"type\":\"" + typ + "\"}"));
+    }
+
+    /**
+     * Abbuchung geplatzt, dann die Rechnung nachgezahlt; Stripe meldet
+     * invoice.paid mit dem Zahlungsvorgang intentId. Gibt den Laden zurueck.
+     */
+    private Shop geplatztUndNachgezahlt(String aboId, String kunde, String rechnungId, String intentId) {
+        Shop s = eingerichtet(aboId, kunde, "active");
+        rechnung(rechnungId, aboId, 0, JETZT.plus(Duration.ofDays(30)));
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeRechnung("invoice.payment_failed", rechnungId, JETZT);
+        assertThat(frisch(s).getZahlungGesperrtAb()).isNotNull();
+        abo(aboId, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        rechnung(rechnungId, aboId, 4900, JETZT.plus(Duration.ofDays(30)), "paid");
+        rechnungsFeld(rechnungId, "payment_intent", intentId);
+        // Das Geld ist da (Pruefung in ZahlungBuchung.geldDa).
+        String ch = nr("ch");
+        zahlungsvorgang(intentId, ch);
+        abbuchung(ch, kunde, false);
+        stripe.aufrufe.clear();
+        meldeRechnung("invoice.paid", rechnungId, JETZT.plus(Duration.ofDays(2)));
+        return frisch(s);
+    }
+
+    private long posts(String pfad) {
+        return stripe.aufrufe.stream().filter(a -> a.methode().equals("POST") && a.pfad().equals(pfad)).count();
+    }
+
+    @Test
+    void nachzahlung_mitNeuerIban_wirdStandardAmAbo_undBeimKunden() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        String rechnungId = nr("in");
+        String pi = nr("pi");
+        bezahltMit(pi, "pm_neu", kunde, NEU, "mandate_neu");
+        mandat("mandate_neu", "active", "multi_use");
+        aboMitIban(aboId, kunde, "active", "pm_alt", ALT, "pm_alt", true);
+
+        Shop s = geplatztUndNachgezahlt(aboId, kunde, rechnungId, pi);
+
+        assertThat(s.getZahlungGesperrtAb()).isNull();
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
+                .containsExactly(Map.entry("default_payment_method", "pm_neu"));
+        assertThat(stripe.letzter("POST", "/v1/customers/" + kunde).felder())
+                .containsExactly(Map.entry("invoice_settings[default_payment_method]", "pm_neu"));
+        assertThat(gespeichert(s, "ZAHLUNGSMITTEL")).isFalse();
+    }
+
+    @Test
+    void nachzahlung_aboOhneEinstellung_bekommtSieGleichMit_kundeOhneStandardBleibtOhne() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        String rechnungId = nr("in");
+        String pi = nr("pi");
+        bezahltMit(pi, "pm_neu", kunde, NEU, "mandate_neu2");
+        mandat("mandate_neu2", "active", "multi_use");
+        aboMitIban(aboId, kunde, "active", "pm_alt", ALT, null, false);
+
+        geplatztUndNachgezahlt(aboId, kunde, rechnungId, pi);
+
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
+                .containsEntry("default_payment_method", "pm_neu")
+                .containsEntry("payment_settings[save_default_payment_method]", "on_subscription");
+        assertThat(stripe.letzter("POST", "/v1/customers/" + kunde)).isNull();
+    }
+
+    @Test
+    void stripeHatDieNeueIbanSchonUebernommen_nurDerKundeWirdNachgezogen() {
+        // on_subscription hat gegriffen: am Abo steht schon pm_neu, beim Kunden noch die alte.
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        String rechnungId = nr("in");
+        String pi = nr("pi");
+        bezahltMit(pi, "pm_neu", kunde, NEU, "mandate_neu3");
+        aboMitIban(aboId, kunde, "active", "pm_neu", NEU, "pm_alt", true);
+
+        geplatztUndNachgezahlt(aboId, kunde, rechnungId, pi);
+
+        assertThat(posts("/v1/subscriptions/" + aboId)).isZero();
+        assertThat(stripe.letzter("POST", "/v1/customers/" + kunde).felder())
+                .containsExactly(Map.entry("invoice_settings[default_payment_method]", "pm_neu"));
+    }
+
+    @Test
+    void normaleAbbuchung_mitDerHinterlegtenIban_aendertNichts() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 4900, JETZT.plus(Duration.ofDays(30)), "paid");
+        String pi = nr("pi");
+        rechnungsFeld(rechnungId, "payment_intent", pi);
+        bezahltMit(pi, "pm_alt", kunde, ALT, "mandate_alt");
+        aboMitIban(aboId, kunde, "active", "pm_alt", ALT, "pm_alt", true);
+
+        meldeRechnung("invoice.paid", rechnungId, JETZT);
+
+        assertThat(frisch(s).getPaidUntil()).isNotNull();
+        assertThat(stripe.aufrufe).noneMatch(a -> a.methode().equals("POST"));
+        assertThat(stripe.aufrufe).noneMatch(a -> a.pfad().startsWith("/v1/mandates/"));
+    }
+
+    @Test
+    void ibanNurFuerDieseZahlung_nichtGespeichert_bleibtAlt_betreiberBekommtHinweis() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        String rechnungId = nr("in");
+        String pi = nr("pi");
+        bezahltMit(pi, "pm_einmal", null, NEU, "mandate_e");
+        mandat("mandate_e", "active", "multi_use");
+        aboMitIban(aboId, kunde, "active", "pm_alt", ALT, "pm_alt", true);
+
+        Shop s = geplatztUndNachgezahlt(aboId, kunde, rechnungId, pi);
+
+        // Die Zahlung zaehlt trotzdem: Frist weg, nur die IBAN bleibt.
+        assertThat(s.getZahlungGesperrtAb()).isNull();
+        assertThat(stripe.aufrufe).noneMatch(a -> a.methode().equals("POST"));
+        assertThat(gespeichert(s, "ZAHLUNGSMITTEL")).isTrue();
+        assertThat(hinweisListe.findAll()).anyMatch(h -> s.getId().equals(h.getShopId())
+                && "ZAHLUNGSMITTEL".equals(h.getArt()) && h.getText().contains(rechnungId)
+                && h.getText().contains("nicht gespeichert"));
+    }
+
+    @Test
+    void ohneMehrfachMandat_oderInaktiv_oderOhneMandat_bleibtDieAlteIban() {
+        for (String[] fall : new String[][] {
+                {"mandate_s1", "active", "single_use"},
+                {"mandate_s2", "inactive", "multi_use"},
+                {null, null, null}}) {
+            String aboId = nr("sub");
+            String kunde = nr("cus");
+            String rechnungId = nr("in");
+            String pi = nr("pi");
+            bezahltMit(pi, "pm_neu", kunde, NEU, fall[0]);
+            if (fall[0] != null) mandat(fall[0], fall[1], fall[2]);
+            aboMitIban(aboId, kunde, "active", "pm_alt", ALT, "pm_alt", true);
+
+            Shop s = geplatztUndNachgezahlt(aboId, kunde, rechnungId, pi);
+
+            assertThat(stripe.aufrufe).as("Mandat %s", fall[0]).noneMatch(a -> a.methode().equals("POST"));
+            assertThat(gespeichert(s, "ZAHLUNGSMITTEL")).as("Mandat %s", fall[0]).isTrue();
+        }
+    }
+
+    @Test
+    void neuereIbanAmAbo_bleibt() {
+        // Der Laden hat nach der Zahlung im Kundenportal noch einmal gewechselt.
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        String rechnungId = nr("in");
+        String pi = nr("pi");
+        bezahltMit(pi, "pm_bezahlt", kunde, ALT + 10, "mandate_b");
+        mandat("mandate_b", "active", "multi_use");
+        aboMitIban(aboId, kunde, "active", "pm_spaeter", NEU, "pm_spaeter", true);
+
+        geplatztUndNachgezahlt(aboId, kunde, rechnungId, pi);
+
+        assertThat(stripe.aufrufe).noneMatch(a -> a.methode().equals("POST"));
+    }
+
+    @Test
+    void stripeLehntDasUmstellenAb_zahlungIstTrotzdemGebucht() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        String rechnungId = nr("in");
+        String pi = nr("pi");
+        bezahltMit(pi, "pm_neu", kunde, NEU, "mandate_x");
+        mandat("mandate_x", "active", "multi_use");
+        aboMitIban(aboId, kunde, "active", "pm_alt", ALT, "pm_alt", true);
+        stripe.ablehnen.add("/v1/subscriptions/" + aboId);
+
+        Shop s = geplatztUndNachgezahlt(aboId, kunde, rechnungId, pi);
+
+        assertThat(s.getZahlungGesperrtAb()).isNull();
+        assertThat(payments.findByReference("STRIPE-" + rechnungId)).isPresent();
+        // Abo nicht umgestellt, also auch der Kunde nicht.
+        assertThat(stripe.letzter("POST", "/v1/customers/" + kunde)).isNull();
+    }
+
+    @Test
+    void neueFormDerRechnung_zahlungsvorgangAusPayments() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        String rechnungId = nr("in");
+        String pi = nr("pi");
+        String rechnung = "{\"id\":\"" + rechnungId + "\",\"status\":\"paid\","
+                + "\"parent\":{\"subscription_details\":{\"subscription\":\"" + aboId + "\"}},"
+                + "\"amount_paid\":4900,\"lines\":{\"data\":[{\"period\":{\"end\":"
+                + JETZT.plus(Duration.ofDays(30)).getEpochSecond() + "}}]}}";
+        stripe.antworten.put("/v1/invoices/" + rechnungId, stripe.node(rechnung));
+        stripe.antworten.put("/v1/invoices/" + rechnungId + "?expand[]=payments", stripe.node(rechnung.substring(0,
+                rechnung.length() - 1) + ",\"payments\":{\"data\":[{\"status\":\"paid\",\"payment\":{"
+                + "\"type\":\"payment_intent\",\"payment_intent\":\"" + pi + "\"}}]}}"));
+        bezahltMit(pi, "pm_neu", kunde, NEU, "mandate_n");
+        mandat("mandate_n", "active", "multi_use");
+        aboMitIban(aboId, kunde, "active", "pm_alt", ALT, null, true);
+
+        meldeRechnung("invoice.paid", rechnungId, JETZT);
+
+        assertThat(frisch(s).getPaidUntil()).isNotNull();
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
+                .containsExactly(Map.entry("default_payment_method", "pm_neu"));
+    }
+
+    @Test
+    void rechnungEinesErsetztenAbos_stelltAmNeuenNichtsUm() {
+        String altesAbo = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(altesAbo, kunde, "active");
+        String neuesAbo = nr("sub");
+        abo(neuesAbo, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        abo(altesAbo, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", neuesAbo);
+        assertThat(frisch(s).getStripeSubscriptionId()).isEqualTo(neuesAbo);
+        String rechnungId = nr("in");
+        rechnung(rechnungId, altesAbo, 4900, JETZT.plus(Duration.ofDays(30)), "paid");
+        String pi = nr("pi");
+        rechnungsFeld(rechnungId, "payment_intent", pi);
+        bezahltMit(pi, "pm_neu", kunde, NEU, "mandate_r");
+        mandat("mandate_r", "active", "multi_use");
+        aboMitIban(altesAbo, kunde, "active", "pm_alt", ALT, "pm_alt", true);
+        stripe.aufrufe.clear();
+
+        meldeRechnung("invoice.paid", rechnungId, JETZT);
+
+        assertThat(stripe.aufrufe).noneMatch(a -> a.methode().equals("POST"));
+        assertThat(stripe.aufrufe).noneMatch(a -> a.pfad().contains("expand[]=payment_method"));
+    }
+
+    @Test
+    void bestehendesAboOhneEinstellung_bekommtSieBeiDerNaechstenMeldung() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        // Abo von vor der Aenderung: Stripe meldet es ohne on_subscription.
+        aboMitZeilen(aboId, kunde, s, "past_due", "");
+        ((com.fasterxml.jackson.databind.node.ObjectNode) stripe.antworten.get("/v1/subscriptions/" + aboId))
+                .remove("payment_settings");
+        stripe.aufrufe.clear();
+
+        meldeAbo("customer.subscription.updated", aboId);
+
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
+                .containsExactly(Map.entry("payment_settings[save_default_payment_method]", "on_subscription"));
+
+        // Stripe meldet die Aenderung zurueck, jetzt mit der Einstellung: kein zweiter Aufruf.
+        ((com.fasterxml.jackson.databind.node.ObjectNode) stripe.antworten.get("/v1/subscriptions/" + aboId))
+                .set("payment_settings", stripe.node("{\"save_default_payment_method\":\"on_subscription\"}"));
+        meldeAbo("customer.subscription.updated", aboId);
+        assertThat(posts("/v1/subscriptions/" + aboId)).isEqualTo(1);
+    }
+
+    @Test
+    void neuesAboAusDerBezahlseite_bekommtDieEinstellung() {
+        // Checkout kennt kein payment_settings: die Einstellung kommt mit der ersten Meldung.
+        Shop s = laden();
+        zahlung.checkout(s, Preis.Zahlweise.MONAT, JETZT);
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder().keySet())
+                .noneMatch(k -> k.contains("payment_settings"));
+        String kunde = frisch(s).getStripeCustomerId();
+        String aboId = nr("sub");
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_neu", "stampit_abo", Preis.GRUND_CENT, "month", 1, 1));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) stripe.antworten.get("/v1/subscriptions/" + aboId))
+                .remove("payment_settings");
+
+        meldeAbo("customer.subscription.created", aboId);
+
+        assertThat(frisch(s).zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
+                .containsExactly(Map.entry("payment_settings[save_default_payment_method]", "on_subscription"));
+    }
+
+    @Test
+    void einstellung_nichtFuerBeendeteOderFremdeAbos_undAblehnungStoertNicht() {
+        // Beendet: Stripe laesst es nicht mehr aendern.
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) stripe.antworten.get("/v1/subscriptions/" + aboId))
+                .remove("payment_settings");
+        stripe.aufrufe.clear();
+        meldeAbo("customer.subscription.deleted", aboId);
+        assertThat(stripe.aufrufe).noneMatch(a -> a.methode().equals("POST"));
+
+        // Gehoert keinem Laden.
+        Shop fremd = laden();
+        String fremdesAbo = nr("sub");
+        abo(fremdesAbo, nr("cus"), fremd, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String ohneLaden = stripe.antworten.get("/v1/subscriptions/" + fremdesAbo).toString()
+                .replace(fremd.getId(), "gibt-es-nicht").replace("," + SPEICHERN, "");
+        stripe.aufrufe.clear();
+        melde("customer.subscription.updated", ohneLaden);
+        assertThat(stripe.aufrufe).noneMatch(a -> a.methode().equals("POST"));
+
+        // Stripe lehnt ab: die Meldung ist trotzdem verarbeitet.
+        String drittes = nr("sub");
+        Shop t = eingerichtet(drittes, nr("cus"), "active");
+        abo(drittes, t.getStripeCustomerId(), t, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) stripe.antworten.get("/v1/subscriptions/" + drittes))
+                .remove("payment_settings");
+        stripe.ablehnen.add("/v1/subscriptions/" + drittes);
+        meldeAbo("customer.subscription.updated", drittes);
+        assertThat(frisch(t).getStripeStatus()).isEqualTo("past_due");
+        assertThat(posts("/v1/subscriptions/" + drittes)).isEqualTo(1);
     }
 }

@@ -340,7 +340,7 @@ public class ZahlungBuchung {
     }
 
     /** Aus invoice.payments die bezahlte Zahlung (sonst die erste); das Feld payment daraus. */
-    private static JsonNode bezahlteZahlung(JsonNode zahlungen) {
+    static JsonNode bezahlteZahlung(JsonNode zahlungen) {
         JsonNode erste = null;
         for (JsonNode z : zahlungen.path("data")) {
             if (erste == null) erste = z;

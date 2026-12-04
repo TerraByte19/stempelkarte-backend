@@ -59,6 +59,7 @@ public class ZahlungService {
     private final ShopRepository shops;
     private final EmailService mail;
     private final BetreiberHinweisService hinweise;
+    private final ZahlungsmittelAbgleich zahlungsmittel;
     private final ObjectMapper json;
     private final String webhookGeheimnis;
     private final String steuersatz;
@@ -76,7 +77,8 @@ public class ZahlungService {
     private Executor nachher = aufgabe -> Thread.startVirtualThread(aufgabe);
 
     public ZahlungService(StripeApi api, ZahlungBuchung buchung, ShopRepository shops,
-                          EmailService mail, BetreiberHinweisService hinweise, ObjectMapper json,
+                          EmailService mail, BetreiberHinweisService hinweise,
+                          ZahlungsmittelAbgleich zahlungsmittel, ObjectMapper json,
                           @Value("${stempelkarte.stripe.webhook-secret:}") String webhookGeheimnis,
                           @Value("${stempelkarte.stripe.tax-rate:}") String steuersatz,
                           @Value("${stempelkarte.stripe.test-shops:}") String testLaeden,
@@ -86,6 +88,7 @@ public class ZahlungService {
         this.shops = shops;
         this.mail = mail;
         this.hinweise = hinweise;
+        this.zahlungsmittel = zahlungsmittel;
         this.json = json;
         this.webhookGeheimnis = webhookGeheimnis == null ? "" : webhookGeheimnis.strip();
         this.steuersatz = steuersatz == null ? "" : steuersatz.strip();
@@ -560,6 +563,9 @@ public class ZahlungService {
         if (typ == null) return;
 
         List<ZahlungBuchung.Nachricht> nachrichten;
+        // Zahlungsmittel am Abo (ZahlungsmittelAbgleich): erst nach der Buchung,
+        // damit der Laden das Abo schon kennt, und ohne sie je zu gefaehrden.
+        Runnable danach = null;
         try {
             nachrichten = switch (typ) {
                 case "checkout.session.completed" -> {
@@ -574,15 +580,19 @@ public class ZahlungService {
                      "customer.subscription.deleted" -> {
                     String aboId = ZahlungBuchung.text(obj.path("id"));
                     if (aboId == null) yield List.of();
-                    yield buchung.aboStand(id, typ, new ZahlungBuchung.Hinweis(
+                    List<ZahlungBuchung.Nachricht> n = buchung.aboStand(id, typ, new ZahlungBuchung.Hinweis(
                             ZahlungBuchung.text(obj.path("metadata").path("shopId")), aboId,
                             ZahlungBuchung.kennung(obj.path("customer"))), jetzt);
+                    danach = () -> zahlungsmittel.speichernEinschalten(obj);
+                    yield n;
                 }
                 case "invoice.paid" -> {
                     String aboId = ZahlungBuchung.aboDerRechnung(obj);
                     if (aboId == null) yield List.of();
-                    yield buchung.bezahlt(id, typ, new ZahlungBuchung.Hinweis(null, aboId,
+                    List<ZahlungBuchung.Nachricht> n = buchung.bezahlt(id, typ, new ZahlungBuchung.Hinweis(null, aboId,
                             ZahlungBuchung.kennung(obj.path("customer"))), ZahlungBuchung.text(obj.path("id")), jetzt);
+                    danach = () -> zahlungsmittel.nachziehen(obj);
+                    yield n;
                 }
                 case "invoice.payment_failed" -> {
                     String aboId = ZahlungBuchung.aboDerRechnung(obj);
@@ -610,6 +620,7 @@ public class ZahlungService {
             nachher.execute(() -> schicken(n));
             if (n.art() == ZahlungBuchung.Art.EINGERICHTET) nachher.execute(() -> neuesAboPruefen(n.shopId()));
         }
+        if (danach != null) nachher.execute(danach);
     }
 
     private void schicken(ZahlungBuchung.Nachricht n) {
