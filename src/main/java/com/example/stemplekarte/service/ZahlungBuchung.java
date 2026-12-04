@@ -7,6 +7,7 @@ import com.example.stemplekarte.repository.ShopPaymentRepository;
 import com.example.stemplekarte.repository.ShopRepository;
 import com.example.stemplekarte.repository.StripeEreignisRepository;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -299,8 +300,9 @@ public class ZahlungBuchung {
      * <p>Die Abbuchung: bis API-Version 2025-03-31 unter charge bzw.
      * payment_intent -> latest_charge, danach unter payments (nur mit
      * expand[]=payments). Ohne Abbuchung (ausserhalb von Stripe bezahlt,
-     * Guthaben) zaehlt amount_paid. Bei Stripe unbekannt (404): nein, die
-     * Frist bleibt. Andere Fehler fliegen weiter - Stripe stellt erneut zu.
+     * Guthaben) zaehlt amount_paid. Nicht lesbar (404 und andere dauerhafte
+     * 4xx): nein, die Frist bleibt. Voruebergehende Fehler (429, 5xx, nicht
+     * erreichbar) fliegen weiter - Stripe stellt erneut zu.
      */
     private boolean geldDa(JsonNode rechnung) {
         if (rechnung == null || rechnung.path("amount_paid").asLong(0) <= 0) return false;
@@ -331,6 +333,9 @@ public class ZahlungBuchung {
         if (abbuchung == null) return true;
         JsonNode charge = stripeObjekt("/v1/charges/", abbuchung, "");
         if (charge == null) return false;
+        // disputed bleibt auch nach einer gewonnenen Anfechtung true - die Frist
+        // faellt dann erst mit der naechsten Zahlung (oder von Hand). refunded
+        // heisst voll erstattet; eine Teilerstattung zaehlt als "Geld da".
         return !charge.path("disputed").asBoolean(false) && !charge.path("refunded").asBoolean(false);
     }
 
@@ -341,12 +346,19 @@ public class ZahlungBuchung {
             if (erste == null) erste = z;
             if ("paid".equals(text(z.path("status")))) return z.path("payment");
         }
-        return erste == null ? zahlungen.path("data").path(0) : erste.path("payment");
+        return erste == null ? MissingNode.getInstance() : erste.path("payment");
     }
 
     /**
      * Objekt frisch von Stripe. null = Kennung sieht nicht wie eine von
-     * Stripe aus, oder Stripe kennt das Objekt nicht (404).
+     * Stripe aus, Stripe kennt das Objekt nicht (404) oder verweigert es
+     * dauerhaft (andere 4xx, etwa 403 bei eingeschraenktem Schluessel).
+     * Nur voruebergehende Fehler (429, 5xx, nicht erreichbar) fliegen weiter:
+     * Ein dauerhafter Fehler wuerde die ganze Buchung zurueckrollen, Stripe
+     * wiederholte drei Tage lang vergeblich, und die Zahlung waere verloren.
+     *
+     * <p>Kein Betreiber-Hinweis von hier: Hinweise gehen erst nach der
+     * Transaktion raus (ZahlungService); hier bleibt es beim log.error.
      */
     private JsonNode stripeObjekt(String pfad, String id, String zusatz) {
         // Die Kennung geht in die Adresse: nur, was wie eine Kennung von Stripe aussieht.
@@ -358,7 +370,11 @@ public class ZahlungBuchung {
             return api.get(pfad + id + zusatz);
         } catch (StripeFehler e) {
             if (e.nichtGefunden()) return null;
-            throw e;
+            int status = e.getStatus();
+            if (status == 0 || status == 429 || status >= 500) throw e;
+            log.error("[ZAHLUNG] Stripe verweigert {}{} dauerhaft (status={} code={} meldung={}): "
+                    + "Frist wegen Ausfall bleibt, bitte von Hand pruefen", pfad, id, status, e.getCode(), e.getMessage());
+            return null;
         }
     }
 
