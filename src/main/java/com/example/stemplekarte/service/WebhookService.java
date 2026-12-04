@@ -45,6 +45,10 @@ public class WebhookService {
             Duration.ofMinutes(1), Duration.ofMinutes(5), Duration.ofMinutes(30), Duration.ofHours(2), Duration.ofHours(12)};
     static final Duration TIMEOUT = Duration.ofSeconds(8);
     public static final int URL_MAX = 500;
+    /** Gesperrter Laden: aeltere Ereignisse so lange zurueckstellen, dann neu pruefen. */
+    static final Duration SPERR_PAUSE = Duration.ofHours(1);
+    /** Laenger als so lange gesperrt: zurueckgestellte Ereignisse verfallen. */
+    static final Duration SPERR_HALTEN_MAX = Duration.ofDays(30);
 
     /** Austauschbar fuer den Test: liefert den HTTP-Status, wirft bei Netzfehlern. */
     interface Sender {
@@ -213,13 +217,8 @@ public class WebhookService {
                 repo.save(e);
                 continue;
             }
-            // Seit dem Melden gesperrt: verwerfen statt warten. Liegen
-            // lassen wuerde die Warteschlange verstopfen (immer die aeltesten
-            // 50 zuerst), und nachgeholt wird nach der Sperre ohnehin nicht.
             if (TarifPruefung.testVorbei(shop, jetzt)) {
-                e.verworfen("Konto gesperrt – Zahlung offen");
-                repo.save(e);
-                log.info("[WEBHOOK] Laden {}: {} verworfen, Laden gesperrt", shop.getId(), e.getId());
+                gesperrt(shop, e, jetzt);
                 continue;
             }
             // Zieladresse vor JEDEM Versand pruefen: der Hostname koennte
@@ -258,6 +257,37 @@ public class WebhookService {
             repo.save(e);
         }
         return zugestellt;
+    }
+
+    /**
+     * Laden gesperrt, Ereignis faellig. Sperrbeginn = shop.schonfristBis():
+     * genau ab da ist testVorbei wahr.
+     *
+     * - Ab Sperrbeginn entstanden: verwerfen. Kommt kaum vor (melde()
+     *   sammelt bei Sperre nichts), nur wenn die Frist rueckwirkend gesetzt
+     *   wurde - das Stempeln war dann schon gesperrt.
+     * - Davor entstanden (erlaubter Stempel, z. B. in der Wiederholung oder
+     *   Sekunden vor Fristende): nicht senden, sondern um SPERR_PAUSE
+     *   zurueckstellen. Nach dem Bezahlen geht es beim naechsten Termin raus.
+     *   Zurueckgestellte liegen in der Zukunft und fallen damit aus der
+     *   Abfrage der faelligen 50 - sie verstopfen sie nicht.
+     * - Laenger als SPERR_HALTEN_MAX zurueck: verfallen, sonst bliebe die
+     *   Ausgangstabelle bei einem nie bezahlten Laden ewig voll.
+     */
+    private void gesperrt(Shop shop, WebhookEreignis e, Instant jetzt) {
+        Instant sperrAb = shop.schonfristBis();
+        Instant erstellt = e.getErstelltAm();
+        if (sperrAb != null && erstellt != null && !erstellt.isBefore(sperrAb)) {
+            e.verworfen("Laden gesperrt, nicht gesendet");
+            log.info("[WEBHOOK] Laden {}: {} verworfen, waehrend der Sperre entstanden", shop.getId(), e.getId());
+        } else if (erstellt != null && erstellt.isBefore(jetzt.minus(SPERR_HALTEN_MAX))) {
+            e.verworfen("Laden zu lange gesperrt, nicht gesendet");
+            log.info("[WEBHOOK] Laden {}: {} verfallen, Laden zu lange gesperrt", shop.getId(), e.getId());
+        } else {
+            e.verschieben(jetzt.plus(SPERR_PAUSE));
+            log.debug("[WEBHOOK] Laden {}: {} zurueckgestellt, Laden gesperrt", shop.getId(), e.getId());
+        }
+        repo.save(e);
     }
 
     Map<String, String> kopf(Shop shop, WebhookEreignis e) {

@@ -89,6 +89,14 @@ public class WebhookEreignis {
         }
     }
 
+    /**
+     * Laden gesperrt: spaeter nochmal ansehen, ohne einen Versuch zu
+     * zaehlen und ohne die Antwort des letzten Versuchs zu ueberschreiben.
+     */
+    public void verschieben(Instant naechster) {
+        this.naechsterVersuch = naechster;
+    }
+
     /** Webhook inzwischen entfernt: Ereignis still abhaken. */
     public void verworfen(String grund) {
         this.status = FEHLER;
