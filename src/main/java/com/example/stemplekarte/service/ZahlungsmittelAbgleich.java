@@ -115,19 +115,25 @@ public class ZahlungsmittelAbgleich {
             if (neuId == null) return;
 
             JsonNode abo = api.get("/v1/subscriptions/" + aboId
-                    + "?expand[]=default_payment_method&expand[]=customer");
+                    + "?expand[]=default_payment_method&expand[]=customer.invoice_settings.default_payment_method");
             if (!AENDERBAR.contains(ZahlungBuchung.text(abo.path("status")))) return;
             JsonNode bisher = abo.path("default_payment_method");
             String bisherId = ZahlungBuchung.kennung(bisher);
             String kunde = ZahlungBuchung.kennung(abo.path("customer"));
+            JsonNode kundeStandard = abo.path("customer").path("invoice_settings").path("default_payment_method");
+            String kundeStandardId = ZahlungBuchung.kennung(kundeStandard);
+
+            // Hat der Laden nach dieser Zahlung selbst eine andere IBAN
+            // hinterlegt, bleibt die neuere - am Abo wie beim Kunden. Bei SEPA
+            // liegen Tage zwischen Zahlung und invoice.paid; das Kundenportal
+            // setzt dabei den Standard des Kunden (und der Abos). Dann wird
+            // gar nichts umgestellt, auch nicht der jeweils andere Standard.
+            if (neuer(bisher, neuId, neu) || neuer(kundeStandard, neuId, neu)) {
+                log.info("[ZAHLUNG] Neuere IBAN am Abo/Kunden bleibt: abo={} rechnung={}", aboId, rechnungId);
+                return;
+            }
 
             if (!neuId.equals(bisherId)) {
-                // Hat der Laden nach dieser Zahlung selbst eine andere IBAN
-                // hinterlegt (Kundenportal), bleibt die neuere.
-                if (bisher.isObject() && bisher.path("created").asLong(0) > neu.path("created").asLong(0)) {
-                    log.info("[ZAHLUNG] Neuere IBAN am Abo bleibt: abo={} rechnung={}", aboId, rechnungId);
-                    return;
-                }
                 String grund = taugtNicht(neu, intent, kunde);
                 if (grund != null) {
                     melden(laeden.get(0), rechnungId, grund);
@@ -143,9 +149,7 @@ public class ZahlungsmittelAbgleich {
 
             // Das Kundenportal zeigt den Standard des Kunden. Steht dort noch
             // die alte IBAN, wuerde der Laden sie fuer die gueltige halten.
-            String kundeStandard = ZahlungBuchung.kennung(
-                    abo.path("customer").path("invoice_settings").path("default_payment_method"));
-            if (kundeStandard != null && !kundeStandard.equals(neuId) && kennungOk(kunde)) {
+            if (kundeStandardId != null && !kundeStandardId.equals(neuId) && kennungOk(kunde)) {
                 api.post("/v1/customers/" + kunde, Map.of("invoice_settings[default_payment_method]", neuId));
                 log.info("[ZAHLUNG] IBAN der Nachzahlung ist jetzt Standard beim Stripe-Kunden: laden={} kunde={}",
                         laeden.get(0), kunde);
@@ -197,6 +201,17 @@ public class ZahlungsmittelAbgleich {
                         + "Am Abo bleibt aber die bisherige IBAN, weil " + grund + ". Die nächste Abbuchung "
                         + "läuft also über die bisherige IBAN. Bitte in Stripe prüfen und den Laden bitten, "
                         + "die IBAN unter „Zahlung verwalten“ zu ändern.");
+    }
+
+    /**
+     * Ist standard ein anderes, spaeter angelegtes Zahlungsmittel als das der
+     * Zahlung? Ohne Anlagedatum (nur Kennung geliefert) nein: dann gilt die
+     * IBAN der Zahlung, wie bisher.
+     */
+    private static boolean neuer(JsonNode standard, String neuId, JsonNode neu) {
+        String id = ZahlungBuchung.kennung(standard);
+        return id != null && !id.equals(neuId) && standard.isObject()
+                && standard.path("created").asLong(0) > neu.path("created").asLong(0);
     }
 
     private static String gespeichert(JsonNode abo) {
