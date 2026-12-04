@@ -1,7 +1,9 @@
 package com.example.stemplekarte.service;
 
 import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.model.GratisMonat;
 import com.example.stemplekarte.model.StaffToken;
+import com.example.stemplekarte.repository.GratisMonatRepository;
 import com.example.stemplekarte.repository.ShopRepository;
 import com.example.stemplekarte.repository.StaffTokenRepository;
 import com.example.stemplekarte.security.JwtService;
@@ -15,21 +17,51 @@ import java.util.NoSuchElementException;
 @Service
 public class ShopService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ShopService.class);
+
     private final ShopRepository shopRepo;
     private final StaffTokenRepository staffTokenRepo;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    // Null = ohne Merker (Tests): jeder neue Laden bekommt den Gratis-Monat.
+    private final GratisMonatRepository gratisMonate;
 
+    /** Ohne Gratis-Monat-Merker - fuer Tests. */
     public ShopService(ShopRepository shopRepo, StaffTokenRepository staffTokenRepo,
                        PasswordEncoder passwordEncoder, JwtService jwtService) {
+        this(shopRepo, staffTokenRepo, passwordEncoder, jwtService, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ShopService(ShopRepository shopRepo, StaffTokenRepository staffTokenRepo,
+                       PasswordEncoder passwordEncoder, JwtService jwtService,
+                       GratisMonatRepository gratisMonate) {
         this.shopRepo = shopRepo;
         this.staffTokenRepo = staffTokenRepo;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.gratisMonate = gratisMonate;
     }
+
+    /** Neuer Laden und ob er den Gratis-Monat bekommen hat. */
+    public record Anlage(Shop shop, boolean gratisMonat) {}
 
     @Transactional
     public Shop register(String email, String password, String name, int maxTokens) {
+        return anlegen(email, password, name, maxTokens).shop();
+    }
+
+    /**
+     * Legt den Laden an. Den Gratis-Monat gibt es nur einmal je E-Mail
+     * (Inhaber-Entscheidung 04.12.2026): Wer ihn schon hatte - gekuendigt,
+     * Laden geloescht, neu angelegt - startet ohne. Dann ist die Testphase
+     * sofort vorbei, es laeuft die normale Schonfrist (Shop.SCHONFRIST_TAGE),
+     * danach ist gesperrt, bis die Zahlung eingerichtet ist. Die Bezahlseite
+     * bucht dann sofort ab (ZahlungService.ersteAbbuchung). Ausnahme macht
+     * der Admin von Hand ueber die Testphase (AdminController.setTest).
+     */
+    @Transactional
+    public Anlage anlegen(String email, String password, String name, int maxTokens) {
         if (shopRepo.existsByEmail(email.toLowerCase().trim())) {
             throw new IllegalArgumentException("E-Mail wird bereits verwendet");
         }
@@ -39,12 +71,56 @@ public class ShopService {
                 name,
                 maxTokens
         );
-        // Jeder neue Laden startet mit 30 Tagen gratis; der Admin markiert ihn
-        // danach als bezahlt (testBis = null) oder verlaengert.
-        shop.setTestBis(java.time.Instant.now().plus(java.time.Duration.ofDays(Shop.TEST_TAGE)));
+        java.time.Instant jetzt = java.time.Instant.now();
+        String merker = gratisMonate == null ? null : gratisMonatSchluessel(email);
+        boolean gratis = merker == null || !gratisMonate.existsById(merker);
+        if (gratis) {
+            // Der Admin markiert ihn danach als bezahlt (testBis = null) oder verlaengert.
+            shop.setTestBis(jetzt.plus(java.time.Duration.ofDays(Shop.TEST_TAGE)));
+        } else {
+            shop.setTestBis(jetzt);
+            // Die Mail "Dein Gratis-Monat ist seit heute vorbei" waere hier
+            // Unsinn - es gab ja keinen. Die Mail zur Sperre kommt weiterhin.
+            shop.setTestMailStufe(TestphaseErinnerungService.STUFE_VORBEI);
+        }
         Shop saved = shopRepo.save(shop);
         staffTokenRepo.save(StaffToken.create(saved, "Standard-Mitarbeiter"));
-        return saved;
+        if (gratis && merker != null) gratisMonate.save(GratisMonat.create(merker, saved.getId()));
+        if (!gratis) {
+            log.info("[ANLAGE] Laden {} ohne Gratis-Monat: E-Mail hatte schon einen", saved.getId());
+        }
+        return new Anlage(saved, gratis);
+    }
+
+    /**
+     * Laden wird geloescht: seine E-Mail als "hatte den Gratis-Monat" merken.
+     * Noetig fuer Laeden von vor dem Merker und fuer geaenderte E-Mails -
+     * sonst bekaeme der neu angelegte Laden wieder 30 Tage.
+     */
+    public void gratisMonatMerken(Shop shop) {
+        if (gratisMonate == null || shop.getEmail() == null || shop.getEmail().isBlank()) return;
+        String merker = gratisMonatSchluessel(shop.getEmail());
+        if (!gratisMonate.existsById(merker)) gratisMonate.save(GratisMonat.create(merker, shop.getId()));
+    }
+
+    /**
+     * SHA-256 der normierten E-Mail: klein, ohne Leerzeichen, ohne
+     * "+zusatz" vor dem @ (sonst waere "laden+2@gmail.com" ein neuer Laden).
+     */
+    static String gratisMonatSchluessel(String email) {
+        String e = email.strip().toLowerCase(java.util.Locale.ROOT);
+        int at = e.lastIndexOf('@');
+        if (at > 0) {
+            int plus = e.indexOf('+');
+            if (plus > 0 && plus < at) e = e.substring(0, plus) + e.substring(at);
+        }
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(e.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(h);
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     public String login(String email, String password) {

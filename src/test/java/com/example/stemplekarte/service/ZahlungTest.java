@@ -335,6 +335,47 @@ class ZahlungTest {
                 .doesNotContainKey("subscription_data[trial_end]");
     }
 
+    /**
+     * Gratis-Monat nur einmal (Inhaber 04.12.2026): derselbe Laden kuendigt
+     * und kommt wieder. Mit der ersten Abbuchung ist die Testphase weg
+     * (testBis = null), die neue Bezahlseite bucht sofort ab bzw. ab dem Tag
+     * nach dem bezahlten Zeitraum - nie mit neuen 30 Tagen.
+     */
+    @Test
+    void checkout_nachKuendigung_wiederkommen_keinNeuerGratisMonat() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = laden();
+        s.setTestBis(JETZT.plus(Duration.ofDays(20)));
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        abo(aboId, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", aboId);
+        assertThat(frisch(s).getTestBis()).isNull();
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.deleted", aboId);
+
+        zahlung.checkout(frisch(s), Preis.Zahlweise.MONAT, JETZT.plus(Duration.ofDays(40)));
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .doesNotContainKey("subscription_data[trial_end]");
+
+        // Im Testmonat gekuendigt (Abo noch gratis): es bleibt beim alten Ende, nichts kommt dazu.
+        String abo2 = nr("sub");
+        String kunde2 = nr("cus");
+        Shop t = laden();
+        Instant testende = JETZT.plus(Duration.ofDays(20));
+        t.setTestBis(testende);
+        t.setStripeCustomerId(kunde2);
+        shops.save(t);
+        abo(abo2, kunde2, t, "trialing", "MONAT", testende);
+        meldeAbo("customer.subscription.created", abo2);
+        abo(abo2, kunde2, t, "canceled", "MONAT", testende);
+        meldeAbo("customer.subscription.deleted", abo2);
+        zahlung.checkout(frisch(t), Preis.Zahlweise.MONAT, JETZT.plus(Duration.ofDays(5)));
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("subscription_data[trial_end]", Long.toString(testende.getEpochSecond()));
+    }
+
     @Test
     void checkout_schonBezahlterLaden_zahltNichtDoppelt() {
         Shop s = laden();

@@ -845,12 +845,21 @@ public class AdminController {
         apiKeys.deleteByShop(shop);
         webhookEreignisse.deleteByShopId(shop.getId());
 
+        // Die E-Mail merken: ein neu angelegter Laden mit ihr bekommt keinen
+        // zweiten Gratis-Monat (auch bei Laeden von vor diesem Merker).
+        shopService.gratisMonatMerken(shop);
+
         // 5. Shop löschen
         shopRepo.delete(shop);
 
         log.info("Admin: Shop {} ({}) vollstaendig geloescht", shop.getName(), shopId);
         return ResponseEntity.ok(Map.of("message", "Shop " + shop.getName() + " geloescht"));
     }
+
+    /** Hinweis ans Admin-Panel: der neue Laden hat keinen Gratis-Monat bekommen. */
+    public static final String OHNE_GRATIS_MONAT = "Diese E-Mail hatte schon einen Gratis-Monat. Der Laden startet "
+            + "ohne Testmonat: 7 Tage Schonfrist, dann gesperrt, bis er die Zahlung unter „Dein Preis“ einrichtet. "
+            + "Ausnahme: unter „Testphase“ Tage eintragen.";
 
     public record CreateShopRequest(String email, String password, String name, int maxTokens,
                                     String language) {}
@@ -864,7 +873,8 @@ public class AdminController {
             // die Kundenseiten und Mails dieses Ladens (i18n.Texts).
             String language = com.example.stemplekarte.i18n.Texts.norm(req.language());
 
-            Shop shop = shopService.register(req.email(), req.password(), req.name(), maxTokens);
+            ShopService.Anlage anlage = shopService.anlegen(req.email(), req.password(), req.name(), maxTokens);
+            Shop shop = anlage.shop();
             shop.setLanguage(language);
             shopRepo.save(shop);
 
@@ -874,6 +884,8 @@ public class AdminController {
             result.put("email", shop.getEmail());
             result.put("maxTokens", shop.getMaxTokens());
             result.put("language", shop.getLanguageOrDefault());
+            result.put("gratisMonat", anlage.gratisMonat());
+            if (!anlage.gratisMonat()) result.put("hinweis", OHNE_GRATIS_MONAT);
             return ResponseEntity.ok(result);
         } catch (Exception e) {
             return ResponseEntity.status(400).body(Map.of("error", String.valueOf(e.getMessage())));
