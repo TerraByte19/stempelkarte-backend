@@ -371,7 +371,11 @@ public class EmailService {
                 betreff = "Die Abbuchung für Stampit hat nicht geklappt";
                 ueberschrift = "Die Abbuchung hat nicht geklappt";
                 text = hallo + "wir konnten den Betrag für Stampit nicht von deinem Konto abbuchen. "
-                        + "Bitte prüfe deine IBAN in der App unter „Dein Preis“."
+                        // Mit der IBAN, mit der der Laden nachzahlt, bucht Stripe auch
+                        // kuenftig ab (ZahlungsmittelAbgleich) - kein extra Aendern noetig.
+                        + "Bitte zahle die offene Rechnung: in der App unter „Dein Preis“ auf „Zahlung prüfen“ "
+                        + "und dann auf „Jetzt zahlen“. Stimmt deine IBAN nicht, gib dabei einfach die richtige ein. "
+                        + "Sie gilt dann auch für alle weiteren Abbuchungen."
                         + (datum.isBlank() ? "" : "<br><br>Bis zum <b>" + esc(datum) + "</b> läuft noch alles weiter. "
                         + "Danach sind Scanner und Nachrichten gesperrt.")
                         + "<br><br><b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b>";

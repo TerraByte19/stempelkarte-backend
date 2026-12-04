@@ -113,6 +113,25 @@ class TestphaseMailTextTest {
                 .contains("bleiben vollständig erhalten");
     }
 
+    /**
+     * Frueher: "Bitte prüfe deine IBAN". Der Laden aenderte die IBAN dann
+     * extra im Kundenportal, obwohl es reicht, die offene Rechnung mit der
+     * richtigen IBAN zu zahlen - die gilt seit ZahlungsmittelAbgleich auch
+     * fuer die naechsten Abbuchungen.
+     */
+    @Test
+    void zahlungFehlgeschlagen_sagtWieManNachzahlt_undDassDieNeueIbanBleibt() throws Exception {
+        bereit();
+        assertThat(mailer.sendZahlungMail("laden@test.de", "Laden",
+                EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/dashboard")).isTrue();
+        String h = gesendet();
+        assertThat(h).contains("Bitte zahle die offene Rechnung")
+                .contains("„Jetzt zahlen“")
+                .contains("gilt dann auch für alle weiteren Abbuchungen")
+                .doesNotContain("prüfe deine IBAN")
+                .doesNotContain("—");
+    }
+
     @Test
     void betreiberHinweis_gehtAnDieBetreiberAdresse() throws Exception {
         bereit();
