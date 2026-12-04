@@ -103,6 +103,13 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
             + "order by cc.createdAt")
     List<CustomerCard> findKampagnenBasis(Shop shop);
 
+    // CSV-Export (KundenExportService): ALLE Kundenkarten des Ladens, auch
+    // auf ausgeschalteten Karten, aelteste zuerst. Kunde und Karte werden
+    // mitgeladen, weil jede Zeile beide braucht und open-in-view aus ist.
+    @EntityGraph(attributePaths = {"card", "customer"})
+    @Query("select cc from CustomerCard cc where cc.card.shop = :shop order by cc.createdAt, cc.id")
+    List<CustomerCard> findExport(Shop shop);
+
     // Willkommensgeschenk einloesen. Gesperrt, damit zwei Kassen, die
     // dieselbe Karte im selben Moment scannen, nicht beide den Gratis-Artikel
     // freigeben: die zweite wartet und sieht danach "schon eingeloest".
