@@ -146,6 +146,12 @@ public class SecurityConfig {
                         ).permitAll()
                         .anyRequest().denyAll()
                 )
+                // Ohne Anmeldung: /api/v1/** bekommt 401 mit JSON, alles andere
+                // bleibt beim bisherigen 403. Bewusst als ein Einstiegspunkt mit
+                // Weiche und NICHT per defaultAuthenticationEntryPointFor: mit nur
+                // einer solchen Zuordnung nimmt Spring sie fuer ALLE Pfade.
+                // Angemeldet, aber ohne Rolle API (z.B. Laden-Login) bleibt 403.
+                .exceptionHandling(e -> e.authenticationEntryPoint(einstiegspunkt()))
                 .headers(h -> h.frameOptions(f -> f.disable()))
                 .addFilterBefore(new JwtAuthFilter(jwtService, shopRepo, filialZugangRepo, shopOrtRepo),
                         UsernamePasswordAuthenticationFilter.class)
@@ -158,5 +164,35 @@ public class SecurityConfig {
                         JwtAuthFilter.class);
 
         return http.build();
+    }
+
+    /**
+     * Antwort, wenn eine Anfrage ohne (gueltige) Anmeldung abgewiesen wird.
+     * Externe API: 401 im selben Format wie GlobalExceptionHandler, damit
+     * Kassen und Zapier "Schluessel fehlt/falsch" von "keine Rechte"
+     * unterscheiden koennen. Sonst unveraendert Springs 403 - darauf baut
+     * das Frontend (api.js meldet bei 403 ab) und z.B. KurzLinkZugangTest.
+     */
+    static org.springframework.security.web.AuthenticationEntryPoint einstiegspunkt() {
+        var standard = new org.springframework.security.web.authentication.Http403ForbiddenEntryPoint();
+        return (request, response, ex) -> {
+            if (!istExterneApi(request)) {
+                standard.commence(request, response, ex);
+                return;
+            }
+            response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED);
+            response.setHeader("WWW-Authenticate", "ApiKey header=\"" + ApiKeyFilter.HEADER + "\"");
+            response.setContentType("application/json");
+            response.setCharacterEncoding("UTF-8");
+            response.getWriter().write("{\"error\":\"Kein gültiger API-Schlüssel\"}");
+        };
+    }
+
+    static boolean istExterneApi(jakarta.servlet.http.HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        if (uri == null) return false;
+        String ctx = request.getContextPath();
+        String pfad = ctx != null && !ctx.isEmpty() && uri.startsWith(ctx) ? uri.substring(ctx.length()) : uri;
+        return pfad.equals("/api/v1") || pfad.startsWith("/api/v1/");
     }
 }
