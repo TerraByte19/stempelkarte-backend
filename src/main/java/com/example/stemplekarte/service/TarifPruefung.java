@@ -99,7 +99,12 @@ public final class TarifPruefung {
 
     public static void pruefeTestphase(Shop shop) {
         if (!testVorbei(shop, Instant.now())) return;
-        throw GRUND_ZAHLUNG.equals(sperrGrund(shop)) ? new TestVorbei(ZAHLUNG_OFFEN_TEXT) : new TestVorbei();
+        throw new TestVorbei(sperrText(shop));
+    }
+
+    /** Text zur Sperre passend zum Grund (Zahlung offen oder Testphase vorbei). */
+    public static String sperrText(Shop shop) {
+        return GRUND_ZAHLUNG.equals(sperrGrund(shop)) ? ZAHLUNG_OFFEN_TEXT : TEST_VORBEI_TEXT;
     }
 
     /** Nach der Schonfrist ist nichts erlaubt (die Laeufer ueberspringen den Laden). */

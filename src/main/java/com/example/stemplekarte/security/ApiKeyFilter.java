@@ -60,7 +60,7 @@ public class ApiKeyFilter extends OncePerRequestFilter {
                 // daraus ein 401 machen, und die Kasse hielte den Schluessel fuer falsch.
                 log.warn("[API] GESPERRT laden={} grund={} {} {}", shop.getId(),
                         TarifPruefung.sperrGrund(shop), req.getMethod(), req.getRequestURI());
-                sperrAntwort(resp);
+                sperrAntwort(resp, shop);
                 return;
             }
             var auth = new UsernamePasswordAuthenticationToken(
@@ -72,18 +72,23 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         chain.doFilter(req, resp);
     }
 
-    public static final String SPERR_TEXT = "Konto gesperrt – Zahlung offen";
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
+            new com.fasterxml.jackson.databind.ObjectMapper();
 
     /**
      * 402 Payment Required statt 403: der Schluessel stimmt, es fehlt nur die
      * Zahlung - 403 liest eine Kasse als "keine Rechte" und tauscht womoeglich
-     * den Schluessel. Gleicher Status wie TestVorbei in der App.
+     * den Schluessel. Genau dieselbe Antwort wie TestVorbei in der App und im
+     * ApiV1Controller (GlobalExceptionHandler): code TEST_VORBEI, Text passend
+     * zum Grund (Testphase vorbei oder Zahlung offen).
      */
-    static void sperrAntwort(HttpServletResponse resp) throws IOException {
+    static void sperrAntwort(HttpServletResponse resp, Shop shop) throws IOException {
         resp.setStatus(HttpServletResponse.SC_PAYMENT_REQUIRED);
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
-        resp.getWriter().write("{\"error\":\"" + SPERR_TEXT + "\",\"code\":\"KONTO_GESPERRT\"}");
+        resp.getWriter().write(JSON.writeValueAsString(java.util.Map.of(
+                "error", TarifPruefung.sperrText(shop),
+                "code", "TEST_VORBEI")));
     }
 
     /** Lesen (GET, HEAD, OPTIONS) bleibt bei gesperrtem Laden erlaubt, alles andere schreibt. */

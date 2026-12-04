@@ -1,8 +1,13 @@
 package com.example.stemplekarte.security;
 
+import com.example.stemplekarte.model.Card;
+import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.repository.CardRepository;
+import com.example.stemplekarte.repository.CustomerRepository;
 import com.example.stemplekarte.repository.ShopRepository;
 import com.example.stemplekarte.service.ApiKeyService;
+import com.example.stemplekarte.service.TarifPruefung;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -17,7 +22,10 @@ import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -41,6 +49,8 @@ class ApiV1ZugangTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ShopRepository shops;
     @Autowired private ApiKeyService apiKeys;
+    @Autowired private CardRepository cards;
+    @Autowired private CustomerRepository customers;
 
     @Test
     void ohneSchluessel_401MitJson() throws Exception {
@@ -96,22 +106,87 @@ class ApiV1ZugangTest {
         return key;
     }
 
+    /** Dieselbe Antwort wie TestVorbei in der App: code TEST_VORBEI, Text passend zum Grund. */
     @Test
     void gesperrt_stempelnUndBuchen_402MitJson() throws Exception {
         for (boolean wegenZahlung : new boolean[]{true, false}) {
             String key = gesperrterLaden(wegenZahlung);
+            String text = wegenZahlung ? TarifPruefung.ZAHLUNG_OFFEN_TEXT : TarifPruefung.TEST_VORBEI_TEXT;
             mockMvc.perform(post("/api/v1/stamps").header(ApiKeyFilter.HEADER, key)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"customerId\":\"CUST-1\",\"cardId\":\"CARD-1\"}"))
                     .andExpect(status().isPaymentRequired())
-                    .andExpect(jsonPath("$.error").value("Konto gesperrt – Zahlung offen"))
-                    .andExpect(jsonPath("$.code").value("KONTO_GESPERRT"));
+                    .andExpect(jsonPath("$.error").value(text))
+                    .andExpect(jsonPath("$.code").value("TEST_VORBEI"));
             mockMvc.perform(post("/api/v1/points").header(ApiKeyFilter.HEADER, key)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"customerId\":\"CUST-1\",\"cardId\":\"CARD-1\",\"amountCents\":500}"))
                     .andExpect(status().isPaymentRequired())
-                    .andExpect(jsonPath("$.code").value("KONTO_GESPERRT"));
+                    .andExpect(jsonPath("$.error").value(text))
+                    .andExpect(jsonPath("$.code").value("TEST_VORBEI"));
         }
+    }
+
+    /** Jede schreibende Methode, nicht nur POST - auch auf Pfade ohne Endpunkt. */
+    @Test
+    void gesperrt_patchPutDelete_402() throws Exception {
+        String key = gesperrterLaden(true);
+        mockMvc.perform(patch("/api/v1/stamps").header(ApiKeyFilter.HEADER, key))
+                .andExpect(status().isPaymentRequired()).andExpect(jsonPath("$.code").value("TEST_VORBEI"));
+        mockMvc.perform(put("/api/v1/customers/CUST-1").header(ApiKeyFilter.HEADER, key))
+                .andExpect(status().isPaymentRequired()).andExpect(jsonPath("$.code").value("TEST_VORBEI"));
+        mockMvc.perform(delete("/api/v1/customers/CUST-1").header(ApiKeyFilter.HEADER, key))
+                .andExpect(status().isPaymentRequired()).andExpect(jsonPath("$.code").value("TEST_VORBEI"));
+    }
+
+    /** Karte und Kunde zum echten Stempeln, damit "geht wieder" wirklich 2xx heisst. */
+    private String[] karteUndKunde(Shop s) {
+        Card card = cards.save(Card.create(s, "Kaffeekarte", "10 Stempel", 10, "1 Kaffee"));
+        Customer c = customers.save(Customer.create("Kim", "kim-" + UUID.randomUUID() + "@test.invalid"));
+        return new String[]{c.getId(), card.getId()};
+    }
+
+    private String stempelBody(String[] ids) {
+        return "{\"customerId\":\"" + ids[0] + "\",\"cardId\":\"" + ids[1] + "\"}";
+    }
+
+    @Test
+    void entsperren_erst402_dannWieder2xx() throws Exception {
+        Shop s = shops.save(Shop.create("api-" + UUID.randomUUID() + "@test.invalid", "hash", "API-Test", 3));
+        s.setApiFreigeschaltet(true);
+        shops.save(s);
+        String key = apiKeys.anlegen(s.getId(), "Kasse").key();
+        String[] ids = karteUndKunde(s);
+        s.setZahlungGesperrtAb(Instant.now().minus(Duration.ofHours(1)));
+        shops.save(s);
+        mockMvc.perform(post("/api/v1/stamps").header(ApiKeyFilter.HEADER, key)
+                        .contentType(MediaType.APPLICATION_JSON).content(stempelBody(ids)))
+                .andExpect(status().isPaymentRequired());
+
+        s = shops.findById(s.getId()).orElseThrow();
+        s.setZahlungGesperrtAb(null);
+        shops.save(s);
+        mockMvc.perform(post("/api/v1/stamps").header(ApiKeyFilter.HEADER, key)
+                        .contentType(MediaType.APPLICATION_JSON).content(stempelBody(ids)))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(jsonPath("$.action").value("stamped"));
+    }
+
+    /** Laufendes Stripe-Abo: eine alte, abgelaufene Testphase sperrt nichts (Shop.schonfristBis). */
+    @Test
+    void aktivesAbo_trotzAlterTestphase_nichtGesperrt() throws Exception {
+        Shop s = shops.save(Shop.create("api-" + UUID.randomUUID() + "@test.invalid", "hash", "API-Test", 3));
+        s.setApiFreigeschaltet(true);
+        shops.save(s);
+        String key = apiKeys.anlegen(s.getId(), "Kasse").key();
+        String[] ids = karteUndKunde(s);
+        s.setTestBis(Instant.now().minus(Duration.ofDays(Shop.SCHONFRIST_TAGE + 30)));
+        s.setStripeAbo("sub_test", "active", null, Instant.now().plus(Duration.ofDays(20)), false);
+        shops.save(s);
+        mockMvc.perform(post("/api/v1/stamps").header(ApiKeyFilter.HEADER, key)
+                        .contentType(MediaType.APPLICATION_JSON).content(stempelBody(ids)))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(jsonPath("$.action").value("stamped"));
     }
 
     /**
@@ -127,7 +202,13 @@ class ApiV1ZugangTest {
         mockMvc.perform(post(new URI("/api/%761/stamps")).header(ApiKeyFilter.HEADER, key)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isPaymentRequired())
-                .andExpect(jsonPath("$.code").value("KONTO_GESPERRT"));
+                .andExpect(jsonPath("$.code").value("TEST_VORBEI"));
+        // Ohne Endpunkt dahinter: 402 kann hier nur der Filter liefern (ohne
+        // ihn gaebe es 404). Beweist, dass er die Variante selbst abfaengt
+        // und nicht erst die zweite Pruefung im ApiV1Controller.
+        mockMvc.perform(post(new URI("/api/%761/gibtsnicht")).header(ApiKeyFilter.HEADER, key)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isPaymentRequired());
         for (String pfad : new String[]{"/api//v1/stamps", "/api/./v1/stamps", "/api/v1/./stamps",
                 "/api/v1/stamps;jsessionid=x", "/api/v1;x=y/stamps", "/api/v1/%73tamps", "/api/v1/stamps/"}) {
             mockMvc.perform(post(new URI(pfad)).header(ApiKeyFilter.HEADER, key)
