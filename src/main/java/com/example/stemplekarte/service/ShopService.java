@@ -25,22 +25,31 @@ public class ShopService {
     private final JwtService jwtService;
     // Null = ohne Merker (Tests): jeder neue Laden bekommt den Gratis-Monat.
     private final GratisMonatRepository gratisMonate;
+    // Geheimer Schluessel fuer den Merker (HMAC). Leer = reiner SHA-256.
+    private final String gratisMonatGeheim;
 
     /** Ohne Gratis-Monat-Merker - fuer Tests. */
     public ShopService(ShopRepository shopRepo, StaffTokenRepository staffTokenRepo,
                        PasswordEncoder passwordEncoder, JwtService jwtService) {
-        this(shopRepo, staffTokenRepo, passwordEncoder, jwtService, null);
+        this(shopRepo, staffTokenRepo, passwordEncoder, jwtService, null, "");
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public ShopService(ShopRepository shopRepo, StaffTokenRepository staffTokenRepo,
                        PasswordEncoder passwordEncoder, JwtService jwtService,
-                       GratisMonatRepository gratisMonate) {
+                       GratisMonatRepository gratisMonate,
+                       @org.springframework.beans.factory.annotation.Value("${stempelkarte.gratis-monat-schluessel:}")
+                       String gratisMonatGeheim) {
         this.shopRepo = shopRepo;
         this.staffTokenRepo = staffTokenRepo;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.gratisMonate = gratisMonate;
+        this.gratisMonatGeheim = gratisMonatGeheim == null ? "" : gratisMonatGeheim.strip();
+        if (gratisMonate != null && this.gratisMonatGeheim.isEmpty()) {
+            log.warn("[ANLAGE] GRATIS_MONAT_SCHLUESSEL fehlt: Gratis-Monat-Merker nur als SHA-256 der E-Mail "
+                    + "(per Woerterbuch rueckrechenbar). Bitte setzen - einmal und nie mehr aendern.");
+        }
     }
 
     /** Neuer Laden und ob er den Gratis-Monat bekommen hat. */
@@ -72,7 +81,7 @@ public class ShopService {
                 maxTokens
         );
         java.time.Instant jetzt = java.time.Instant.now();
-        String merker = gratisMonate == null ? null : gratisMonatSchluessel(email);
+        String merker = gratisMonate == null ? null : gratisMonatSchluessel(email, gratisMonatGeheim);
         boolean gratis = merker == null || !gratisMonate.existsById(merker);
         if (gratis) {
             // Der Admin markiert ihn danach als bezahlt (testBis = null) oder verlaengert.
@@ -99,26 +108,40 @@ public class ShopService {
      */
     public void gratisMonatMerken(Shop shop) {
         if (gratisMonate == null || shop.getEmail() == null || shop.getEmail().isBlank()) return;
-        String merker = gratisMonatSchluessel(shop.getEmail());
+        String merker = gratisMonatSchluessel(shop.getEmail(), gratisMonatGeheim);
         if (!gratisMonate.existsById(merker)) gratisMonate.save(GratisMonat.create(merker, shop.getId()));
     }
 
     /**
-     * SHA-256 der normierten E-Mail: klein, ohne Leerzeichen, ohne
-     * "+zusatz" vor dem @ (sonst waere "laden+2@gmail.com" ein neuer Laden).
+     * Merker zur normierten E-Mail: klein, ohne Leerzeichen, ohne "+zusatz"
+     * vor dem @ (sonst waere "laden+2@gmail.com" ein neuer Laden).
+     *
+     * <p>HMAC-SHA256 mit dem geheimen Schluessel (GRATIS_MONAT_SCHLUESSEL):
+     * ein reiner Hash liesse sich mit einer Liste von Adressen
+     * zurueckrechnen, ohne den Schluessel nicht. Der Schluessel darf sich nie
+     * aendern - sonst erkennt der Merker niemanden mehr wieder. Ohne
+     * Schluessel: reiner SHA-256 (Warnung beim Start).
      */
-    static String gratisMonatSchluessel(String email) {
+    static String gratisMonatSchluessel(String email, String geheim) {
         String e = email.strip().toLowerCase(java.util.Locale.ROOT);
         int at = e.lastIndexOf('@');
         if (at > 0) {
             int plus = e.indexOf('+');
             if (plus > 0 && plus < at) e = e.substring(0, plus) + e.substring(at);
         }
+        byte[] text = e.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         try {
-            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(e.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            byte[] h;
+            if (geheim == null || geheim.isBlank()) {
+                h = java.security.MessageDigest.getInstance("SHA-256").digest(text);
+            } else {
+                javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+                mac.init(new javax.crypto.spec.SecretKeySpec(
+                        geheim.strip().getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+                h = mac.doFinal(text);
+            }
             return java.util.HexFormat.of().formatHex(h);
-        } catch (java.security.NoSuchAlgorithmException ex) {
+        } catch (java.security.GeneralSecurityException ex) {
             throw new IllegalStateException(ex);
         }
     }

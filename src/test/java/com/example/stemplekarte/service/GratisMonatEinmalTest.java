@@ -32,7 +32,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * der Merker ueberlebt das Loeschen. Der Admin kann per Testphase
  * trotzdem Tage geben.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:gratismonattest;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:gratismonattest;DB_CLOSE_DELAY=-1",
+        "stempelkarte.gratis-monat-schluessel=test-geheimnis"})
 @AutoConfigureMockMvc
 class GratisMonatEinmalTest {
 
@@ -134,9 +135,26 @@ class GratisMonatEinmalTest {
 
     @Test
     void schluessel_normiert() {
-        String a = ShopService.gratisMonatSchluessel(" Laden@Test.de ");
-        assertThat(ShopService.gratisMonatSchluessel("laden+zwei@test.de")).isEqualTo(a);
-        assertThat(ShopService.gratisMonatSchluessel("laden2@test.de")).isNotEqualTo(a);
+        String a = ShopService.gratisMonatSchluessel(" Laden@Test.de ", "geheim");
+        assertThat(ShopService.gratisMonatSchluessel("laden+zwei@test.de", "geheim")).isEqualTo(a);
+        assertThat(ShopService.gratisMonatSchluessel("laden2@test.de", "geheim")).isNotEqualTo(a);
         assertThat(a).hasSize(64).doesNotContain("laden");
+    }
+
+    /**
+     * Review: ein reiner SHA-256 der E-Mail laesst sich mit einer Adressliste
+     * zurueckrechnen. Mit Schluessel (HMAC) nicht; anderer Schluessel =
+     * anderer Merker. Ohne Schluessel bleibt es beim SHA-256.
+     */
+    @Test
+    void schluessel_hmacMitGeheimnis_ohneGeheimnisSha256() throws Exception {
+        String mitA = ShopService.gratisMonatSchluessel("laden@test.de", "geheim-a");
+        String mitB = ShopService.gratisMonatSchluessel("laden@test.de", "geheim-b");
+        String ohne = ShopService.gratisMonatSchluessel("laden@test.de", "");
+        String sha = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest("laden@test.de".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertThat(mitA).isNotEqualTo(mitB).isNotEqualTo(sha).hasSize(64);
+        assertThat(ohne).isEqualTo(sha);
+        assertThat(ShopService.gratisMonatSchluessel("laden@test.de", null)).isEqualTo(sha);
     }
 }
