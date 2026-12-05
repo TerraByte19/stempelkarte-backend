@@ -6,7 +6,9 @@ import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Shop;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -175,4 +177,18 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     @Query(value = "select id from customer_cards where customer_id = :customerId and card_id = :cardId for update",
             nativeQuery = true)
     Optional<String> sperrePerKundeUndKarte(String customerId, String cardId);
+
+    // Stilles Wallet-Update (wallet.StillesUpdateService): NUR updatedAt
+    // anheben, damit passesUpdatedSince die Karte liefert und der Pass-Cache
+    // neu baut. Wie CustomerCard#passAuffrischen, aber als eine UPDATE-Zeile:
+    // laden + speichern koennte einen Stempel ueberschreiben, der zwischen
+    // beiden am Tresen gebucht wurde. Stempel, Punkte und alle Nachrichten-
+    // Merker (kampagneAm = Tageslimit) bleiben unberuehrt; lastVisitAt wird
+    // bei alten Zeilen festgehalten, sonst saehe der neue updatedAt wie ein
+    // Besuch aus. Rueckgabe 0 = Karte unbekannt oder schon neuer.
+    @Modifying
+    @Transactional
+    @Query("update CustomerCard cc set cc.lastVisitAt = coalesce(cc.lastVisitAt, cc.updatedAt), "
+            + "cc.updatedAt = :jetzt where cc.id = :id and cc.updatedAt < :jetzt")
+    int passStillAuffrischen(String id, java.time.Instant jetzt);
 }

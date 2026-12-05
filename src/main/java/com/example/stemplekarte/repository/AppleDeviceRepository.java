@@ -2,6 +2,7 @@ package com.example.stemplekarte.repository;
 
 import com.example.stemplekarte.model.AppleDeviceRegistration;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import java.util.List;
 
 public interface AppleDeviceRepository extends JpaRepository<AppleDeviceRegistration, AppleDeviceRegistration.PK> {
@@ -10,4 +11,8 @@ public interface AppleDeviceRepository extends JpaRepository<AppleDeviceRegistra
     void deleteByDeviceLibraryIdentifierAndSerialNumber(String deviceId, String serialNumber);
     void deleteByPushToken(String pushToken);
     void deleteBySerialNumber(String serialNumber);
+
+    /** Alle Karten mit mindestens einem registrierten iPhone (stilles Wallet-Update). */
+    @Query("select distinct r.serialNumber from AppleDeviceRegistration r order by r.serialNumber")
+    List<String> findAlleSerials();
 }
