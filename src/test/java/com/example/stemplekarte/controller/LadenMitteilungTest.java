@@ -1,8 +1,13 @@
 package com.example.stemplekarte.controller;
 
+import com.example.stemplekarte.model.FilialZugang;
 import com.example.stemplekarte.model.LadenMitteilung;
 import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.model.ShopOrt;
+import com.example.stemplekarte.model.Tarif;
+import com.example.stemplekarte.repository.FilialZugangRepository;
 import com.example.stemplekarte.repository.LadenMitteilungRepository;
+import com.example.stemplekarte.repository.ShopOrtRepository;
 import com.example.stemplekarte.repository.ShopRepository;
 import com.example.stemplekarte.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,11 +48,14 @@ class LadenMitteilungTest {
 
     private static final String ADMIN = "/api/admin/mitteilungen";
     private static final String LADEN = "/api/shop/mitteilungen";
+    private static final String FILIALE = "/api/filiale/mitteilungen";
 
     @Autowired private MockMvc mockMvc;
     @Autowired private LadenMitteilungRepository mitteilungen;
     @Autowired private ShopRepository shops;
     @Autowired private JwtService jwt;
+    @Autowired private ShopOrtRepository orte;
+    @Autowired private FilialZugangRepository zugaenge;
 
     @BeforeEach
     void leeren() {
@@ -60,6 +68,20 @@ class LadenMitteilungTest {
 
     private String token(Shop s) {
         return "Bearer " + jwt.generateToken(s.getId(), s.getEmail());
+    }
+
+    /** Echtes Filial-Login: Kette mit einer Filiale und einem Unterkonto daran. */
+    private String filialToken(Shop kette) {
+        ShopOrt ort = orte.save(ShopOrt.create(kette, "Mitte", 52.5, 13.4));
+        FilialZugang z = zugaenge.save(FilialZugang.create(kette,
+                "mitteilung-" + UUID.randomUUID().toString().substring(0, 8), "hash", ort.getId()));
+        return "Bearer " + jwt.generateFilialToken(z.getId(), kette.getId(), z.getTokenVersion());
+    }
+
+    private Shop kette(String name) {
+        Shop s = Shop.create("kette-" + UUID.randomUUID() + "@test.invalid", "hash", name, 3);
+        s.setTarif(Tarif.KETTE);
+        return shops.save(s);
     }
 
     private static MockHttpServletRequestBuilder admin(MockHttpServletRequestBuilder r) {
@@ -239,5 +261,54 @@ class LadenMitteilungTest {
         mockMvc.perform(get(LADEN).header("Authorization", token(s)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mitteilungen.length()").value(1));
+    }
+
+    @Test
+    void filiale_siehtGlobaleUndDieIhresLadens_nichtDieEinesFremden() throws Exception {
+        Shop eigene = kette("Eigene Kette");
+        Shop fremde = laden("Fremder Laden");
+        String alle = anlegen("Wartung für alle", "WARTUNG", null, in(Duration.ofDays(2)), null);
+        String meine = anlegen("Nur für die Kette", "INFO", null, in(Duration.ofDays(1)), eigene.getId());
+        String fremd = anlegen("Nur für den Fremden", "INFO", null, in(Duration.ofDays(1)), fremde.getId());
+
+        mockMvc.perform(get(FILIALE).header("Authorization", filialToken(eigene)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mitteilungen.length()").value(2))
+                .andExpect(jsonPath("$.mitteilungen[*].id", hasItem(alle)))
+                .andExpect(jsonPath("$.mitteilungen[*].id", hasItem(meine)))
+                .andExpect(jsonPath("$.mitteilungen[*].id", not(hasItem(fremd))))
+                // Wem sie gilt, geht auch die Filiale nichts an.
+                .andExpect(jsonPath("$.mitteilungen[0].shopId").doesNotExist())
+                .andExpect(jsonPath("$.mitteilungen[0].shopName").doesNotExist())
+                .andExpect(jsonPath("$.mitteilungen[0].text").exists())
+                .andExpect(jsonPath("$.mitteilungen[0].sichtbarBis").exists());
+    }
+
+    @Test
+    void filiale_gesperrterLaden_siehtSieTrotzdem() throws Exception {
+        Shop k = kette("Gesperrte Kette");
+        k.setTestBis(Instant.now().minus(Duration.ofDays(60)));
+        k = shops.save(k);
+        anlegen("Wartung heute Nacht", "WARTUNG", null, in(Duration.ofDays(1)), null);
+        mockMvc.perform(get(FILIALE).header("Authorization", filialToken(k)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mitteilungen.length()").value(1));
+    }
+
+    @Test
+    void filialMitteilungen_nurMitFilialLogin() throws Exception {
+        anlegen("Wartung", "WARTUNG", null, in(Duration.ofDays(1)), null);
+        // Ohne Login.
+        mockMvc.perform(get(FILIALE)).andExpect(status().isForbidden());
+        // Der Inhaber hat seinen eigenen Endpunkt; /api/filiale/** ist laut
+        // SecurityConfig nur ROLE_FILIALE (siehe UnterkontoAbschottungTest).
+        mockMvc.perform(get(FILIALE).header("Authorization", token(laden("Inhaber"))))
+                .andExpect(status().isForbidden());
+        for (String rolle : new String[]{"SHOP", "STAFF", "API", "ABO", "ADMIN"}) {
+            mockMvc.perform(get(FILIALE).with(user("x").roles(rolle))).andExpect(status().isForbidden());
+        }
+        // Umgekehrt kommt das Filial-Login nicht an den Laden-Endpunkt.
+        mockMvc.perform(get(LADEN).header("Authorization", filialToken(kette("Kette"))))
+                .andExpect(status().isForbidden());
     }
 }
