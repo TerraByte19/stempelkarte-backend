@@ -36,4 +36,16 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
 
     // Loeschung nach Vertragsende (LadenLoeschService): Laeden mit beendetem Abo.
     java.util.List<Shop> findByStripeStatusIn(java.util.Collection<String> status);
+
+    // Loeschung nach Vertragsende: nur den Mail-Vermerk setzen, und nur wenn
+    // das Vertragsende noch dasselbe ist wie in der Mail. Gezielt statt
+    // save(shop): ein ganzer, veralteter Laden wuerde eine Meldung von Stripe
+    // ueberschreiben, die inzwischen kam. 1 = gesetzt, 0 = Stand hat sich geaendert.
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Shop s set s.loeschMailAm = :am "
+            + "where s.id = :id and s.vertragEndeAm = :ende and s.loeschMailAm is null")
+    int loeschMailVermerken(@org.springframework.data.repository.query.Param("id") String id,
+                            @org.springframework.data.repository.query.Param("ende") java.time.Instant ende,
+                            @org.springframework.data.repository.query.Param("am") java.time.Instant am);
 }

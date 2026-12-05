@@ -125,9 +125,23 @@ public class LadenLoeschService {
         List<String> wuerdeLoeschen = new ArrayList<>();
         List<String> faellig = new ArrayList<>();
 
-        for (Shop shop : shops.findByStripeStatusIn(Shop.ABO_ENDE)) {
-            // Auch fuer Laeden, die vor diesem Feld gekuendigt haben.
-            if (shop.vertragEndeAbgleichen()) shops.save(shop);
+        for (Shop gelesen : shops.findByStripeStatusIn(Shop.ABO_ENDE)) {
+            // Gelesen ohne Transaktion: nur zur Auswahl. Geschrieben wird nie
+            // dieser Stand, sondern gezielt oder frisch mit Zeilensperre -
+            // sonst ueberschriebe er eine Meldung von Stripe, die inzwischen kam.
+            Shop shop = gelesen;
+            if (!java.util.Objects.equals(shop.vertragEndeAusStand(), shop.getVertragEndeAm())) {
+                // Laeden von vor dem Feld. Im Trockenlauf nur im Speicher.
+                if (aktiv) {
+                    shop = gesperrt(shop.getId(), s -> {
+                        if (s.vertragEndeAbgleichen()) shops.save(s);
+                        return s;
+                    });
+                    if (shop == null) continue;
+                } else {
+                    shop.vertragEndeAbgleichen();
+                }
+            }
             Instant ende = shop.getVertragEndeAm();
             if (ende == null) continue;
             String schutz = schutzGrund(shop, jetzt);
@@ -140,22 +154,22 @@ public class LadenLoeschService {
             if (jetzt.isBefore(mailAb)) continue;
 
             if (!aktiv) {
-                int karten = loeschung.kundenkarten(shop);
+                // Ohne Mail wird nie geloescht: solche Laeden stehen nur unter "wuerde Mail".
                 if (shop.getLoeschMailAm() == null) {
                     wuerdeMail.add(shop.getId());
-                    log.info("[LOESCHUNG] Trockenlauf: Mail an Laden {} wuerde rausgehen (Vertragsende {}, Loeschung ab {})",
-                            shop.getId(), DATUM.format(ende), DATUM.format(loeschAb));
-                }
-                if (!jetzt.isBefore(loeschAb)) {
+                    log.info("[LOESCHUNG] Trockenlauf: Mail an Laden {} wuerde rausgehen, {} Kundenkarten "
+                                    + "(Vertragsende {}, Loeschung fruehestens 7 Tage nach der Mail, ab {})",
+                            shop.getId(), loeschung.kundenkarten(shop), DATUM.format(ende), DATUM.format(loeschAb));
+                } else if (!jetzt.isBefore(loeschenAb(shop))) {
                     wuerdeLoeschen.add(shop.getId());
                     log.info("[LOESCHUNG] Trockenlauf: wuerde Laden {} loeschen, {} Kundenkarten (Vertragsende {})",
-                            shop.getId(), karten, DATUM.format(ende));
+                            shop.getId(), loeschung.kundenkarten(shop), DATUM.format(ende));
                 }
                 continue;
             }
 
             if (shop.getLoeschMailAm() == null) {
-                if (mailSchicken(shop, ende, jetzt)) mails.add(shop.getId());
+                if (mailSchicken(shop.getId(), jetzt)) mails.add(shop.getId());
                 continue;
             }
             if (!jetzt.isBefore(loeschenAb(shop))) faellig.add(shop.getId());
@@ -241,7 +255,27 @@ public class LadenLoeschService {
         return mailPlus.isAfter(frist) ? mailPlus : frist;
     }
 
-    private boolean mailSchicken(Shop shop, Instant ende, Instant jetzt) {
+    /**
+     * Mail vor der Loeschung. Erst frisch mit Zeilensperre pruefen (zahlt der
+     * Laden inzwischen wieder, geht keine Mail raus), dann ausserhalb der
+     * Transaktion senden (die Sperre haengt nicht am Mailserver), danach nur
+     * den Vermerk setzen - gezielt und nur, wenn das Vertragsende noch
+     * dasselbe ist. Ein ganzer Laden wird hier nie gespeichert.
+     */
+    private boolean mailSchicken(String shopId, Instant jetzt) {
+        Shop shop = gesperrt(shopId, s -> {
+            if (s.vertragEndeAbgleichen()) shops.save(s);
+            if (s.getVertragEndeAm() == null || s.getLoeschMailAm() != null) return null;
+            String schutz = schutzGrund(s, jetzt);
+            if (schutz != null) {
+                log.info("[LOESCHUNG] Laden {}: keine Mail, {}", shopId, schutz);
+                return null;
+            }
+            if (jetzt.isBefore(loeschAb(s.getVertragEndeAm()).minus(Duration.ofDays(MAIL_VORHER_TAGE)))) return null;
+            return s;
+        });
+        if (shop == null) return false;
+        Instant ende = shop.getVertragEndeAm();
         // Das Datum in der Mail: fruehestens 7 Tage ab heute.
         Instant frist = loeschAb(ende);
         Instant woche = jetzt.plus(Duration.ofDays(MAIL_VORHER_TAGE));
@@ -249,13 +283,24 @@ public class LadenLoeschService {
         boolean ok = mail.sendLoeschHinweisMail(shop, DATUM.format(ende), DATUM.format(am), fristTage,
                 dashboardUrl, exportInApp);
         if (!ok) {
-            log.warn("[LOESCHUNG] Mail an Laden {} nicht rausgegangen, neuer Versuch beim naechsten Lauf", shop.getId());
+            log.warn("[LOESCHUNG] Mail an Laden {} nicht rausgegangen, neuer Versuch beim naechsten Lauf", shopId);
             return false;
         }
-        shop.setLoeschMailAm(jetzt);
-        shops.save(shop);
-        log.info("[LOESCHUNG] Mail an Laden {}: Loeschung am {}", shop.getId(), DATUM.format(am));
+        if (shops.loeschMailVermerken(shopId, ende, jetzt) != 1) {
+            // Waehrend des Versands hat sich der Stand geaendert (etwa neues
+            // Abo): kein Vermerk, also auch keine Loeschung auf diese Mail hin.
+            log.warn("[LOESCHUNG] Mail an Laden {} ging raus, Stand hat sich inzwischen geaendert - kein Vermerk",
+                    shopId);
+            return false;
+        }
+        log.info("[LOESCHUNG] Mail an Laden {}: Loeschung am {}", shopId, DATUM.format(am));
         return true;
+    }
+
+    /** Laden frisch mit Zeilensperre laden und fn in einer Transaktion ausfuehren. Null = Laden weg. */
+    private Shop gesperrt(String shopId, java.util.function.UnaryOperator<Shop> fn) {
+        if (tx == null) return shops.ladeMitSperre(shopId).map(fn).orElse(null);
+        return tx.execute(status -> shops.ladeMitSperre(shopId).map(fn).orElse(null));
     }
 
     /**

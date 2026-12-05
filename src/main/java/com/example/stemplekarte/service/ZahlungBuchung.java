@@ -471,7 +471,12 @@ public class ZahlungBuchung {
         } else if (ENDE.contains(status)) {
             // Laeuft der Gratis-Monat noch, regelt er die Sperre (Shop.schonfristBis).
             // Sonderpreis 0 Euro: das Abo endet gewollt (ZahlungService.nullEuroBeenden), keine Frist.
-            if (shop.getZahlungGesperrtAb() == null && shop.getTestBis() == null && !shop.isKostenlos()) {
+            // Nur beim Wechsel auf beendet: eine spaete oder doppelte Meldung zum
+            // selben, schon beendeten Abo setzt keine Frist neu - sonst kaeme
+            // nach einer Aufhebung durch den Admin die Sperre (und das
+            // Vertragsende) zurueck.
+            if (!status.equals(statusAlt)
+                    && shop.getZahlungGesperrtAb() == null && shop.getTestBis() == null && !shop.isKostenlos()) {
                 // Bis zum Ende des bezahlten Zeitraums; ohne bezahlten Zeitraum
                 // dieselbe Frist wie nach einer fehlgeschlagenen Abbuchung.
                 shop.setZahlungGesperrtAb(endeBezahlt(shop, jetzt), Shop.SPERRE_ENDE);

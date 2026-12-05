@@ -59,6 +59,13 @@ class LadenLoeschServiceTest {
                 .filter(s -> s.getId().equals(i.getArgument(0))).findFirst());
         when(mail.sendLoeschHinweisMail(any(), anyString(), anyString(), anyInt(), anyString(), anyBoolean()))
                 .thenReturn(true);
+        // Wie die Datenbank: Vermerk nur, wenn das Vertragsende noch stimmt.
+        when(shops.loeschMailVermerken(anyString(), any(), any())).thenAnswer(i -> {
+            Shop s = liste.stream().filter(x -> x.getId().equals(i.getArgument(0))).findFirst().orElse(null);
+            if (s == null || s.getLoeschMailAm() != null || !i.getArgument(1).equals(s.getVertragEndeAm())) return 0;
+            s.setLoeschMailAm(i.getArgument(2));
+            return 1;
+        });
         when(loeschung.kundenkarten(any())).thenReturn(42);
         when(loeschung.loesche(any(Shop.class))).thenAnswer(i -> {
             Shop s = i.getArgument(0);
@@ -98,13 +105,64 @@ class LadenLoeschServiceTest {
 
         LadenLoeschService.Bericht b = d.lauf(LOESCH_TAG);
         assertThat(b.aktiv()).isFalse();
+        // Ohne Mail wird nie geloescht: nur unter "wuerde Mail".
         assertThat(b.wuerdeMail()).containsExactly(s.getId());
-        assertThat(b.wuerdeLoeschen()).containsExactly(s.getId());
+        assertThat(b.wuerdeLoeschen()).isEmpty();
         assertThat(b.geloescht()).isEmpty();
         verify(mail, never()).sendLoeschHinweisMail(any(), any(), any(), anyInt(), any(), anyBoolean());
         verify(loeschung, never()).loesche(any(Shop.class));
         verify(loeschung, never()).loesche(anyString());
         assertThat(s.getLoeschMailAm()).isNull();
+        verify(shops, never()).save(any());
+        verify(shops, never()).loeschMailVermerken(anyString(), any(), any());
+
+        // Mit Vermerk (aus einer frueheren aktiven Zeit): dann "wuerde loeschen".
+        s.setLoeschMailAm(MAIL_TAG);
+        LadenLoeschService.Bericht mitMail = d.lauf(LOESCH_TAG);
+        assertThat(mitMail.wuerdeMail()).isEmpty();
+        assertThat(mitMail.wuerdeLoeschen()).containsExactly(s.getId());
+        verify(loeschung, never()).loesche(any(Shop.class));
+    }
+
+    @Test
+    void trockenlauf_altesVertragsende_wirdNichtGeschrieben() {
+        Shop s = gekuendigt();
+        // Stand aus der Datenbank von vor dem Feld: Vertragsende noch leer.
+        org.springframework.test.util.ReflectionTestUtils.setField(s, "vertragEndeAm", null);
+        dienst(false).lauf(LOESCH_TAG);
+        verify(shops, never()).save(any());
+        verify(shops, never()).ladeMitSperre(anyString());
+    }
+
+    // ── Wettlauf mit Stripe: nie einen veralteten Stand speichern ──────
+
+    @Test
+    void abgleich_speichertDenFrischenStand_nieDenGelesenen() {
+        Shop alt = gekuendigt();
+        org.springframework.test.util.ReflectionTestUtils.setField(alt, "vertragEndeAm", null);
+        // Inzwischen kam ein neues Abo: der frische Stand laeuft wieder.
+        Shop frisch = Shop.create("frisch@test.invalid", "hash", "Laden", 3);
+        org.springframework.test.util.ReflectionTestUtils.setField(frisch, "id", alt.getId());
+        frisch.setStripeAbo("sub_neu", "active", "MONAT", ENDE.plus(Duration.ofDays(30)), false);
+        when(shops.ladeMitSperre(alt.getId())).thenReturn(Optional.of(frisch));
+
+        LadenLoeschService.Bericht b = dienst(true).lauf(LOESCH_TAG);
+        verify(shops, never()).save(alt);
+        assertThat(b.mails()).isEmpty();
+        verify(mail, never()).sendLoeschHinweisMail(any(), any(), any(), anyInt(), any(), anyBoolean());
+        verify(loeschung, never()).loesche(any(Shop.class));
+    }
+
+    @Test
+    void neuesAboVorDerMail_keineMail() {
+        Shop alt = gekuendigt();
+        Shop frisch = Shop.create("frisch@test.invalid", "hash", "Laden", 3);
+        org.springframework.test.util.ReflectionTestUtils.setField(frisch, "id", alt.getId());
+        frisch.setStripeAbo("sub_neu", "active", "MONAT", ENDE.plus(Duration.ofDays(30)), false);
+        when(shops.ladeMitSperre(alt.getId())).thenReturn(Optional.of(frisch));
+        assertThat(dienst(true).lauf(MAIL_TAG).mails()).isEmpty();
+        verify(mail, never()).sendLoeschHinweisMail(any(), any(), any(), anyInt(), any(), anyBoolean());
+        verify(shops, never()).save(any());
     }
 
     // ── Aktiv: erst Mail, dann loeschen ────────────────────────────────

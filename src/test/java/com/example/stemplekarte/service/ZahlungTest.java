@@ -1152,6 +1152,31 @@ class ZahlungTest {
     }
 
     @Test
+    void vertragsende_spaeteMeldungNachAdminAufhebung_setztNichtsNeu() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        Shop mitDatum = frisch(s);
+        mitDatum.setPaidUntil(LocalDate.of(2027, 1, 31));
+        shops.save(mitDatum);
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT);
+        meldeAbo("customer.subscription.deleted", aboId);
+        assertThat(frisch(s).getVertragEndeAm()).isNotNull();
+
+        // Der Admin hebt die Sperre auf (Testphase 0 Tage = bezahlt markiert).
+        Shop frei = frisch(s);
+        frei.setTestBis(null);
+        frei.setZahlungGesperrtAb(null);
+        shops.save(frei);
+
+        // Spaete Meldung zum selben, schon beendeten Abo.
+        meldeAbo(nr("evt"), "customer.subscription.updated", aboId, JETZT.plus(Duration.ofDays(2)));
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isNull();
+        assertThat(danach.getVertragEndeAm()).isNull();
+    }
+
+    @Test
     void vertragsende_kuendigungImGratismonat_keinVertragsende() {
         String aboId = nr("sub");
         String kunde = nr("cus");
@@ -2581,7 +2606,9 @@ class ZahlungTest {
         Shop danach = frisch(s);
         assertThat(danach.getZahlungGesperrtAb()).isAfter(vorher.plus(Duration.ofDays(7)).minusSeconds(5))
                 .isBefore(Instant.now().plus(Duration.ofDays(7)).plusSeconds(5));
-        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_PREIS);
+        // Preisaenderung durch den Admin ist keine Kuendigung: kein Vertragsende.
+        assertThat(danach.getVertragEndeAm()).isNull();
         assertThat(TarifPruefung.inSchonfrist(danach, Instant.now())).isTrue();
         assertThat(TarifPruefung.sperrGrund(danach)).isEqualTo(TarifPruefung.GRUND_ZAHLUNG);
         // Die App bietet "Zahlung einrichten" an, die Bezahlseite bucht sofort ab.
@@ -2635,7 +2662,7 @@ class ZahlungTest {
         preisSetzen(s, "0").andExpect(status().isOk());
         assertThat(TarifPruefung.testVorbei(frisch(s), Instant.now())).isFalse();
 
-        Shop danach = hochgesetztNichtGesperrt(s, Shop.SPERRE_ENDE);
+        Shop danach = hochgesetztNichtGesperrt(s, Shop.SPERRE_PREIS);
         assertThat(danach.getTestBis()).isNull();
     }
 
@@ -2654,7 +2681,7 @@ class ZahlungTest {
         abo(aboId, kunde, s, "canceled", "MONAT", Instant.now().minus(Duration.ofDays(3)));
         meldeAbo("customer.subscription.deleted", aboId);
 
-        hochgesetztNichtGesperrt(s, Shop.SPERRE_ENDE);
+        hochgesetztNichtGesperrt(s, Shop.SPERRE_PREIS);
     }
 
     @Test

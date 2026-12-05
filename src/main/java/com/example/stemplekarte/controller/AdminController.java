@@ -765,7 +765,9 @@ public class AdminController {
                     .atStartOfDay(java.time.ZoneId.of("Europe/Berlin")).toInstant();
             if (bezahlt.isAfter(frist)) frist = bezahlt;
         }
-        String grund = s.sperreWegenAusfall() ? Shop.SPERRE_AUSFALL : Shop.SPERRE_ENDE;
+        // Eigener Grund PREIS (nicht ENDE): eine Preisaenderung durch den Admin
+        // ist keine Kuendigung und ergibt kein Vertragsende (keine Loeschung).
+        String grund = s.sperreWegenAusfall() ? Shop.SPERRE_AUSFALL : Shop.SPERRE_PREIS;
         if (testLaeuft) {
             // Die Testphase regelt die Sperre; eine alte Frist darf sie nur nicht unterbieten.
             if (s.getZahlungGesperrtAb() != null && s.getZahlungGesperrtAb().isBefore(frist)) {

@@ -327,7 +327,9 @@ public class Shop {
     // Warum zahlungGesperrtAb gesetzt ist: AUSFALL (Lastschrift geplatzt
     // oder zurueckgeholt) oder ENDE (Abo beendet). Eine Sperre wegen Ausfall
     // faellt erst mit einer bezahlten Rechnung, nicht schon mit einem neuen
-    // Abo. Null = Stand von vor diesem Feld, verhaelt sich wie ENDE.
+    // Abo. PREIS: Frist nach Anheben des Preises von 0 Euro (sperrt wie ENDE,
+    // ist aber keine Kuendigung, also kein Vertragsende). Null = Stand von vor
+    // diesem Feld, verhaelt sich wie ENDE.
     @Column(name = "zahlung_sperr_grund", length = 12)
     private String zahlungSperrGrund;
 
@@ -887,6 +889,12 @@ public class Shop {
 
     public static final String SPERRE_AUSFALL = "AUSFALL";
     public static final String SPERRE_ENDE = "ENDE";
+    /**
+     * Frist, nachdem der Admin den Preis von 0 Euro wieder angehoben hat und
+     * kein Abo laeuft (AdminController.nachNullEuro). Sperrt wie ENDE, ist
+     * aber keine Kuendigung: ergibt kein Vertragsende.
+     */
+    public static final String SPERRE_PREIS = "PREIS";
 
     public Instant getZahlungGesperrtAb() { return zahlungGesperrtAb; }
     public String getZahlungSperrGrund() { return zahlungSperrGrund; }
@@ -902,7 +910,7 @@ public class Shop {
         vertragEndeAbgleichen();
     }
 
-    /** Frist mit Grund (SPERRE_AUSFALL, SPERRE_ENDE). */
+    /** Frist mit Grund (SPERRE_AUSFALL, SPERRE_ENDE, SPERRE_PREIS). */
     public void setZahlungGesperrtAb(Instant ab, String grund) {
         this.zahlungGesperrtAb = ab;
         this.zahlungSperrGrund = ab == null ? null : grund;
