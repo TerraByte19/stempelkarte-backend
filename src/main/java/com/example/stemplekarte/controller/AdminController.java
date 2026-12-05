@@ -696,6 +696,7 @@ public class AdminController {
             return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
         }
         Integer cent = req.cent();
+        Integer vorher = shop.getFesterPreisCent();
         // Nur 0 oder ab 1 Euro: Centbetraege darunter waeren bei Stripe 0 oder Unsinn.
         if (cent != null && cent > 0 && cent < 100) {
             return ResponseEntity.badRequest().body(Map.of("error", "Erlaubt sind 0 oder 1 bis 1000 Euro"));
@@ -711,7 +712,7 @@ public class AdminController {
             // Auch bei gleichem Preis: so laesst sich ein Fehlstand bei Stripe durch
             // nochmaliges Speichern heilen. Ohne laufendes Abo fragt das Stripe nicht.
             try {
-                hinweis = zahlung.festpreisNachziehen(shop);
+                hinweis = zahlung.festpreisNachziehen(shop, vorher);
             } catch (com.example.stemplekarte.service.StripeFehler e) {
                 log.warn("[ADMIN] Preis nicht geaendert, Stripe-Fehler: laden={} festCent={} status={} code={} fehler={}",
                         shop.getId(), cent, e.getStatus(), e.getCode(), e.getMessage());
@@ -731,6 +732,19 @@ public class AdminController {
             return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
         }
         shop = gespeichert;
+        if (zahlung == null && shop.isKostenlos()) {
+            hinweis = com.example.stemplekarte.service.ZahlungService.KOSTENLOS_HINWEIS;
+        }
+        // Vorher 0 Euro, jetzt wieder etwas zu zahlen, und kein Abo laeuft:
+        // der Laden richtet die Zahlung neu ein (Frist aus festerPreisSpeichern).
+        if (vorher != null && vorher == 0 && !shop.isKostenlos() && !shop.hatLaufendesAbo()
+                && shop.getZahlungGesperrtAb() != null) {
+            String neu = "Der Laden hat kein laufendes Abo. Er richtet die Zahlung unter „Dein Preis“ neu ein, "
+                    + "sonst ist er ab dem " + java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
+                    .withZone(java.time.ZoneId.of("Europe/Berlin")).format(shop.getZahlungGesperrtAb())
+                    + " gesperrt.";
+            hinweis = hinweis == null ? neu : hinweis + " " + neu;
+        }
         log.info("[ADMIN] Preis laden={} festCent={}", shop.getId(), req.cent());
         com.example.stemplekarte.service.Preis.Ergebnis preis = com.example.stemplekarte.service.Preis.fuer(shop);
         Map<String, Object> out = new HashMap<>();
@@ -742,20 +756,50 @@ public class AdminController {
         return ResponseEntity.ok(out);
     }
 
-    /** Setzt nur festerPreisCent am frisch gesperrt geladenen Laden. Null = Laden weg. */
+    /**
+     * Setzt nur festerPreisCent am frisch gesperrt geladenen Laden. Null = Laden weg.
+     * Ging der Preis von 0 Euro wieder hoch, siehe nachNullEuro.
+     */
     private Shop festerPreisSpeichern(String shopId, Integer cent) {
         if (tx == null) {
             Shop s = shopRepo.findById(shopId).orElse(null);
             if (s == null) return null;
+            nachNullEuro(s, cent);
             s.setFesterPreisCent(cent);
             return shopRepo.save(s);
         }
         return tx.execute(status -> {
             Shop s = shopRepo.ladeMitSperre(shopId).orElse(null);
             if (s == null) return null;
+            nachNullEuro(s, cent);
             s.setFesterPreisCent(cent);
             return shopRepo.save(s);
         });
+    }
+
+    /**
+     * Der Preis war 0 Euro (dauerhaft frei) und ist jetzt wieder hoeher. Laeuft
+     * kein Abo, wird keines angelegt: der Laden richtet die Zahlung unter
+     * "Dein Preis" neu ein. Damit das nicht ewig offen bleibt, laeuft ab jetzt
+     * dieselbe Frist wie nach einem beendeten Abo: 7 Tage, oder bis zum Ende
+     * eines schon bezahlten Zeitraums, wenn der spaeter liegt. Eine laengere
+     * Frist bleibt, eine wegen Ausfall (Geld fehlt) auch. Laeuft die
+     * Testphase noch, regelt sie das.
+     */
+    static void nachNullEuro(Shop s, Integer neuCent) {
+        if (!s.isKostenlos() || (neuCent != null && neuCent == 0) || s.hatLaufendesAbo()) return;
+        java.time.Instant jetzt = java.time.Instant.now();
+        if (s.getTestBis() != null && s.getTestBis().isAfter(jetzt)) return;
+        if (s.sperreWegenAusfall()) return;
+        java.time.Instant frist = jetzt.plus(java.time.Duration.ofDays(com.example.stemplekarte.service.ZahlungBuchung.FRIST_TAGE));
+        if (s.getPaidUntil() != null) {
+            java.time.Instant bezahlt = s.getPaidUntil().plusDays(1)
+                    .atStartOfDay(java.time.ZoneId.of("Europe/Berlin")).toInstant();
+            if (bezahlt.isAfter(frist)) frist = bezahlt;
+        }
+        if (s.getZahlungGesperrtAb() != null && s.getZahlungGesperrtAb().isAfter(frist)) frist = s.getZahlungGesperrtAb();
+        s.setZahlungGesperrtAb(frist, Shop.SPERRE_ENDE);
+        log.info("[ADMIN] Preis nicht mehr 0 Euro, ohne Abo: Frist bis {} laden={}", frist, s.getId());
     }
 
     public record DemoRequest(boolean demo) {}

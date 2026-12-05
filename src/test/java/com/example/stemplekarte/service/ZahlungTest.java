@@ -2387,18 +2387,178 @@ class ZahlungTest {
         assertThat(danach.isStripeKuendigung()).isTrue();
     }
 
+    // ── Sonderpreis 0 Euro beendet das Abo ─────────────────────────────
+    // Inhaber 04.12.2026: vorher lief das Abo bei Stripe mit 0 EUR weiter, und
+    // ein beendetes Abo haette den Laden nach dem bezahlten Zeitraum gesperrt.
+    // Jetzt: Abo endet mit dem Zeitraum, der Laden bleibt dauerhaft frei.
+
     @Test
-    void admin_festerPreisNull_laufendesAbo_hinweisAufKuendigen() throws Exception {
+    void admin_festerPreisNull_laufendesAbo_endetMitDemZeitraum_ladenBleibtFrei() throws Exception {
         String aboId = nr("sub");
         String kunde = nr("cus");
         Shop s = eingerichtet(aboId, kunde, "active");
         aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1));
 
         preisSetzen(s, "0").andExpect(status().isOk())
-                .andExpect(jsonPath("$.stripeHinweis").value(ZahlungService.NULL_EURO_HINWEIS));
-        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
-                .containsEntry("items[0][price_data][unit_amount]", "0");
+                .andExpect(jsonPath("$.stripeHinweis").value(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("gekündigt und endet am 31.12.2026"),
+                        org.hamcrest.Matchers.containsString("dauerhaft frei"))));
+        Map<String, String> f = stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder();
+        assertThat(f).containsEntry("cancel_at_period_end", "true")
+                .containsEntry("metadata[stampit_ende]", "preis_null")
+                .doesNotContainKey("items[0][price_data][unit_amount]");
         assertThat(frisch(s).getFesterPreisCent()).isZero();
+
+        // Stripe meldet die Kuendigung, dann das Ende: keine Frist, keine Sperre, keine Mail an den Laden.
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1),
+                ",\"cancel_at_period_end\":true");
+        meldeAbo("customer.subscription.updated", aboId);
+        assertThat(frisch(s).isStripeKuendigung()).isTrue();
+        aboMitZeilen(aboId, kunde, s, "canceled", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1));
+        meldeAbo("customer.subscription.deleted", aboId);
+
+        Shop danach = frisch(s);
+        assertThat(danach.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_BEENDET);
+        assertThat(danach.getZahlungGesperrtAb()).isNull();
+        assertThat(danach.schonfristBis()).isNull();
+        assertThat(TarifPruefung.testVorbei(danach, JETZT.plus(Duration.ofDays(400)))).isFalse();
+        assertThat(TarifPruefung.inSchonfrist(danach, JETZT.plus(Duration.ofDays(40)))).isFalse();
+        assertThat(TarifPruefung.sperrGrund(danach)).isNull();
+        verify(mail, never()).sendZahlungMail(any(), any(), any(), any(), any());
+        assertThat(hinweisListe.findAll().stream().anyMatch(h -> s.getId().equals(h.getShopId())
+                && "BEENDET".equals(h.getArt()) && h.getText().contains("Sonderpreis 0 €"))).isTrue();
+        // Die App bietet nichts zum Bezahlen an.
+        assertThat(zahlung.moeglich(danach)).isFalse();
+        assertThat(TarifPruefung.stand(danach, 0, 0, false).zahlweisen()).isEmpty();
+    }
+
+    @Test
+    void festerPreisNull_auchMitFristOderAbgelaufenerTestphase_nieGesperrt() {
+        Shop s = laden();
+        s.setTestBis(JETZT.minus(Duration.ofDays(30)));
+        s.setZahlungGesperrtAb(JETZT.minus(Duration.ofDays(1)), Shop.SPERRE_AUSFALL);
+        s.setFesterPreisCent(0);
+        assertThat(TarifPruefung.testVorbei(s, JETZT)).isFalse();
+        assertThat(TarifPruefung.inSchonfrist(s, JETZT)).isFalse();
+        assertThat(TarifPruefung.sperrGrund(s)).isNull();
+        // Mit Preis wieder: die alte Frist gilt.
+        s.setFesterPreisCent(4900);
+        assertThat(TarifPruefung.testVorbei(s, JETZT)).isTrue();
+    }
+
+    @Test
+    void festerPreisNull_aboSchonGekuendigt_keinAufrufNurHinweis() throws Exception {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1),
+                ",\"cancel_at_period_end\":true");
+        stripe.aufrufe.clear();
+        preisSetzen(s, "0").andExpect(status().isOk())
+                .andExpect(jsonPath("$.stripeHinweis").value(org.hamcrest.Matchers.containsString("schon gekündigt")));
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId)).isNull();
+    }
+
+    @Test
+    void festerPreisNull_ohneAbo_nurHinweis_unvollstaendig_vonHand() throws Exception {
+        Shop ohne = laden();
+        preisSetzen(ohne, "0").andExpect(status().isOk())
+                .andExpect(jsonPath("$.stripeHinweis").value(ZahlungService.KOSTENLOS_HINWEIS));
+        assertThat(stripe.aufrufe).isEmpty();
+
+        String aboId = nr("sub");
+        Shop halb = eingerichtet(aboId, nr("cus"), "incomplete");
+        stripe.aufrufe.clear();
+        preisSetzen(halb, "0").andExpect(status().isOk())
+                .andExpect(jsonPath("$.stripeHinweis").value(org.hamcrest.Matchers.containsString("von Hand kündigen")));
+        assertThat(stripe.aufrufe).isEmpty();
+        assertThat(frisch(halb).getFesterPreisCent()).isZero();
+    }
+
+    @Test
+    void festerPreisNull_stripeLehntAb_preisBleibt() throws Exception {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1));
+        stripe.ablehnen.add("/v1/subscriptions/" + aboId);
+        preisSetzen(s, "0").andExpect(status().isBadGateway());
+        assertThat(frisch(s).getFesterPreisCent()).isNull();
+    }
+
+    @Test
+    void festerPreis_vonNullWiederHoch_aboLaeuftNoch_kuendigungZurueck_nurUnsere() throws Exception {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1));
+        preisSetzen(s, "0").andExpect(status().isOk());
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1),
+                ",\"cancel_at_period_end\":true");
+        ((com.fasterxml.jackson.databind.node.ObjectNode) stripe.antworten.get("/v1/subscriptions/" + aboId)
+                .path("metadata")).put("stampit_ende", "preis_null");
+        stripe.aufrufe.clear();
+
+        preisSetzen(s, "3900").andExpect(status().isOk())
+                .andExpect(jsonPath("$.stripeHinweis").value(org.hamcrest.Matchers.containsString("zurückgenommen")));
+        List<Attrappe.Aufruf> posts = stripe.aufrufe.stream()
+                .filter(a -> a.methode().equals("POST") && a.pfad().equals("/v1/subscriptions/" + aboId)).toList();
+        assertThat(posts.get(0).felder()).containsEntry("cancel_at_period_end", "false")
+                .containsEntry("metadata[stampit_ende]", "");
+        assertThat(posts.get(1).felder()).containsEntry("items[0][price_data][unit_amount]", "3900");
+        assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
+
+        // Hat der Laden selbst gekuendigt (kein Merker), bleibt die Kuendigung.
+        String abo2 = nr("sub");
+        String kunde2 = nr("cus");
+        Shop t = eingerichtet(abo2, kunde2, "active");
+        aboMitZeilen(abo2, kunde2, t, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1));
+        preisSetzen(t, "0").andExpect(status().isOk());
+        aboMitZeilen(abo2, kunde2, t, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1),
+                ",\"cancel_at_period_end\":true");
+        stripe.aufrufe.clear();
+        preisSetzen(t, "3900").andExpect(status().isOk());
+        assertThat(stripe.aufrufe.stream().anyMatch(a -> a.methode().equals("POST")
+                && "false".equals(a.felder().get("cancel_at_period_end")))).isFalse();
+    }
+
+    @Test
+    void festerPreis_vonNullWiederHoch_aboBeendet_ladenRichtetNeuEin_mitFrist() throws Exception {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1));
+        preisSetzen(s, "0").andExpect(status().isOk());
+        aboMitZeilen(aboId, kunde, s, "canceled", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1));
+        meldeAbo("customer.subscription.deleted", aboId);
+        assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
+        stripe.aufrufe.clear();
+
+        Instant vorher = Instant.now();
+        preisSetzen(s, "4900").andExpect(status().isOk())
+                .andExpect(jsonPath("$.stripeHinweis").value(org.hamcrest.Matchers.containsString("„Dein Preis“ neu ein")));
+        // Kein Abo bei Stripe angelegt.
+        assertThat(stripe.aufrufe.stream().filter(a -> a.methode().equals("POST"))).isEmpty();
+
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isAfter(vorher.plus(Duration.ofDays(7)).minusSeconds(5))
+                .isBefore(Instant.now().plus(Duration.ofDays(7)).plusSeconds(5));
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+        assertThat(TarifPruefung.inSchonfrist(danach, Instant.now())).isTrue();
+        assertThat(TarifPruefung.sperrGrund(danach)).isEqualTo(TarifPruefung.GRUND_ZAHLUNG);
+        // Die App bietet "Zahlung einrichten" an, die Bezahlseite bucht sofort ab.
+        assertThat(zahlung.moeglich(danach)).isTrue();
+        TarifPruefung.Stand stand = TarifPruefung.stand(danach, 0, 0, zahlung.moeglich(danach));
+        assertThat(stand.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_BEENDET);
+        assertThat(stand.zahlweisen()).isNotEmpty();
+        zahlung.checkout(danach, Preis.Zahlweise.MONAT, Instant.now());
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .doesNotContainKey("subscription_data[trial_end]");
+        // Neues Abo eingerichtet: Frist faellt (Grund ENDE, nicht Ausfall).
+        String neu = nr("sub");
+        abo(neu, kunde, danach, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", neu);
+        assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
     }
 
     @Test

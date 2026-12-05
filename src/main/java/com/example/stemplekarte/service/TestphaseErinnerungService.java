@@ -91,6 +91,8 @@ public class TestphaseErinnerungService {
             if (!shop.isActive() || shop.getEmail() == null || shop.getEmail().isBlank()) continue;
             // Zahlung ist eingerichtet: nach dem Gratis-Monat wird abgebucht, nichts mehr zu erinnern.
             if (shop.hatLaufendesAbo()) continue;
+            // Sonderpreis 0 Euro: es gibt nichts zu zahlen und keine Sperre.
+            if (shop.isKostenlos()) continue;
             Integer tage = shop.testTageUebrig(jetzt);
             if (tage == null) continue;
             int ziel;

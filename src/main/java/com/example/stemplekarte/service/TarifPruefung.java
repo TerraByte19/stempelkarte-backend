@@ -91,6 +91,7 @@ public final class TarifPruefung {
      * roter Hinweis in der App.
      */
     public static boolean inSchonfrist(Shop shop, Instant jetzt) {
+        if (shop.isKostenlos()) return false;
         if (testVorbei(shop, jetzt)) return false;
         if (shop.getZahlungGesperrtAb() != null) return true;
         Instant ende = shop.getTestBis();

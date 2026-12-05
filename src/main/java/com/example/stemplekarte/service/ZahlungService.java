@@ -372,23 +372,26 @@ public class ZahlungService {
      * Preis faellt eine Filial-Zeile weg (der feste Preis deckt alles ab);
      * ohne festen Preis gilt wieder der Listenpreis, Filialen inklusive.
      *
+     * <p>Fester Preis 0 Euro beendet das Abo zum Ende des bezahlten
+     * Zeitraums (nullEuroBeenden). War der Preis vorher 0 und das Abo laeuft
+     * noch mit dieser Kuendigung, wird sie zurueckgenommen.
+     *
+     * @param vorherCent der feste Preis vor der Aenderung (null = keiner)
      * @return Hinweis fuers Admin-Panel, null = kein laufendes Abo oder nichts zu aendern
      * @throws StripeFehler wenn Stripe die Aenderung ablehnt - der Aufrufer
      *         speichert den neuen Preis dann nicht
      */
+    public String festpreisNachziehen(Shop shop, Integer vorherCent) {
+        if (shop.isKostenlos()) return nullEuroBeenden(shop);
+        String zurueck = vorherCent != null && vorherCent == 0 ? kuendigungZuruecknehmen(shop) : null;
+        String hinweis = festpreisNachziehen(shop);
+        if (zurueck == null) return hinweis;
+        return hinweis == null ? zurueck : zurueck + " " + hinweis;
+    }
+
     public String festpreisNachziehen(Shop shop) {
-        Abgleich ergebnis = abgleichen(shop, false);
-        if (ergebnis == Abgleich.ANGEPASST || ergebnis == Abgleich.NICHTS) {
-            Preis.Ergebnis preis = Preis.fuer(shop);
-            if (preis.art() == Preis.Art.FEST && preis.cent() != null && preis.cent() == 0
-                    && shop.hatLaufendesAbo()) {
-                if (ergebnis == Abgleich.ANGEPASST) {
-                    log.info("[ZAHLUNG] Preis im Abo auf 0 Euro umgestellt: laden={}", shop.getId());
-                }
-                return NULL_EURO_HINWEIS;
-            }
-        }
-        return switch (ergebnis) {
+        if (shop.isKostenlos()) return nullEuroBeenden(shop);
+        return switch (abgleichen(shop, false)) {
             case NICHTS -> null;
             case ANFRAGE -> "Der Laden zahlt per Stripe. Ohne festen Preis ist der Preis jetzt auf Anfrage: "
                     + "bitte das Abo in Stripe von Hand anpassen.";
@@ -401,9 +404,72 @@ public class ZahlungService {
         };
     }
 
-    /** Fester Preis 0 Euro bei laufendem Abo: Stripe bucht weiter (0 Euro), das Abo bleibt bestehen. */
-    public static final String NULL_EURO_HINWEIS =
-            "Abo läuft bei Stripe mit 0 € weiter – ggf. in Stripe kündigen.";
+    /** Merker am Abo bei Stripe: gekuendigt, weil der Admin 0 Euro gesetzt hat. */
+    static final String ENDE_MERKER = "stampit_ende";
+    static final String ENDE_PREIS_NULL = "preis_null";
+
+    /** Sonderpreis 0 Euro ohne laufendes Abo. */
+    public static final String KOSTENLOS_HINWEIS =
+            "Sonderpreis 0 €: Der Laden ist dauerhaft frei und wird nicht gesperrt.";
+
+    /**
+     * Sonderpreis 0 Euro (Inhaber 04.12.2026): das Abo bei Stripe endet mit
+     * dem laufenden Zeitraum (cancel_at_period_end) - der bezahlte Monat
+     * laeuft aus, danach wird nichts mehr abgebucht. Der Preis im Abo bleibt,
+     * es kommt ja keine Rechnung mehr. Der Laden bleibt dauerhaft frei
+     * (Shop.isKostenlos), auch wenn Stripe danach "Abo beendet" meldet.
+     */
+    private String nullEuroBeenden(Shop shop) {
+        if (!api.bereit() || !shop.hatLaufendesAbo()) return KOSTENLOS_HINWEIS;
+        if (!UMSTELLBAR.contains(shop.getStripeStatus())) {
+            // incomplete: Stripe laesst das Abo erst nach der ersten Abbuchung aendern.
+            return "Sonderpreis 0 €: Der Laden ist dauerhaft frei. Die erste Abbuchung steht bei Stripe aber "
+                    + "noch aus - bitte das Abo in Stripe von Hand kündigen.";
+        }
+        String aboId = shop.getStripeSubscriptionId();
+        if (!aboId.matches("[A-Za-z0-9_]+")) throw new StripeFehler(0, "abo_kennung", "Ungültige Abo-Kennung");
+        JsonNode abo = api.get("/v1/subscriptions/" + aboId);
+        String status = ZahlungBuchung.text(abo.path("status"));
+        if (status != null && !UMSTELLBAR.contains(status)) return KOSTENLOS_HINWEIS;
+        Instant ende = ZahlungBuchung.periodeBis(abo);
+        String bis = ende == null ? "" : " am " + DATUM.format(ende);
+        if (ZahlungBuchung.kuendigung(abo)) {
+            return "Sonderpreis 0 €: Das Abo bei Stripe ist schon gekündigt und endet" + bis
+                    + ". Danach wird nichts mehr abgebucht. Der Laden bleibt dauerhaft frei.";
+        }
+        Map<String, String> f = new LinkedHashMap<>();
+        f.put("cancel_at_period_end", "true");
+        f.put("metadata[" + ENDE_MERKER + "]", ENDE_PREIS_NULL);
+        api.post("/v1/subscriptions/" + aboId, f);
+        log.info("[ZAHLUNG] Sonderpreis 0 Euro, Abo endet mit dem Zeitraum: laden={} abo={} ende={}",
+                shop.getId(), aboId, ende);
+        return "Sonderpreis 0 €: Das Abo bei Stripe ist gekündigt und endet" + bis
+                + " (Ende des bezahlten Zeitraums). Danach wird nichts mehr abgebucht. "
+                + "Der Laden bleibt dauerhaft frei.";
+    }
+
+    /**
+     * Der Preis war 0 Euro und ist jetzt wieder hoeher. Laeuft das Abo noch
+     * mit der Kuendigung aus nullEuroBeenden, wird sie zurueckgenommen - das
+     * Abo laeuft weiter. Eine Kuendigung des Ladens selbst (ohne Merker)
+     * bleibt. Null = nichts zurueckgenommen.
+     */
+    private String kuendigungZuruecknehmen(Shop shop) {
+        if (!api.bereit() || !shop.hatLaufendesAbo() || !UMSTELLBAR.contains(shop.getStripeStatus())) return null;
+        String aboId = shop.getStripeSubscriptionId();
+        if (!aboId.matches("[A-Za-z0-9_]+")) return null;
+        JsonNode abo = api.get("/v1/subscriptions/" + aboId);
+        if (!abo.path("cancel_at_period_end").asBoolean(false)
+                || !ENDE_PREIS_NULL.equals(ZahlungBuchung.text(abo.path("metadata").path(ENDE_MERKER)))) {
+            return null;
+        }
+        Map<String, String> f = new LinkedHashMap<>();
+        f.put("cancel_at_period_end", "false");
+        f.put("metadata[" + ENDE_MERKER + "]", "");
+        api.post("/v1/subscriptions/" + aboId, f);
+        log.info("[ZAHLUNG] Kuendigung wegen 0 Euro zurueckgenommen: laden={} abo={}", shop.getId(), aboId);
+        return "Die Kündigung wegen 0 € ist zurückgenommen, das Abo läuft weiter.";
+    }
 
     private static final String UNVOLLSTAENDIG_HINWEIS = "Der Laden zahlt per Stripe, die erste Abbuchung "
             + "steht aber noch aus. Bitte das Abo in Stripe von Hand anpassen.";
@@ -650,26 +716,48 @@ public class ZahlungService {
                                 ? EmailService.ZahlungMail.EINGERICHTET_SPAETER
                                 : EmailService.ZahlungMail.EINGERICHTET_SOFORT,
                         naechste, dashboardUrl);
-                // Erst der Hinweis (wirft nie), dann die Mail an den Laden.
-                case FEHLGESCHLAGEN -> {
-                    hinweis(n, "Abbuchung fehlgeschlagen: " + n.name(),
-                            "Bei " + n.name() + " (" + n.shopId() + ") ist eine Abbuchung fehlgeschlagen. "
-                                    + "Der Laden hat eine Mail bekommen. Gesperrt wird am " + frist + ".");
-                    mail.sendZahlungMail(n.email(), n.name(), EmailService.ZahlungMail.FEHLGESCHLAGEN, frist, dashboardUrl);
+                // Ohne Frist (Sonderpreis 0 Euro, nie gesperrt): nur der Hinweis.
+                // Die Mail an den Laden nennt sonst ein Sperrdatum, das es nicht gibt.
+                case FEHLGESCHLAGEN, ZURUECKGEHOLT, BEENDET -> {
+                    if (n.gesperrtAb() == null) {
+                        hinweis(n, (n.art() == ZahlungBuchung.Art.BEENDET ? "Abo beendet: "
+                                        : n.art() == ZahlungBuchung.Art.ZURUECKGEHOLT ? "Lastschrift zurückgeholt: "
+                                        : "Abbuchung fehlgeschlagen: ") + n.name(),
+                                "Bei " + n.name() + " (" + n.shopId() + ") meldet Stripe: " + switch (n.art()) {
+                                    case BEENDET -> "Das Abo ist beendet.";
+                                    case ZURUECKGEHOLT -> "Eine Lastschrift wurde bei der Bank zurückgeholt.";
+                                    default -> "Eine Abbuchung ist fehlgeschlagen.";
+                                } + " Der Laden hat den Sonderpreis 0 € und wird nicht gesperrt.");
+                    } else {
+                        mitFrist(n, frist);
+                    }
                 }
-                case ZURUECKGEHOLT -> {
-                    hinweis(n, "Lastschrift zurückgeholt: " + n.name(),
-                            n.name() + " (" + n.shopId() + ") hat eine Lastschrift bei der Bank zurückgeholt. "
-                                    + "Gesperrt wird am " + frist + ". Bitte in Stripe prüfen: zahlt der Laden "
-                                    + "im nächsten Monat wieder, wird die Frist automatisch gelöscht.");
-                    mail.sendZahlungMail(n.email(), n.name(), EmailService.ZahlungMail.ZURUECKGEHOLT, frist, dashboardUrl);
-                }
-                case BEENDET -> hinweis(n, "Abo beendet: " + n.name(),
-                        "Das Abo von " + n.name() + " (" + n.shopId() + ") ist bei Stripe beendet. "
-                                + "Gesperrt wird am " + frist + ".");
             }
         } catch (RuntimeException e) {
             log.warn("[ZAHLUNG] Mail '{}' an Laden {} nicht verschickt: {}", n.art(), n.shopId(), e.getMessage());
+        }
+    }
+
+    private void mitFrist(ZahlungBuchung.Nachricht n, String frist) {
+        switch (n.art()) {
+            case EINGERICHTET -> { }
+            // Erst der Hinweis (wirft nie), dann die Mail an den Laden.
+            case FEHLGESCHLAGEN -> {
+                hinweis(n, "Abbuchung fehlgeschlagen: " + n.name(),
+                        "Bei " + n.name() + " (" + n.shopId() + ") ist eine Abbuchung fehlgeschlagen. "
+                                + "Der Laden hat eine Mail bekommen. Gesperrt wird am " + frist + ".");
+                mail.sendZahlungMail(n.email(), n.name(), EmailService.ZahlungMail.FEHLGESCHLAGEN, frist, dashboardUrl);
+            }
+            case ZURUECKGEHOLT -> {
+                hinweis(n, "Lastschrift zurückgeholt: " + n.name(),
+                        n.name() + " (" + n.shopId() + ") hat eine Lastschrift bei der Bank zurückgeholt. "
+                                + "Gesperrt wird am " + frist + ". Bitte in Stripe prüfen: zahlt der Laden "
+                                + "im nächsten Monat wieder, wird die Frist automatisch gelöscht.");
+                mail.sendZahlungMail(n.email(), n.name(), EmailService.ZahlungMail.ZURUECKGEHOLT, frist, dashboardUrl);
+            }
+            case BEENDET -> hinweis(n, "Abo beendet: " + n.name(),
+                    "Das Abo von " + n.name() + " (" + n.shopId() + ") ist bei Stripe beendet. "
+                            + "Gesperrt wird am " + frist + ".");
         }
     }
 

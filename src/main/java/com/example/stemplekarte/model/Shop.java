@@ -780,6 +780,10 @@ public class Shop {
      * nachdem, was frueher kommt. Null = weder Testphase noch Zahlungsfrist.
      */
     public Instant schonfristBis() {
+        // Sonderpreis 0 Euro: der Laden ist dauerhaft frei, weder Testphase
+        // noch Zahlung sperren ihn (Inhaber 04.12.2026). Was Stripe danach
+        // noch meldet (Abo beendet), aendert daran nichts.
+        if (isKostenlos()) return null;
         // Wird schon abgebucht (Abo active), sperrt eine vom Admin gesetzte Testphase nichts mehr.
         Instant test = testBis == null || "active".equals(stripeStatus)
                 ? null : testBis.plus(java.time.Duration.ofDays(SCHONFRIST_TAGE));
@@ -902,6 +906,11 @@ public class Shop {
     public static final int FESTER_PREIS_MAX_CENT = 100_000;
 
     public Integer getFesterPreisCent() { return festerPreisCent; }
+
+    /** Fester Preis 0 Euro: nichts zu zahlen, nie gesperrt (schonfristBis). */
+    public boolean isKostenlos() {
+        return festerPreisCent != null && festerPreisCent == 0;
+    }
 
     /** Vom Admin. Null = Rechnung gilt wieder. */
     public void setFesterPreisCent(Integer cent) {
