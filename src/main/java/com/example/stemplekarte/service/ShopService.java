@@ -94,7 +94,9 @@ public class ShopService {
         }
         Shop saved = shopRepo.save(shop);
         staffTokenRepo.save(StaffToken.create(saved, "Standard-Mitarbeiter"));
-        if (gratis && merker != null) gratisMonate.save(GratisMonat.create(merker, saved.getId()));
+        // Auch ohne Gratis-Monat neu schreiben: der erneute Versuch ist ein
+        // Ereignis, ab dem die 2 Jahre Aufbewahrung wieder laufen.
+        if (merker != null) merken(merker, saved.getId());
         if (!gratis) {
             log.info("[ANLAGE] Laden {} ohne Gratis-Monat: E-Mail hatte schon einen", saved.getId());
         }
@@ -108,8 +110,21 @@ public class ShopService {
      */
     public void gratisMonatMerken(Shop shop) {
         if (gratisMonate == null || shop.getEmail() == null || shop.getEmail().isBlank()) return;
-        String merker = gratisMonatSchluessel(shop.getEmail(), gratisMonatGeheim);
-        if (!gratisMonate.existsById(merker)) gratisMonate.save(GratisMonat.create(merker, shop.getId()));
+        merken(gratisMonatSchluessel(shop.getEmail(), gratisMonatGeheim), shop.getId());
+    }
+
+    /**
+     * Merker schreiben. Gibt es ihn schon, laeuft seine Aufbewahrungsfrist
+     * ab jetzt neu (GratisMonatAufraeumen); der erste Laden bleibt vermerkt.
+     */
+    private void merken(String merker, String shopId) {
+        GratisMonat g = gratisMonate.findById(merker).orElse(null);
+        if (g == null) {
+            gratisMonate.save(GratisMonat.create(merker, shopId));
+        } else {
+            g.erneuern();
+            gratisMonate.save(g);
+        }
     }
 
     /**

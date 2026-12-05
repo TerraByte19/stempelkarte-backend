@@ -41,6 +41,9 @@ class GratisMonatEinmalTest {
     @Autowired private ShopRepository shops;
     @Autowired private ShopService shopService;
     @MockitoBean private EmailService mail;
+    @Autowired private com.example.stemplekarte.repository.GratisMonatRepository merker;
+    @Autowired private GratisMonatAufraeumen aufraeumen;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -156,5 +159,78 @@ class GratisMonatEinmalTest {
         assertThat(mitA).isNotEqualTo(mitB).isNotEqualTo(sha).hasSize(64);
         assertThat(ohne).isEqualTo(sha);
         assertThat(ShopService.gratisMonatSchluessel("laden@test.de", null)).isEqualTo(sha);
+    }
+
+    // ── Aufbewahrung: Merker nach 2 Jahren weg (Inhaber 05.12.2026) ─────
+
+    private String merkerVon(String email) {
+        return ShopService.gratisMonatSchluessel(email, "test-geheimnis");
+    }
+
+    private void zuruckdatieren(String email, int tage) {
+        jdbc.update("update gratis_monate set angelegt_am = ? where id = ?",
+                java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(tage))), merkerVon(email));
+    }
+
+    @Test
+    void aufraeumen_loeschtNachZweiJahren_danachWiederGratisMonat() throws Exception {
+        String email = email();
+        loeschen(anlegen(email).path("id").asText());
+        assertThat(merker.findById(merkerVon(email))).isPresent();
+
+        assertThat(aufraeumen.tage()).isEqualTo(730);
+        aufraeumen.lauf(Instant.now().plus(Duration.ofDays(729)));
+        assertThat(merker.findById(merkerVon(email))).isPresent();
+
+        aufraeumen.lauf(Instant.now().plus(Duration.ofDays(731)));
+        assertThat(merker.findById(merkerVon(email))).isEmpty();
+        assertThat(anlegen(email).path("gratisMonat").asBoolean()).isTrue();
+    }
+
+    @Test
+    void aufraeumen_nurAlte_jungeBleiben() {
+        String alt = email();
+        String jung = email();
+        merker.save(com.example.stemplekarte.model.GratisMonat.create(merkerVon(alt), "SHOP-ALT"));
+        merker.save(com.example.stemplekarte.model.GratisMonat.create(merkerVon(jung), "SHOP-JUNG"));
+        zuruckdatieren(alt, 731);
+        zuruckdatieren(jung, 729);
+
+        assertThat(aufraeumen.lauf(Instant.now())).isGreaterThanOrEqualTo(1);
+        assertThat(merker.findById(merkerVon(alt))).isEmpty();
+        assertThat(merker.findById(merkerVon(jung))).isPresent();
+    }
+
+    @Test
+    void erneutGeschrieben_zweiJahreLaufenNeu() throws Exception {
+        // Loeschen des Ladens schreibt den Merker erneut.
+        String email = email();
+        String id = anlegen(email).path("id").asText();
+        zuruckdatieren(email, 700);
+        loeschen(id);
+        aufraeumen.lauf(Instant.now().plus(Duration.ofDays(100)));
+        assertThat(merker.findById(merkerVon(email))).isPresent();
+
+        // Erneuter Anlageversuch (ohne Gratis-Monat) schreibt ihn auch neu; der erste Laden bleibt vermerkt.
+        String andere = email();
+        String erster = anlegen(andere).path("id").asText();
+        loeschen(erster);
+        zuruckdatieren(andere, 700);
+        anlegen(andere);
+        aufraeumen.lauf(Instant.now().plus(Duration.ofDays(100)));
+        assertThat(merker.findById(merkerVon(andere))).get()
+                .satisfies(g -> assertThat(g.getShopId()).isEqualTo(erster))
+                .satisfies(g -> assertThat(g.getAngelegtAm()).isAfter(Instant.now().minus(Duration.ofMinutes(5))));
+    }
+
+    @Test
+    void aufbewahrung_perEigenschaft_unsinnGibtStandard() {
+        assertThat(new GratisMonatAufraeumen(merker, 30).tage()).isEqualTo(30);
+        assertThat(new GratisMonatAufraeumen(merker, 0).tage()).isEqualTo(730);
+        String email = email();
+        merker.save(com.example.stemplekarte.model.GratisMonat.create(merkerVon(email), "SHOP-X"));
+        zuruckdatieren(email, 31);
+        new GratisMonatAufraeumen(merker, 30).lauf(Instant.now());
+        assertThat(merker.findById(merkerVon(email))).isEmpty();
     }
 }

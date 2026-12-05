@@ -57,6 +57,8 @@ stempelkarte:
   # Geheimer Schluessel fuer den Gratis-Monat-Merker (HMAC der E-Mail, ShopService).
   # Einmal setzen, nie aendern. Leer = reiner SHA-256, Warnung im Log.
   gratis-monat-schluessel: ${GRATIS_MONAT_SCHLUESSEL:}
+  # So viele Tage nach dem letzten Ereignis wird ein Merker geloescht (GratisMonatAufraeumen).
+  gratis-monat-aufbewahrung-tage: ${GRATIS_MONAT_AUFBEWAHRUNG_TAGE:730}
   upload-path: ${UPLOAD_PATH:./uploads}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   # Adresse, die Kunden sehen (QR, Aufkleber, Mails). Leer = base-url. Siehe config.KundenLink.

@@ -12,6 +12,8 @@ import java.time.Instant;
  * Bleibt stehen, auch wenn der Laden geloescht wird - genau dann soll ein
  * neu angelegter Laden mit derselben Adresse keinen zweiten bekommen.
  *
+ * <p>Geloescht wird er nach 2 Jahren ohne neues Ereignis (GratisMonatAufraeumen).
+ *
  * <p>Gespeichert wird nur der SHA-256 der normierten Adresse, nicht die
  * Adresse selbst: nach dem Loeschen des Ladens soll hier keine lesbare
  * E-Mail zurueckbleiben. Zum Wiedererkennen reicht der Hash.
@@ -28,8 +30,11 @@ public class GratisMonat {
     @Column(name = "shop_id", length = 40)
     private String shopId;
 
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
+    // Letztes Ereignis zu dieser E-Mail (Anlage, erneuter Anlageversuch,
+    // Loeschen). Nach stempelkarte.gratis-monat-aufbewahrung-tage (Standard
+    // 730) ab hier loescht GratisMonatAufraeumen den Merker.
+    @Column(name = "angelegt_am", nullable = false)
+    private Instant angelegtAm;
 
     protected GratisMonat() {}
 
@@ -37,11 +42,16 @@ public class GratisMonat {
         GratisMonat g = new GratisMonat();
         g.id = hash;
         g.shopId = shopId;
-        g.createdAt = Instant.now();
+        g.angelegtAm = Instant.now();
         return g;
+    }
+
+    /** Merker erneut geschrieben: die Aufbewahrungsfrist laeuft ab jetzt neu. */
+    public void erneuern() {
+        this.angelegtAm = Instant.now();
     }
 
     public String getId() { return id; }
     public String getShopId() { return shopId; }
-    public Instant getCreatedAt() { return createdAt; }
+    public Instant getAngelegtAm() { return angelegtAm; }
 }
