@@ -133,6 +133,8 @@ public class RuecklastschriftGebuehr {
             f.put("amount", Integer.toString(cent));
             f.put("currency", "eur");
             f.put("description", text);
+            // Ein Gutschein am Abo (Promo-Code) soll die Gebuehr nicht wegrabattieren.
+            f.put("discountable", "false");
             f.put("metadata[shopId]", shop.getId());
             f.put("metadata[stampit_gebuehr]", schluessel);
             String steuer = steuersatz();
@@ -216,9 +218,15 @@ public class RuecklastschriftGebuehr {
         return t.canConvertToLong() ? " vom " + DATUM.format(Instant.ofEpochSecond(t.asLong())) : "";
     }
 
+    /**
+     * Lohnt ein Wiederholen? Nicht erreichbar, 429, 5xx - und 409
+     * idempotency_key_in_use: dieselbe Anfrage laeuft gerade parallel (Stripe
+     * stellt doppelt zu). Das ist kein Fehler; als Fehler gemeldet, legte
+     * jemand die Gebuehr womoeglich von Hand ein zweites Mal an.
+     */
     private static boolean voruebergehend(StripeFehler e) {
         int s = e.getStatus();
-        return s == 0 || s == 429 || s >= 500;
+        return s == 0 || s == 429 || s >= 500 || (s == 409 && "idempotency_key_in_use".equals(e.getCode()));
     }
 
     /** Objekt frisch von Stripe; null = unbekannt oder dauerhaft verweigert. */

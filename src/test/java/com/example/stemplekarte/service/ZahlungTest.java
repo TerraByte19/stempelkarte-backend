@@ -3257,6 +3257,7 @@ class ZahlungTest {
                 .containsEntry("amount", "350").containsEntry("currency", "eur")
                 .containsEntry("metadata[shopId]", s.getId())
                 .containsEntry("metadata[stampit_gebuehr]", "FEHL-" + ch)
+                .containsEntry("discountable", "false")
                 .doesNotContainKey("tax_rates[0]");
         assertThat(posten().get(0).felder().get("description")).contains("Rücklastschrift-Gebühr").contains("01.12.2026");
         assertThat(stripe.schluessel).contains("stampit-FEHL-" + ch);
@@ -3395,6 +3396,48 @@ class ZahlungTest {
         assertThat(gebuehren.findById("FEHL-" + ch)).isEmpty();
         assertThat(hinweisListe.findAll().stream().anyMatch(h -> s.getId().equals(h.getShopId())
                 && "GEBUEHR".equals(h.getArt()) && h.getBetreff().startsWith("Gebühr nicht weitergegeben"))).isTrue();
+    }
+
+    /**
+     * Stripe stellt dieselbe Meldung parallel zu: die zweite Anfrage mit
+     * demselben Idempotency-Key bekommt 409 idempotency_key_in_use. Das ist
+     * voruebergehend - kein "nicht weitergegeben"-Alarm, Stripe stellt erneut zu.
+     */
+    @Test
+    void gebuehr_idempotencyKeyInUse_istVoruebergehend_keinAlarm_auchBeimSteuersatz() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "failed");
+        String rechnungId = geplatzteRechnung(aboId, ch, 4900);
+        String ereignis = nr("evt");
+        String text = stripe.antworten.get("/v1/invoices/" + rechnungId).toString();
+        stripe.ablehnen.add("/v1/invoiceitems");
+        stripe.ablehnenMit = new StripeFehler(409, "idempotency_key_in_use", "Schluessel wird gerade benutzt");
+
+        assertThatThrownBy(() -> melde(ereignis, "invoice.payment_failed", text, JETZT)).isInstanceOf(StripeFehler.class);
+        assertThat(gespeichert(s, "GEBUEHR")).isFalse();
+
+        stripe.ablehnen.clear();
+        stripe.ablehnenMit = null;
+        melde(ereignis, "invoice.payment_failed", text, JETZT.plusSeconds(30));
+        assertThat(gebuehren.findById("FEHL-" + ch)).isPresent();
+        assertThat(hinweisListe.findAll().stream().noneMatch(h -> s.getId().equals(h.getShopId())
+                && h.getBetreff().startsWith("Gebühr nicht weitergegeben"))).isTrue();
+
+        // Dasselbe beim Anlegen des 0-%-Steuersatzes.
+        stripe.antworten.put("/v1/tax_rates?active=true&limit=100", stripe.node("{\"data\":[]}"));
+        stripe.ablehnen.add("/v1/tax_rates");
+        stripe.ablehnenMit = new StripeFehler(409, "idempotency_key_in_use", "Schluessel wird gerade benutzt");
+        String ch2 = nr("ch");
+        abbuchungMitArt(ch2, kunde, "sepa_debit", "succeeded");
+        assertThatThrownBy(() -> gebuehrMitSteuer("", "txr_19").rueckholung(
+                stripe.node("{\"id\":\"" + nr("dp") + "\"}"), stripe.antworten.get("/v1/charges/" + ch2)))
+                .isInstanceOf(StripeFehler.class);
+        assertThat(hinweisListe.findAll().stream().noneMatch(h -> s.getId().equals(h.getShopId())
+                && h.getBetreff().startsWith("Gebühr nicht weitergegeben"))).isTrue();
     }
 
     /** Gebuehr-Dienst mit eigener Steuer-Einstellung, an der Attrappe. */
