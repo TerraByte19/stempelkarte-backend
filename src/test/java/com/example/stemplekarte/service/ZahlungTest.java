@@ -2561,6 +2561,89 @@ class ZahlungTest {
         assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
     }
 
+    // Review-Fund: von 0 EUR wieder hoch wurde der Laden SOFORT gesperrt, wenn
+    // aus der Zeit davor eine abgelaufene Testphase oder eine in der 0-Euro-
+    // Zeit gesetzte, inzwischen abgelaufene Frist stehen blieb
+    // (schonfristBis nimmt das Frueheste).
+
+    private static String tag(Instant t) {
+        return java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
+                .withZone(java.time.ZoneId.of("Europe/Berlin")).format(t);
+    }
+
+    /** Nach dem Hochsetzen: nicht gesperrt, Frist ~7 Tage, Meldung nennt genau dieses Datum. */
+    private Shop hochgesetztNichtGesperrt(Shop s, String grund) throws Exception {
+        Instant vorher = Instant.now();
+        String antwort = preisSetzen(s, "4900").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        Shop danach = frisch(s);
+        Instant jetzt = Instant.now();
+        assertThat(TarifPruefung.testVorbei(danach, jetzt)).isFalse();
+        assertThat(TarifPruefung.inSchonfrist(danach, jetzt)).isTrue();
+        assertThat(danach.schonfristBis()).isAfter(vorher.plus(Duration.ofDays(7)).minusSeconds(5))
+                .isBefore(jetzt.plus(Duration.ofDays(7)).plusSeconds(5));
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(grund);
+        assertThat(antwort).contains("ab dem " + tag(danach.schonfristBis()) + " gesperrt");
+        assertThat(TarifPruefung.testVorbei(danach, danach.schonfristBis())).isTrue();
+        return danach;
+    }
+
+    @Test
+    void vonNullHoch_abgelaufeneTestphase_nichtSofortGesperrt() throws Exception {
+        // Neuer Laden ohne Gratis-Monat (testBis = Anlage), dann 0 EUR, Wochen spaeter wieder 49 EUR.
+        Shop s = laden();
+        s.setTestBis(Instant.now().minus(Duration.ofDays(20)));
+        shops.save(s);
+        preisSetzen(s, "0").andExpect(status().isOk());
+        assertThat(TarifPruefung.testVorbei(frisch(s), Instant.now())).isFalse();
+
+        Shop danach = hochgesetztNichtGesperrt(s, Shop.SPERRE_ENDE);
+        assertThat(danach.getTestBis()).isNull();
+    }
+
+    @Test
+    void vonNullHoch_aboImTestmonatAufNullGesetzt_nichtSofortGesperrt() throws Exception {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = laden();
+        s.setTestBis(Instant.now().minus(Duration.ofDays(3)));
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        abo(aboId, kunde, s, "trialing", "MONAT", Instant.now().minus(Duration.ofDays(3)));
+        meldeAbo("customer.subscription.created", aboId);
+        assertThat(frisch(s).getTestBis()).isNotNull(); // faellt erst bei active
+        preisSetzen(s, "0").andExpect(status().isOk());
+        abo(aboId, kunde, s, "canceled", "MONAT", Instant.now().minus(Duration.ofDays(3)));
+        meldeAbo("customer.subscription.deleted", aboId);
+
+        hochgesetztNichtGesperrt(s, Shop.SPERRE_ENDE);
+    }
+
+    @Test
+    void vonNullHoch_fehlschlagInDerNullEuroZeit_abgelaufeneFrist_nichtSofortGesperrt() throws Exception {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1));
+        preisSetzen(s, "0").andExpect(status().isOk());
+
+        // Die letzte Abbuchung platzt in der 0-Euro-Zeit: Frist wegen Ausfall, sperrt aber nicht.
+        Instant damals = Instant.now().minus(Duration.ofDays(20));
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 0, damals.plus(Duration.ofDays(30)));
+        abo(aboId, kunde, s, "past_due", "MONAT", damals.plus(Duration.ofDays(30)));
+        meldeRechnung("invoice.payment_failed", rechnungId, damals);
+        Shop nullZeit = frisch(s);
+        assertThat(nullZeit.sperreWegenAusfall()).isTrue();
+        assertThat(nullZeit.getZahlungGesperrtAb()).isBefore(Instant.now());
+        assertThat(TarifPruefung.testVorbei(nullZeit, Instant.now())).isFalse();
+        abo(aboId, kunde, s, "canceled", "MONAT", damals.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.deleted", aboId);
+
+        // Grund bleibt Ausfall (faellt nur mit Geld), aber 7 Tage ab jetzt.
+        hochgesetztNichtGesperrt(s, Shop.SPERRE_AUSFALL);
+    }
+
     @Test
     void neuesAbo_zumAltenPreis_wirdAufDenAktuellenUmgestellt() {
         // Bezahlseite mit 49 Euro geoeffnet, dann setzt der Admin 39 Euro fest.

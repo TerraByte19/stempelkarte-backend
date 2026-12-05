@@ -737,11 +737,12 @@ public class AdminController {
         }
         // Vorher 0 Euro, jetzt wieder etwas zu zahlen, und kein Abo laeuft:
         // der Laden richtet die Zahlung neu ein (Frist aus festerPreisSpeichern).
+        // Das Datum ist das, ab dem wirklich gesperrt wird (schonfristBis: Testphase und Frist zusammen).
         if (vorher != null && vorher == 0 && !shop.isKostenlos() && !shop.hatLaufendesAbo()
-                && shop.getZahlungGesperrtAb() != null) {
+                && shop.schonfristBis() != null) {
             String neu = "Der Laden hat kein laufendes Abo. Er richtet die Zahlung unter „Dein Preis“ neu ein, "
                     + "sonst ist er ab dem " + java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
-                    .withZone(java.time.ZoneId.of("Europe/Berlin")).format(shop.getZahlungGesperrtAb())
+                    .withZone(java.time.ZoneId.of("Europe/Berlin")).format(shop.schonfristBis())
                     + " gesperrt.";
             hinweis = hinweis == null ? neu : hinweis + " " + neu;
         }
@@ -782,23 +783,39 @@ public class AdminController {
      * kein Abo, wird keines angelegt: der Laden richtet die Zahlung unter
      * "Dein Preis" neu ein. Damit das nicht ewig offen bleibt, laeuft ab jetzt
      * dieselbe Frist wie nach einem beendeten Abo: 7 Tage, oder bis zum Ende
-     * eines schon bezahlten Zeitraums, wenn der spaeter liegt. Eine laengere
-     * Frist bleibt, eine wegen Ausfall (Geld fehlt) auch. Laeuft die
+     * eines schon bezahlten Zeitraums, wenn der spaeter liegt. Laeuft die
      * Testphase noch, regelt sie das.
+     *
+     * <p>Nie sofort gesperrt (Review-Fund): waehrend der 0-Euro-Zeit sperrt
+     * nichts, Altes bleibt aber stehen - eine abgelaufene Testphase (etwa
+     * ein Abo im Testmonat, auf 0 Euro gesetzt; testBis faellt erst bei
+     * active) oder eine Frist, die ein Webhook in der Zeit gesetzt hat und
+     * die inzwischen abgelaufen ist. schonfristBis nimmt das Frueheste - der
+     * Laden waere im selben Moment gesperrt. Deshalb: abgelaufene Testphase
+     * weg, Frist nie vor der neuen. Eine Frist wegen Ausfall behaelt ihren
+     * Grund (faellt weiter nur mit Geld), bekommt aber auch die 7 Tage.
      */
     static void nachNullEuro(Shop s, Integer neuCent) {
         if (!s.isKostenlos() || (neuCent != null && neuCent == 0) || s.hatLaufendesAbo()) return;
         java.time.Instant jetzt = java.time.Instant.now();
-        if (s.getTestBis() != null && s.getTestBis().isAfter(jetzt)) return;
-        if (s.sperreWegenAusfall()) return;
+        boolean testLaeuft = s.getTestBis() != null && s.getTestBis().isAfter(jetzt);
+        if (s.getTestBis() != null && !testLaeuft) s.setTestBis(null);
         java.time.Instant frist = jetzt.plus(java.time.Duration.ofDays(com.example.stemplekarte.service.ZahlungBuchung.FRIST_TAGE));
         if (s.getPaidUntil() != null) {
             java.time.Instant bezahlt = s.getPaidUntil().plusDays(1)
                     .atStartOfDay(java.time.ZoneId.of("Europe/Berlin")).toInstant();
             if (bezahlt.isAfter(frist)) frist = bezahlt;
         }
+        String grund = s.sperreWegenAusfall() ? Shop.SPERRE_AUSFALL : Shop.SPERRE_ENDE;
+        if (testLaeuft) {
+            // Die Testphase regelt die Sperre; eine alte Frist darf sie nur nicht unterbieten.
+            if (s.getZahlungGesperrtAb() != null && s.getZahlungGesperrtAb().isBefore(frist)) {
+                s.setZahlungGesperrtAb(frist, grund);
+            }
+            return;
+        }
         if (s.getZahlungGesperrtAb() != null && s.getZahlungGesperrtAb().isAfter(frist)) frist = s.getZahlungGesperrtAb();
-        s.setZahlungGesperrtAb(frist, Shop.SPERRE_ENDE);
+        s.setZahlungGesperrtAb(frist, grund);
         log.info("[ADMIN] Preis nicht mehr 0 Euro, ohne Abo: Frist bis {} laden={}", frist, s.getId());
     }
 
