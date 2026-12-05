@@ -1,23 +1,36 @@
 package com.example.stemplekarte.service;
 
 import com.example.stemplekarte.i18n.Texts;
-import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.CardType;
 import com.example.stemplekarte.model.Customer;
-import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.model.ShopOrt;
+import com.example.stemplekarte.model.Tarif;
 import com.example.stemplekarte.repository.CustomerCardRepository;
+import com.example.stemplekarte.repository.KundenExportZeile;
+import com.example.stemplekarte.repository.ShopOrtRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * Kundendaten des Ladens als CSV. Der AVV verspricht dem Laden seine Daten
@@ -27,10 +40,19 @@ import java.util.Map;
  * <p>Eine Zeile pro Kundenkarte, auch auf ausgeschalteten Karten: es sind
  * die Daten des Ladens, nicht nur die der laufenden Aktion. Bei einer Kette
  * gehoeren alle Kundenkarten dem einen Laden (Filialen sind ShopOrt, keine
- * eigenen Laeden) - der Inhaber bekommt also automatisch alle Filialen.
+ * eigenen Laeden) - der Inhaber bekommt also automatisch alle Filialen, mit
+ * einer Spalte fuer die Filiale des ersten Besuchs.
+ *
+ * <p>Keine internen IDs: die Kunden-ID oeffnet Kundenseiten ohne Anmeldung
+ * (/api/customer/{id}/...). Stattdessen eine laufende Nummer.
+ *
+ * <p>Gestreamt: Zeile fuer Zeile aus der Datenbank (Projektion mit
+ * fetchSize) direkt in die Antwort. Ein Laden mit 50.000 Kundenkarten darf
+ * den Heap auf Render (rund 128 MB) nicht fuellen. Die Transaktion haelt
+ * Verbindung und Cursor offen, bis die letzte Zeile geschrieben ist.
  *
  * <p>Format fuer Excel: UTF-8 mit BOM (sonst liest Excel Umlaute als
- * Latin-1), Trennzeichen ";" (deutsches Excel erwartet es), CRLF.
+ * Latin-1), CRLF. Trennzeichen und Dezimalzeichen je Sprache (Format).
  *
  * <p>CSV-Injection: was der Kunde selbst eintippt (Name, Telefon) oder der
  * Laden (Kartenname), kann mit "=" anfangen und waere in Excel eine Formel,
@@ -39,83 +61,145 @@ import java.util.Map;
 @Service
 public class KundenExportService {
 
+    private static final Logger log = LoggerFactory.getLogger(KundenExportService.class);
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
     private static final DateTimeFormatter ZEIT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(BERLIN);
-    static final char TRENNER = ';';
     static final String BOM = "﻿";
 
-    private final CustomerCardRepository karten;
-
-    public KundenExportService(CustomerCardRepository karten) {
-        this.karten = karten;
+    /**
+     * Trennzeichen und Dezimalzeichen passend zum Excel der Sprache:
+     * Deutsch und Tuerkisch ";" und Komma (Excel nimmt dort das Komma als
+     * Dezimalzeichen, also kann es nicht trennen), Englisch "," und Punkt.
+     * Arabisch wie Deutsch: unsere arabischsprachigen Laeden sitzen in
+     * Deutschland und haben ein Excel mit deutschen Regionseinstellungen;
+     * die Oberflaeche setzt dort ohnehin das Komma als Dezimalzeichen
+     * (PointsMath.formatiere).
+     */
+    record Format(char trenner, boolean dezimalKomma) {
+        static Format fuer(String lang) {
+            return "en".equals(lang) ? new Format(',', false) : new Format(';', true);
+        }
     }
 
-    /** Datei samt Name, fertig zum Ausliefern. */
-    public record Datei(String name, byte[] inhalt) {}
+    private final CustomerCardRepository karten;
+    private final ShopOrtRepository orte;
 
+    public KundenExportService(CustomerCardRepository karten, ShopOrtRepository orte) {
+        this.karten = karten;
+        this.orte = orte;
+    }
+
+    public static String dateiname() {
+        return "stampit-kunden-" + LocalDate.now(BERLIN) + ".csv";
+    }
+
+    /**
+     * Schreibt die ganze Datei in out und gibt die Zahl der Datenzeilen
+     * zurueck. out wird geflusht, aber nicht geschlossen.
+     */
     @Transactional(readOnly = true)
-    public Datei export(Shop shop, String lang) {
-        String text = csv(karten.findExport(shop), lang);
-        String name = "stampit-kunden-" + LocalDate.now(BERLIN) + ".csv";
-        return new Datei(name, text.getBytes(StandardCharsets.UTF_8));
+    public int schreibe(Shop shop, String lang, OutputStream out) throws IOException {
+        String l = Texts.norm(lang);
+        boolean kette = shop.getTarif() == Tarif.KETTE;
+        Map<String, String> ortLabels = kette ? ortLabels(shop) : null;
+        Writer w = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8), 16 * 1024);
+        int n;
+        try (Stream<KundenExportZeile> zeilen = kette
+                ? karten.streamExportKette(shop.getId())
+                : karten.streamExport(shop.getId())) {
+            n = schreibe(zeilen.iterator(), l, ortLabels, w);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
+        w.flush();
+        // DSGVO-Nachweis, wer wann exportiert hat. Nur Laden-ID und Anzahl,
+        // keine Kundendaten im Log.
+        log.info("[EXPORT] Laden {} hat Kundendaten exportiert ({} Zeilen, Sprache {})", shop.getId(), n, l);
+        return n;
+    }
+
+    private Map<String, String> ortLabels(Shop shop) {
+        Map<String, String> m = new HashMap<>();
+        for (ShopOrt o : orte.findByShopOrderByCreatedAtAsc(shop)) m.put(o.getId(), o.getLabel());
+        return m;
     }
 
     // ── Aufbau ──────────────────────────────────────────────────────────
 
-    /** Ganzer Inhalt samt BOM. Sprache nur fuer Kopfzeile und ja/nein, die Daten bleiben wie gespeichert. */
-    static String csv(List<CustomerCard> liste, String lang) {
-        String l = Texts.norm(lang);
-        StringBuilder sb = new StringBuilder(BOM);
-        zeile(sb, List.of(KOPF.get(l)));
-        for (CustomerCard cc : liste) zeile(sb, werte(cc, l));
-        return sb.toString();
+    /**
+     * BOM, Kopfzeile, Datenzeilen. ortLabels null = keine Filial-Spalte.
+     * Statisch und ohne Datenbank, damit das Format fuer sich pruefbar ist.
+     */
+    static int schreibe(Iterator<KundenExportZeile> zeilen, String l, Map<String, String> ortLabels, Writer w)
+            throws IOException {
+        Format f = Format.fuer(l);
+        w.write(BOM);
+        List<String> kopf = new ArrayList<>(List.of(KOPF.get(l)));
+        if (ortLabels != null) kopf.add(FILIALE.get(l)[0]);
+        zeile(w, kopf, f);
+        int nr = 0;
+        while (zeilen.hasNext()) {
+            nr++;
+            zeile(w, werte(nr, zeilen.next(), l, f, ortLabels), f);
+        }
+        return nr;
     }
 
-    private static List<String> werte(CustomerCard cc, String l) {
-        Customer k = cc.getCustomer();
-        Card card = cc.getCard();
-        CardType typ = card.getType();
-        List<String> w = new ArrayList<>();
-        w.add(k.getId());
-        w.add(cc.getId());
-        w.add(frei(k.getName()));
+    private static List<String> werte(int nr, KundenExportZeile z, String l, Format f, Map<String, String> ortLabels) {
+        CardType typ = z.art() != null ? z.art() : CardType.STAMP;
         // Kunde ohne Anmeldung: die erfundene Platzhalter-Adresse gehoert
         // nicht in die Datei, sie sieht aus wie eine echte.
-        w.add(frei(k.getEmailAnzeige()));
-        w.add(k.isOhneMail() ? "" : janein(k.isEmailConfirmed(), l));
-        w.add(frei(cc.getPhone()));
-        w.add(cc.getBirthday() != null ? cc.getBirthday().toString() : "");
-        w.add(frei(card.getName()));
+        boolean ohneMail = z.email() != null && z.email().endsWith(Customer.OHNE_MAIL_ENDUNG);
+        List<String> w = new ArrayList<>(20);
+        w.add(String.valueOf(nr));
+        w.add(frei(z.name()));
+        w.add(ohneMail ? "" : frei(z.email()));
+        w.add(ohneMail ? "" : janein(z.emailBestaetigt(), l));
+        w.add(frei(z.telefon()));
+        w.add(z.geburtstag() != null ? z.geburtstag().toString() : "");
+        w.add(frei(z.karte()));
         w.add(ARTEN.get(l)[artIndex(typ)]);
-        w.add(janein(card.isActive(), l));
+        w.add(janein(z.karteAktiv(), l));
         // Bei Mitglieds- und 10er-Karte zaehlt "stamps" die Besuche.
-        w.add(typ == CardType.POINTS ? "" : String.valueOf(cc.getStamps()));
-        w.add(typ == CardType.POINTS ? PointsMath.formatiere(cc.getPointsX100()) : "");
-        w.add(typ == CardType.PACKAGE ? String.valueOf(cc.getPaketRest()) : "");
-        w.add(String.valueOf(cc.getTotalRewards()));
-        w.add(zeit(cc.getCreatedAt()));
-        w.add(zeit(cc.getLastVisitAt()));
-        w.add(janein(cc.isMarketingConsent(), l));
-        w.add(cc.isMarketingConsent() ? zeit(cc.getConsentAt()) : "");
-        w.add(frei(k.getLanguage()));
+        w.add(typ == CardType.POINTS ? "" : String.valueOf(z.stempel()));
+        w.add(typ == CardType.POINTS ? punkte(z.punkteX100(), f) : "");
+        w.add(typ == CardType.PACKAGE ? String.valueOf(z.paketRest() != null ? z.paketRest() : 0) : "");
+        w.add(String.valueOf(z.einloesungen()));
+        w.add(zeit(z.angelegt()));
+        w.add(zeit(z.letzterBesuch()));
+        w.add(janein(z.werbung(), l));
+        w.add(z.werbung() ? zeit(z.werbungAm()) : "");
+        w.add(frei(z.sprache()));
+        if (ortLabels != null) {
+            // Nie gescannt: keine Filiale. Erster Scan ohne Ort: Hauptstandort.
+            String filiale = z.ersterBesuch() == null ? ""
+                    : z.ortId() == null ? FILIALE.get(l)[1]
+                    : ortLabels.getOrDefault(z.ortId(), "");
+            w.add(frei(filiale));
+        }
         return w;
     }
 
-    private static void zeile(StringBuilder sb, List<String> werte) {
-        for (int i = 0; i < werte.size(); i++) {
-            if (i > 0) sb.append(TRENNER);
-            sb.append(zelle(werte.get(i)));
+    private static void zeile(Writer w, List<String> werte, Format f) {
+        try {
+            for (int i = 0; i < werte.size(); i++) {
+                if (i > 0) w.write(f.trenner());
+                w.write(zelle(werte.get(i), f.trenner()));
+            }
+            w.write("\r\n");
+        } catch (IOException e) {
+            // Abgebrochener Download: durchreichen, schreibe() packt sie wieder aus.
+            throw new UncheckedIOException(e);
         }
-        sb.append("\r\n");
     }
 
     /**
      * Eine Zelle nach RFC 4180: in Anfuehrungszeichen, sobald Trennzeichen,
      * Anfuehrungszeichen oder Zeilenumbruch drinstehen; " wird verdoppelt.
      */
-    static String zelle(String wert) {
+    static String zelle(String wert, char trenner) {
         if (wert == null || wert.isEmpty()) return "";
-        boolean quoten = wert.indexOf(TRENNER) >= 0 || wert.indexOf('"') >= 0
+        boolean quoten = wert.indexOf(trenner) >= 0 || wert.indexOf('"') >= 0
                 || wert.indexOf('\n') >= 0 || wert.indexOf('\r') >= 0;
         return quoten ? "\"" + wert.replace("\"", "\"\"") + "\"" : wert;
     }
@@ -132,6 +216,12 @@ public class KundenExportService {
         char c = wert.charAt(0);
         if (c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' || c == '\r') return "'" + wert;
         return wert;
+    }
+
+    /** PointsMath setzt das Komma; im englischen Format wird es ein Punkt. */
+    static String punkte(long punkteX100, Format f) {
+        String s = PointsMath.formatiere(punkteX100);
+        return f.dezimalKomma() ? s : s.replace(',', '.');
     }
 
     /** Bewusst nicht ordinal(): ein neuer Kartentyp vorne im Enum verschoebe sonst alle Namen. */
@@ -155,22 +245,29 @@ public class KundenExportService {
     // ── Texte ───────────────────────────────────────────────────────────
 
     private static final Map<String, String[]> KOPF = Map.of(
-            "de", new String[]{"Kunden-ID", "Kundenkarten-ID", "Name", "E-Mail", "E-Mail bestätigt", "Telefon",
+            "de", new String[]{"Nr.", "Name", "E-Mail", "E-Mail bestätigt", "Telefon",
                     "Geburtstag", "Karte", "Kartenart", "Karte aktiv", "Stempel/Besuche", "Punkte", "Guthaben",
                     "Einlösungen", "Angelegt am", "Letzter Besuch", "Werbe-Einwilligung", "Einwilligung am",
                     "Sprache"},
-            "en", new String[]{"Customer ID", "Customer card ID", "Name", "Email", "Email confirmed", "Phone",
+            "en", new String[]{"No.", "Name", "Email", "Email confirmed", "Phone",
                     "Birthday", "Card", "Card type", "Card active", "Stamps/visits", "Points", "Balance",
                     "Redemptions", "Created", "Last visit", "Marketing consent", "Consent given",
                     "Language"},
-            "tr", new String[]{"Müşteri ID", "Müşteri kartı ID", "Ad", "E-posta", "E-posta onaylı", "Telefon",
+            "tr", new String[]{"No", "Ad", "E-posta", "E-posta onaylı", "Telefon",
                     "Doğum günü", "Kart", "Kart türü", "Kart aktif", "Damga/ziyaret", "Puan", "Bakiye",
                     "Kullanımlar", "Oluşturulma", "Son ziyaret", "Pazarlama izni", "İzin tarihi",
                     "Dil"},
-            "ar", new String[]{"معرّف العميل", "معرّف بطاقة العميل", "الاسم", "البريد الإلكتروني", "البريد مؤكَّد",
+            "ar", new String[]{"رقم", "الاسم", "البريد الإلكتروني", "البريد مؤكَّد",
                     "الهاتف", "تاريخ الميلاد", "البطاقة", "نوع البطاقة", "البطاقة مفعّلة", "الأختام/الزيارات",
                     "النقاط", "الرصيد", "مرات الاستبدال", "تاريخ الإنشاء", "آخر زيارة", "الموافقة على الإعلانات",
                     "تاريخ الموافقة", "اللغة"});
+
+    /** Kopf der Filial-Spalte und Name des Hauptstandorts (FilialenService.HAUPT_LABEL). */
+    private static final Map<String, String[]> FILIALE = Map.of(
+            "de", new String[]{"Filiale (erster Besuch)", FilialenService.HAUPT_LABEL},
+            "en", new String[]{"Branch (first visit)", "Main location"},
+            "tr", new String[]{"Şube (ilk ziyaret)", "Ana konum"},
+            "ar", new String[]{"الفرع (أول زيارة)", "الموقع الرئيسي"});
 
     private static final Map<String, String[]> JA_NEIN = Map.of(
             "de", new String[]{"ja", "nein"},

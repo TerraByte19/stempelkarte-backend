@@ -104,11 +104,39 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     List<CustomerCard> findKampagnenBasis(Shop shop);
 
     // CSV-Export (KundenExportService): ALLE Kundenkarten des Ladens, auch
-    // auf ausgeschalteten Karten, aelteste zuerst. Kunde und Karte werden
-    // mitgeladen, weil jede Zeile beide braucht und open-in-view aus ist.
-    @EntityGraph(attributePaths = {"card", "customer"})
-    @Query("select cc from CustomerCard cc where cc.card.shop = :shop order by cc.createdAt, cc.id")
-    List<CustomerCard> findExport(Shop shop);
+    // auf ausgeschalteten Karten, aelteste zuerst. Als Stream von
+    // Projektionen mit fetchSize: Postgres schickt die Zeilen dann in
+    // Paketen (nur innerhalb einer Transaktion - der Aufrufer muss eine
+    // offen halten und den Stream schliessen), statt alle auf einmal in den
+    // Heap zu laden.
+    String EXPORT_FELDER = "c.name, c.email, c.emailConfirmed, cc.phone, cc.birthday, cd.name, cd.type, cd.active, "
+            + "cc.stamps, cc.pointsX100, cc.paketRest, cc.totalRewards, cc.createdAt, cc.lastVisitAt, "
+            + "cc.marketingConsent, cc.consentAt, c.language";
+    String EXPORT_VON = " from CustomerCard cc join cc.customer c join cc.card cd "
+            + "where cd.shop.id = :shopId order by cc.createdAt, cc.id";
+
+    @org.springframework.data.jpa.repository.QueryHints(@jakarta.persistence.QueryHint(
+            name = org.hibernate.jpa.HibernateHints.HINT_FETCH_SIZE, value = "500"))
+    @Query("select new com.example.stemplekarte.repository.KundenExportZeile(" + EXPORT_FELDER + ")" + EXPORT_VON)
+    java.util.stream.Stream<KundenExportZeile> streamExport(String shopId);
+
+    // Wie oben, fuer Ketten zusaetzlich die Filiale des ERSTEN Scans dieser
+    // Kundenkarte - dieselbe Regel wie "Neue Kunden je Filiale" in der
+    // Ketten-Statistik (ScanLogRepository.neueKundenJeFiliale). Der erste
+    // Zeitpunkt steht extra dabei, weil ortId null zweierlei heisst: nie
+    // gescannt oder am Hauptstandort. Index idx_scanlog_kunde traegt beide
+    // Unterabfragen.
+    @org.springframework.data.jpa.repository.QueryHints(@jakarta.persistence.QueryHint(
+            name = org.hibernate.jpa.HibernateHints.HINT_FETCH_SIZE, value = "500"))
+    @Query("select new com.example.stemplekarte.repository.KundenExportZeile(" + EXPORT_FELDER + ", "
+            + "(select min(e.scannedAt) from ScanLog e "
+            + "   where e.shopId = :shopId and e.customerId = c.id and e.cardId = cd.id), "
+            + "(select max(s.ortId) from ScanLog s "
+            + "   where s.shopId = :shopId and s.customerId = c.id and s.cardId = cd.id "
+            + "   and s.scannedAt = (select min(e2.scannedAt) from ScanLog e2 "
+            + "       where e2.shopId = :shopId and e2.customerId = c.id and e2.cardId = cd.id)))"
+            + EXPORT_VON)
+    java.util.stream.Stream<KundenExportZeile> streamExportKette(String shopId);
 
     // Willkommensgeschenk einloesen. Gesperrt, damit zwei Kassen, die
     // dieselbe Karte im selben Moment scannen, nicht beide den Gratis-Artikel

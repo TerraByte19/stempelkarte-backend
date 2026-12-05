@@ -3,25 +3,37 @@ package com.example.stemplekarte.controller;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.CustomerCard;
+import com.example.stemplekarte.model.PointsRounding;
+import com.example.stemplekarte.model.ScanLog;
 import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.model.ShopOrt;
 import com.example.stemplekarte.model.Tarif;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.CustomerCardRepository;
 import com.example.stemplekarte.repository.CustomerRepository;
+import com.example.stemplekarte.repository.ScanLogRepository;
+import com.example.stemplekarte.repository.ShopOrtRepository;
 import com.example.stemplekarte.repository.ShopRepository;
 import com.example.stemplekarte.security.JwtService;
 import com.example.stemplekarte.service.TarifPruefung;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -35,26 +47,33 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * CSV-Export der Kundendaten durch die ECHTE Filterkette.
  *
- * Haelt fest: nur die eigenen Kunden (kein Fremd-Laden), Excel-taugliches
- * Format (BOM, ";"), Formeln aus Kundeneingaben werden entschaerft, und nur
- * der Inhaber darf - Filial-Login und Scanner-Geraet nicht, die sollen die
- * Kundendaten der ganzen Kette nicht mitnehmen koennen. Ein gesperrter Laden
- * (Testphase vorbei, Zahlung offen) darf weiter exportieren: der AVV
- * verspricht ihm seine Daten auch nach der Kuendigung.
+ * Haelt fest: nur die eigenen Kunden (kein Fremd-Laden), keine internen IDs
+ * (die Kunden-ID oeffnet Kundenseiten ohne Anmeldung), Excel-taugliches
+ * Format je Sprache, Formeln aus Kundeneingaben werden entschaerft, bei
+ * Ketten die Filiale des ersten Besuchs, und nur der Inhaber darf -
+ * Filial-Login und Scanner-Geraet nicht. Ein gesperrter Laden (Testphase
+ * vorbei, Zahlung offen) darf weiter exportieren: der AVV verspricht ihm
+ * seine Daten auch nach der Kuendigung. Und 50.000 Zeilen gehen durch.
  *
  * Eigene Datenbank im Speicher - die Dev-Datei ./data bleibt unberuehrt.
  */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:kundenexport;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class KundenExportTest {
 
     private static final String PFAD = "/api/shop/kunden/export";
+    /** Spalten ohne Filiale: Nr. bis Sprache. */
+    private static final int SPALTEN = 18;
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ShopRepository shops;
     @Autowired private CardRepository cards;
     @Autowired private CustomerRepository customers;
     @Autowired private CustomerCardRepository customerCards;
+    @Autowired private ShopOrtRepository orte;
+    @Autowired private ScanLogRepository scanLogs;
+    @Autowired private JdbcTemplate jdbc;
     @Autowired private JwtService jwt;
 
     private Shop laden(String name) {
@@ -66,23 +85,35 @@ class KundenExportTest {
         return customerCards.save(CustomerCard.create(c, card));
     }
 
+    private static String mail(String vorne) {
+        return vorne + "-" + UUID.randomUUID() + "@test.de";
+    }
+
     private String token(Shop s) {
         return "Bearer " + jwt.generateToken(s.getId(), s.getEmail());
     }
 
-    private String csv(MvcResult r) {
+    private String csv(Shop s, String lang) throws Exception {
+        var anfrage = get(PFAD).header("Authorization", token(s));
+        if (lang != null) anfrage = anfrage.param("lang", lang);
+        MvcResult r = mockMvc.perform(anfrage).andExpect(status().isOk()).andReturn();
         return new String(r.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
     }
 
     private static String[] zeilen(String csv) {
-        return csv.split("\r\n");
+        return csv.substring(1).split("\r\n");
+    }
+
+    private static List<String> zeileMit(String csv, String inhalt, String trenner) {
+        String z = Arrays.stream(zeilen(csv)).filter(x -> x.contains(inhalt)).findFirst().orElseThrow();
+        return Arrays.asList(z.split(trenner, -1));
     }
 
     @Test
     void inhalt_nurEigeneKunden_mitAllenFeldern() throws Exception {
         Shop shop = laden("Café Eigen");
         Card kaffee = cards.save(Card.create(shop, "Kaffee", "x", 10, "Gratis Kaffee"));
-        CustomerCard maria = kunde(kaffee, "Maria Müller", "maria-" + UUID.randomUUID() + "@test.de");
+        CustomerCard maria = kunde(kaffee, "Maria Müller", mail("maria"));
         maria.anmeldedatenErgaenzen(LocalDate.of(1990, 5, 17), "0171 1234567");
         maria.addStamp();
         maria.addStamp();
@@ -92,11 +123,11 @@ class KundenExportTest {
         Card alt = Card.create(shop, "Alte Aktion", "x", 5, "Tee");
         alt.setActive(false);
         alt = cards.save(alt);
-        kunde(alt, "Ali Alt", "ali-" + UUID.randomUUID() + "@test.de");
+        kunde(alt, "Ali Alt", mail("ali"));
 
         Shop fremd = laden("Fremder Laden");
         Card fremdeKarte = cards.save(Card.create(fremd, "Tee", "x", 5, "Tee"));
-        kunde(fremdeKarte, "Fremder Kunde", "fremd-" + UUID.randomUUID() + "@test.de");
+        kunde(fremdeKarte, "Fremder Kunde", mail("fremd"));
 
         MvcResult r = mockMvc.perform(get(PFAD).header("Authorization", token(shop)))
                 .andExpect(status().isOk())
@@ -106,29 +137,44 @@ class KundenExportTest {
         assertThat(r.getResponse().getHeader("Content-Disposition"))
                 .startsWith("attachment;").contains("stampit-kunden-").contains(".csv");
 
-        String csv = csv(r);
+        String csv = new String(r.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
         assertThat(csv).startsWith("﻿");
         assertThat(csv).doesNotContain("Fremder Kunde");
-        String[] z = zeilen(csv.substring(1));
+        String[] z = zeilen(csv);
         assertThat(z).hasSize(3);   // Kopf + zwei eigene Kundenkarten
-        assertThat(z[0]).startsWith("Kunden-ID;Kundenkarten-ID;Name;E-Mail;").endsWith(";Sprache");
+        assertThat(z[0]).startsWith("Nr.;Name;E-Mail;").endsWith(";Sprache").doesNotContain("Filiale");
+        // Laufende Nummer in Anlage-Reihenfolge.
+        assertThat(z[1]).startsWith("1;Maria Müller;");
+        assertThat(z[2]).startsWith("2;Ali Alt;");
 
-        List<String> mariaZeile = Arrays.asList(Arrays.stream(z).filter(x -> x.contains("Maria Müller"))
-                .findFirst().orElseThrow().split(";", -1));
-        assertThat(mariaZeile).hasSize(19);
-        assertThat(mariaZeile.get(0)).isEqualTo(maria.getCustomer().getId());
-        assertThat(mariaZeile.get(1)).isEqualTo(maria.getId());
-        assertThat(mariaZeile.get(5)).isEqualTo("0171 1234567");
-        assertThat(mariaZeile.get(6)).isEqualTo("1990-05-17");
-        assertThat(mariaZeile.get(7)).isEqualTo("Kaffee");
-        assertThat(mariaZeile.get(8)).isEqualTo("Stempelkarte");
-        assertThat(mariaZeile.get(9)).isEqualTo("ja");
-        assertThat(mariaZeile.get(10)).isEqualTo("2");
-        assertThat(mariaZeile.get(16)).isEqualTo("ja");
-        assertThat(mariaZeile.get(15)).matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}");
+        List<String> m = zeileMit(csv, "Maria Müller", ";");
+        assertThat(m).hasSize(SPALTEN);
+        assertThat(m.get(4)).isEqualTo("0171 1234567");
+        assertThat(m.get(5)).isEqualTo("1990-05-17");
+        assertThat(m.get(6)).isEqualTo("Kaffee");
+        assertThat(m.get(7)).isEqualTo("Stempelkarte");
+        assertThat(m.get(8)).isEqualTo("ja");
+        assertThat(m.get(9)).isEqualTo("2");
+        assertThat(m.get(14)).matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}");
+        assertThat(m.get(15)).isEqualTo("ja");
 
-        String aliZeile = Arrays.stream(z).filter(x -> x.contains("Ali Alt")).findFirst().orElseThrow();
-        assertThat(aliZeile.split(";", -1)[9]).isEqualTo("nein");
+        assertThat(zeileMit(csv, "Ali Alt", ";").get(8)).isEqualTo("nein");
+    }
+
+    @Test
+    void keineInternenIds() throws Exception {
+        // Die Kunden-ID oeffnet /api/customer/{id}/... ohne Anmeldung - sie
+        // darf nicht in einer Datei stehen, die der Laden weitergibt.
+        Shop shop = laden("Ohne IDs");
+        Card card = cards.save(Card.create(shop, "Kaffee", "x", 10, "Kaffee"));
+        CustomerCard cc = kunde(card, "Ida Intern", mail("ida"));
+
+        String csv = csv(shop, null);
+        assertThat(csv).doesNotContain(cc.getCustomer().getId())
+                .doesNotContain(cc.getId())
+                .doesNotContain(card.getId())
+                .doesNotContain("CUST-")
+                .doesNotContain(cc.getAuthToken());
     }
 
     @Test
@@ -138,32 +184,27 @@ class KundenExportTest {
         Customer c = customers.save(Customer.createOhneMail());
         customerCards.save(CustomerCard.create(c, card));
 
-        String csv = csv(mockMvc.perform(get(PFAD).header("Authorization", token(shop)))
-                .andExpect(status().isOk()).andReturn());
-        assertThat(csv).doesNotContain(Customer.OHNE_MAIL_ENDUNG);
+        assertThat(csv(shop, null)).doesNotContain(Customer.OHNE_MAIL_ENDUNG);
     }
 
     @Test
     void formelnAusKundeneingaben_werdenEntschaerft() throws Exception {
         Shop shop = laden("Injection");
         Card card = cards.save(Card.create(shop, "=1+1", "x", 10, "Kaffee"));
-        CustomerCard cc = kunde(card, "=HYPERLINK(\"http://boese.test\";\"klick\")",
-                "inj-" + UUID.randomUUID() + "@test.de");
+        CustomerCard cc = kunde(card, "=HYPERLINK(\"http://boese.test\";\"klick\")", mail("inj"));
         cc.anmeldedatenErgaenzen(null, "+49 171 1234567");
         customerCards.save(cc);
-        kunde(card, "@SUMME(A1)", "inj2-" + UUID.randomUUID() + "@test.de");
-        kunde(card, "-2+3", "inj3-" + UUID.randomUUID() + "@test.de");
+        kunde(card, "@SUMME(A1)", mail("inj2"));
+        kunde(card, "-2+3", mail("inj3"));
 
-        String csv = csv(mockMvc.perform(get(PFAD).header("Authorization", token(shop)))
-                .andExpect(status().isOk()).andReturn());
+        String csv = csv(shop, null);
         // Mit ";" und Anfuehrungszeichen im Namen: gequotet, " verdoppelt, Hochkomma davor.
         assertThat(csv).contains("\"'=HYPERLINK(\"\"http://boese.test\"\";\"\"klick\"\")\"");
         assertThat(csv).contains(";'+49 171 1234567;");
         assertThat(csv).contains(";'@SUMME(A1);");
         assertThat(csv).contains(";'-2+3;");
         assertThat(csv).contains(";'=1+1;");
-        // Keine Zelle beginnt mehr mit einem Formelzeichen.
-        for (String zeile : zeilen(csv.substring(1))) {
+        for (String zeile : zeilen(csv)) {
             for (String zelle : zeile.split(";", -1)) {
                 String ohneQuote = zelle.startsWith("\"") ? zelle.substring(1) : zelle;
                 assertThat(ohneQuote).as(zelle).doesNotStartWith("=").doesNotStartWith("+")
@@ -173,34 +214,64 @@ class KundenExportTest {
     }
 
     @Test
-    void kopfzeileInDerGewaehltenSprache() throws Exception {
+    void spracheBestimmtKopfTrennzeichenUndDezimalzeichen() throws Exception {
         Shop shop = laden("Sprache");
-        String csv = csv(mockMvc.perform(get(PFAD).param("lang", "tr").header("Authorization", token(shop)))
-                .andExpect(status().isOk()).andReturn());
-        assertThat(csv).startsWith("﻿Müşteri ID;");
-        String ar = csv(mockMvc.perform(get(PFAD).param("lang", "ar").header("Authorization", token(shop)))
-                .andExpect(status().isOk()).andReturn());
-        assertThat(ar).contains("البريد الإلكتروني");
+        Card punkte = cards.save(Card.createPoints(shop, "Punkte, Plus", "x", 100, PointsRounding.GENAU));
+        CustomerCard cc = kunde(punkte, "Paula Punkt", mail("paula"));
+        cc.bonusPunkte(1250);
+        customerCards.save(cc);
+
+        // Englisch: "," trennt, Punkt als Dezimalzeichen, Kartenname mit Komma gequotet.
+        String en = csv(shop, "en");
+        assertThat(en).startsWith("﻿No.,Name,Email,");
+        assertThat(en).contains(",\"Punkte, Plus\",Points card,yes,,12.5,");
+
+        // Deutsch und Tuerkisch: ";" und Komma.
+        assertThat(csv(shop, "de")).contains(";Punkte, Plus;Punktekarte;ja;;12,5;");
+        String tr = csv(shop, "tr");
+        assertThat(tr).startsWith("﻿No;Ad;E-posta;").contains(";12,5;");
+        // Arabisch wie Deutsch (Laeden in Deutschland, deutsches Excel).
+        String ar = csv(shop, "ar");
+        assertThat(ar).contains("البريد الإلكتروني;").contains(";12,5;");
         // Unbekannte Sprache: Deutsch.
-        String xx = csv(mockMvc.perform(get(PFAD).param("lang", "xx").header("Authorization", token(shop)))
-                .andExpect(status().isOk()).andReturn());
-        assertThat(xx).startsWith("﻿Kunden-ID;");
+        assertThat(csv(shop, "xx")).startsWith("﻿Nr.;Name;");
     }
 
     @Test
-    void kette_inhaberBekommtAlleFilialen() throws Exception {
+    void kette_alleFilialen_mitFilialeDesErstenBesuchs() throws Exception {
         // Filialen sind Orte (ShopOrt) DESSELBEN Ladens: die Karten und damit
         // die Kunden aller Filialen haengen am Hauptkonto.
         Shop kette = laden("Kette");
         kette.setTarif(Tarif.KETTE);
         kette = shops.save(kette);
+        ShopOrt nord = orte.save(ShopOrt.create(kette, "Filiale Nord", 52.5, 13.4));
+        ShopOrt sued = orte.save(ShopOrt.create(kette, "Filiale Süd", 48.1, 11.6));
         Card card = cards.save(Card.create(kette, "Brötchen", "x", 10, "Brötchen"));
-        kunde(card, "Kunde Filiale Nord", "nord-" + UUID.randomUUID() + "@test.de");
-        kunde(card, "Kunde Filiale Süd", "sued-" + UUID.randomUUID() + "@test.de");
+        CustomerCard anna = kunde(card, "Anna Nord", mail("anna"));
+        CustomerCard bert = kunde(card, "Bert Haupt", mail("bert"));
+        CustomerCard cleo = kunde(card, "Cleo Nie", mail("cleo"));
+        Instant t = Instant.now().minus(Duration.ofDays(10));
+        // Anna: zuerst Nord, spaeter Sued - zaehlt fuer Nord.
+        scan(kette, card, anna, nord.getId(), t);
+        scan(kette, card, anna, sued.getId(), t.plus(Duration.ofDays(2)));
+        // Bert: zuerst am Hauptstandort (kein Ort), dann Sued.
+        scan(kette, card, bert, null, t.plus(Duration.ofDays(1)));
+        scan(kette, card, bert, sued.getId(), t.plus(Duration.ofDays(3)));
+        // Cleo: nie gescannt.
 
-        String csv = csv(mockMvc.perform(get(PFAD).header("Authorization", token(kette)))
-                .andExpect(status().isOk()).andReturn());
-        assertThat(csv).contains("Kunde Filiale Nord").contains("Kunde Filiale Süd");
+        String csv = csv(kette, null);
+        assertThat(zeilen(csv)[0]).endsWith(";Sprache;Filiale (erster Besuch)");
+        assertThat(zeileMit(csv, "Anna Nord", ";")).hasSize(SPALTEN + 1).last().isEqualTo("Filiale Nord");
+        assertThat(zeileMit(csv, "Bert Haupt", ";")).last().isEqualTo("Hauptstandort");
+        assertThat(zeileMit(csv, "Cleo Nie", ";")).last().isEqualTo("");
+
+        assertThat(zeileMit(csv(kette, "en"), "Bert Haupt", ",")).last().isEqualTo("Main location");
+    }
+
+    private void scan(Shop shop, Card card, CustomerCard cc, String ortId, Instant am) {
+        ScanLog l = ScanLog.create(shop.getId(), card.getId(), cc.getCustomer().getId(), 1, 0, "Kasse", ortId);
+        ReflectionTestUtils.setField(l, "scannedAt", am);
+        scanLogs.save(l);
     }
 
     @Test
@@ -211,11 +282,9 @@ class KundenExportTest {
         shop = shops.save(shop);
         assertThat(TarifPruefung.testVorbei(shop, Instant.now())).isTrue();
         Card card = cards.save(Card.create(shop, "Kaffee", "x", 10, "Kaffee"));
-        kunde(card, "Treue Kundin", "treu-" + UUID.randomUUID() + "@test.de");
+        kunde(card, "Treue Kundin", mail("treu"));
 
-        String csv = csv(mockMvc.perform(get(PFAD).header("Authorization", token(shop)))
-                .andExpect(status().isOk()).andReturn());
-        assertThat(csv).contains("Treue Kundin");
+        assertThat(csv(shop, null)).contains("Treue Kundin");
 
         Shop zahlung = laden("Zahlung offen");
         zahlung.setZahlungGesperrtAb(Instant.now().minus(Duration.ofDays(1)));
@@ -229,11 +298,50 @@ class KundenExportTest {
         mockMvc.perform(get(PFAD).with(user("geraet").roles("STAFF"))).andExpect(status().isForbidden());
         mockMvc.perform(get(PFAD).with(user("kasse").roles("API"))).andExpect(status().isForbidden());
         mockMvc.perform(get(PFAD)).andExpect(status().isForbidden());
+        // Ein unbekannter X-Staff-Token macht hoechstens ROLE_STAFF.
+        mockMvc.perform(get(PFAD).header("X-Staff-Token", "irgendwas")).andExpect(status().isForbidden());
     }
 
     @Test
-    void echterScannerToken_kommtNichtRan() throws Exception {
-        // Ein unbekannter oder echter X-Staff-Token macht hoechstens ROLE_STAFF.
-        mockMvc.perform(get(PFAD).header("X-Staff-Token", "irgendwas")).andExpect(status().isForbidden());
+    void protokolliertWerExportiert_ohneKundendaten(CapturedOutput log) throws Exception {
+        Shop shop = laden("Protokoll");
+        Card card = cards.save(Card.create(shop, "Kaffee", "x", 10, "Kaffee"));
+        String adresse = mail("geheim");
+        kunde(card, "Geheim Kunde", adresse);
+
+        csv(shop, null);
+        assertThat(log.getOut()).contains("[EXPORT] Laden " + shop.getId() + " hat Kundendaten exportiert (1 Zeilen");
+        assertThat(log.getOut()).doesNotContain("Geheim Kunde").doesNotContain(adresse);
+    }
+
+    @Test
+    void fuenfzigtausendZeilen() throws Exception {
+        // Gestreamt aus einer Projektion: so viele Kundenkarten muessen
+        // durchgehen, ohne dass jede als Entity im Speicher haengen bleibt.
+        // Direkt per JDBC angelegt - 100.000 JPA-Speicherungen dauerten zu lange.
+        Shop shop = laden("Gross");
+        Card card = cards.save(Card.create(shop, "Kaffee", "x", 10, "Kaffee"));
+        int anzahl = 50_000;
+        String vorne = UUID.randomUUID().toString().substring(0, 8);
+        Timestamp jetzt = Timestamp.from(Instant.now());
+        List<Object[]> kunden = new ArrayList<>(anzahl);
+        List<Object[]> karten = new ArrayList<>(anzahl);
+        for (int i = 0; i < anzahl; i++) {
+            String kid = "CUST-" + vorne + "-" + i;
+            kunden.add(new Object[]{kid, "Kunde " + i, "k" + i + "-" + vorne + "@gross.test", jetzt});
+            karten.add(new Object[]{"CC-" + vorne + "-" + i, kid, card.getId(), i % 10,
+                    Timestamp.from(Instant.parse("2026-01-01T00:00:00Z").plusSeconds(i)), jetzt});
+        }
+        jdbc.batchUpdate("insert into customers (id, name, email, created_at, email_confirmed) "
+                + "values (?, ?, ?, ?, false)", kunden);
+        jdbc.batchUpdate("insert into customer_cards (id, customer_id, card_id, stamps, total_rewards, points_x100, "
+                + "auth_token, created_at, updated_at, marketing_consent) values (?, ?, ?, ?, 0, 0, 'x', ?, ?, false)",
+                karten);
+
+        String csv = csv(shop, null);
+        String[] z = zeilen(csv);
+        assertThat(z).hasSize(anzahl + 1);
+        assertThat(z[1]).startsWith("1;Kunde 0;");
+        assertThat(z[anzahl]).startsWith(anzahl + ";Kunde " + (anzahl - 1) + ";");
     }
 }
