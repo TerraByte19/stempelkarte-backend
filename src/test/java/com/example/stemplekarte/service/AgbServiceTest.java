@@ -63,6 +63,14 @@ class AgbServiceTest {
     }
 
     @Test
+    void zuLangeVersion_bleibtAus() {
+        AgbService agb = dienst(true, "x".repeat(41));
+        assertThat(agb.pflicht()).isFalse();
+        assertThat(agb.version()).isEmpty();
+        assertThat(dienst(true, "x".repeat(40)).pflicht()).isTrue();
+    }
+
+    @Test
     void schalterAn_nochNieZugestimmt_dialog() {
         var stand = dienst(true, "2027-01").stand(shop);
         assertThat(stand.pflicht()).isTrue();

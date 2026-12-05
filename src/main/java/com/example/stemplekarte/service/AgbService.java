@@ -31,6 +31,9 @@ public class AgbService {
 
     private static final Logger log = LoggerFactory.getLogger(AgbService.class);
 
+    /** Laenge der Spalte shops.agb_version. */
+    static final int MAX_VERSION_LAENGE = 40;
+
     private final boolean pflichtSchalter;
     private final String version;
     private final ShopRepository shopRepo;
@@ -44,13 +47,20 @@ public class AgbService {
     }
 
     AgbService(boolean pflichtSchalter, String version, ShopRepository shopRepo, Clock clock) {
-        this.pflichtSchalter = pflichtSchalter;
-        this.version = version == null ? "" : version.trim();
-        this.shopRepo = shopRepo;
-        this.clock = clock;
-        if (pflichtSchalter && this.version.isEmpty()) {
+        String v = version == null ? "" : version.trim();
+        // Die Spalte agb_version fasst 40 Zeichen. Eine laengere Kennung
+        // liesse sich nicht speichern - dann lieber aus und laut im Log.
+        if (v.length() > MAX_VERSION_LAENGE) {
+            log.error("AGB_VERSION ist laenger als {} Zeichen ({}) - die AGB-Zustimmung bleibt aus.",
+                    MAX_VERSION_LAENGE, v.length());
+            v = "";
+        } else if (pflichtSchalter && v.isEmpty()) {
             log.warn("AGB_PFLICHT ist an, aber AGB_VERSION ist leer - die AGB-Zustimmung bleibt aus.");
         }
+        this.pflichtSchalter = pflichtSchalter;
+        this.version = v;
+        this.shopRepo = shopRepo;
+        this.clock = clock;
     }
 
     /** Pflicht wirklich an: Schalter an UND eine Fassung gesetzt. */
