@@ -90,4 +90,13 @@ class VertragsendeTest {
         assertThat(s.getVertragEndeAm()).isEqualTo(ENDE.plus(Duration.ofDays(31)));
         assertThat(s.getLoeschMailAm()).isNull();
     }
+
+    @Test
+    void sonderpreisNull_keinVertragsende_zurueckAufPreis_wiederDa() {
+        Shop s = gekuendigt();
+        s.setFesterPreisCent(0);
+        assertThat(s.getVertragEndeAm()).isNull();
+        s.setFesterPreisCent(4900);
+        assertThat(s.getVertragEndeAm()).isEqualTo(ENDE);
+    }
 }

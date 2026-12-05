@@ -80,7 +80,7 @@ public class LadenLoeschService {
                               @Value("${stempelkarte.loeschung.frist-tage:30}") int fristTage,
                               @Value("${stempelkarte.loeschung.max-pro-lauf:3}") int maxProLauf,
                               @Value("${stempelkarte.loeschung.geschuetzt:}") String geschuetzt,
-                              @Value("${stempelkarte.loeschung.export-in-app:false}") boolean exportInApp,
+                              @Value("${stempelkarte.loeschung.export-in-app:true}") boolean exportInApp,
                               @Value("${FRONTEND_URL:https://stempelkarte-frontend.vercel.app}") String frontendUrl) {
         this.shops = shops;
         this.zahlungen = zahlungen;
@@ -215,7 +215,7 @@ public class LadenLoeschService {
         if (shop.getStripeStatus() == null || !Shop.ABO_ENDE.contains(shop.getStripeStatus())) return "Abo nicht beendet";
         if (shop.getTestBis() != null) return "Gratismonat (Testphase gesetzt)";
         if (shop.sperreWegenAusfall()) return "Sperre wegen Ausfall, kein Vertragsende";
-        if (shop.getFesterPreisCent() != null && shop.getFesterPreisCent() == 0) return "Sonderpreis 0";
+        if (shop.isKostenlos()) return "Sonderpreis 0";
         Instant ende = shop.getVertragEndeAm();
         if (ende == null) return "kein Vertragsende";
         // Bezahlt bis: die Frist laeuft erst ab dem Tag danach.

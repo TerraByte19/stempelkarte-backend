@@ -19,4 +19,10 @@ public interface LadenMitteilungRepository extends JpaRepository<LadenMitteilung
     @Query("select m from LadenMitteilung m where m.sichtbarVon <= :jetzt and m.sichtbarBis > :jetzt "
             + "and (m.shopId is null or m.shopId = :shopId) order by m.sichtbarVon desc, m.id desc")
     List<LadenMitteilung> findSichtbar(String shopId, Instant jetzt);
+
+    // Loeschen eines Ladens (LadenLoeschung): nur die an ihn gerichteten,
+    // nie die an alle (shopId null).
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("delete from LadenMitteilung m where m.shopId = :shopId")
+    int loescheVonLaden(@org.springframework.data.repository.query.Param("shopId") String shopId);
 }

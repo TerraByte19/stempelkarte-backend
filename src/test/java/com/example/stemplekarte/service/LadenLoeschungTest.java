@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
 import java.math.BigDecimal;
@@ -20,8 +22,21 @@ import static org.assertj.core.api.Assertions.assertThat;
  * der andere Laden und seine Kunden bleiben, Zahlungen bleiben.
  */
 @DataJpaTest
-@Import(LadenLoeschung.class)
+@Import({LadenLoeschung.class, LadenLoeschungTest.Konfig.class})
 class LadenLoeschungTest {
+
+    static final String GEHEIM = "geheim-nur-fuer-diesen-test";
+
+    /** Der echte ShopService mit Merker und HMAC-Schluessel; Passwort und JWT braucht das Loeschen nicht. */
+    @TestConfiguration
+    static class Konfig {
+        @Bean
+        ShopService shopService(ShopRepository shops, StaffTokenRepository staff, GratisMonatRepository gratis) {
+            return new ShopService(shops, staff,
+                    org.mockito.Mockito.mock(org.springframework.security.crypto.password.PasswordEncoder.class),
+                    org.mockito.Mockito.mock(com.example.stemplekarte.security.JwtService.class), gratis, GEHEIM);
+        }
+    }
 
     @Autowired private LadenLoeschung loeschung;
     @Autowired private TestEntityManager em;
@@ -37,6 +52,9 @@ class LadenLoeschungTest {
     @Autowired private GeoVorfallRepository geo;
     @Autowired private StimmeRepository stimmen;
     @Autowired private ShopPaymentRepository zahlungen;
+    @Autowired private LadenMitteilungRepository mitteilungen;
+    @Autowired private StripeGebuehrRepository gebuehren;
+    @Autowired private GratisMonatRepository gratisMonate;
 
     @Test
     void loeschtAllesVomLaden_andererLadenUndGemeinsameKundenBleiben() {
@@ -63,6 +81,15 @@ class LadenLoeschungTest {
         stimmen.save(Stimme.create(weg, "Tolle Sache mit den Karten!", "Ayşe", "Berlin", Instant.now()));
         zahlungen.save(ShopPayment.create(weg.getId(), "STRIPE-in_1", new BigDecimal("49.00"), 1,
                 null, LocalDate.of(2027, 1, 31), ShopPayment.QUELLE_STRIPE));
+        // Neue Tabellen von main: Mitteilungen, Gebuehren.
+        Instant jetzt = Instant.now();
+        LadenMitteilung anWeg = mitteilungen.save(LadenMitteilung.create(LadenMitteilung.Art.INFO,
+                "Nur fuer den Laden, der geht", jetzt, jetzt.plusSeconds(3600), weg.getId(), "Weg"));
+        LadenMitteilung anAlle = mitteilungen.save(LadenMitteilung.create(LadenMitteilung.Art.WARTUNG,
+                "Wartung fuer alle", jetzt, jetzt.plusSeconds(3600), null, null));
+        LadenMitteilung anBleibt = mitteilungen.save(LadenMitteilung.create(LadenMitteilung.Art.INFO,
+                "Nur fuer den anderen", jetzt, jetzt.plusSeconds(3600), bleibt.getId(), "Bleibt"));
+        gebuehren.save(StripeGebuehr.create("RUECK-du_1", weg.getId(), StripeGebuehr.ART_RUECKHOLUNG, 1500, "ii_1"));
         em.flush();
         em.clear();
 
@@ -95,8 +122,16 @@ class LadenLoeschungTest {
         assertThat(customerCards.findById(fremd.getId())).isPresent();
         assertThat(appleDevices.findBySerialNumber(fremd.getId())).hasSize(1);
         assertThat(scanLogs.findByShopIdOrderByScannedAtDesc(bleibt.getId())).hasSize(1);
-        // Buchungsbeleg bleibt (Aufbewahrungspflicht).
+        // Buchungsbelege bleiben (Aufbewahrungspflicht).
         assertThat(zahlungen.findByReference("STRIPE-in_1")).isPresent();
+        assertThat(gebuehren.findById("RUECK-du_1")).isPresent();
+        // Mitteilungen: nur die an diesen Laden sind weg.
+        assertThat(mitteilungen.findById(anWeg.getId())).isEmpty();
+        assertThat(mitteilungen.findById(anAlle.getId())).isPresent();
+        assertThat(mitteilungen.findById(anBleibt.getId())).isPresent();
+        // Gratis-Monat-Merker: HMAC der E-Mail, ueber den Weg aus ShopService.
+        assertThat(gratisMonate.existsById(ShopService.gratisMonatSchluessel("weg@laden.test", GEHEIM))).isTrue();
+        assertThat(gratisMonate.findAll()).hasSize(1);
     }
 
     @Test

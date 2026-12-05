@@ -27,12 +27,27 @@ import java.util.Set;
  * und Kampagnen-Verlauf, Rueckmeldungen, Auto-Nachrichten, Automationen,
  * API-Schluessel, Webhook-Ausgang, Korrektur-Protokoll, Scan-Protokoll,
  * Punkte-Buchungen, Geo-Vorfaelle, Scanner-Messungen, die Stimme fuer die
- * Startseite, und Kunden, die danach bei keinem Laden mehr eine Karte haben.
- * Nach der Transaktion die Bilder bei Cloudinary (bilderLoeschen).
+ * Startseite, an diesen Laden gerichtete Mitteilungen des Betreibers, und
+ * Kunden, die danach bei keinem Laden mehr eine Karte haben. Nach der
+ * Transaktion die Bilder bei Cloudinary (bilderLoeschen).
  *
- * <p>Bewusst NICHT geloescht: Zahlungen (shop_payments, Aufbewahrungspflicht
- * fuer Buchungsbelege), Betreiber-Hinweise und das Protokoll der
- * Admin-Zugriffe (enthalten nur Laden-ID und Ladennamen).
+ * <p>Geschrieben wird der Gratis-Monat-Merker (ShopService.gratisMonatMerken,
+ * HMAC der E-Mail): wer den Laden neu anlegt, bekommt keinen zweiten.
+ *
+ * <p>Bewusst NICHT geloescht:
+ * <ul>
+ *   <li>Zahlungen (shop_payments) und weitergegebene Ruecklastschrift-
+ *       Gebuehren (stripe_gebuehren): Buchungsbelege, Aufbewahrungspflicht
+ *       (§ 147 AO, § 257 HGB). Enthalten nur Laden-ID, Betrag und die
+ *       Kennung bei Stripe, keine Daten der Endkunden. Ausserdem braucht
+ *       RuecklastschriftGebuehr den Eintrag, damit eine Gebuehr nicht doppelt
+ *       berechnet wird, falls Stripe spaeter noch etwas meldet.</li>
+ *   <li>Gratis-Monat-Merker (gratis_monate): wird hier gerade geschrieben,
+ *       raeumt GratisMonatAufraeumen nach der Aufbewahrungsfrist ab.</li>
+ *   <li>Mitteilungen an alle Laeden (shopId null).</li>
+ *   <li>Betreiber-Hinweise und das Protokoll der Admin-Zugriffe (nur
+ *       Laden-ID und Ladenname).</li>
+ * </ul>
  */
 @Service
 public class LadenLoeschung {
@@ -66,12 +81,16 @@ public class LadenLoeschung {
     private final GeoVorfallRepository geoVorfaelle;
     private final ScannerMessungRepository scannerMessungen;
     private final StimmeRepository stimmen;
+    private final LadenMitteilungRepository mitteilungen;
 
     // Optional, damit Tests ohne diese Teile bauen koennen.
     @Autowired(required = false)
     private NfcTagRepository nfcTags;
     @Autowired(required = false)
     private CloudinaryService cloudinary;
+    // Gratis-Monat-Merker schreiben. Optional nur fuer Tests ohne ShopService.
+    @Autowired(required = false)
+    private ShopService shopService;
 
     public LadenLoeschung(ShopRepository shops, CardRepository cards, CustomerCardRepository customerCards,
                           CustomerRepository customers, AppleDeviceRepository appleDevices,
@@ -83,7 +102,8 @@ public class LadenLoeschung {
                           AutomationRepository automationen, ApiKeyRepository apiKeys,
                           WebhookEreignisRepository webhookEreignisse, ScanLogRepository scanLogs,
                           PointsBookingRepository punkteBuchungen, GeoVorfallRepository geoVorfaelle,
-                          ScannerMessungRepository scannerMessungen, StimmeRepository stimmen) {
+                          ScannerMessungRepository scannerMessungen, StimmeRepository stimmen,
+                          LadenMitteilungRepository mitteilungen) {
         this.shops = shops;
         this.cards = cards;
         this.customerCards = customerCards;
@@ -107,10 +127,12 @@ public class LadenLoeschung {
         this.geoVorfaelle = geoVorfaelle;
         this.scannerMessungen = scannerMessungen;
         this.stimmen = stimmen;
+        this.mitteilungen = mitteilungen;
     }
 
     void nfcTags(NfcTagRepository r) { this.nfcTags = r; }
     void cloudinary(CloudinaryService c) { this.cloudinary = c; }
+    void shopService(ShopService s) { this.shopService = s; }
 
     /** Laden nach ID loeschen (Admin-Panel). */
     @Transactional
@@ -172,6 +194,8 @@ public class LadenLoeschung {
         scannerMessungen.loescheVonLaden(shopId);
         // Stimme fuer die Startseite: Fremdschluessel auf den Laden.
         stimmen.findByShop(shop).ifPresent(stimmen::delete);
+        // Mitteilungen des Betreibers an genau diesen Laden (an alle bleiben).
+        int mitteilungenWeg = mitteilungen.loescheVonLaden(shopId);
 
         // Kunden, die nur hier eine Karte hatten. Wer noch bei einem anderen
         // Laden eine Karte hat, bleibt.
@@ -184,10 +208,18 @@ public class LadenLoeschung {
             }
         }
 
+        // Die E-Mail merken: ein neu angelegter Laden mit ihr bekommt keinen
+        // zweiten Gratis-Monat. Ohne ShopService (nur in Tests) laut im Log.
+        if (shopService != null) {
+            shopService.gratisMonatMerken(shop);
+        } else {
+            log.warn("[LOESCHUNG] Laden {}: ohne ShopService, Gratis-Monat-Merker nicht geschrieben", shopId);
+        }
+
         shops.delete(shop);
         shops.flush();
-        log.info("[LOESCHUNG] Laden {} geloescht: karten={} kundenkarten={} kunden={} scans={} bilder={}",
-                shopId, alleKarten.size(), kundenkarten, kunden, scans, bilder.size());
+        log.info("[LOESCHUNG] Laden {} geloescht: karten={} kundenkarten={} kunden={} scans={} mitteilungen={} bilder={}",
+                shopId, alleKarten.size(), kundenkarten, kunden, scans, mitteilungenWeg, bilder.size());
         return new Ergebnis(shopId, shop.getName(), alleKarten.size(), kundenkarten, kunden, scans, List.copyOf(bilder));
     }
 

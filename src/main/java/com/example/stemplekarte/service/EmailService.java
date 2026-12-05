@@ -412,7 +412,9 @@ public class EmailService {
         String betreff = "Deine Daten bei Stampit werden am " + loeschDatum + " gelöscht";
         String ueberschrift = "Deine Daten werden bald gelöscht";
         String export = exportInApp
-                ? "Möchtest du die Daten deiner Kunden behalten, lade sie vorher in der App als CSV-Datei herunter."
+                ? "Möchtest du die Daten deiner Kunden behalten, lade sie vorher herunter: "
+                        + "in der App unter „Kunden“ mit „Kundendaten exportieren (CSV)“. "
+                        + "Das geht bis zur Löschung, auch wenn Scanner und Nachrichten gesperrt sind."
                 : "Möchtest du die Daten deiner Kunden behalten, melde dich bis dahin bei uns. "
                         + "Wir stellen sie dir dann bereit.";
         String text = "Hallo " + esc(shop.getName()) + ",<br><br>"

@@ -928,12 +928,16 @@ public class Shop {
      *       fehlt, das ist eine Mahnsache, kein Vertragsende.</li>
      *   <li>Sperre ohne Grund (Stand von vor dem Feld): unklar.</li>
      *   <li>Admin-Sperre (active=false): zaehlt nicht, die ist umkehrbar.</li>
+     *   <li>Sonderpreis 0 Euro (isKostenlos): der Laden zahlt nichts und
+     *       bleibt, auch wenn bei Stripe ein altes Abo endet.</li>
      * </ul>
      * Zahlt der Laden wieder (neues Abo, Zahlung von Hand, Admin hebt die
      * Sperre auf), faellt das Vertragsende weg.
      */
     public Instant vertragEndeAusStand() {
         if (stripeStatus == null || !ABO_ENDE.contains(stripeStatus)) return null;
+        // Sonderpreis 0 Euro: dauerhaft frei, ein beendetes Abo ist kein Vertragsende.
+        if (isKostenlos()) return null;
         if (testBis != null) return null;
         if (zahlungGesperrtAb == null || !SPERRE_ENDE.equals(zahlungSperrGrund)) return null;
         return zahlungGesperrtAb;
@@ -995,6 +999,7 @@ public class Shop {
         }
         this.festerPreisCent = cent;
         this.updatedAt = Instant.now();
+        vertragEndeAbgleichen();
     }
 
     // ── Tarif ───────────────────────────────────────────────────────────
