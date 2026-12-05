@@ -3,12 +3,9 @@ package com.example.stemplekarte.controller;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Shop;
-import com.example.stemplekarte.model.StaffToken;
-import com.example.stemplekarte.repository.AppleDeviceRepository;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.CustomerCardRepository;
 import com.example.stemplekarte.repository.ShopRepository;
-import com.example.stemplekarte.repository.StaffTokenRepository;
 import com.example.stemplekarte.security.JwtService;
 import com.example.stemplekarte.service.ShopService;
 import com.example.stemplekarte.service.StatsService;
@@ -19,7 +16,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -40,30 +36,16 @@ public class AdminController {
     private final ShopRepository shopRepo;
     private final CardRepository cardRepo;
     private final CustomerCardRepository customerCardRepo;
-    private final StaffTokenRepository staffTokenRepo;
-    private final AppleDeviceRepository appleDeviceRepo;
     private final JwtService jwtService;
     private final ShopService shopService;
     private final StatsService statsService;
     private final PasswordEncoder passwordEncoder;
     private final com.example.stemplekarte.repository.GeoVorfallRepository geoVorfaelle;
     private final com.example.stemplekarte.repository.KontaktanfrageRepository kontaktanfragen;
-    private final com.example.stemplekarte.repository.KampagneRepository kampagnen;
-    private final com.example.stemplekarte.repository.KampagneEmpfaengerRepository kampagneEmpfaenger;
-    private final com.example.stemplekarte.repository.SentNewsletterRepository sentNewsletters;
-    private final com.example.stemplekarte.repository.RewardRepository rewards;
-    private final com.example.stemplekarte.repository.ShopOrtRepository shopOrte;
-    private final com.example.stemplekarte.repository.RueckmeldungRepository rueckmeldungen;
-    private final com.example.stemplekarte.repository.AutoNachrichtRepository autoNachrichten;
-    private final com.example.stemplekarte.repository.ApiKeyRepository apiKeys;
-    private final com.example.stemplekarte.repository.WebhookEreignisRepository webhookEreignisse;
-    private final com.example.stemplekarte.repository.AutomationRepository automationen;
-    private final com.example.stemplekarte.repository.FilialZugangRepository filialZugaenge;
-    private final com.example.stemplekarte.repository.KorrekturLogRepository korrekturLogs;
-    // NFC-Karten der Filialen. Optional, damit bestehende Tests den Controller weiter bauen koennen.
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.example.stemplekarte.repository.NfcTagRepository nfcTags;
-    // Zahlung ueber Stripe. Optional aus demselben Grund.
+    // Loeschen eines Ladens (auch nach Vertragsende, LadenLoeschService).
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.example.stemplekarte.service.LadenLoeschung ladenLoeschung;
+    // Zahlung ueber Stripe. Optional, damit Tests den Controller ohne Stripe bauen koennen.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.ZahlungService zahlung;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -80,44 +62,16 @@ public class AdminController {
                            ShopRepository shopRepo,
                            CardRepository cardRepo,
                            CustomerCardRepository customerCardRepo,
-                           StaffTokenRepository staffTokenRepo,
-                           AppleDeviceRepository appleDeviceRepo,
                            JwtService jwtService,
                            ShopService shopService,
                            StatsService statsService,
                            PasswordEncoder passwordEncoder,
                            com.example.stemplekarte.repository.GeoVorfallRepository geoVorfaelle,
-                           com.example.stemplekarte.repository.KontaktanfrageRepository kontaktanfragen,
-                           com.example.stemplekarte.repository.KampagneRepository kampagnen,
-                           com.example.stemplekarte.repository.KampagneEmpfaengerRepository kampagneEmpfaenger,
-                           com.example.stemplekarte.repository.SentNewsletterRepository sentNewsletters,
-                           com.example.stemplekarte.repository.RewardRepository rewards,
-                           com.example.stemplekarte.repository.ShopOrtRepository shopOrte,
-                           com.example.stemplekarte.repository.RueckmeldungRepository rueckmeldungen,
-                           com.example.stemplekarte.repository.AutoNachrichtRepository autoNachrichten,
-                           com.example.stemplekarte.repository.ApiKeyRepository apiKeys,
-                           com.example.stemplekarte.repository.WebhookEreignisRepository webhookEreignisse,
-                           com.example.stemplekarte.repository.AutomationRepository automationen,
-                           com.example.stemplekarte.repository.FilialZugangRepository filialZugaenge,
-                           com.example.stemplekarte.repository.KorrekturLogRepository korrekturLogs) {
-        this.korrekturLogs = korrekturLogs;
-        this.automationen = automationen;
-        this.filialZugaenge = filialZugaenge;
-        this.shopOrte = shopOrte;
-        this.rueckmeldungen = rueckmeldungen;
-        this.autoNachrichten = autoNachrichten;
-        this.apiKeys = apiKeys;
-        this.webhookEreignisse = webhookEreignisse;
-        this.kampagnen = kampagnen;
-        this.kampagneEmpfaenger = kampagneEmpfaenger;
-        this.sentNewsletters = sentNewsletters;
-        this.rewards = rewards;
+                           com.example.stemplekarte.repository.KontaktanfrageRepository kontaktanfragen) {
         this.googleWalletSetup = googleWalletSetup;
         this.shopRepo = shopRepo;
         this.cardRepo = cardRepo;
         this.customerCardRepo = customerCardRepo;
-        this.staffTokenRepo = staffTokenRepo;
-        this.appleDeviceRepo = appleDeviceRepo;
         this.jwtService = jwtService;
         this.shopService = shopService;
         this.statsService = statsService;
@@ -862,64 +816,21 @@ public class AdminController {
     }
 
     /**
-     * Löscht einen Shop komplett:
-     * Apple-Registrierungen → CustomerCards → StaffTokens → Cards → Shop
+     * Löscht einen Shop komplett (service.LadenLoeschung - derselbe Weg wie
+     * die Loeschung nach Vertragsende). Bilder bei Cloudinary erst nach dem
+     * Commit.
      */
     @DeleteMapping("/shops/{shopId}")
-    @Transactional
     public ResponseEntity<Map<String, String>> deleteShop(@PathVariable String shopId) {
-        Shop shop = shopRepo.findById(shopId)
-                .orElseThrow(() -> new RuntimeException("Shop nicht gefunden"));
-
-        // 1. Alle Karten des Shops holen (aktive + inaktive)
-        List<Card> allCards = cardRepo.findByShop(shop);
-
-        // 2. CustomerCards + Apple-Registrierungen löschen
-        for (Card card : allCards) {
-            List<CustomerCard> customerCards = customerCardRepo.findByCard(card);
-            for (CustomerCard cc : customerCards) {
-                appleDeviceRepo.deleteBySerialNumber(cc.getId());
-            }
-            customerCardRepo.deleteAll(customerCards);
-            // Praemien-Katalog haengt per Fremdschluessel an der Karte.
-            rewards.deleteByCard(card);
+        com.example.stemplekarte.service.LadenLoeschung.Ergebnis e;
+        try {
+            e = ladenLoeschung.loesche(shopId);
+        } catch (java.util.NoSuchElementException ex) {
+            throw new RuntimeException("Shop nicht gefunden");
         }
-
-        // 3. Karten löschen
-        cardRepo.deleteAll(allCards);
-
-        // 4. Staff-Tokens löschen
-        List<StaffToken> tokens = staffTokenRepo.findByShop(shop);
-        staffTokenRepo.deleteAll(tokens);
-
-        // 4b. Newsletter-Verlauf und Kampagnen haengen per Fremdschluessel am
-        // Shop. Ohne das brach das Loeschen bei jedem Laden ab, der je einen
-        // Newsletter verschickt hatte.
-        sentNewsletters.deleteByShop(shop);
-        for (com.example.stemplekarte.model.Kampagne k : kampagnen.findByShop(shop)) {
-            kampagneEmpfaenger.deleteByKampagneId(k.getId());
-        }
-        kampagnen.deleteByShop(shop);
-        shopOrte.deleteByShop(shop);
-        // Logins der Filialen (Tarif Kette) haengen am Laden.
-        filialZugaenge.deleteByShop(shop);
-        korrekturLogs.deleteByShopId(shop.getId());
-        if (nfcTags != null) nfcTags.deleteByShopId(shop.getId());
-        rueckmeldungen.deleteByShop(shop);
-        autoNachrichten.deleteByShop(shop);
-        automationen.deleteByShop(shop);
-        apiKeys.deleteByShop(shop);
-        webhookEreignisse.deleteByShopId(shop.getId());
-
-        // Die E-Mail merken: ein neu angelegter Laden mit ihr bekommt keinen
-        // zweiten Gratis-Monat (auch bei Laeden von vor diesem Merker).
-        shopService.gratisMonatMerken(shop);
-
-        // 5. Shop löschen
-        shopRepo.delete(shop);
-
-        log.info("Admin: Shop {} ({}) vollstaendig geloescht", shop.getName(), shopId);
-        return ResponseEntity.ok(Map.of("message", "Shop " + shop.getName() + " geloescht"));
+        ladenLoeschung.bilderLoeschen(e);
+        log.info("Admin: Shop {} ({}) vollstaendig geloescht", e.name(), shopId);
+        return ResponseEntity.ok(Map.of("message", "Shop " + e.name() + " geloescht"));
     }
 
     /** Hinweis ans Admin-Panel: der neue Laden hat keinen Gratis-Monat bekommen. */

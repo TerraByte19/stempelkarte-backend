@@ -191,4 +191,11 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     @Query("update CustomerCard cc set cc.lastVisitAt = coalesce(cc.lastVisitAt, cc.updatedAt), "
             + "cc.updatedAt = :jetzt where cc.id = :id and cc.updatedAt < :jetzt")
     int passStillAuffrischen(String id, java.time.Instant jetzt);
+
+    // Loeschen eines Ladens (LadenLoeschung): wer hatte hier eine Karte?
+    @org.springframework.data.jpa.repository.Query("select distinct cc.customer.id from CustomerCard cc where cc.card.shop = :shop")
+    List<String> kundenIdsVonLaden(@org.springframework.data.repository.query.Param("shop") Shop shop);
+
+    // Hat der Kunde noch Karten (bei anderen Laeden)?
+    long countByCustomer_Id(String customerId);
 }

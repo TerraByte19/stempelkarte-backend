@@ -12,4 +12,9 @@ public interface ScannerMessungRepository extends JpaRepository<ScannerMessung, 
     List<ScannerMessung> findTop20000ByErstelltAmAfterOrderByErstelltAmDesc(Instant after);
 
     long countByShopIdAndErstelltAmAfter(String shopId, Instant after);
+
+    // Loeschen eines Ladens (LadenLoeschung): in einem Rutsch, ohne jede Zeile zu laden.
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from ScannerMessung x where x.shopId = :shopId")
+    int loescheVonLaden(@org.springframework.data.repository.query.Param("shopId") String shopId);
 }
