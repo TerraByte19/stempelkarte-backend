@@ -331,6 +331,18 @@ public class Shop {
     @Column(name = "zahlung_sperr_grund", length = 12)
     private String zahlungSperrGrund;
 
+    // Vertragsende (service.LadenLoeschService): ab hier laufen die Tage bis
+    // zur Loeschung der Laden-Daten. Nie von Hand gesetzt, sondern aus dem
+    // Stand abgeleitet (vertragEndeAbgleichen). Null = Vertrag laeuft oder
+    // das Ende ist nicht eindeutig - dann wird nichts geloescht.
+    @Column(name = "vertrag_ende_am")
+    private Instant vertragEndeAm;
+
+    // Wann die Mail "deine Daten werden geloescht" an den Laden ging. Null =
+    // noch keine. Faellt weg, sobald sich das Vertragsende aendert.
+    @Column(name = "loesch_mail_am")
+    private Instant loeschMailAm;
+
     @Column(name = "webhook_url", length = 500)
     private String webhookUrl;
 
@@ -770,6 +782,7 @@ public class Shop {
         // Neues Ende = neue Erinnerungen (z. B. nach einer Verlaengerung).
         this.testMailStufe = null;
         this.updatedAt = Instant.now();
+        vertragEndeAbgleichen();
     }
 
     public int getTestMailStufe() { return testMailStufe == null ? 0 : testMailStufe; }
@@ -853,6 +866,7 @@ public class Shop {
         this.stripePeriodeBis = periodeBis;
         this.stripeKuendigung = kuendigung ? Boolean.TRUE : null;
         this.updatedAt = Instant.now();
+        vertragEndeAbgleichen();
     }
 
     public String getStripePromoId() { return stripePromoId; }
@@ -885,6 +899,7 @@ public class Shop {
         this.zahlungGesperrtAb = ab;
         if (ab == null) this.zahlungSperrGrund = null;
         this.updatedAt = Instant.now();
+        vertragEndeAbgleichen();
     }
 
     /** Frist mit Grund (SPERRE_AUSFALL, SPERRE_ENDE). */
@@ -892,7 +907,55 @@ public class Shop {
         this.zahlungGesperrtAb = ab;
         this.zahlungSperrGrund = ab == null ? null : grund;
         this.updatedAt = Instant.now();
+        vertragEndeAbgleichen();
     }
+
+    // ── Vertragsende (Loeschung 30 Tage danach) ────────────────────────
+
+    /** Status bei Stripe, mit dem das Abo vorbei ist. */
+    public static final java.util.Set<String> ABO_ENDE = java.util.Set.of("canceled", "incomplete_expired");
+
+    /**
+     * Das Vertragsende, wie es aus dem Stand folgt. Nur EIN Fall zaehlt:
+     * das Abo bei Stripe ist beendet (gekuendigt zum Periodenende) und die
+     * Sperre steht mit Grund ENDE - dann ist ihr Datum der Tag nach dem
+     * bezahlten Zeitraum, 0 Uhr Berlin (ZahlungBuchung.endeBezahlt, AGB
+     * § 12 Abs. 4). Alles andere ist kein eindeutiges Vertragsende:
+     * <ul>
+     *   <li>Gratismonat laeuft oder ist ohne Zahlung abgelaufen (testBis
+     *       gesetzt): AGB § 12 Abs. 7 "ab wann" ist offen.</li>
+     *   <li>Sperre wegen Ausfall (Lastschrift geplatzt/zurueckgeholt): Geld
+     *       fehlt, das ist eine Mahnsache, kein Vertragsende.</li>
+     *   <li>Sperre ohne Grund (Stand von vor dem Feld): unklar.</li>
+     *   <li>Admin-Sperre (active=false): zaehlt nicht, die ist umkehrbar.</li>
+     * </ul>
+     * Zahlt der Laden wieder (neues Abo, Zahlung von Hand, Admin hebt die
+     * Sperre auf), faellt das Vertragsende weg.
+     */
+    public Instant vertragEndeAusStand() {
+        if (stripeStatus == null || !ABO_ENDE.contains(stripeStatus)) return null;
+        if (testBis != null) return null;
+        if (zahlungGesperrtAb == null || !SPERRE_ENDE.equals(zahlungSperrGrund)) return null;
+        return zahlungGesperrtAb;
+    }
+
+    /**
+     * Schreibt vertragEndeAm nach dem Stand. Aendert sich das Datum, faellt
+     * auch der Mail-Vermerk weg (neues Datum = neue Mail). true = geaendert.
+     */
+    public boolean vertragEndeAbgleichen() {
+        Instant neu = vertragEndeAusStand();
+        if (java.util.Objects.equals(neu, vertragEndeAm)) return false;
+        this.vertragEndeAm = neu;
+        this.loeschMailAm = null;
+        return true;
+    }
+
+    public Instant getVertragEndeAm() { return vertragEndeAm; }
+    public Instant getLoeschMailAm() { return loeschMailAm; }
+
+    /** Die Mail vor der Loeschung ist raus (LadenLoeschService). */
+    public void setLoeschMailAm(Instant am) { this.loeschMailAm = am; }
 
     /** Gesperrt, weil Geld fehlt: faellt erst mit einer bezahlten Rechnung ueber 0 Euro. */
     public boolean sperreWegenAusfall() {

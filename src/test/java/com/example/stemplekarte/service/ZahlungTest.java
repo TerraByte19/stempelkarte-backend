@@ -1130,6 +1130,40 @@ class ZahlungTest {
         assertThat(TarifPruefung.testVorbei(danach, JETZT.plus(Duration.ofDays(7)))).isTrue();
     }
 
+    @Test
+    void vertragsende_kuendigungZumPeriodenende_setztEs_neuesAboNimmtEsZurueck() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        Shop mitDatum = frisch(s);
+        mitDatum.setPaidUntil(LocalDate.of(2027, 1, 31));
+        shops.save(mitDatum);
+        assertThat(frisch(s).getVertragEndeAm()).isNull();
+
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT);
+        meldeAbo("customer.subscription.deleted", aboId);
+        Instant ende = LocalDate.of(2027, 2, 1).atStartOfDay(AboService.BERLIN).toInstant();
+        assertThat(frisch(s).getVertragEndeAm()).isEqualTo(ende);
+
+        String neues = abo(nr("sub"), kunde, s, "active", "MONAT", ende.plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", neues);
+        assertThat(frisch(s).getVertragEndeAm()).isNull();
+        assertThat(frisch(s).getLoeschMailAm()).isNull();
+    }
+
+    @Test
+    void vertragsende_kuendigungImGratismonat_keinVertragsende() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "trialing");
+        Shop test = frisch(s);
+        test.setTestBis(JETZT.plus(Duration.ofDays(10)));
+        shops.save(test);
+        abo(aboId, kunde, s, "canceled", "MONAT", JETZT);
+        meldeAbo("customer.subscription.deleted", aboId);
+        assertThat(frisch(s).getVertragEndeAm()).isNull();
+    }
+
     // ── Nachzahlung nach beendetem Abo ──────────────────────────────────
     // Gesehen im Stripe-Testmodus: die SEPA-Abbuchung platzt, Stripe beendet
     // das Abo nach dem letzten Versuch, und der Laden zahlt danach die offene
@@ -1165,6 +1199,8 @@ class ZahlungTest {
         meldeAbo(nr("evt"), "customer.subscription.deleted", aboId, JETZT.plus(Duration.ofSeconds(6)));
         assertThat(frisch(s).getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
         assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
+        // Abo beendet wegen Ausfall: kein Vertragsende, also keine Loeschung.
+        assertThat(frisch(s).getVertragEndeAm()).isNull();
 
         // Der Laden zahlt die offene Rechnung mit neuer IBAN.
         rechnung(rechnungId, aboId, 5831, BEZAHLT_ENDE);
@@ -1175,6 +1211,8 @@ class ZahlungTest {
         assertThat(bezahlt.getStripeStatus()).isEqualTo("canceled");
         assertThat(bezahlt.getZahlungGesperrtAb()).isEqualTo(BEZAHLT_ENDE);
         assertThat(bezahlt.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+        // Ausfall erledigt, Abo beendet: Vertragsende = Ende des bezahlten Zeitraums.
+        assertThat(bezahlt.getVertragEndeAm()).isEqualTo(BEZAHLT_ENDE);
         assertThat(TarifPruefung.testVorbei(bezahlt, JETZT.plus(Duration.ofDays(9)))).isFalse();
         assertThat(TarifPruefung.testVorbei(bezahlt, BEZAHLT_ENDE)).isTrue();
 

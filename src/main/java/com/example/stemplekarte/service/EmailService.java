@@ -397,6 +397,37 @@ public class EmailService {
         return send(an, "Stampit", null, betreff, html);
     }
 
+    // ── 6. Loeschung nach Vertragsende (LadenLoeschService) ──────────────
+
+    /**
+     * Eine Woche vor der Loeschung: an den Laden, mit dem Datum und wie er
+     * seine Kundendaten vorher bekommt. vertragEnde und loeschDatum als
+     * TT.MM.JJJJ. exportInApp: der CSV-Export ist in der App (sonst: "melde
+     * dich", AGB § 12 Abs. 8). Nicht @Async: der Laeufer merkt sich nur eine
+     * Mail, die wirklich rausging.
+     */
+    public boolean sendLoeschHinweisMail(Shop shop, String vertragEnde, String loeschDatum, int fristTage,
+                                         String dashboardUrl, boolean exportInApp) {
+        if (shop == null || shop.getEmail() == null || shop.getEmail().isBlank()) return false;
+        String betreff = "Deine Daten bei Stampit werden am " + loeschDatum + " gelöscht";
+        String ueberschrift = "Deine Daten werden bald gelöscht";
+        String export = exportInApp
+                ? "Möchtest du die Daten deiner Kunden behalten, lade sie vorher in der App als CSV-Datei herunter."
+                : "Möchtest du die Daten deiner Kunden behalten, melde dich bis dahin bei uns. "
+                        + "Wir stellen sie dir dann bereit.";
+        String text = "Hallo " + esc(shop.getName()) + ",<br><br>"
+                + "dein Vertrag mit Stampit ist seit dem " + esc(vertragEnde) + " beendet. "
+                + fristTage + " Tage nach Vertragsende löschen wir alle Daten deines Ladens: "
+                + "Karten, Kunden, Stempel und Bilder. Die Wallet-Karten deiner Kunden werden dann ungültig.<br><br>"
+                + "<b>Die Löschung ist am " + esc(loeschDatum) + ".</b> Sie lässt sich nicht rückgängig machen.<br><br>"
+                + export + "<br><br>"
+                + "Möchtest du Stampit weiter nutzen, richte in der App unter „Dein Preis“ die Zahlung wieder ein. "
+                + "Dann wird nichts gelöscht.";
+        String html = seite(Texts.STANDARD, null, ueberschrift,
+                textBlock(ueberschrift, text) + knopfBlock("Zum Dashboard", dashboardUrl, STAMPIT_FARBE), null);
+        return send(shop.getEmail(), "Stampit", null, betreff, html);
+    }
+
     /**
      * Kurzer Hinweis an den Betreiber (fehlgeschlagene Abbuchung, beendetes
      * Abo). Nur ueber BetreiberHinweisService, der ihn auch speichert.

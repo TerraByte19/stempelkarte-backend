@@ -67,6 +67,19 @@ stempelkarte:
   agb:
     pflicht: ${AGB_PFLICHT:false}
     version: ${AGB_VERSION:}
+  # ── Loeschung 30 Tage nach Vertragsende (service.LadenLoeschService) ──
+  # LOESCHUNG_AKTIV=false (Standard): nur Trockenlauf, loggt [LOESCHUNG],
+  # schickt keine Mail und loescht nichts. true = Mail 7 Tage vorher, dann
+  # loeschen. Mehr als LOESCHUNG_MAX_PRO_LAUF faellige Laeden in einem Lauf =
+  # Notbremse, nichts wird geloescht. LOESCHUNG_GESCHUETZT: Laden-IDs mit
+  # Komma, die nie geloescht werden. LOESCHUNG_EXPORT_IN_APP=true, sobald
+  # der CSV-Export live ist (Text der Mail).
+  loeschung:
+    aktiv: ${LOESCHUNG_AKTIV:false}
+    frist-tage: ${LOESCHUNG_FRIST_TAGE:30}
+    max-pro-lauf: ${LOESCHUNG_MAX_PRO_LAUF:3}
+    geschuetzt: ${LOESCHUNG_GESCHUETZT:}
+    export-in-app: ${LOESCHUNG_EXPORT_IN_APP:false}
   upload-path: ${UPLOAD_PATH:./uploads}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   # Adresse, die Kunden sehen (QR, Aufkleber, Mails). Leer = base-url. Siehe config.KundenLink.
