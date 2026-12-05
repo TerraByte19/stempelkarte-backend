@@ -9,6 +9,9 @@ public interface AppleDeviceRepository extends JpaRepository<AppleDeviceRegistra
     List<AppleDeviceRegistration> findBySerialNumber(String serialNumber);
     List<AppleDeviceRegistration> findByDeviceLibraryIdentifier(String deviceId);
     void deleteByDeviceLibraryIdentifierAndSerialNumber(String deviceId, String serialNumber);
+    // Eigene Transaktion: ApnsPushService ruft das bewusst OHNE umschliessende
+    // Transaktion auf (keine DB-Verbindung ueber den HTTP-Aufruf an Apple halten).
+    @org.springframework.transaction.annotation.Transactional
     void deleteByPushToken(String pushToken);
     void deleteBySerialNumber(String serialNumber);
 

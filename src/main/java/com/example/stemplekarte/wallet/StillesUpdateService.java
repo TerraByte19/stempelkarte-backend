@@ -48,10 +48,14 @@ public class StillesUpdateService {
 
     private static final Logger log = LoggerFactory.getLogger(StillesUpdateService.class);
 
-    public static final int BATCH_STANDARD = 25;
-    public static final long PAUSE_STANDARD_MS = 10_000L;
+    // Konservativ: 10 Karten, dann 30 s Pause -> 20 Karten/Minute.
+    public static final int BATCH_STANDARD = 10;
+    public static final long PAUSE_STANDARD_MS = 30_000L;
     public static final int BATCH_MAX = 200;
+    public static final long PAUSE_MIN_MS = 5_000L;
     public static final long PAUSE_MAX_MS = 10 * 60_000L;
+    /** Die Pause wird in Stuecken geschlafen, damit Abbrechen sofort greift. */
+    static final long PAUSE_STUECK_MS = 250L;
 
     /** Fuer Tests austauschbar: die Pause zwischen zwei Batches. */
     interface Schlaefer { void schlafe(long ms) throws InterruptedException; }
@@ -62,6 +66,7 @@ public class StillesUpdateService {
 
     public static class ApnsAus extends RuntimeException {
         ApnsAus() { super("APNs ist deaktiviert (APNS_ENABLED) - es wuerde kein Push rausgehen"); }
+        ApnsAus(String grund) { super(grund); }
     }
 
     public enum Zustand { LAEUFT, FERTIG, ABGEBROCHEN, FEHLER }
@@ -73,8 +78,8 @@ public class StillesUpdateService {
     public static final class Lauf {
         final String id = UUID.randomUUID().toString().substring(0, 8);
         final Instant gestartet = Instant.now();
-        final int karten;
-        final long registrierungen;
+        volatile int karten;
+        volatile long registrierungen;
         final int batchGroesse;
         final long pauseMs;
         final AtomicInteger kartenFertig = new AtomicInteger();
@@ -87,9 +92,7 @@ public class StillesUpdateService {
         volatile Instant beendet;
         volatile boolean abbruch;
 
-        Lauf(int karten, long registrierungen, int batchGroesse, long pauseMs) {
-            this.karten = karten;
-            this.registrierungen = registrierungen;
+        Lauf(int batchGroesse, long pauseMs) {
             this.batchGroesse = batchGroesse;
             this.pauseMs = pauseMs;
         }
@@ -121,6 +124,7 @@ public class StillesUpdateService {
     private final CustomerCardRepository customerCardRepo;
     private final ApnsPushService apns;
     private final Executor executor;
+    private volatile boolean heruntergefahren;
     private final Schlaefer schlaefer;
 
     private final AtomicReference<Lauf> laufend = new AtomicReference<>();
@@ -199,24 +203,34 @@ public class StillesUpdateService {
      */
     public Lauf starte(int batchGroesse, long pauseMs) {
         if (!apns.aktiv()) throw new ApnsAus();
+        if (heruntergefahren) throw new ApnsAus("Server faehrt herunter");
         int batch = batch(batchGroesse);
         long pause = pause(pauseMs);
-        // Platzhalter zuerst setzen: zwei gleichzeitige Starts duerfen nicht
-        // beide die Liste laden und loslaufen.
-        Lauf platzhalter = new Lauf(0, 0, batch, pause);
-        if (!laufend.compareAndSet(null, platzhalter)) {
-            throw new LaeuftSchon(laufend.get().id);
+        // Den Lauf zuerst eintragen, noch ohne Zahlen: zwei gleichzeitige
+        // Starts duerfen nicht beide die Liste laden und loslaufen. Dasselbe
+        // Objekt laeuft danach weiter - ein Abbrechen in dieser Phase geht
+        // also nicht verloren.
+        Lauf lauf = new Lauf(batch, pause);
+        if (!laufend.compareAndSet(null, lauf)) {
+            Lauf anderer = laufend.get();
+            throw new LaeuftSchon(anderer != null ? anderer.id : "?");
         }
-        Lauf lauf;
         List<String> serials;
         try {
+            // Schluessel einmal vorab pruefen: ein kaputter APNs-Schluessel
+            // soll den Start verhindern, nicht hunderte Karten lang scheitern.
+            try {
+                apns.pruefeSchluessel();
+            } catch (ApnsPushService.SchluesselFehler e) {
+                throw new ApnsAus(e.getMessage());
+            }
             serials = deviceRepo.findAlleSerials();
-            lauf = new Lauf(serials.size(), deviceRepo.count(), batch, pause);
+            lauf.karten = serials.size();
+            lauf.registrierungen = deviceRepo.count();
         } catch (RuntimeException e) {
             laufend.set(null);
             throw e;
         }
-        laufend.set(lauf);
         letzter = lauf;
         log.info("[WALLET-STILL] LAUF-START lauf={} karten={} registrierungen={} batch={} pauseMs={}",
                 lauf.id, lauf.karten, lauf.registrierungen, batch, pause);
@@ -238,7 +252,10 @@ public class StillesUpdateService {
         return l.alsMap();
     }
 
-    /** Bittet den laufenden Lauf, nach der aktuellen Karte aufzuhoeren. */
+    /**
+     * Stoppt den laufenden Lauf: eine Pause endet sofort, eine gerade
+     * laufende Karte wird noch fertig (hoechstens ein APNs-Aufruf, 15 s).
+     */
     public boolean abbrechen() {
         Lauf l = laufend.get();
         if (l == null) return false;
@@ -246,11 +263,20 @@ public class StillesUpdateService {
         return true;
     }
 
+    /** Server faehrt herunter: Lauf stoppen und den Thread nicht haengen lassen. */
+    @jakarta.annotation.PreDestroy
+    void herunterfahren() {
+        heruntergefahren = true;
+        Lauf l = laufend.get();
+        if (l != null) l.abbruch = true;
+        if (executor instanceof java.util.concurrent.ExecutorService es) es.shutdownNow();
+    }
+
     void ausfuehren(Lauf lauf, List<String> serials) {
         try {
             for (int i = 0; i < serials.size(); i++) {
                 if (i > 0 && i % lauf.batchGroesse == 0) {
-                    schlaefer.schlafe(lauf.pauseMs);
+                    pause(lauf);
                 }
                 if (lauf.abbruch) {
                     lauf.zustand = Zustand.ABGEBROCHEN;
@@ -263,6 +289,10 @@ public class StillesUpdateService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             lauf.zustand = Zustand.ABGEBROCHEN;
+        } catch (ApnsPushService.SchluesselFehler e) {
+            // Gilt fuer jede weitere Karte genauso - sofort aufhoeren, EINE Zeile.
+            lauf.zustand = Zustand.FEHLER;
+            log.error("[WALLET-STILL] LAUF-FEHLER lauf={} grund={}", lauf.id, e.getMessage());
         } catch (RuntimeException e) {
             lauf.zustand = Zustand.FEHLER;
             log.error("[WALLET-STILL] LAUF-FEHLER lauf={}", lauf.id, e);
@@ -275,6 +305,16 @@ public class StillesUpdateService {
                     lauf.id, lauf.zustand, lauf.karten, lauf.kartenFertig.get(), lauf.aufgefrischt.get(),
                     lauf.ohneKarte.get(), lauf.gesendet.get(), lauf.fehler.get(), lauf.unregistered.get(),
                     Duration.between(lauf.gestartet, lauf.beendet).toSeconds());
+        }
+    }
+
+    /** Schlaeft die Pause in kleinen Stuecken und hoert beim Abbruch sofort auf. */
+    private void pause(Lauf lauf) throws InterruptedException {
+        long rest = lauf.pauseMs;
+        while (rest > 0 && !lauf.abbruch) {
+            long stueck = Math.min(PAUSE_STUECK_MS, rest);
+            schlaefer.schlafe(stueck);
+            rest -= stueck;
         }
     }
 
@@ -292,6 +332,8 @@ public class StillesUpdateService {
             lauf.gesendet.addAndGet(p.gesendet());
             lauf.fehler.addAndGet(p.fehler());
             lauf.unregistered.addAndGet(p.unregistered());
+        } catch (ApnsPushService.SchluesselFehler e) {
+            throw e;
         } catch (RuntimeException e) {
             // Eine kaputte Karte haelt den Lauf nicht auf.
             lauf.fehler.incrementAndGet();
@@ -305,7 +347,6 @@ public class StillesUpdateService {
     }
 
     static long pause(long wunsch) {
-        if (wunsch < 0) return PAUSE_STANDARD_MS;
-        return Math.min(wunsch, PAUSE_MAX_MS);
+        return Math.max(PAUSE_MIN_MS, Math.min(wunsch, PAUSE_MAX_MS));
     }
 }

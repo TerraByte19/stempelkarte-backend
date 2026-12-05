@@ -121,6 +121,27 @@ class ApnsPushErgebnisTest {
         assertThat(body).doesNotContain("alert").doesNotContain("sound").doesNotContain("badge");
         assertThat(r.headers().firstValue("apns-push-type")).contains("background");
         assertThat(r.headers().firstValue("apns-topic")).contains("pass.test.karte");
+        assertThat(r.timeout()).contains(java.time.Duration.ofSeconds(15));
+    }
+
+    @Test
+    void schluesselFehler_leiseWirft_lautZaehltFehler() throws Exception {
+        AppProperties kaputt = new AppProperties(10, "https://alt.example",
+                new AppProperties.Apple("pass.test.karte", "TEAM", "Org", null, null, null, null, null),
+                null,
+                new AppProperties.Apns(true, "KEYID", "TEAM", tmp.resolve("fehlt.p8").toString(), false),
+                null);
+        ApnsPushService ohneSchluessel = new ApnsPushService(kaputt, devices, new WalletDiagnose(), http);
+        when(devices.findBySerialNumber("CC-5")).thenReturn(List.of(
+                AppleDeviceRegistration.of("geraet-eeeeeeee", "CC-5", "token-z")));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ohneSchluessel.pushAnGeraete("CC-5", true))
+                .isInstanceOf(ApnsPushService.SchluesselFehler.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(ohneSchluessel::pruefeSchluessel)
+                .isInstanceOf(ApnsPushService.SchluesselFehler.class);
+        assertThat(ohneSchluessel.pushAnGeraete("CC-5", false))
+                .isEqualTo(new ApnsPushService.PushErgebnis(1, 0, 1, 0));
+        verify(http, never()).send(any(), any());
     }
 
     @Test

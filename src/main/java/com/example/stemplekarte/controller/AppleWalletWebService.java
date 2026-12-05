@@ -61,7 +61,7 @@ public class AppleWalletWebService {
                                          HttpServletRequest request) {
         // Host: unter welcher Adresse meldet sich das iPhone an? Zeigt beim
         // Domain-Umzug, ob die neue webServiceURL angekommen ist.
-        String host = hosts.zaehle(WalletHostZaehler.Art.REGISTER, request);
+        String host = WalletHostZaehler.host(request);
         log.info("[WALLET] REGISTER-VERSUCH serial={} device={} passType={} host={}",
                 serial, kurz(deviceId), passType, host);
 
@@ -74,6 +74,7 @@ public class AppleWalletWebService {
                     serial, kurz(deviceId));
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
+        hosts.zaehle(WalletHostZaehler.Art.REGISTER, request); // erst nach der Auth
         String pushToken = body.get("pushToken");
         if (pushToken == null) {
             log.warn("[WALLET] REGISTER-ABGELEHNT serial={} device={} grund=KEIN_PUSHTOKEN_IM_BODY",
@@ -116,7 +117,6 @@ public class AppleWalletWebService {
             @RequestParam(value = "passesUpdatedSince", required = false) String since,
             HttpServletRequest request) {
 
-        if (request != null) hosts.zaehle(WalletHostZaehler.Art.POLL, request);
         List<AppleDeviceRegistration> regs = deviceRepo.findByDeviceLibraryIdentifier(deviceId);
         log.info("[WALLET] POLL-START device={} since={} registrierteKarten={}",
                 kurz(deviceId), since, regs.size());
@@ -127,6 +127,9 @@ public class AppleWalletWebService {
                     + "aber keine Registrierung in der DB", kurz(deviceId));
             return ResponseEntity.noContent().build();
         }
+        // Bekanntes Geraet = die Auth dieses Aufrufs (deviceLibraryIdentifier
+        // ist laut Apple das Geheimnis). Erst jetzt zaehlen.
+        if (request != null) hosts.zaehle(WalletHostZaehler.Art.POLL, request);
 
         // "passesUpdatedSince" ist der Wert, den wir beim letzten Aufruf als
         // "lastUpdated" zurueckgegeben haben (Epoch-Millis als String). iOS
@@ -187,7 +190,7 @@ public class AppleWalletWebService {
         String nachPush = diagnose.seitLetztemPush(serial)
                 .map(d -> d.toSeconds() + "s")
                 .orElse("keinPushBekannt");
-        String host = hosts.zaehle(WalletHostZaehler.Art.PASS, request);
+        String host = WalletHostZaehler.host(request);
         log.info("[WALLET] PASS-ABRUF-START serial={} nachLetztemPush={} pushesHeute={} ifModifiedSince={} host={}",
                 serial, nachPush, diagnose.pushesHeute(serial),
                 request.getHeader("If-Modified-Since"), host);
@@ -196,6 +199,7 @@ public class AppleWalletWebService {
             log.warn("[WALLET] PASS-ABRUF-ABGELEHNT serial={} grund=AUTH_TOKEN_PASST_NICHT", serial);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
+        hosts.zaehle(WalletHostZaehler.Art.PASS, request);
 
         CustomerCard cc;
         byte[] pass;

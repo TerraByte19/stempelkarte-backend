@@ -68,12 +68,12 @@ class StillesUpdateServiceTest {
         when(devices.findAlleSerials()).thenReturn(List.of("CC-1", "CC-2", "CC-3"));
         when(devices.count()).thenReturn(5L);
 
-        Map<String, Object> r = dienst.trockenlauf(2, 4000);
+        Map<String, Object> r = dienst.trockenlauf(2, 6000);
 
         assertThat(r).containsEntry("trockenlauf", true)
                 .containsEntry("karten", 3)
                 .containsEntry("registrierungen", 5L)
-                .containsEntry("geschaetzteDauerSek", 4L); // 2 Batches -> 1 Pause
+                .containsEntry("geschaetzteDauerSek", 6L); // 2 Batches -> 1 Pause
         verify(karten, never()).passStillAuffrischen(anyString(), any());
         verify(apns, never()).pushAnGeraete(anyString(), anyBoolean());
         assertThat(wartend).isEmpty();
@@ -84,13 +84,15 @@ class StillesUpdateServiceTest {
     void drosselung_pauseNurZwischenDenBatches() {
         serials(7);
 
-        dienst.starte(3, 1234);
+        dienst.starte(3, 6000);
         assertThat(wartend).hasSize(1);          // laeuft im Hintergrund, nicht im Aufrufer
         verify(apns, never()).pushAnGeraete(anyString(), anyBoolean());
         laufAbarbeiten();
 
-        // 7 Karten in Batches zu 3: 3 | 3 | 1 -> genau zwei Pausen, keine am Ende
-        assertThat(pausen).containsExactly(1234L, 1234L);
+        // 7 Karten in Batches zu 3: 3 | 3 | 1 -> genau zwei Pausen, keine am Ende,
+        // jede in Stuecken zu 250 ms geschlafen
+        assertThat(pausen).hasSize(2 * 6000 / 250).allMatch(ms -> ms == 250L);
+        assertThat(pausen.stream().mapToLong(Long::longValue).sum()).isEqualTo(12_000L);
         verify(apns, times(7)).pushAnGeraete(anyString(), eq(true)); // leise: kein Log-Spam
         Map<String, Object> s = dienst.status();
         assertThat(s).containsEntry("zustand", "FERTIG")
@@ -113,9 +115,12 @@ class StillesUpdateServiceTest {
     void grenzen_batchUndPause() {
         assertThat(StillesUpdateService.batch(0)).isEqualTo(StillesUpdateService.BATCH_STANDARD);
         assertThat(StillesUpdateService.batch(100_000)).isEqualTo(StillesUpdateService.BATCH_MAX);
-        assertThat(StillesUpdateService.pause(-1)).isEqualTo(StillesUpdateService.PAUSE_STANDARD_MS);
+        assertThat(StillesUpdateService.pause(-1)).isEqualTo(5_000L);
+        assertThat(StillesUpdateService.pause(0)).isEqualTo(5_000L);   // mindestens 5 s
         assertThat(StillesUpdateService.pause(Long.MAX_VALUE)).isEqualTo(StillesUpdateService.PAUSE_MAX_MS);
-        assertThat(StillesUpdateService.pause(0)).isZero();
+        // Standard: 10 Karten je 30 s
+        assertThat(StillesUpdateService.BATCH_STANDARD).isEqualTo(10);
+        assertThat(StillesUpdateService.PAUSE_STANDARD_MS).isEqualTo(30_000L);
     }
 
     @Test
@@ -183,6 +188,79 @@ class StillesUpdateServiceTest {
         assertThat(lauf.zustand()).isEqualTo(StillesUpdateService.Zustand.ABGEBROCHEN);
         verify(apns, never()).pushAnGeraete(anyString(), anyBoolean());
         assertThat(dienst.abbrechen()).isFalse(); // nichts laeuft mehr
+    }
+
+    @Test
+    void abbrechen_inDerPause_wirktSofort() {
+        serials(4);
+        StillesUpdateService[] ref = new StillesUpdateService[1];
+        List<Long> stuecke = new ArrayList<>();
+        ref[0] = new StillesUpdateService(devices, karten, apns, wartend::add, ms -> {
+            stuecke.add(ms);
+            ref[0].abbrechen();             // Abbruch waehrend der ersten Pause
+        });
+        StillesUpdateService.Lauf lauf = ref[0].starte(2, 30_000);
+        laufAbarbeiten();
+
+        assertThat(stuecke).hasSize(1);    // nicht 120 Stuecke abgesessen
+        assertThat(lauf.zustand()).isEqualTo(StillesUpdateService.Zustand.ABGEBROCHEN);
+        verify(apns, times(2)).pushAnGeraete(anyString(), anyBoolean());
+    }
+
+    @Test
+    void abbrechen_waehrendDesStarts_gehtNichtVerloren() {
+        serials(3);
+        // Abbruch genau in der Phase, in der die Liste noch geladen wird
+        org.mockito.Mockito.doAnswer(inv -> { dienst.abbrechen(); return null; })
+                .when(apns).pruefeSchluessel();
+        StillesUpdateService.Lauf lauf = dienst.starte(10, 0);
+        laufAbarbeiten();
+        assertThat(lauf.zustand()).isEqualTo(StillesUpdateService.Zustand.ABGEBROCHEN);
+        verify(apns, never()).pushAnGeraete(anyString(), anyBoolean());
+    }
+
+    @Test
+    void schluesselFehlerBeimStart_keinLauf() {
+        serials(3);
+        org.mockito.Mockito.doThrow(new ApnsPushService.SchluesselFehler(new java.io.IOException("AuthKey.p8 fehlt")))
+                .when(apns).pruefeSchluessel();
+        assertThatThrownBy(() -> dienst.starte(10, 0))
+                .isInstanceOf(StillesUpdateService.ApnsAus.class)
+                .hasMessageContaining("AuthKey.p8 fehlt");
+        assertThat(wartend).isEmpty();
+        org.mockito.Mockito.doNothing().when(apns).pruefeSchluessel();
+        dienst.starte(10, 0);              // nicht blockiert
+    }
+
+    @Test
+    void schluesselFehlerImLauf_brichtBeimErstenMalAb() {
+        serials(5);
+        when(apns.pushAnGeraete("CC-1", true))
+                .thenThrow(new ApnsPushService.SchluesselFehler(new IllegalStateException("kaputt")));
+
+        dienst.starte(10, 0);
+        laufAbarbeiten();
+
+        verify(apns, times(2)).pushAnGeraete(anyString(), anyBoolean()); // CC-0 und CC-1, dann Schluss
+        assertThat(dienst.status()).containsEntry("zustand", "FEHLER").containsEntry("kartenFertig", 1);
+        dienst.starte(10, 0);              // danach wieder startbar
+    }
+
+    @Test
+    void herunterfahren_stopptLaufendenThread() throws Exception {
+        serials(3);
+        java.util.concurrent.ExecutorService echt = java.util.concurrent.Executors.newSingleThreadExecutor();
+        StillesUpdateService mitThread = new StillesUpdateService(devices, karten, apns, echt, Thread::sleep);
+        StillesUpdateService.Lauf lauf = mitThread.starte(1, 60_000); // nach jeder Karte 60 s Pause
+        long t0 = System.nanoTime();
+        while (lauf.kartenFertig.get() < 1 && System.nanoTime() - t0 < 5_000_000_000L) Thread.sleep(10);
+
+        mitThread.herunterfahren();
+
+        assertThat(echt.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        assertThat(lauf.zustand()).isEqualTo(StillesUpdateService.Zustand.ABGEBROCHEN);
+        verify(apns, times(1)).pushAnGeraete(anyString(), anyBoolean());
+        assertThatThrownBy(() -> mitThread.starte(1, 0)).isInstanceOf(StillesUpdateService.ApnsAus.class);
     }
 
     @Test

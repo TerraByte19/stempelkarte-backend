@@ -187,4 +187,35 @@ class StillesUpdateZugangTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hosts['stempelkarte-backend.onrender.com'].POLL").isNumber());
     }
+
+    @Test
+    void hostZaehler_zaehltErstNachDerAuth() throws Exception {
+        // Unbekanntes Geraet bzw. falscher Token: kein Eintrag fuer diesen Host
+        mockMvc.perform(get("/wallet/v1/devices/unbekannt-123/registrations/pass.test")
+                .header("Host", "scanner-poll.example"));
+        mockMvc.perform(get("/wallet/v1/passes/pass.test/CC-GIBTSNICHT")
+                .header("Host", "scanner-pass.example")
+                .header("Authorization", "ApplePass falsch"));
+
+        mockMvc.perform(get("/api/admin/wallet/hosts").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hosts['scanner-poll.example']").doesNotExist())
+                .andExpect(jsonPath("$.hosts['scanner-pass.example']").doesNotExist())
+                // bekannte Hosts stehen immer drin
+                .andExpect(jsonPath("$.hosts['stempelkarte-backend.onrender.com']").exists());
+    }
+
+    // ── 410: Registrierung loeschen ohne umschliessende Transaktion ──────
+
+    @Test
+    void totesToken_loeschenGehtOhneTransaktionDesAufrufers() {
+        CustomerCard cc = karteMitIphone();
+        String token = devices.findBySerialNumber(cc.getId()).get(0).getPushToken();
+        // ApnsPushService ruft das ohne eigene Transaktion auf (keine DB-
+        // Verbindung ueber den HTTP-Aufruf). Ohne @Transactional am
+        // Repository-Methode scheiterte das mit "No EntityManager with actual
+        // transaction".
+        devices.deleteByPushToken(token);
+        assertThat(devices.findBySerialNumber(cc.getId())).isEmpty();
+    }
 }

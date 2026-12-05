@@ -10,7 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -124,9 +123,28 @@ public class ApnsPushService {
         }
     }
 
-    @Transactional
     public void pushOnce(String serialNumber) {
         pushAnGeraete(serialNumber, false);
+    }
+
+    /**
+     * APNs-Schluessel nicht lesbar oder Provider-Token nicht baubar. Nur im
+     * leisen Modus (Massenlauf) geworfen: dort soll der Lauf beim ersten Mal
+     * stehen bleiben, statt fuer jede Karte denselben Stacktrace zu loggen.
+     */
+    public static class SchluesselFehler extends RuntimeException {
+        SchluesselFehler(Throwable ursache) {
+            super("APNs-Schluessel/Provider-Token fehlerhaft: " + ursache.getMessage(), ursache);
+        }
+    }
+
+    /** Baut (oder holt) den Provider-Token einmal - wirft SchluesselFehler, wenn das nicht geht. */
+    public void pruefeSchluessel() {
+        try {
+            getProviderToken();
+        } catch (Exception e) {
+            throw new SchluesselFehler(e);
+        }
     }
 
     /**
@@ -134,10 +152,15 @@ public class ApnsPushService {
      * Kein sichtbarer Text: was das iPhone anzeigt, steht allein im Pass
      * (changeMessage), und der aendert sich durch den Push nicht.
      *
+     * Bewusst OHNE @Transactional: eine Transaktion hielte die DB-Verbindung
+     * vom Lesen der Geraete bis zum Commit - also ueber alle HTTP-Aufrufe an
+     * Apple hinweg. Lesen und Loeschen laufen je in ihrer eigenen kurzen
+     * Transaktion des Repositories.
+     *
      * @param leise true = keine Info-Zeilen je Geraet (Massenlauf), nur
-     *              Fehler und tote Tokens landen im Log.
+     *              Fehler und tote Tokens landen im Log. Ein Schluesselfehler
+     *              wird dann als SchluesselFehler geworfen statt geloggt.
      */
-    @Transactional
     public PushErgebnis pushAnGeraete(String serialNumber, boolean leise) {
         List<AppleDeviceRegistration> devices = deviceRepo.findBySerialNumber(serialNumber);
         if (devices.isEmpty()) {
@@ -156,6 +179,7 @@ public class ApnsPushService {
         try {
             jwt = getProviderToken();
         } catch (Exception e) {
+            if (leise) throw new SchluesselFehler(e);
             log.error("[WALLET] PUSH-ABBRUCH serial={} grund=JWT_FEHLER keyPath={} keyIdGesetzt={} teamIdGesetzt={}",
                     serialNumber, props.apns().authKeyPath(),
                     props.apns().keyId() != null && !props.apns().keyId().isBlank(),
@@ -188,6 +212,9 @@ public class ApnsPushService {
                         .header("apns-priority", "5")
                         .header("apns-expiration", expiration)
                         .header("apns-collapse-id", collapseId)
+                        // Ohne Zeitlimit haengt ein stockender Aufruf den Thread
+                        // (im Massenlauf den ganzen Lauf) unbegrenzt auf.
+                        .timeout(Duration.ofSeconds(15))
                         .POST(HttpRequest.BodyPublishers.ofString(body))
                         .build();
 
