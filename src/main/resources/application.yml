@@ -59,6 +59,14 @@ stempelkarte:
   gratis-monat-schluessel: ${GRATIS_MONAT_SCHLUESSEL:}
   # So viele Tage nach dem letzten Ereignis wird ein Merker geloescht (GratisMonatAufraeumen).
   gratis-monat-aufbewahrung-tage: ${GRATIS_MONAT_AUFBEWAHRUNG_TAGE:730}
+  # AGB-Zustimmung (service.AgbService). AGB_PFLICHT: Schalter, Standard aus.
+  # Erst einschalten, wenn der Anwalt die AGB geprueft hat. AGB_VERSION:
+  # Kennung der geltenden Fassung, z.B. 2027-01-15. Die Pflicht greift nur
+  # mit BEIDEN. Neue Fassung = neue Kennung, dann stimmen alle Laeden neu zu.
+  # Gesperrt wird nie etwas, das Dashboard zeigt nur den Dialog.
+  agb:
+    pflicht: ${AGB_PFLICHT:false}
+    version: ${AGB_VERSION:}
   upload-path: ${UPLOAD_PATH:./uploads}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   # Adresse, die Kunden sehen (QR, Aufkleber, Mails). Leer = base-url. Siehe config.KundenLink.

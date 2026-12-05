@@ -337,6 +337,19 @@ public class Shop {
     @Column(name = "webhook_secret", length = 64)
     private String webhookSecret;
 
+    // AGB-Zustimmung (service.AgbService): welche Fassung der Inhaber
+    // akzeptiert hat, wann und mit welchem Login (E-Mail des Inhaber-Kontos
+    // zum Zeitpunkt der Zustimmung). Alles null = noch nie zugestimmt.
+    // Nur ein Nachweis: nichts im Backend sperrt, wenn das fehlt.
+    @Column(name = "agb_version", length = 40)
+    private String agbVersion;
+
+    @Column(name = "agb_akzeptiert_am")
+    private Instant agbAkzeptiertAm;
+
+    @Column(name = "agb_akzeptiert_von", length = 255)
+    private String agbAkzeptiertVon;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -1007,5 +1020,24 @@ public class Shop {
     public void setExcludeSundayFromStats(boolean enabled) {
         this.excludeSundayFromStats = enabled;
         this.updatedAt = Instant.now();
+    }
+
+    // ── AGB-Zustimmung ──────────────────────────────────────────────────
+
+    public String getAgbVersion() { return agbVersion; }
+    public Instant getAgbAkzeptiertAm() { return agbAkzeptiertAm; }
+    public String getAgbAkzeptiertVon() { return agbAkzeptiertVon; }
+
+    /** Hat der Laden genau diese Fassung akzeptiert? Leere Fassung = nein. */
+    public boolean hatAgbAkzeptiert(String version) {
+        return version != null && !version.isBlank() && version.equals(agbVersion);
+    }
+
+    /** Ueberschreibt eine aeltere Zustimmung: es zaehlt nur die letzte. */
+    public void agbAkzeptieren(String version, String login, Instant wann) {
+        this.agbVersion = version;
+        this.agbAkzeptiertAm = wann;
+        this.agbAkzeptiertVon = login;
+        this.updatedAt = wann;
     }
 }

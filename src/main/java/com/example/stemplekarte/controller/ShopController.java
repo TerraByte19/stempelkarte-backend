@@ -45,6 +45,9 @@ public class ShopController {
     // Zahlung ueber Stripe. Optional, damit bestehende Tests den Controller weiter bauen koennen.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.ZahlungService zahlung;
+    // AGB-Zustimmung. Optional wie zahlung: fehlt der Dienst (Tests), steht "agb" nicht in /me.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.AgbService agb;
     private final CloudinaryService cloudinaryService;
     private final EmailService emailService;
     private final SentNewsletterRepository sentNewsletterRepo;
@@ -242,6 +245,8 @@ public class ShopController {
         // Schonfrist: Test vorbei, aber noch nichts gesperrt (7 Tage).
         map.put("inSchonfrist", com.example.stemplekarte.service.TarifPruefung.inSchonfrist(shop, java.time.Instant.now()));
         map.put("schonfristTage", shop.schonfristTageUebrig(java.time.Instant.now()));
+        // AGB: zustimmungNoetig = Dialog zeigen. Sperrt nichts.
+        if (agb != null) map.put("agb", agb.stand(shop));
         return map;
     }
 
