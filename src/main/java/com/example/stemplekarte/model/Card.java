@@ -565,4 +565,14 @@ public class Card {
         this.nfcToken = UUID.randomUUID().toString().replace("-", "");
         return this.nfcToken;
     }
+
+    /**
+     * Schaltet den einen NFC-Link der Karte ab. Fuer Ketten: dort stempeln
+     * die NFC-Karten der Filialen, und ein alter Einzel-Link wuerde weiter
+     * als Hauptstandort zaehlen, ohne dass er in der Filial-Verwaltung
+     * auftaucht. Danach findet {@code /t/<alter Token>} nichts mehr.
+     */
+    public void nfcTokenAbschalten() {
+        this.nfcToken = null;
+    }
 }
