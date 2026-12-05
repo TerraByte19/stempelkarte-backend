@@ -796,10 +796,15 @@ public class AdminController {
      * Grund (faellt weiter nur mit Geld), bekommt aber auch die 7 Tage.
      */
     static void nachNullEuro(Shop s, Integer neuCent) {
-        if (!s.isKostenlos() || (neuCent != null && neuCent == 0) || s.hatLaufendesAbo()) return;
+        if (!s.isKostenlos() || (neuCent != null && neuCent == 0)) return;
         java.time.Instant jetzt = java.time.Instant.now();
         boolean testLaeuft = s.getTestBis() != null && s.getTestBis().isAfter(jetzt);
+        // Auch bei laufendem Abo (Review-Fund): ist es noch incomplete und
+        // laeuft danach ab (incomplete_expired), setzt ZahlungBuchung wegen
+        // des stehengebliebenen testBis keine Frist - die abgelaufene
+        // Testphase sperrte dann sofort.
         if (s.getTestBis() != null && !testLaeuft) s.setTestBis(null);
+        if (s.hatLaufendesAbo()) return;
         java.time.Instant frist = jetzt.plus(java.time.Duration.ofDays(com.example.stemplekarte.service.ZahlungBuchung.FRIST_TAGE));
         if (s.getPaidUntil() != null) {
             java.time.Instant bezahlt = s.getPaidUntil().plusDays(1)

@@ -2620,6 +2620,32 @@ class ZahlungTest {
     }
 
     @Test
+    void vonNullHoch_aboNochIncomplete_laeuftDannAb_nichtSofortGesperrt() throws Exception {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = laden();
+        s.setTestBis(Instant.now().minus(Duration.ofDays(20)));
+        s.setFesterPreisCent(0);
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        abo(aboId, kunde, s, "incomplete", "MONAT", Instant.now().plus(Duration.ofDays(30)));
+        meldeAbo("customer.subscription.created", aboId);
+        assertThat(frisch(s).hatLaufendesAbo()).isTrue();
+
+        preisSetzen(s, "4900").andExpect(status().isOk());
+        assertThat(frisch(s).getTestBis()).isNull();
+
+        // Die erste Abbuchung kommt nie zustande: Stripe beendet das Abo.
+        abo(aboId, kunde, s, "incomplete_expired", "MONAT", Instant.now().plus(Duration.ofDays(30)));
+        meldeAbo(nr("evt"), "customer.subscription.updated", aboId, Instant.now());
+        Shop danach = frisch(s);
+        Instant jetzt = Instant.now();
+        assertThat(TarifPruefung.testVorbei(danach, jetzt)).isFalse();
+        assertThat(danach.schonfristBis()).isAfter(jetzt.plus(Duration.ofDays(6)));
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
+    }
+
+    @Test
     void vonNullHoch_fehlschlagInDerNullEuroZeit_abgelaufeneFrist_nichtSofortGesperrt() throws Exception {
         String aboId = nr("sub");
         String kunde = nr("cus");
