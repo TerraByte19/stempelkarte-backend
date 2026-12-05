@@ -203,6 +203,28 @@ class LadenMitteilungTest {
     }
 
     @Test
+    void aboSchluessel_kommtNichtAnDieMitteilungen() throws Exception {
+        // Der API-Schluessel der Abo-Automatik (Rolle ABO) oeffnet nur
+        // "Abo verlaengern" und die Abo-Liste - nicht den Rest des Admin-Bereichs.
+        String body = json("Vom Abo-Skript", "INFO", null, in(Duration.ofDays(1)), null);
+        mockMvc.perform(post(ADMIN).with(user("abo").roles("ABO"))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mockMvc.perform(get(ADMIN).with(user("abo").roles("ABO"))).andExpect(status().isForbidden());
+        mockMvc.perform(delete(ADMIN + "/LM-x").with(user("abo").roles("ABO"))).andExpect(status().isForbidden());
+        assertThat(mitteilungen.count()).isZero();
+    }
+
+    @Test
+    void kaputteZeitangabe_400() throws Exception {
+        for (String bis : new String[]{"\"morgen\"", "\"2026-12-10T22:00\"", "\"2026-13-40T99:00:00Z\"", "12"}) {
+            mockMvc.perform(admin(post(ADMIN)).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"text\":\"Text\",\"art\":\"INFO\",\"bis\":" + bis + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(mitteilungen.count()).isZero();
+    }
+
+    @Test
     void lesenNurMitLadenLogin() throws Exception {
         mockMvc.perform(get(LADEN)).andExpect(status().isForbidden());
         mockMvc.perform(get(LADEN).with(user("g").roles("STAFF"))).andExpect(status().isForbidden());
