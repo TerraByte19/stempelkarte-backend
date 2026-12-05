@@ -178,13 +178,23 @@ class KundenExportTest {
     }
 
     @Test
-    void kundeOhneMail_platzhalterAdresseStehtNichtDrin() throws Exception {
+    void kundeOhneMail_wederPlatzhalterAdresseNochPlatzhalterName() throws Exception {
         Shop shop = laden("Ohne Mail");
         Card card = cards.save(Card.create(shop, "Kaffee", "x", 10, "Kaffee"));
-        Customer c = customers.save(Customer.createOhneMail());
+        // Die ersten Kunden ohne Anmeldung wurden noch als "Kunde 12345"
+        // gespeichert - Customer.getName() blendet das aus, der Export auch.
+        Customer c = Customer.createOhneMail();
+        ReflectionTestUtils.setField(c, "name", "Kunde 12345");
+        c = customers.save(c);
         customerCards.save(CustomerCard.create(c, card));
 
-        assertThat(csv(shop, null)).doesNotContain(Customer.OHNE_MAIL_ENDUNG);
+        String csv = csv(shop, null);
+        assertThat(csv).doesNotContain(Customer.OHNE_MAIL_ENDUNG).doesNotContain("Kunde 12345");
+        List<String> z = Arrays.asList(zeilen(csv)[1].split(";", -1));
+        assertThat(z.get(0)).isEqualTo("1");
+        assertThat(z.get(1)).isEmpty();   // Name
+        assertThat(z.get(2)).isEmpty();   // E-Mail
+        assertThat(z.get(3)).isEmpty();   // E-Mail bestaetigt
     }
 
     @Test
@@ -258,12 +268,18 @@ class KundenExportTest {
         scan(kette, card, bert, null, t.plus(Duration.ofDays(1)));
         scan(kette, card, bert, sued.getId(), t.plus(Duration.ofDays(3)));
         // Cleo: nie gescannt.
+        // Dora: erster Scan gleichzeitig am Hauptstandort und in Sued -
+        // immer der Hauptstandort, nicht je nach Datenbank mal so, mal so.
+        CustomerCard dora = kunde(card, "Dora Gleich", mail("dora"));
+        scan(kette, card, dora, sued.getId(), t);
+        scan(kette, card, dora, null, t);
 
         String csv = csv(kette, null);
         assertThat(zeilen(csv)[0]).endsWith(";Sprache;Filiale (erster Besuch)");
         assertThat(zeileMit(csv, "Anna Nord", ";")).hasSize(SPALTEN + 1).last().isEqualTo("Filiale Nord");
         assertThat(zeileMit(csv, "Bert Haupt", ";")).last().isEqualTo("Hauptstandort");
         assertThat(zeileMit(csv, "Cleo Nie", ";")).last().isEqualTo("");
+        assertThat(zeileMit(csv, "Dora Gleich", ";")).last().isEqualTo("Hauptstandort");
 
         assertThat(zeileMit(csv(kette, "en"), "Bert Haupt", ",")).last().isEqualTo("Main location");
     }

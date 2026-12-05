@@ -125,13 +125,15 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     // Ketten-Statistik (ScanLogRepository.neueKundenJeFiliale). Der erste
     // Zeitpunkt steht extra dabei, weil ortId null zweierlei heisst: nie
     // gescannt oder am Hauptstandort. Index idx_scanlog_kunde traegt beide
-    // Unterabfragen.
+    // Unterabfragen. Mehrere Scans mit demselben ersten Zeitpunkt: min ueber
+    // coalesce(ortId, '') - der Hauptstandort ('') gewinnt, sonst die
+    // kleinste Ort-ID, also immer dasselbe Ergebnis.
     @org.springframework.data.jpa.repository.QueryHints(@jakarta.persistence.QueryHint(
             name = org.hibernate.jpa.HibernateHints.HINT_FETCH_SIZE, value = "500"))
     @Query("select new com.example.stemplekarte.repository.KundenExportZeile(" + EXPORT_FELDER + ", "
             + "(select min(e.scannedAt) from ScanLog e "
             + "   where e.shopId = :shopId and e.customerId = c.id and e.cardId = cd.id), "
-            + "(select max(s.ortId) from ScanLog s "
+            + "(select min(coalesce(s.ortId, '')) from ScanLog s "
             + "   where s.shopId = :shopId and s.customerId = c.id and s.cardId = cd.id "
             + "   and s.scannedAt = (select min(e2.scannedAt) from ScanLog e2 "
             + "       where e2.shopId = :shopId and e2.customerId = c.id and e2.cardId = cd.id)))"

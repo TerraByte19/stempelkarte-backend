@@ -5,7 +5,11 @@ import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.CustomerCardRepository;
 import com.example.stemplekarte.repository.KundenExportZeile;
 import com.example.stemplekarte.repository.ShopOrtRepository;
+import org.apache.catalina.connector.ClientAbortException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import java.io.OutputStream;
 import java.time.Instant;
@@ -28,6 +32,7 @@ import static org.mockito.Mockito.when;
  * Bytes in der Antwort angekommen sind. Und der Stream wird geschlossen
  * (sonst bliebe der Datenbank-Cursor offen).
  */
+@ExtendWith(OutputCaptureExtension.class)
 class KundenExportStreamTest {
 
     private static KundenExportZeile zeile(int i) {
@@ -60,5 +65,55 @@ class KundenExportStreamTest {
         assertThat(n).isEqualTo(anzahl);
         assertThat(mittendrin.get()).as("Bytes in der Antwort bei Zeile 100.000").isGreaterThan(1_000_000);
         assertThat(geschlossen).isTrue();
+    }
+
+    /**
+     * Download mittendrin abgebrochen (Tab zu): die Antwort ist schon als
+     * CSV unterwegs. Weiterwerfen hiesse, dass der GlobalExceptionHandler
+     * JSON hinterherschreiben will. Also: aufhoeren, Stream schliessen, eine
+     * WARN-Zeile ohne Stacktrace, keine Erfolgsmeldung.
+     */
+    @Test
+    void abgebrochenerDownload_wirdNichtWeitergeworfen(CapturedOutput log) throws Exception {
+        AtomicLong geschrieben = new AtomicLong();
+        OutputStream bricht = new OutputStream() {
+            @Override public void write(int b) throws java.io.IOException { write(new byte[]{(byte) b}, 0, 1); }
+            @Override public void write(byte[] b, int off, int len) throws java.io.IOException {
+                if (geschrieben.addAndGet(len) > 100_000) throw new ClientAbortException("Verbindung zu");
+            }
+        };
+        AtomicBoolean geschlossen = new AtomicBoolean();
+        Stream<KundenExportZeile> quelle = IntStream.range(0, 50_000).mapToObj(KundenExportStreamTest::zeile)
+                .onClose(() -> geschlossen.set(true));
+        CustomerCardRepository repo = mock(CustomerCardRepository.class);
+        Shop shop = mock(Shop.class);
+        when(shop.getId()).thenReturn("SHOP-ABBRUCH");
+        when(repo.streamExport("SHOP-ABBRUCH")).thenReturn(quelle);
+
+        int n = new KundenExportService(repo, mock(ShopOrtRepository.class)).schreibe(shop, "de", bricht);
+
+        assertThat(n).isBetween(1, 49_999);
+        assertThat(geschlossen).isTrue();
+        assertThat(log.getOut())
+                .contains("WARN")
+                .contains("[EXPORT] Laden SHOP-ABBRUCH: Export nach " + n + " Zeilen abgebrochen (ClientAbortException: Verbindung zu)")
+                .doesNotContain("hat Kundendaten exportiert")
+                .doesNotContain("	at com.example");
+    }
+
+    @Test
+    void schlichteIOException_beimAbschliessendenFlush() throws Exception {
+        // Kleine Datei: alles liegt noch im Puffer, der Fehler kommt erst beim flush().
+        OutputStream kaputt = new OutputStream() {
+            @Override public void write(int b) throws java.io.IOException { throw new java.io.IOException("Broken pipe"); }
+            @Override public void write(byte[] b, int off, int len) throws java.io.IOException { write(0); }
+        };
+        CustomerCardRepository repo = mock(CustomerCardRepository.class);
+        Shop shop = mock(Shop.class);
+        when(shop.getId()).thenReturn("SHOP-PIPE");
+        when(repo.streamExport("SHOP-PIPE")).thenReturn(Stream.of(zeile(1), zeile(2)));
+
+        int n = new KundenExportService(repo, mock(ShopOrtRepository.class)).schreibe(shop, "de", kaputt);
+        assertThat(n).isEqualTo(2);
     }
 }

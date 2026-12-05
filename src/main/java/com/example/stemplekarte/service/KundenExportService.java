@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 /**
@@ -98,24 +99,32 @@ public class KundenExportService {
      * zurueck. out wird geflusht, aber nicht geschlossen.
      */
     @Transactional(readOnly = true)
-    public int schreibe(Shop shop, String lang, OutputStream out) throws IOException {
+    public int schreibe(Shop shop, String lang, OutputStream out) {
         String l = Texts.norm(lang);
         boolean kette = shop.getTarif() == Tarif.KETTE;
         Map<String, String> ortLabels = kette ? ortLabels(shop) : null;
         Writer w = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8), 16 * 1024);
-        int n;
+        AtomicInteger n = new AtomicInteger();
         try (Stream<KundenExportZeile> zeilen = kette
                 ? karten.streamExportKette(shop.getId())
                 : karten.streamExport(shop.getId())) {
-            n = schreibe(zeilen.iterator(), l, ortLabels, w);
-        } catch (UncheckedIOException e) {
-            throw e.getCause();
+            schreibe(zeilen.iterator(), l, ortLabels, w, n);
+            w.flush();
+        } catch (IOException | UncheckedIOException e) {
+            // Download abgebrochen (Tab zu, Netz weg: ClientAbortException ist
+            // eine IOException). Hier enden, NICHT weiterwerfen: die Antwort
+            // ist schon als CSV unterwegs, der GlobalExceptionHandler wuerde
+            // versuchen, JSON hinterherzuschreiben. Kein Stacktrace - das ist
+            // kein Fehler im Server.
+            Throwable grund = e instanceof UncheckedIOException u ? u.getCause() : e;
+            log.warn("[EXPORT] Laden {}: Export nach {} Zeilen abgebrochen ({}: {})",
+                    shop.getId(), n.get(), grund.getClass().getSimpleName(), grund.getMessage());
+            return n.get();
         }
-        w.flush();
         // DSGVO-Nachweis, wer wann exportiert hat. Nur Laden-ID und Anzahl,
         // keine Kundendaten im Log.
-        log.info("[EXPORT] Laden {} hat Kundendaten exportiert ({} Zeilen, Sprache {})", shop.getId(), n, l);
-        return n;
+        log.info("[EXPORT] Laden {} hat Kundendaten exportiert ({} Zeilen, Sprache {})", shop.getId(), n.get(), l);
+        return n.get();
     }
 
     private Map<String, String> ortLabels(Shop shop) {
@@ -130,19 +139,17 @@ public class KundenExportService {
      * BOM, Kopfzeile, Datenzeilen. ortLabels null = keine Filial-Spalte.
      * Statisch und ohne Datenbank, damit das Format fuer sich pruefbar ist.
      */
-    static int schreibe(Iterator<KundenExportZeile> zeilen, String l, Map<String, String> ortLabels, Writer w)
-            throws IOException {
+    static void schreibe(Iterator<KundenExportZeile> zeilen, String l, Map<String, String> ortLabels, Writer w,
+                         AtomicInteger gezaehlt) throws IOException {
         Format f = Format.fuer(l);
         w.write(BOM);
         List<String> kopf = new ArrayList<>(List.of(KOPF.get(l)));
         if (ortLabels != null) kopf.add(FILIALE.get(l)[0]);
         zeile(w, kopf, f);
-        int nr = 0;
         while (zeilen.hasNext()) {
-            nr++;
-            zeile(w, werte(nr, zeilen.next(), l, f, ortLabels), f);
+            zeile(w, werte(gezaehlt.get() + 1, zeilen.next(), l, f, ortLabels), f);
+            gezaehlt.incrementAndGet();
         }
-        return nr;
     }
 
     private static List<String> werte(int nr, KundenExportZeile z, String l, Format f, Map<String, String> ortLabels) {
@@ -152,7 +159,9 @@ public class KundenExportService {
         boolean ohneMail = z.email() != null && z.email().endsWith(Customer.OHNE_MAIL_ENDUNG);
         List<String> w = new ArrayList<>(20);
         w.add(String.valueOf(nr));
-        w.add(frei(z.name()));
+        // Wie Customer.getName(): ohne Anmeldung kein Name - auch nicht die
+        // alten Platzhalter "Kunde 12345".
+        w.add(ohneMail ? "" : frei(z.name()));
         w.add(ohneMail ? "" : frei(z.email()));
         w.add(ohneMail ? "" : janein(z.emailBestaetigt(), l));
         w.add(frei(z.telefon()));
@@ -171,9 +180,10 @@ public class KundenExportService {
         w.add(z.werbung() ? zeit(z.werbungAm()) : "");
         w.add(frei(z.sprache()));
         if (ortLabels != null) {
-            // Nie gescannt: keine Filiale. Erster Scan ohne Ort: Hauptstandort.
+            // Nie gescannt: keine Filiale. Erster Scan ohne Ort ("", siehe
+            // streamExportKette): Hauptstandort.
             String filiale = z.ersterBesuch() == null ? ""
-                    : z.ortId() == null ? FILIALE.get(l)[1]
+                    : z.ortId() == null || z.ortId().isEmpty() ? FILIALE.get(l)[1]
                     : ortLabels.getOrDefault(z.ortId(), "");
             w.add(frei(filiale));
         }

@@ -7,7 +7,7 @@ import java.time.LocalDate;
 
 /**
  * Eine Zeile des CSV-Exports als reine Projektion (CustomerCardRepository
- * findExportZeilen*). Bewusst keine Entities: die blieben bis zum Ende der
+ * streamExport und streamExportKette). Bewusst keine Entities: die blieben bis zum Ende der
  * Transaktion im Persistenzkontext haengen, und bei 50.000 Kundenkarten
  * waere der Heap auf Render (rund 128 MB) schnell voll. Projektionen werden
  * nicht verwaltet und koennen nach dem Schreiben sofort weg.
@@ -17,7 +17,7 @@ import java.time.LocalDate;
  * die der Laden weitergibt.
  *
  * @param ersterBesuch erster Scan dieser Kundenkarte, nur bei Ketten gefuellt
- * @param ortId        Filiale dieses ersten Scans (null = Hauptstandort), nur bei Ketten
+ * @param ortId        Filiale dieses ersten Scans ("" = Hauptstandort), nur bei Ketten
  */
 public record KundenExportZeile(String name, String email, boolean emailBestaetigt, String telefon,
                                 LocalDate geburtstag, String karte, CardType art, boolean karteAktiv,
