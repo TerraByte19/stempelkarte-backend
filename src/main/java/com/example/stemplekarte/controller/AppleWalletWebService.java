@@ -6,6 +6,7 @@ import com.example.stemplekarte.repository.AppleDeviceRepository;
 import com.example.stemplekarte.service.CustomerService;
 import com.example.stemplekarte.wallet.ApnsPushService;
 import com.example.stemplekarte.wallet.ApplePassService;
+import com.example.stemplekarte.wallet.WalletHostZaehler;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,17 +36,20 @@ public class AppleWalletWebService {
     private final ApnsPushService apnsPush;
 
     private final com.example.stemplekarte.wallet.WalletDiagnose diagnose;
+    private final WalletHostZaehler hosts;
 
     public AppleWalletWebService(AppleDeviceRepository deviceRepo,
                                  CustomerService customerService,
                                  ApplePassService applePass,
                                  ApnsPushService apnsPush,
-                                 com.example.stemplekarte.wallet.WalletDiagnose diagnose) {
+                                 com.example.stemplekarte.wallet.WalletDiagnose diagnose,
+                                 WalletHostZaehler hosts) {
         this.deviceRepo = deviceRepo;
         this.customerService = customerService;
         this.applePass = applePass;
         this.apnsPush = apnsPush;
         this.diagnose = diagnose;
+        this.hosts = hosts;
     }
 
     @PostMapping("/devices/{deviceId}/registrations/{passType}/{serial}")
@@ -55,8 +59,11 @@ public class AppleWalletWebService {
                                          @PathVariable String serial,
                                          @RequestBody Map<String, String> body,
                                          HttpServletRequest request) {
-        log.info("[WALLET] REGISTER-VERSUCH serial={} device={} passType={}",
-                serial, kurz(deviceId), passType);
+        // Host: unter welcher Adresse meldet sich das iPhone an? Zeigt beim
+        // Domain-Umzug, ob die neue webServiceURL angekommen ist.
+        String host = hosts.zaehle(WalletHostZaehler.Art.REGISTER, request);
+        log.info("[WALLET] REGISTER-VERSUCH serial={} device={} passType={} host={}",
+                serial, kurz(deviceId), passType, host);
 
         if (!isAuthenticated(request, serial)) {
             // Passiert, wenn der Pass auf dem iPhone einen anderen authToken
@@ -106,8 +113,10 @@ public class AppleWalletWebService {
     public ResponseEntity<Map<String, Object>> serialsForDevice(
             @PathVariable String deviceId,
             @PathVariable String passType,
-            @RequestParam(value = "passesUpdatedSince", required = false) String since) {
+            @RequestParam(value = "passesUpdatedSince", required = false) String since,
+            HttpServletRequest request) {
 
+        if (request != null) hosts.zaehle(WalletHostZaehler.Art.POLL, request);
         List<AppleDeviceRegistration> regs = deviceRepo.findByDeviceLibraryIdentifier(deviceId);
         log.info("[WALLET] POLL-START device={} since={} registrierteKarten={}",
                 kurz(deviceId), since, regs.size());
@@ -178,9 +187,10 @@ public class AppleWalletWebService {
         String nachPush = diagnose.seitLetztemPush(serial)
                 .map(d -> d.toSeconds() + "s")
                 .orElse("keinPushBekannt");
-        log.info("[WALLET] PASS-ABRUF-START serial={} nachLetztemPush={} pushesHeute={} ifModifiedSince={}",
+        String host = hosts.zaehle(WalletHostZaehler.Art.PASS, request);
+        log.info("[WALLET] PASS-ABRUF-START serial={} nachLetztemPush={} pushesHeute={} ifModifiedSince={} host={}",
                 serial, nachPush, diagnose.pushesHeute(serial),
-                request.getHeader("If-Modified-Since"));
+                request.getHeader("If-Modified-Since"), host);
 
         if (!isAuthenticated(request, serial)) {
             log.warn("[WALLET] PASS-ABRUF-ABGELEHNT serial={} grund=AUTH_TOKEN_PASST_NICHT", serial);
