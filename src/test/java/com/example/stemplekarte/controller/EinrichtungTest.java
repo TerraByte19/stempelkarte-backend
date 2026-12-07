@@ -52,6 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:selbstanmeldung;DB_CLOSE_DELAY=-1",
         "stempelkarte.selbst-anmeldung.aktiv=true",
         "stempelkarte.gratis-monat-schluessel=test-geheimnis",
+        "stempelkarte.selbst-anmeldung.mails-pro-tag=1000",
         "FRONTEND_URL=https://app.test"})
 @AutoConfigureMockMvc
 class EinrichtungTest {

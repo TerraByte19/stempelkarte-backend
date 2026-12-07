@@ -8,10 +8,15 @@ import com.example.stemplekarte.repository.ShopRepository;
 import com.example.stemplekarte.security.JwtService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -21,9 +26,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.concurrent.Executor;
 
 /**
  * Selbst-Anmeldung eines Ladens auf der Website (Baustein 2, Spec
@@ -43,14 +50,16 @@ import java.util.Locale;
  *
  * <p>Schutz gegen Fake-Anmeldungen ist allein die Bestaetigungs-Mail
  * (Inhaber-Entscheidung): ohne Klick kein Laden. Dazu Drosseln je IP und je
- * E-Mail und ein eigenes Tageskontingent fuer diese Mails - sonst koennte
- * ein Bot mit erfundenen Adressen das Brevo-Kontingent leeren, und die
- * Bestaetigungs-Mails echter Kunden der Laeden blieben liegen.
+ * E-Mail, ein Tagesdeckel je IP und ein eigenes Tageskontingent fuer diese
+ * Mails - sonst koennte ein Bot mit erfundenen Adressen das Brevo-Kontingent
+ * leeren, und die Bestaetigungs-Mails echter Kunden der Laeden blieben liegen.
  *
  * <p>Das Formular antwortet immer gleich, ob die E-Mail schon einen Laden
  * hat oder nicht. Der Inhaber eines bestehenden Ladens bekommt stattdessen
- * eine Mail "Du hast schon ein Konto" - so verraet die Website niemandem,
- * wer Kunde ist.
+ * eine Mail "Du hast schon ein Konto" (hoechstens eine am Tag) - so verraet
+ * die Website niemandem, wer Kunde ist. Damit auch die Antwortzeit nichts
+ * verraet, gehen alle Mails erst nach dem Commit auf einem anderen Thread
+ * raus: kein Weg wartet auf den Mailserver.
  *
  * <p>Alles hinter SELBST_ANMELDUNG_AKTIV (Standard aus): dann antworten die
  * Endpunkte 404, auch der Link aus einer alten Mail.
@@ -67,14 +76,19 @@ public class SelbstAnmeldungService {
     public static final int PASSWORT_MIN = 8;
     public static final int PASSWORT_MAX_BYTES = 72;
     public static final int EMAIL_MAX = 254;
-    /** Hoechstens so viele Bestaetigungs-Mails je offener Anmeldung. */
+    /** Hoechstens so viele Bestaetigungs-Mails je offener Anmeldung (je Link-Frist). */
     public static final int MAX_MAILS = 5;
+    /** Hinweis-Mail "Du hast schon ein Konto" hoechstens einmal in diesem Abstand. */
+    public static final Duration HINWEIS_ABSTAND = Duration.ofHours(24);
+    /** Anfragen (Anmelden + erneut) je IP und Tag. */
+    public static final int JE_IP_UND_TAG = 10;
     /** So lange nach Ablauf des Links bleibt die Zeile, dann loescht aufraeumen() sie. */
     public static final Duration AUFBEWAHRUNG = Duration.ofDays(5);
     /** Neue Laeden starten mit so vielen Scanner-Zugaengen, wie beim Admin ueblich. */
     static final int MAX_TOKENS = 3;
 
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
+    private static final DateTimeFormatter UHRZEIT = DateTimeFormatter.ofPattern("dd.MM. 'um' HH:mm 'Uhr'");
     private static final SecureRandom ZUFALL = new SecureRandom();
 
     /** Fehler mit HTTP-Status und Kennung fuer das Frontend (fehler). */
@@ -100,22 +114,33 @@ public class SelbstAnmeldungService {
     private final ShopService shopService;
     private final JwtService jwtService;
     private final EmailService mail;
+    private final Executor versand;
     private final boolean aktiv;
     private final String frontendUrl;
     private final int mailsProTag;
+
+    // Optional: Tests bauen den Dienst ohne.
+    @Autowired(required = false)
+    private BetreiberHinweisService betreiber;
 
     private final Drossel anmeldenJeIp = new Drossel(5, Duration.ofHours(1));
     private final Drossel anmeldenJeMail = new Drossel(3, Duration.ofHours(1));
     private final Drossel erneutJeIp = new Drossel(10, Duration.ofHours(1));
     private final Drossel erneutJeMail = new Drossel(3, Duration.ofHours(1));
+    // Ueber den Tag, Anmelden und erneut zusammen: mit den Stunden-Drosseln
+    // allein kam eine IP auf 15 Mails je Stunde und haette das Tageskontingent
+    // (50) in wenigen Stunden allein verbraucht.
+    private final Drossel jeIpUndTag = new Drossel(JE_IP_UND_TAG, Duration.ofDays(1));
     // Den Link errat niemand (256 Bit). Die Drossel haelt nur Dauerfeuer ab.
     private final Drossel bestaetigenJeIp = new Drossel(30, Duration.ofMinutes(10));
 
     private LocalDate kontingentTag;
     private int kontingentVerbraucht;
+    private boolean kontingentGemeldet;
 
     public SelbstAnmeldungService(SelbstAnmeldungRepository anmeldungen, ShopRepository shops,
                                   ShopService shopService, JwtService jwtService, EmailService mail,
+                                  @Qualifier("applicationTaskExecutor") Executor versand,
                                   @Value("${stempelkarte.selbst-anmeldung.aktiv:false}") boolean aktiv,
                                   @Value("${FRONTEND_URL:https://stempelkarte-frontend.vercel.app}") String frontendUrl,
                                   @Value("${stempelkarte.selbst-anmeldung.mails-pro-tag:50}") int mailsProTag) {
@@ -124,6 +149,7 @@ public class SelbstAnmeldungService {
         this.shopService = shopService;
         this.jwtService = jwtService;
         this.mail = mail;
+        this.versand = versand;
         this.aktiv = aktiv;
         String erste = frontendUrl.split(",")[0].trim();
         this.frontendUrl = erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste;
@@ -136,7 +162,8 @@ public class SelbstAnmeldungService {
 
     /**
      * Formular abgeschickt. Wirft AnmeldeFehler (404 aus, 400 Eingabe,
-     * 429 zu oft, 503 Mail ging nicht raus). Kein Fehler = Mail ist raus.
+     * 429 zu oft, 503 Tageskontingent leer). Kein Fehler = die Mail ist nach
+     * dem Commit unterwegs.
      */
     @Transactional
     public void anmelden(String name, String email, String lang, String ip, Instant jetzt) {
@@ -145,13 +172,21 @@ public class SelbstAnmeldungService {
         String e = email(email);
         String sprache = Texts.norm(lang);
         drossel(anmeldenJeIp, ip, jetzt);
+        drossel(jeIpUndTag, ip, jetzt);
         drossel(anmeldenJeMail, ShopService.normierteEmail(e), jetzt);
+        // Vor dem Nachschauen: ein leeres Kontingent sieht fuer jede E-Mail gleich aus.
+        kontingentFrei();
 
         if (shops.existsByEmail(e)) {
-            // Kein neuer Laden, nichts geaendert. Nur ein Hinweis an den Inhaber.
-            kontingent();
-            schicke(e, sprache, EmailService.AnmeldeMail.SCHON_KONTO, frontendUrl + "/login");
-            log.info("[ANMELDUNG] E-Mail hat schon einen Laden, Hinweis-Mail verschickt");
+            // Kein neuer Laden, nichts geaendert. Nur ein Hinweis an den Inhaber,
+            // und den hoechstens einmal am Tag - der Zaehler steht am Laden.
+            if (shops.anmeldeHinweisVermerken(e, jetzt, jetzt.minus(HINWEIS_ABSTAND)) > 0) {
+                kontingent();
+                nachCommit(e, sprache, EmailService.AnmeldeMail.SCHON_KONTO, frontendUrl + "/login");
+                log.info("[ANMELDUNG] E-Mail hat schon einen Laden, Hinweis-Mail vorgemerkt");
+            } else {
+                log.info("[ANMELDUNG] E-Mail hat schon einen Laden, Hinweis-Mail ging heute schon raus");
+            }
             return;
         }
 
@@ -163,7 +198,10 @@ public class SelbstAnmeldungService {
             a = null;
         }
         if (a != null && a.getMails() >= MAX_MAILS) {
-            throw new AnmeldeFehler(429, "ZU_OFT", Drossel.TEXT);
+            if (!a.istAbgelaufen(jetzt)) throw mailDeckel(a);
+            // Letzter Link abgelaufen: neue Runde. Sonst sperrte ein Fremder die
+            // Adresse mit fuenf Anmeldungen fuer Tage.
+            a.mailsZuruecksetzen();
         }
         kontingent();
         String token = neuerToken();
@@ -175,7 +213,7 @@ public class SelbstAnmeldungService {
         }
         a.mailGesendet(jetzt);
         anmeldungen.save(a);
-        schicke(e, sprache, EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token));
+        nachCommit(e, sprache, EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token));
         log.info("[ANMELDUNG] Offene Anmeldung {} (Mail {})", a.getId(), a.getMails());
     }
 
@@ -188,19 +226,24 @@ public class SelbstAnmeldungService {
         pruefeAktiv();
         String e = email(email);
         drossel(erneutJeIp, ip, jetzt);
+        drossel(jeIpUndTag, ip, jetzt);
         drossel(erneutJeMail, ShopService.normierteEmail(e), jetzt);
         // Vor dem Nachschauen: ein leeres Kontingent sieht fuer jede E-Mail gleich aus.
         kontingentFrei();
         SelbstAnmeldung a = anmeldungen.findByEmail(e).orElse(null);
-        if (a == null || a.istBestaetigt() || a.getMails() >= MAX_MAILS || shops.existsByEmail(e)) {
+        if (a == null || a.istBestaetigt() || shops.existsByEmail(e)) {
             return;
+        }
+        if (a.getMails() >= MAX_MAILS) {
+            if (!a.istAbgelaufen(jetzt)) return;
+            a.mailsZuruecksetzen();
         }
         kontingent();
         String token = neuerToken();
         a.neuerLink(tokenHash(token), jetzt);
         a.mailGesendet(jetzt);
         anmeldungen.save(a);
-        schicke(e, a.getLanguage(), EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token));
+        nachCommit(e, a.getLanguage(), EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token));
         log.info("[ANMELDUNG] Link erneut verschickt {} (Mail {})", a.getId(), a.getMails());
     }
 
@@ -213,7 +256,7 @@ public class SelbstAnmeldungService {
     public LinkStand link(String token, String ip, Instant jetzt) {
         pruefeAktiv();
         drossel(bestaetigenJeIp, ip, jetzt);
-        SelbstAnmeldung a = offen(token, jetzt);
+        SelbstAnmeldung a = offen(token, jetzt, false);
         return new LinkStand(a.getEmail(), a.getName());
     }
 
@@ -226,7 +269,9 @@ public class SelbstAnmeldungService {
     public Bestaetigt bestaetigen(String token, String passwort, String ip, Instant jetzt) {
         pruefeAktiv();
         drossel(bestaetigenJeIp, ip, jetzt);
-        SelbstAnmeldung a = offen(token, jetzt);
+        // Mit Zeilensperre: zwei Tabs laufen nacheinander, der zweite sieht
+        // danach "schon bestaetigt".
+        SelbstAnmeldung a = offen(token, jetzt, true);
         pruefePasswort(passwort);
         ShopService.Anlage anlage;
         try {
@@ -239,6 +284,14 @@ public class SelbstAnmeldungService {
         shop.setLanguage(Texts.norm(a.getLanguage()));
         shop.setSelbstAngemeldetAm(jetzt);
         shops.save(shop);
+        try {
+            // Jetzt schreiben, nicht erst beim Commit: legt der Admin den Laden
+            // im selben Moment an, kommt die doppelte E-Mail hier als 409 an
+            // und nicht als 500 nach dem Ende der Methode.
+            shops.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw kontoGibtEs();
+        }
         a.bestaetigt(shop.getId(), jetzt);
         anmeldungen.save(a);
         log.info("[ANMELDUNG] Laden {} selbst angemeldet, Gratis-Monat={}", shop.getId(), anlage.gratisMonat());
@@ -267,11 +320,13 @@ public class SelbstAnmeldungService {
     // ── intern ──────────────────────────────────────────────────────────
 
     /** Anmeldung zum Link, die noch bestaetigt werden kann - sonst AnmeldeFehler. */
-    private SelbstAnmeldung offen(String token, Instant jetzt) {
+    private SelbstAnmeldung offen(String token, Instant jetzt, boolean sperren) {
         if (token == null || token.isBlank() || token.length() > 100) {
             throw ungueltig();
         }
-        SelbstAnmeldung a = anmeldungen.findByTokenHash(tokenHash(token.strip())).orElseThrow(this::ungueltig);
+        String hash = tokenHash(token.strip());
+        SelbstAnmeldung a = (sperren ? anmeldungen.sperreNachTokenHash(hash) : anmeldungen.findByTokenHash(hash))
+                .orElseThrow(this::ungueltig);
         if (a.istBestaetigt()) {
             throw new AnmeldeFehler(409, "SCHON_BESTAETIGT",
                     "Deine E-Mail ist schon bestätigt. Melde dich einfach an.");
@@ -299,6 +354,18 @@ public class SelbstAnmeldungService {
     private AnmeldeFehler kontoGibtEs() {
         return new AnmeldeFehler(409, "KONTO_GIBT_ES",
                 "Für diese E-Mail gibt es schon ein Konto. Melde dich einfach an.");
+    }
+
+    /**
+     * Deckel der offenen Anmeldung erreicht. Ehrlich sagen, was los ist und
+     * ab wann es wieder geht - "in ein paar Minuten" stimmte hier nicht.
+     */
+    private static AnmeldeFehler mailDeckel(SelbstAnmeldung a) {
+        String ab = UHRZEIT.format(a.getGueltigBis().atZone(BERLIN));
+        return new AnmeldeFehler(429, "MAIL_DECKEL",
+                "Für diese E-Mail haben wir schon " + MAX_MAILS + " Links verschickt. Nimm bitte den Link "
+                        + "aus der neuesten Mail. Ab " + ab + " kannst du dich hier neu anmelden. Kommt keine "
+                        + "Mail an? Schreib uns an " + AnmeldeMailTexte.HILFE_MAIL + ".");
     }
 
     static String name(String name) {
@@ -338,29 +405,81 @@ public class SelbstAnmeldungService {
     }
 
     /** Ist heute noch eine Anmelde-Mail frei? Sonst 503 (zaehlt nicht). */
-    private synchronized void kontingentFrei() {
-        LocalDate heute = LocalDate.now(BERLIN);
-        if (!heute.equals(kontingentTag)) {
-            kontingentTag = heute;
-            kontingentVerbraucht = 0;
+    private void kontingentFrei() {
+        boolean melden;
+        synchronized (this) {
+            LocalDate heute = LocalDate.now(BERLIN);
+            if (!heute.equals(kontingentTag)) {
+                kontingentTag = heute;
+                kontingentVerbraucht = 0;
+                kontingentGemeldet = false;
+            }
+            if (kontingentVerbraucht < mailsProTag) return;
+            melden = !kontingentGemeldet;
+            kontingentGemeldet = true;
         }
-        if (kontingentVerbraucht >= mailsProTag) {
-            log.warn("[ANMELDUNG] Tageskontingent fuer Anmelde-Mails erschoepft ({})", mailsProTag);
-            throw mailGehtNicht();
-        }
+        log.warn("[ANMELDUNG] Tageskontingent fuer Anmelde-Mails erschoepft ({})", mailsProTag);
+        if (melden) betreiberMelden();
+        throw mailGehtNicht();
     }
 
     /** Eine Anmelde-Mail vom Tageskontingent nehmen, sonst 503. */
-    private synchronized void kontingent() {
-        kontingentFrei();
-        kontingentVerbraucht++;
+    private void kontingent() {
+        synchronized (this) {
+            kontingentFrei();
+            kontingentVerbraucht++;
+        }
     }
 
-    private void schicke(String an, String lang, EmailService.AnmeldeMail art, String link) {
+    /**
+     * Einmal am Tag Bescheid geben, wenn das Kontingent leer ist: dann kommt
+     * bis Mitternacht kein neuer Laden mehr durch, und das soll nicht erst
+     * auffallen, wenn sich jemand beschwert.
+     */
+    private void betreiberMelden() {
+        BetreiberHinweisService b = betreiber;
+        if (b == null) return;
+        try {
+            versand.execute(() -> b.melden("ANMELDUNG_KONTINGENT", null, null,
+                    "Selbst-Anmeldung: Tageskontingent erschöpft",
+                    "Heute sind schon " + mailsProTag + " Anmelde-Mails rausgegangen. Bis Mitternacht "
+                            + "bekommt das Formular 503. Viele Anmeldungen ohne Bestätigung sprechen für einen Bot."));
+        } catch (RuntimeException e) {
+            log.warn("[ANMELDUNG] Betreiber-Hinweis nicht abgesetzt: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Mail erst nach dem Commit und auf einem anderen Thread verschicken.
+     * Vorher ging sie mitten in der Transaktion raus: verlor die Anfrage danach
+     * (zwei gleichzeitige Anmeldungen, Rollback), hatte der Inhaber einen Link,
+     * den es nie gab. Und die Antwortzeit verriet, ob eine Mail rausging.
+     * Klappt der Versand nicht, hilft "Link erneut schicken".
+     */
+    private void nachCommit(String an, String lang, EmailService.AnmeldeMail art, String link) {
         int stunden = (int) SelbstAnmeldung.GUELTIG.toHours();
-        if (!mail.sendAnmeldeMail(an, lang, art, link, stunden)) {
-            // Rollt die offene Anmeldung zurueck: ohne Mail kaeme nie jemand an den Link.
-            throw mailGehtNicht();
+        Runnable senden = () -> {
+            try {
+                if (!mail.sendAnmeldeMail(an, lang, art, link, stunden)) {
+                    log.warn("[ANMELDUNG] Mail {} ging nicht raus (Limit oder Mail aus)", art);
+                }
+            } catch (RuntimeException e) {
+                log.warn("[ANMELDUNG] Mail {} fehlgeschlagen: {}", art, e.getMessage());
+            }
+        };
+        Runnable starten = () -> {
+            try {
+                versand.execute(senden);
+            } catch (RuntimeException e) {
+                log.warn("[ANMELDUNG] Mail {} nicht eingereiht: {}", art, e.getMessage());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { starten.run(); }
+            });
+        } else {
+            starten.run();
         }
     }
 

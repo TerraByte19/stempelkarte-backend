@@ -66,4 +66,16 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
     int loeschMailVermerken(@org.springframework.data.repository.query.Param("id") String id,
                             @org.springframework.data.repository.query.Param("ende") java.time.Instant ende,
                             @org.springframework.data.repository.query.Param("am") java.time.Instant am);
+
+    // Selbst-Anmeldung mit einer E-Mail, die schon einen Laden hat: die
+    // Hinweis-Mail hoechstens einmal je Abstand. Gezielt und in einem Schritt:
+    // 1 = vermerkt, Mail darf raus; 0 = kam schon. Zwei gleichzeitige Anfragen
+    // bekommen so nicht beide eine 1.
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Shop s set s.anmeldeHinweisAm = :jetzt where s.email = :email "
+            + "and (s.anmeldeHinweisAm is null or s.anmeldeHinweisAm < :grenze)")
+    int anmeldeHinweisVermerken(@org.springframework.data.repository.query.Param("email") String email,
+                                @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt,
+                                @org.springframework.data.repository.query.Param("grenze") java.time.Instant grenze);
 }

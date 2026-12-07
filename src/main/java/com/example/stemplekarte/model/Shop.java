@@ -392,6 +392,13 @@ public class Shop {
     @Column(name = "einrichtung_fertig_am")
     private Instant einrichtungFertigAm;
 
+    // Letzte Hinweis-Mail "Du hast schon ein Konto" der Selbst-Anmeldung.
+    // Hoechstens eine je Tag (SelbstAnmeldungService): sonst liesse sich die
+    // Adresse eines Ladens ueber das offene Formular mit Mails zuschuetten.
+    // In der Datenbank statt im Speicher, damit ein Neustart nicht zuruecksetzt.
+    @Column(name = "anmelde_hinweis_am")
+    private Instant anmeldeHinweisAm;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -1168,6 +1175,7 @@ public class Shop {
 
     public Instant getEinrichtungFertigAm() { return einrichtungFertigAm; }
     public void setEinrichtungFertigAm(Instant am) { this.einrichtungFertigAm = am; }
+    public Instant getAnmeldeHinweisAm() { return anmeldeHinweisAm; }
 
     /** Assistent zeigen: nur selbst angemeldet und noch nicht fertig. */
     public boolean isAssistentOffen() {

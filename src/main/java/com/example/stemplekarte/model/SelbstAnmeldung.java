@@ -97,6 +97,15 @@ public class SelbstAnmeldung {
         this.gueltigBis = jetzt.plus(GUELTIG);
     }
 
+    /**
+     * Deckel neu, sobald der letzte Link abgelaufen ist. Sonst sperrte ein
+     * Fremder mit fuenf Anmeldungen die Adresse, bis aufraeumen() die Zeile
+     * nach Tagen loescht - und der echte Inhaber kaeme so lange nicht hinein.
+     */
+    public void mailsZuruecksetzen() {
+        this.mails = 0;
+    }
+
     public void mailGesendet(Instant jetzt) {
         this.mails++;
         this.letzteMailAm = jetzt;

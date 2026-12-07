@@ -1,5 +1,6 @@
 package com.example.stemplekarte.controller;
 
+import com.example.stemplekarte.security.ClientIp;
 import com.example.stemplekarte.service.SelbstAnmeldungService;
 import com.example.stemplekarte.service.SelbstAnmeldungService.AnmeldeFehler;
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,6 +22,10 @@ import java.util.Map;
 /**
  * Selbst-Anmeldung eines Ladens auf der Website (SelbstAnmeldungService).
  * Ohne Login: /api/public/** ist in der SecurityConfig freigegeben.
+ *
+ * <p>IP fuer die Drosseln ueber ClientIp: CF-Connecting-IP, sonst die LETZTE
+ * Adresse aus X-Forwarded-For. Die erste setzt der Aufrufer selbst - damit
+ * lief vorher jede IP-Drossel ins Leere.
  *
  * <p>Schalter SELBST_ANMELDUNG_AKTIV aus: GET sagt aktiv=false, alles
  * andere 404. Die Website fragt GET und zeigt den Weg zur Anmeldung nur bei
@@ -67,14 +72,14 @@ public class SelbstAnmeldungController {
             log.info("[ANMELDUNG] verworfen (Honigtopf)");
             return Map.of("ok", true);
         }
-        service.anmelden(req.name(), req.email(), req.language(), clientIp(http), Instant.now());
+        service.anmelden(req.name(), req.email(), req.language(), ClientIp.von(http), Instant.now());
         return Map.of("ok", true);
     }
 
     @Operation(summary = "Bestaetigungs-Link nochmal schicken")
     @PostMapping("/erneut")
     public Map<String, Object> erneut(@RequestBody ErneutRequest req, HttpServletRequest http) {
-        service.erneut(req.email(), clientIp(http), Instant.now());
+        service.erneut(req.email(), ClientIp.von(http), Instant.now());
         return Map.of("ok", true);
     }
 
@@ -82,7 +87,7 @@ public class SelbstAnmeldungController {
             description = "POST statt GET: der Link soll nicht in Zugriffs-Logs stehen.")
     @PostMapping("/link")
     public Map<String, Object> link(@RequestBody LinkRequest req, HttpServletRequest http) {
-        SelbstAnmeldungService.LinkStand l = service.link(req.token(), clientIp(http), Instant.now());
+        SelbstAnmeldungService.LinkStand l = service.link(req.token(), ClientIp.von(http), Instant.now());
         return Map.of("email", l.email(), "name", l.name());
     }
 
@@ -91,7 +96,7 @@ public class SelbstAnmeldungController {
     @PostMapping("/bestaetigen")
     public Map<String, Object> bestaetigen(@RequestBody BestaetigenRequest req, HttpServletRequest http) {
         SelbstAnmeldungService.Bestaetigt b = service.bestaetigen(req.token(), req.password(),
-                clientIp(http), Instant.now());
+                ClientIp.von(http), Instant.now());
         return Map.of("token", b.token(), "shopId", b.shopId(), "name", b.name(),
                 "rolle", "SHOP", "gratisMonat", b.gratisMonat());
     }
@@ -99,15 +104,5 @@ public class SelbstAnmeldungController {
     @ExceptionHandler(AnmeldeFehler.class)
     public ResponseEntity<Map<String, Object>> fehler(AnmeldeFehler e) {
         return ResponseEntity.status(e.status()).body(Map.of("error", e.getMessage(), "fehler", e.code()));
-    }
-
-    /** Erste Adresse aus X-Forwarded-For (Render), sonst die Verbindung. Wie AuthController. */
-    private static String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
-        }
-        return request.getRemoteAddr();
     }
 }

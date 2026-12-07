@@ -33,8 +33,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -56,13 +58,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   <li>Gratis-Monat nur einmal je E-Mail, auch mit "+zusatz" - derselbe Weg
  *       wie beim Admin (ShopService.anlegenMitHash).</li>
  *   <li>Nie eine Kette: Tarif bleibt der Standard.</li>
- *   <li>Ging die Mail nicht raus (Tageslimit), bleibt nichts liegen und das
- *       Formular sagt es ehrlich (503).</li>
+ *   <li>Mails gehen erst nach dem Commit raus. Ist das Tageskontingent
+ *       leer, sagt das Formular es ehrlich (503, SelbstAnmeldungKontingentTest).</li>
  * </ul>
  */
 @SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:selbstanmeldung;DB_CLOSE_DELAY=-1",
         "stempelkarte.selbst-anmeldung.aktiv=true",
         "stempelkarte.gratis-monat-schluessel=test-geheimnis",
+        "stempelkarte.selbst-anmeldung.mails-pro-tag=1000",
         "FRONTEND_URL=https://app.test"})
 @AutoConfigureMockMvc
 class SelbstAnmeldungTest {
@@ -81,6 +84,24 @@ class SelbstAnmeldungTest {
     private final ObjectMapper json = new ObjectMapper();
     // Jede Anfrage von einer eigenen IP: sonst greift die Drossel testuebergreifend.
     private static final AtomicInteger IP = new AtomicInteger(1);
+
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("applicationTaskExecutor")
+    private org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor versand;
+
+    /** Mails laufen auf einem anderen Thread: keine darf beim Mock des naechsten Tests landen. */
+    @org.junit.jupiter.api.AfterEach
+    void versandFertig() throws InterruptedException {
+        warteAufVersand(versand);
+    }
+
+    static void warteAufVersand(org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor v)
+            throws InterruptedException {
+        long bis = System.currentTimeMillis() + 5000;
+        while ((v.getActiveCount() > 0 || !v.getThreadPoolExecutor().getQueue().isEmpty())
+                && System.currentTimeMillis() < bis) {
+            Thread.sleep(20);
+        }
+    }
 
     @BeforeEach
     void mailGehtRaus() {
@@ -106,7 +127,8 @@ class SelbstAnmeldungTest {
     /** Link aus der letzten Bestaetigungs-Mail an diese Adresse. */
     private String token(String email) {
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
-        verify(mail, org.mockito.Mockito.atLeastOnce()).sendAnmeldeMail(eq(email), anyString(),
+        // Die Mail geht erst nach dem Commit auf einem anderen Thread raus.
+        verify(mail, timeout(5000).atLeastOnce()).sendAnmeldeMail(eq(email), anyString(),
                 eq(EmailService.AnmeldeMail.BESTAETIGEN), link.capture(), anyInt());
         String l = link.getValue();
         assertThat(l).startsWith("https://app.test/anmeldung/bestaetigen?token=");
@@ -140,7 +162,7 @@ class SelbstAnmeldungTest {
         anmelden("Café Sonne", e, "tr", neueIp()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.ok").value(true));
         assertThat(shops.existsByEmail(e)).isFalse();
-        verify(mail).sendAnmeldeMail(eq(e), eq("tr"),
+        verify(mail, timeout(5000)).sendAnmeldeMail(eq(e), eq("tr"),
                 eq(EmailService.AnmeldeMail.BESTAETIGEN), anyString(), eq(48));
 
         Instant vorher = Instant.now();
@@ -206,7 +228,7 @@ class SelbstAnmeldungTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
         assertThat(alt).isEqualTo(neu);
-        verify(mail).sendAnmeldeMail(eq(e), eq("en"), eq(EmailService.AnmeldeMail.SCHON_KONTO),
+        verify(mail, timeout(5000)).sendAnmeldeMail(eq(e), eq("en"), eq(EmailService.AnmeldeMail.SCHON_KONTO),
                 eq("https://app.test/login"), anyInt());
         assertThat(anmeldungen.findByEmail(e)).isEmpty();
         // Name und Passwort des bestehenden Ladens unveraendert.
@@ -256,7 +278,7 @@ class SelbstAnmeldungTest {
         mvc.perform(post("/api/public/anmeldung/erneut").header("X-Forwarded-For", neueIp())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + email() + "\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(true));
-        verify(mail, never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
+        verify(mail, after(300).never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
     }
 
     @Test
@@ -312,13 +334,26 @@ class SelbstAnmeldungTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fehler").value("UNGUELTIG"));
     }
 
+    /**
+     * Die Mail geht erst nach dem Commit raus (Review 07.12.). Scheitert sie
+     * dann, bleibt die offene Anmeldung stehen und "Link erneut schicken"
+     * hilft - vorher sagte das Formular 503, aber nur, weil es auf den
+     * Mailserver wartete (und die Wartezeit verriet bekannte Adressen).
+     */
     @Test
-    void mailGingNichtRaus_503UndNichtsBleibtLiegen() throws Exception {
+    void mailGingNichtRaus_anmeldungBleibtUndErneutHilft() throws Exception {
         when(mail.sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt())).thenReturn(false);
         String e = email();
-        anmelden("Ohne Mail", e, "de", neueIp()).andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.fehler").value("MAIL"));
-        assertThat(anmeldungen.findByEmail(e)).isEmpty();
+        anmelden("Ohne Mail", e, "de", neueIp()).andExpect(status().isOk());
+        verify(mail, timeout(5000)).sendAnmeldeMail(eq(e), anyString(), any(), anyString(), anyInt());
+        assertThat(anmeldungen.findByEmail(e)).isPresent();
+
+        when(mail.sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt())).thenReturn(true);
+        clearInvocations(mail);
+        mvc.perform(post("/api/public/anmeldung/erneut").header("X-Forwarded-For", neueIp())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + e + "\"}"))
+                .andExpect(status().isOk());
+        bestaetigen(token(e)).andExpect(status().isOk());
     }
 
     @Test
@@ -328,7 +363,7 @@ class SelbstAnmeldungTest {
         anmelden("Laden", "keine-mail", "de", neueIp()).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fehler").value("EMAIL"));
         anmelden("Laden", "a@b", "de", neueIp()).andExpect(status().isBadRequest());
-        verify(mail, never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
+        verify(mail, after(300).never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
     }
 
     @Test
@@ -371,7 +406,7 @@ class SelbstAnmeldungTest {
                         .content("{\"name\":\"Bot\",\"email\":\"" + email() + "\",\"password\":\"geheim123\","
                                 + "\"website\":\"http://spam.test\"}"))
                 .andExpect(status().isOk());
-        verify(mail, never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
+        verify(mail, after(300).never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
     }
 
     @Test
