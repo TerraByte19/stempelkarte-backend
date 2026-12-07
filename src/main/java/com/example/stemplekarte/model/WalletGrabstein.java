@@ -51,6 +51,8 @@ public class WalletGrabstein {
     @Column(name = "karten_name", length = 255)
     private String kartenName;
 
+    // Stand fuer die Poll-Liste. Nach dem Commit der Loeschung noch einmal
+    // auf "jetzt" gesetzt (WalletEntwertung#loeschzeitNachCommit).
     @Column(name = "geloescht_am", nullable = false)
     private Instant geloeschtAm;
 

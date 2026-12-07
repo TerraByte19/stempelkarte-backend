@@ -50,6 +50,7 @@ class WalletEntwertungTest {
     @Autowired private CustomerCardRepository customerCards;
     @Autowired private AppleDeviceRepository appleDevices;
     @Autowired private WalletGrabsteinRepository grabsteine;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager tx;
 
     @Test
     void ladenLoeschen_grabsteinNurMitIphone_registrierungBleibt() {
@@ -159,6 +160,39 @@ class WalletEntwertungTest {
         assertThat(appleDevices.findBySerialNumber(cc.getId())).isEmpty();
         assertThat(grabsteine.findById("CC-LADEN-31")).isPresent();
         assertThat(appleDevices.findBySerialNumber("CC-LADEN-31")).hasSize(1);
+    }
+
+    /**
+     * Loeschzeit nach dem Commit (Review 07.12.): vorher galt die Zeit mitten
+     * in der Loeschung. Bekam ein iPhone vor dem Commit einen Stand danach
+     * (andere Karte geaendert), meldete die Poll-Liste den Grabstein nie.
+     * Hier dauert die Loeschung kuenstlich - die Loeschzeit muss danach liegen.
+     */
+    @Test
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    void loeschzeit_liegtNachDemCommit() {
+        var tt = new org.springframework.transaction.support.TransactionTemplate(tx);
+        String suffix = java.util.UUID.randomUUID().toString().substring(0, 8);
+        CustomerCard cc = tt.execute(s -> {
+            Shop shop = shops.save(Shop.create("commit-" + suffix + "@laden.test", "hash", "Laden", 3));
+            Card karte = cards.save(Card.create(shop, "Karte", "x", 10, "Kaffee"));
+            Customer k = customers.save(Customer.create("C", "c-" + suffix + "@kunde.test"));
+            CustomerCard c = customerCards.save(CustomerCard.create(k, karte));
+            appleDevices.save(AppleDeviceRegistration.of("geraet-" + suffix, c.getId(), "push-" + suffix));
+            return c;
+        });
+        Instant[] mittendrin = new Instant[1];
+        tt.executeWithoutResult(s -> {
+            entwertung.vorLoeschen(List.of(customerCards.findById(cc.getId()).orElseThrow()));
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            mittendrin[0] = Instant.now();
+        });
+        assertThat(grabsteine.findById(cc.getId()).orElseThrow().getGeloeschtAm()).isAfterOrEqualTo(mittendrin[0]);
     }
 
     @Test

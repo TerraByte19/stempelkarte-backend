@@ -168,7 +168,8 @@ public class WalletEntwertung {
         }
         log.info("[WALLET] ENTWERTUNG-VORGEMERKT kundenkarten={} grabsteine={} dsgvo={}",
                 alle.size(), geschrieben.size(), dsgvo);
-        nachCommit(new ArrayList<>(geschrieben), alle);
+        List<String> grabsteinSerials = new ArrayList<>(geschrieben);
+        nachCommit(grabsteinSerials, alle, grabsteinSerials);
         return geschrieben;
     }
 
@@ -184,7 +185,7 @@ public class WalletEntwertung {
         List<String> apple = new ArrayList<>(mitGeraet(alle));
         log.info("[WALLET] ENTWERTUNG-KARTE card={} kundenkarten={} mitIphone={} angehoben={}",
                 card.getId(), alle.size(), apple.size(), angehoben);
-        nachCommit(apple, alle);
+        nachCommit(apple, alle, List.of());
     }
 
     public Optional<WalletGrabstein> grabstein(String serial) {
@@ -230,14 +231,47 @@ public class WalletEntwertung {
      * Nachfragen noch die alte Karte (oder keinen Grabstein), und bei einem
      * Rollback waere die Karte ungueltig markiert, obwohl es sie noch gibt.
      */
-    private void nachCommit(List<String> apple, List<String> googleIds) {
+    private void nachCommit(List<String> apple, List<String> googleIds, List<String> grabsteinSerials) {
         Runnable auftrag = () -> versende(apple, googleIds);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() { executor.execute(auftrag); }
+                @Override public void afterCommit() {
+                    loeschzeitNachCommit(grabsteinSerials);
+                    executor.execute(auftrag);
+                }
             });
         } else {
             executor.execute(auftrag);
+        }
+    }
+
+    /**
+     * Loeschzeit der Grabsteine auf "jetzt, nach dem Commit" setzen.
+     *
+     * <p>Warum: geloeschtAm wurde mitten in der Loeschung gesetzt, sichtbar
+     * wird der Grabstein aber erst mit dem Commit (bei einem grossen Laden
+     * Sekunden spaeter). Fragte das iPhone dazwischen und bekam wegen einer
+     * anderen Karte einen Stand NACH dieser Loeschzeit zurueck, meldete die
+     * Poll-Liste den Grabstein danach nie (geloeschtAm > passesUpdatedSince
+     * war schon vorbei) - der Pass blieb gueltig aussehend liegen. Mit der
+     * Zeit nach dem Commit liegt die Loeschzeit hinter jedem Stand, den ein
+     * iPhone vor dem Commit bekommen haben kann.
+     *
+     * <p>Eigene Transaktion (REQUIRES_NEW am Repository): die alte ist schon
+     * committet. Klappt es nicht, bleibt die alte Loeschzeit - wie vorher.
+     */
+    void loeschzeitNachCommit(List<String> serials) {
+        if (serials.isEmpty()) return;
+        try {
+            Instant jetzt = Instant.now();
+            int gesetzt = 0;
+            for (int i = 0; i < serials.size(); i += ABFRAGE_PAKET) {
+                gesetzt += grabsteine.loeschzeitSetzen(
+                        serials.subList(i, Math.min(i + ABFRAGE_PAKET, serials.size())), jetzt);
+            }
+            log.info("[WALLET] GRABSTEIN-LOESCHZEIT nachCommit={} gesetzt={}", serials.size(), gesetzt);
+        } catch (RuntimeException e) {
+            log.warn("[WALLET] GRABSTEIN-LOESCHZEIT nicht gesetzt: {}", e.getMessage());
         }
     }
 
