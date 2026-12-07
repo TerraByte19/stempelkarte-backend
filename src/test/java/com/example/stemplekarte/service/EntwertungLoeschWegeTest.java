@@ -50,15 +50,17 @@ class EntwertungLoeschWegeTest {
         CustomerCard ohne = CustomerCard.create(k, card);
         when(customers.findById(k.getId())).thenReturn(Optional.of(k));
         when(customerCards.findByCustomer(k)).thenReturn(List.of(mitIphone, ohne));
-        when(entwertung.vorLoeschen(any())).thenReturn(Set.of(mitIphone.getId()));
+        when(entwertung.vorLoeschenDsgvo(any())).thenReturn(Set.of(mitIphone.getId()));
 
         dienst.deleteCustomerData(k.getId());
 
         var reihenfolge = inOrder(entwertung, customerCards);
-        reihenfolge.verify(entwertung).vorLoeschen(List.of(mitIphone, ohne));
+        // DSGVO-Weg: kuerzere Frist (30 statt 90 Tage), nicht der Weg fuer Laeden.
+        reihenfolge.verify(entwertung).vorLoeschenDsgvo(List.of(mitIphone, ohne));
         reihenfolge.verify(customerCards).deleteAll(List.of(mitIphone, ohne));
         verify(devices, never()).deleteBySerialNumber(mitIphone.getId());
         verify(devices).deleteBySerialNumber(ohne.getId());
+        verify(entwertung, never()).vorLoeschen(any());
     }
 
     @Test

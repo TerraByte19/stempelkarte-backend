@@ -268,11 +268,15 @@ public class CustomerService {
     private com.example.stemplekarte.repository.KorrekturLogRepository korrekturLogRepo;
 
     /**
-     * DSGVO: Recht auf Loeschung. Entfernt den Kunden vollstaendig aus dem System —
-     * seine CustomerCards und die zugehoerigen Apple-Geraeteregistrierungen
-     * (Push-Tokens). Hinweis: In der Google Wallet kann eine bereits gespeicherte
-     * Karte separat per API auf EXPIRED gesetzt werden; das hier entfernt die
-     * personenbezogenen Daten aus DEINEM System.
+     * DSGVO: Recht auf Loeschung. Entfernt den Kunden und seine CustomerCards
+     * sofort. Ausnahme, damit der Pass auf dem iPhone ungueltig wird
+     * (WalletEntwertung): fuer Karten mit registriertem iPhone bleiben ein
+     * Grabstein OHNE Personendaten (Seriennummer, Token-Hash, Sprache, Laden-
+     * und Kartenname) und die Geraete-Registrierung (Geraete-Kennung,
+     * Push-Token) fuer hoechstens stempelkarte.wallet.grabstein-tage-dsgvo
+     * Tage (Standard 30), dann loescht sie das naechtliche Aufraeumen.
+     * Registrierungen von Karten ohne Grabstein gehen sofort. Google-Objekte
+     * werden nach dem Commit auf EXPIRED gesetzt.
      */
     @Transactional
     public void deleteCustomerData(String customerId) {
@@ -283,7 +287,8 @@ public class CustomerService {
         // Wallet-Paesse als ungueltig markieren: Grabstein ohne Personendaten,
         // die Registrierungen der Karten mit iPhone bleiben bis zum Ablauf der
         // Frist stehen, sonst kaeme der letzte Stand nie an (WalletEntwertung).
-        java.util.Set<String> behalten = entwertung != null ? entwertung.vorLoeschen(cards) : java.util.Set.of();
+        // Bei der DSGVO-Loeschung kuerzere Frist (30 statt 90 Tage).
+        java.util.Set<String> behalten = entwertung != null ? entwertung.vorLoeschenDsgvo(cards) : java.util.Set.of();
         for (CustomerCard cc : cards) {
             // serialNumber der Apple-Registrierung == CustomerCard-ID
             if (!behalten.contains(cc.getId())) appleDeviceRepo.deleteBySerialNumber(cc.getId());

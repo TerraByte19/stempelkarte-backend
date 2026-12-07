@@ -61,10 +61,14 @@ import java.util.concurrent.Executors;
  * eigener Thread) und bei Google das Objekt auf EXPIRED. Beides
  * bestmoeglich: was nicht klappt, holt das iPhone beim naechsten Abruf.
  *
- * <p>Aufraeumen: nach {@code stempelkarte.wallet.grabstein-tage} (Standard
- * 90) loescht {@link #aufraeumen} Grabstein und Registrierungen. Bis dahin
- * hat praktisch jedes iPhone nachgefragt; danach bleibt ein Pass, der den
- * Stand noch nicht geholt hat, eben auf dem alten Stand.
+ * <p>Aufraeumen: {@link #aufraeumen} loescht Grabstein und Registrierungen
+ * nach {@code stempelkarte.wallet.grabstein-tage} (Standard 90) bei einem
+ * geloeschten Laden und nach {@code stempelkarte.wallet.grabstein-tage-dsgvo}
+ * (Standard 30) bei einer DSGVO-Loeschung ({@link #vorLoeschenDsgvo}) -
+ * Inhaber-Entscheidung: die Registrierung traegt den Push-Token des Geraets
+ * eines Menschen, der die Loeschung verlangt hat. Bis dahin hat praktisch
+ * jedes iPhone nachgefragt; danach bleibt ein Pass, der den Stand noch nicht
+ * geholt hat, eben auf dem alten Stand.
  */
 @Service
 public class WalletEntwertung {
@@ -81,6 +85,7 @@ public class WalletEntwertung {
     private final AppleDeviceRepository geraete;
     private final CustomerCardRepository kundenkarten;
     private final int tage;
+    private final int tageDsgvo;
 
     // Optional: Tests ohne Wallet bauen den Dienst ohne Push.
     @Autowired(required = false)
@@ -96,13 +101,21 @@ public class WalletEntwertung {
     private long pauseMs = PAUSE_STANDARD_MS;
 
     public WalletEntwertung(WalletGrabsteinRepository grabsteine, AppleDeviceRepository geraete,
+                            CustomerCardRepository kundenkarten, int tage) {
+        this(grabsteine, geraete, kundenkarten, tage, 30);
+    }
+
+    @Autowired
+    public WalletEntwertung(WalletGrabsteinRepository grabsteine, AppleDeviceRepository geraete,
                             CustomerCardRepository kundenkarten,
-                            @Value("${stempelkarte.wallet.grabstein-tage:90}") int tage) {
+                            @Value("${stempelkarte.wallet.grabstein-tage:90}") int tage,
+                            @Value("${stempelkarte.wallet.grabstein-tage-dsgvo:30}") int tageDsgvo) {
         this.grabsteine = grabsteine;
         this.geraete = geraete;
         this.kundenkarten = kundenkarten;
         // 0 oder weniger hiesse "sofort wegraeumen" - dann kaeme kein iPhone mehr an.
         this.tage = tage > 0 ? tage : 90;
+        this.tageDsgvo = tageDsgvo > 0 ? tageDsgvo : 30;
     }
 
     // Fuer Tests.
@@ -111,6 +124,7 @@ public class WalletEntwertung {
     void apns(ApnsPushService a) { this.apns = a; }
     void google(GoogleWalletService g) { this.google = g; }
     int tage() { return tage; }
+    int tageDsgvo() { return tageDsgvo; }
 
     /**
      * Im Loeschvorgang aufrufen, BEVOR die Kundenkarten geloescht werden
@@ -121,6 +135,19 @@ public class WalletEntwertung {
      */
     @Transactional
     public Set<String> vorLoeschen(Collection<CustomerCard> karten) {
+        return vorLoeschen(karten, false);
+    }
+
+    /**
+     * Wie {@link #vorLoeschen}, aber fuer die DSGVO-Loeschung eines Kunden:
+     * Grabstein und Registrierungen bleiben nur grabstein-tage-dsgvo (30).
+     */
+    @Transactional
+    public Set<String> vorLoeschenDsgvo(Collection<CustomerCard> karten) {
+        return vorLoeschen(karten, true);
+    }
+
+    private Set<String> vorLoeschen(Collection<CustomerCard> karten, boolean dsgvo) {
         if (karten == null || karten.isEmpty()) return Set.of();
         List<String> alle = new ArrayList<>();
         for (CustomerCard cc : karten) alle.add(cc.getId());
@@ -136,10 +163,11 @@ public class WalletEntwertung {
                     Texts.sprache(cc.getCustomer(), shop),
                     shop != null ? shop.getName() : null,
                     card != null ? card.getName() : null,
-                    jetzt));
+                    jetzt, dsgvo));
             geschrieben.add(cc.getId());
         }
-        log.info("[WALLET] ENTWERTUNG-VORGEMERKT kundenkarten={} grabsteine={}", alle.size(), geschrieben.size());
+        log.info("[WALLET] ENTWERTUNG-VORGEMERKT kundenkarten={} grabsteine={} dsgvo={}",
+                alle.size(), geschrieben.size(), dsgvo);
         nachCommit(new ArrayList<>(geschrieben), alle);
         return geschrieben;
     }
@@ -179,10 +207,12 @@ public class WalletEntwertung {
     @Transactional
     public int aufraeumen(Instant jetzt) {
         Instant grenze = jetzt.minus(Duration.ofDays(tage));
-        int regs = grabsteine.loescheRegistrierungenAelterAls(grenze);
-        int weg = grabsteine.loescheAelterAls(grenze);
+        Instant grenzeDsgvo = jetzt.minus(Duration.ofDays(tageDsgvo));
+        int regs = grabsteine.loescheRegistrierungenAelterAls(grenze, grenzeDsgvo);
+        int weg = grabsteine.loescheAelterAls(grenze, grenzeDsgvo);
         if (weg > 0 || regs > 0) {
-            log.info("[WALLET] GRABSTEIN-AUFRAEUMEN grabsteine={} registrierungen={} nachTagen={}", weg, regs, tage);
+            log.info("[WALLET] GRABSTEIN-AUFRAEUMEN grabsteine={} registrierungen={} nachTagen={} dsgvoNachTagen={}",
+                    weg, regs, tage, tageDsgvo);
         }
         return weg;
     }

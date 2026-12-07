@@ -24,7 +24,11 @@ public class GdprController {
         this.customerService = customerService;
     }
 
-    @Operation(summary = "Kunden + alle Karten + Apple-Registrierungen loeschen (Recht auf Loeschung)")
+    @Operation(summary = "Kunden + alle Karten loeschen (Recht auf Loeschung)",
+            description = "Kunde und Kundenkarten sofort. Fuer Karten mit registriertem iPhone bleiben "
+                    + "ein Grabstein ohne Personendaten und die Apple-Geraete-Registrierung hoechstens "
+                    + "stempelkarte.wallet.grabstein-tage-dsgvo Tage (Standard 30), damit der Pass "
+                    + "ungueltig wird; alle anderen Registrierungen sofort.")
     @DeleteMapping("/customers/{customerId}")
     public ResponseEntity<Map<String, String>> deleteCustomer(@PathVariable String customerId) {
         customerService.deleteCustomerData(customerId);

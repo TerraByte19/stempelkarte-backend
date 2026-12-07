@@ -13,12 +13,16 @@ public interface WalletGrabsteinRepository extends JpaRepository<WalletGrabstein
     // Aufraeumen (WalletEntwertung#aufraeumen): erst die Geraete-Registrierungen
     // der abgelaufenen Grabsteine, dann die Grabsteine selbst - in dieser
     // Reihenfolge, sonst findet die erste Abfrage die Seriennummern nicht mehr.
-    @Modifying
-    @Query("delete from AppleDeviceRegistration r where r.serialNumber in "
-            + "(select g.serialNumber from WalletGrabstein g where g.geloeschtAm < :grenze)")
-    int loescheRegistrierungenAelterAls(@Param("grenze") Instant grenze);
+    // Zwei Fristen: grenze fuer geloeschte Laeden, grenzeDsgvo fuer DSGVO-Loeschungen.
+    String ABGELAUFEN = "((g.dsgvo = false and g.geloeschtAm < :grenze) "
+            + "or (g.dsgvo = true and g.geloeschtAm < :grenzeDsgvo))";
 
     @Modifying
-    @Query("delete from WalletGrabstein g where g.geloeschtAm < :grenze")
-    int loescheAelterAls(@Param("grenze") Instant grenze);
+    @Query("delete from AppleDeviceRegistration r where r.serialNumber in "
+            + "(select g.serialNumber from WalletGrabstein g where " + ABGELAUFEN + ")")
+    int loescheRegistrierungenAelterAls(@Param("grenze") Instant grenze, @Param("grenzeDsgvo") Instant grenzeDsgvo);
+
+    @Modifying
+    @Query("delete from WalletGrabstein g where " + ABGELAUFEN)
+    int loescheAelterAls(@Param("grenze") Instant grenze, @Param("grenzeDsgvo") Instant grenzeDsgvo);
 }

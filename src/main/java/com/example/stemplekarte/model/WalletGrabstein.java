@@ -25,8 +25,11 @@ import java.util.HexFormat;
  * authTokens (der Token selbst steht nicht hier; das iPhone schickt ihn bei
  * jedem Aufruf mit), die Sprache des Kunden fuer den Hinweistext, Laden- und
  * Kartenname, damit der Kunde erkennt, welche Karte gemeint ist. Nach der
- * Frist (WalletEntwertung, Standard 90 Tage) loescht das Aufraeumen den
- * Grabstein und die zugehoerigen Geraete-Registrierungen.
+ * Frist loescht das Aufraeumen (WalletEntwertung) den Grabstein und die
+ * zugehoerigen Geraete-Registrierungen: 90 Tage nach dem Loeschen eines
+ * Ladens, 30 Tage nach einer DSGVO-Loeschung des Kunden (dsgvo=true,
+ * Inhaber-Entscheidung - die Registrierung mit Push-Token haengt an einer
+ * Person, die ausdruecklich die Loeschung verlangt hat).
  */
 @Entity
 @Table(name = "wallet_grabsteine")
@@ -51,11 +54,22 @@ public class WalletGrabstein {
     @Column(name = "geloescht_am", nullable = false)
     private Instant geloeschtAm;
 
+    // Aus einer DSGVO-Loeschung: kuerzere Frist (stempelkarte.wallet.grabstein-tage-dsgvo).
+    @Column(name = "dsgvo", nullable = false, columnDefinition = "boolean default false")
+    private boolean dsgvo;
+
     protected WalletGrabstein() {}
 
     public static WalletGrabstein create(String serial, String authToken, String sprache,
                                          String ladenName, String kartenName, Instant geloeschtAm) {
+        return create(serial, authToken, sprache, ladenName, kartenName, geloeschtAm, false);
+    }
+
+    public static WalletGrabstein create(String serial, String authToken, String sprache,
+                                         String ladenName, String kartenName, Instant geloeschtAm,
+                                         boolean dsgvo) {
         WalletGrabstein g = new WalletGrabstein();
+        g.dsgvo = dsgvo;
         g.serialNumber = serial;
         g.authTokenHash = hash(authToken);
         g.sprache = sprache;
@@ -93,4 +107,5 @@ public class WalletGrabstein {
     public String getLadenName() { return ladenName; }
     public String getKartenName() { return kartenName; }
     public Instant getGeloeschtAm() { return geloeschtAm; }
+    public boolean isDsgvo() { return dsgvo; }
 }

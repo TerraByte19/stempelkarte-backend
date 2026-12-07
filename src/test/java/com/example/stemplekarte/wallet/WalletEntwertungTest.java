@@ -33,6 +33,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * Vorher loeschte LadenLoeschung die Registrierungen sofort mit der Karte:
  * kein iPhone erfuhr je davon, der Pass blieb gueltig aussehend liegen.
+ *
+ * DSGVO-Loeschung (Inhaber-Entscheidung 07.12.): Grabstein und Registrierung
+ * nur 30 statt 90 Tage.
  */
 @DataJpaTest
 @Import({LadenLoeschung.class, WalletEntwertung.class})
@@ -124,6 +127,38 @@ class WalletEntwertungTest {
         assertThat(appleDevices.findBySerialNumber("CC-NEU")).hasSize(1);
         // Registrierungen lebender Karten fasst das Aufraeumen nicht an.
         assertThat(appleDevices.findBySerialNumber("CC-LEBT")).hasSize(1);
+    }
+
+    @Test
+    void dsgvoGrabstein_nach30TagenWeg_ladenGrabsteinBleibt90() {
+        assertThat(entwertung.tageDsgvo()).isEqualTo(30);
+        Shop shop = shops.save(Shop.create("dsgvo@laden.test", "hash", "Laden", 3));
+        Card karte = cards.save(Card.create(shop, "Karte", "x", 10, "Kaffee"));
+        Customer k = customers.save(Customer.create("D", "d@kunde.test"));
+        CustomerCard cc = customerCards.save(CustomerCard.create(k, karte));
+        appleDevices.save(AppleDeviceRegistration.of("geraet-d", cc.getId(), "push-d"));
+        em.flush();
+        entwertung.vorLoeschenDsgvo(List.of(cc));
+        em.flush();
+        em.clear();
+        assertThat(grabsteine.findById(cc.getId()).orElseThrow().isDsgvo()).isTrue();
+
+        Instant jetzt = Instant.now();
+        grabsteine.save(WalletGrabstein.create("CC-LADEN-31", "token-laden-1234567890", "de", "L", "K",
+                jetzt.minus(Duration.ofDays(31))));
+        appleDevices.save(AppleDeviceRegistration.of("geraet-l", "CC-LADEN-31", "push-l"));
+        em.flush();
+
+        // 31 Tage spaeter: der DSGVO-Grabstein samt Registrierung ist weg, der
+        // eines geloeschten Ladens (gleich alt) bleibt bis 90 Tage.
+        int weg = entwertung.aufraeumen(jetzt.plus(Duration.ofDays(31)));
+        em.flush();
+        em.clear();
+        assertThat(weg).isEqualTo(1);
+        assertThat(grabsteine.findById(cc.getId())).isEmpty();
+        assertThat(appleDevices.findBySerialNumber(cc.getId())).isEmpty();
+        assertThat(grabsteine.findById("CC-LADEN-31")).isPresent();
+        assertThat(appleDevices.findBySerialNumber("CC-LADEN-31")).hasSize(1);
     }
 
     @Test
