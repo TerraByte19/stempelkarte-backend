@@ -5,6 +5,7 @@ import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.ShopRepository;
 import com.example.stemplekarte.security.JwtService;
+import com.example.stemplekarte.service.EinrichtungService;
 import com.example.stemplekarte.service.EmailService;
 import com.example.stemplekarte.service.Geocoder;
 import com.example.stemplekarte.service.StandortPflicht;
@@ -46,6 +47,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   <li>Branche wechseln legt keine zweite Karte an, sondern wendet die
  *       Vorlage auf dieselbe Karte an.</li>
  *   <li>Abschliessen geht nur mit Adresse (Pflichtschritt).</li>
+ *   <li>Aendern nur, solange der Assistent offen ist, sonst 409. Vorher
+ *       konnte jeder Laden jederzeit eine Vorlage ueber seine laufende Karte
+ *       legen (Review 07.12.).</li>
+ *   <li>Zwei gleichzeitige PUT /karte legen nicht zwei Karten an.</li>
+ *   <li>Der Support-Zugang darf schauen, aber keine Vorlage anwenden und
+ *       nicht abschliessen (409 wie bei den AGB).</li>
  * </ul>
  */
 // Gleiche Einstellungen wie SelbstAnmeldungTest: derselbe Spring-Kontext wird wiederverwendet.
@@ -61,6 +68,7 @@ class EinrichtungTest {
     @Autowired private ShopRepository shops;
     @Autowired private CardRepository karten;
     @Autowired private JwtService jwt;
+    @Autowired private EinrichtungService service;
     @MockitoBean private EmailService mail;
     @MockitoBean private Geocoder geocoder;
     // Sonst ruft das Aendern einer Karte echt bei Google an (Dienstkonto liegt lokal).
@@ -217,5 +225,70 @@ class EinrichtungTest {
         mvc.perform(als(s, get("/api/shop/me/einrichtung")))
                 .andExpect(jsonPath("$.assistentOffen").value(false))
                 .andExpect(jsonPath("$.selbstAngemeldet").value(true));
+    }
+
+    @Test
+    void nachDemAbschlussOderOhneSelbstAnmeldung409() throws Exception {
+        Shop admin = laden(false);
+        karte(admin, "{\"branche\":\"CAFE\"}").andExpect(status().isConflict());
+        mvc.perform(als(admin, put("/api/shop/me/einrichtung/adresse")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"strasse\":\"Weg 1\",\"plz\":\"10115\",\"ort\":\"Berlin\"}"))
+                .andExpect(status().isConflict());
+        mvc.perform(als(admin, post("/api/shop/me/einrichtung/fertig"))).andExpect(status().isConflict());
+        assertThat(aktiveKarten(admin)).isEmpty();
+
+        Shop s = laden(true);
+        s.setAdresse("Weg 1, 10115 Berlin");
+        s.setEinrichtungFertigAm(Instant.now());
+        shops.save(s);
+        karte(s, "{\"branche\":\"CAFE\"}").andExpect(status().isConflict());
+        assertThat(aktiveKarten(s)).isEmpty();
+        // Doppelklick auf "Fertig": kein Fehler, nichts passiert.
+        mvc.perform(als(s, post("/api/shop/me/einrichtung/fertig"))).andExpect(status().isOk());
+        // Schauen geht weiter.
+        mvc.perform(als(s, get("/api/shop/me/einrichtung"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistentOffen").value(false));
+    }
+
+    @Test
+    void supportZugangDarfSchauenAberNichtAnwendenOderAbschliessen() throws Exception {
+        Shop s = laden(true);
+        s.setAdresse("Weg 1, 10115 Berlin");
+        shops.save(s);
+        String support = "Bearer " + jwt.generateSupportToken(s.getId());
+        mvc.perform(get("/api/shop/me/einrichtung").header("Authorization", support))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/shop/me/einrichtung/karte").header("Authorization", support)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"branche\":\"CAFE\"}"))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/shop/me/einrichtung/fertig").header("Authorization", support))
+                .andExpect(status().isConflict());
+        Shop neu = shops.findById(s.getId()).orElseThrow();
+        assertThat(neu.isAssistentOffen()).isTrue();
+        assertThat(aktiveKarten(s)).isEmpty();
+    }
+
+    @Test
+    void zweiGleichzeitigeKartenAnfragenLegenNurEineKarteAn() throws Exception {
+        Shop s = laden(true);
+        java.util.concurrent.CyclicBarrier start = new java.util.concurrent.CyclicBarrier(2);
+        java.util.List<Throwable> fehler = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        Runnable klick = () -> {
+            try {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                service.karte(s.getId(), new EinrichtungService.KartenWunsch("CAFE", null, null,
+                        null, null, null, null));
+            } catch (Throwable t) {
+                fehler.add(t);
+            }
+        };
+        Thread a = new Thread(klick);
+        Thread b = new Thread(klick);
+        a.start();
+        b.start();
+        a.join(20_000);
+        b.join(20_000);
+        assertThat(fehler).isEmpty();
+        assertThat(aktiveKarten(s)).hasSize(1);
     }
 }

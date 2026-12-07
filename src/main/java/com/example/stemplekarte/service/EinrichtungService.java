@@ -8,8 +8,10 @@ import com.example.stemplekarte.wallet.GoogleWalletService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -33,6 +35,11 @@ import java.util.Optional;
  * <p>Die Adresse ist Pflicht, weil sie auch der Standort fuer die
  * Geo-Pruefung ist: ein neuer Laden darf ohne Standort nicht scannen
  * (StandortPflicht). Wird die Adresse gefunden, ist das gleich erledigt.
+ *
+ * <p>Aendern nur, solange der Assistent offen ist (Shop#isAssistentOffen),
+ * sonst 409. Vorher ging PUT /karte fuer jeden Laden zu jeder Zeit - eine
+ * Branchen-Vorlage haette Name, Stempelzahl und Farben einer laufenden
+ * Karte ueberschrieben, die Kunden schon in der Wallet haben.
  */
 @Service
 public class EinrichtungService {
@@ -98,9 +105,10 @@ public class EinrichtungService {
         }
         String o = feld(ort, 2, 60, "Ort");
         String adresse = s + ", " + p + " " + o;
+        Shop shop = laden(shopId);
+        pruefeOffen(shop);
         suchenJeLaden.pruefe(shopId, jetzt);
 
-        Shop shop = laden(shopId);
         shop.setAdresse(adresse);
         Optional<Geocoder.Punkt> punkt = geocoder.suche(adresse);
         // Nicht gefunden: einen schon gesetzten Standort NICHT loeschen.
@@ -140,7 +148,11 @@ public class EinrichtungService {
             }
         }
 
-        Shop shop = laden(shopId);
+        // Mit Zeilensperre am Laden: zwei gleichzeitige PUT /karte (Doppelklick,
+        // zwei Tabs) sahen sonst beide "noch keine Karte" und legten zwei an.
+        // Der zweite wartet jetzt und findet die Karte des ersten.
+        Shop shop = shops.ladeMitSperre(shopId).orElseThrow(() -> new NoSuchElementException("Shop nicht gefunden"));
+        pruefeOffen(shop);
         Optional<Card> vorhanden = assistentenKarte(shop);
         Card karte;
         if (neueBranche != null) shop.setBranche(neueBranche.name());
@@ -176,10 +188,15 @@ public class EinrichtungService {
 
     // ── Abschluss ───────────────────────────────────────────────────────
 
-    /** Assistent fertig oder uebersprungen. Ohne Adresse nicht: die ist Pflicht. */
+    /**
+     * Assistent fertig oder uebersprungen. Ohne Adresse nicht: die ist Pflicht.
+     * Schon fertig: nichts zu tun (Doppelklick). Nie selbst angemeldet: 409.
+     */
     @Transactional
     public void fertig(String shopId, Instant jetzt) {
         Shop shop = laden(shopId);
+        if (shop.getEinrichtungFertigAm() != null) return;
+        pruefeOffen(shop);
         if (shop.getAdresse() == null || shop.getAdresse().isBlank()) {
             throw new IllegalArgumentException("Bitte trag zuerst die Adresse deines Ladens ein.");
         }
@@ -191,6 +208,13 @@ public class EinrichtungService {
     }
 
     // ── intern ──────────────────────────────────────────────────────────
+
+    private static void pruefeOffen(Shop shop) {
+        if (!shop.isAssistentOffen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Die Einrichtung ist schon abgeschlossen. Ändern kannst du alles im Dashboard.");
+        }
+    }
 
     private Shop laden(String shopId) {
         return shops.findById(shopId).orElseThrow(() -> new NoSuchElementException("Shop nicht gefunden"));
