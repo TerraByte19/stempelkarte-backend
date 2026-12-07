@@ -16,9 +16,14 @@ import jakarta.servlet.http.HttpServletRequest;
  * vorderste Proxy an, den der Aufrufer nicht beeinflusst. Sonst die
  * Verbindung.
  *
- * <p>Restrisiko: wer den Render-Host unter Umgehung von Cloudflare direkt
- * anspricht, kann CF-Connecting-IP selbst setzen. Dicht waere das erst, wenn
- * Render nur Anfragen von Cloudflare annimmt.
+ * <p>Vertrauensannahme: CF-Connecting-IP wird ungeprueft geglaubt. Das
+ * stimmt nur fuer Anfragen, die durch Cloudflare kommen. Wer den Render-Host
+ * unter Umgehung von Cloudflare direkt anspricht, kann den Header selbst
+ * setzen (keine Pruefung der Cloudflare-Adressbereiche). Deshalb taugt diese
+ * IP NUR fuer weiche Drosseln als zusaetzliche Schicht. Was Missbrauch
+ * wirklich begrenzt, haengt nicht an der IP: Deckel je Adresse in der
+ * Datenbank (SelbstAnmeldung.mails, Shop.anmeldeHinweisAm) und das
+ * Tageskontingent der Anmelde-Mails (SelbstAnmeldungService).
  */
 public final class ClientIp {
 
