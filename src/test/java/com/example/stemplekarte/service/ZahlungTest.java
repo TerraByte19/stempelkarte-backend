@@ -33,6 +33,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -611,13 +612,13 @@ class ZahlungTest {
         assertThat(danach.getZahlweise()).isEqualTo("JAHR");
         assertThat(danach.getStripePeriodeBis()).isEqualTo(Instant.ofEpochSecond(testende.getEpochSecond()));
         assertThat(danach.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
-        verify(mail).sendZahlungMail(eq(s.getEmail()), eq("Café Test"),
+        verify(mail).sendZahlungMail(eq(s.getEmail()), eq("Café Test"), eq(false),
                 eq(EmailService.ZahlungMail.EINGERICHTET_SPAETER), anyString(), eq("https://app.test.invalid/dashboard"));
 
         // Stripe meldet dasselbe noch auf anderem Weg: keine zweite Mail.
         meldeAbo("customer.subscription.created", aboId);
         meldeAbo("customer.subscription.updated", aboId);
-        verify(mail, times(1)).sendZahlungMail(any(), any(), any(), any(), any());
+        verify(mail, times(1)).sendZahlungMail(any(), any(), anyBoolean(), any(), any(), any());
 
         // Der Gratis-Monat ist um, Stripe bucht ab: jetzt endet die Testphase.
         abo(aboId, kunde, s, "active", "JAHR", testende.plus(Duration.ofDays(365)));
@@ -625,7 +626,7 @@ class ZahlungTest {
         Shop aktiv = frisch(s);
         assertThat(aktiv.getTestBis()).isNull();
         assertThat(TarifPruefung.testVorbei(aktiv, testende.plus(Duration.ofDays(60)))).isFalse();
-        verify(mail, times(1)).sendZahlungMail(any(), any(), any(), any(), any());
+        verify(mail, times(1)).sendZahlungMail(any(), any(), anyBoolean(), any(), any(), any());
     }
 
     @Test
@@ -663,7 +664,7 @@ class ZahlungTest {
         meldeAbo("customer.subscription.created", aboId);
 
         assertThat(TarifPruefung.testVorbei(frisch(s), JETZT)).isFalse();
-        verify(mail).sendZahlungMail(any(), any(), eq(EmailService.ZahlungMail.EINGERICHTET_SOFORT), any(), any());
+        verify(mail).sendZahlungMail(any(), any(), anyBoolean(), eq(EmailService.ZahlungMail.EINGERICHTET_SOFORT), any(), any());
     }
 
     @Test
@@ -779,7 +780,7 @@ class ZahlungTest {
         // Die Meldung "fehlgeschlagen" kommt verspaetet an; bei Stripe steht das Abo wieder auf active.
         meldeRechnung("invoice.payment_failed", rechnungId, JETZT);
         assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
-        verify(mail, never()).sendZahlungMail(any(), any(), any(), any(), any());
+        verify(mail, never()).sendZahlungMail(any(), any(), anyBoolean(), any(), any(), any());
     }
 
     @Test
@@ -814,7 +815,7 @@ class ZahlungTest {
         assertThat(TarifPruefung.testVorbei(offen, frist.minusSeconds(1))).isFalse();
         assertThat(TarifPruefung.testVorbei(offen, frist)).isTrue();
         assertThat(TarifPruefung.inSchonfrist(offen, frist)).isFalse();
-        verify(mail).sendZahlungMail(eq(s.getEmail()), any(), eq(EmailService.ZahlungMail.FEHLGESCHLAGEN),
+        verify(mail).sendZahlungMail(eq(s.getEmail()), any(), anyBoolean(), eq(EmailService.ZahlungMail.FEHLGESCHLAGEN),
                 eq("08.12.2026"), any());
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
         assertThat(gespeichert(s, "FEHLGESCHLAGEN")).isTrue();
@@ -822,7 +823,7 @@ class ZahlungTest {
         // Stripe versucht es erneut und scheitert wieder: Frist bleibt, keine zweite Mail.
         meldeRechnung("invoice.payment_failed", rechnungId, JETZT.plus(Duration.ofDays(2)));
         assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(frist);
-        verify(mail, times(1)).sendZahlungMail(any(), any(), any(), any(), any());
+        verify(mail, times(1)).sendZahlungMail(any(), any(), anyBoolean(), any(), any(), any());
 
         // Der Laden korrigiert die IBAN, die Rechnung wird bezahlt.
         abo(aboId, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
@@ -868,7 +869,7 @@ class ZahlungTest {
         melde("charge.dispute.created", "{\"id\":\"dp_1\",\"charge\":\"" + abbuchung + "\"}");
 
         assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
-        verify(mail).sendZahlungMail(eq(s.getEmail()), any(), eq(EmailService.ZahlungMail.ZURUECKGEHOLT), any(), any());
+        verify(mail).sendZahlungMail(eq(s.getEmail()), any(), anyBoolean(), eq(EmailService.ZahlungMail.ZURUECKGEHOLT), any(), any());
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
         assertThat(gespeichert(s, "ZURUECKGEHOLT")).isTrue();
     }
@@ -1100,7 +1101,7 @@ class ZahlungTest {
         assertThat(beendet.getZahlungGesperrtAb()).isEqualTo(Instant.parse("2026-12-31T23:00:00Z"));
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
         assertThat(gespeichert(s, "BEENDET")).isTrue();
-        verify(mail, never()).sendZahlungMail(any(), any(), any(), any(), any());
+        verify(mail, never()).sendZahlungMail(any(), any(), anyBoolean(), any(), any(), any());
 
         // Der Laden richtet die Zahlung neu ein.
         String neuesAbo = abo(nr("sub"), kunde, s, "trialing", "MONAT", Instant.parse("2026-12-31T23:00:00Z"));
@@ -1341,7 +1342,7 @@ class ZahlungTest {
         assertThat(offen.getZahlungGesperrtAb()).isEqualTo(frist);
         assertThat(offen.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
         assertThat(TarifPruefung.testVorbei(offen, frist)).isTrue();
-        verify(mail, times(1)).sendZahlungMail(any(), any(), eq(EmailService.ZahlungMail.FEHLGESCHLAGEN), any(), any());
+        verify(mail, times(1)).sendZahlungMail(any(), any(), anyBoolean(), eq(EmailService.ZahlungMail.FEHLGESCHLAGEN), any(), any());
 
         // Stripe meldet das Abo wieder active, bevor die Rechnung als bezahlt gemeldet ist: Frist bleibt.
         abo(aboId, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
@@ -1424,7 +1425,7 @@ class ZahlungTest {
         Shop danach = frisch(s);
         assertThat(danach.getZahlungGesperrtAb()).isEqualTo(BEZAHLT_ENDE);
         assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_ENDE);
-        verify(mail, never()).sendZahlungMail(any(), any(), any(), any(), any());
+        verify(mail, never()).sendZahlungMail(any(), any(), anyBoolean(), any(), any(), any());
     }
 
     @Test
@@ -2487,7 +2488,7 @@ class ZahlungTest {
         assertThat(TarifPruefung.testVorbei(danach, JETZT.plus(Duration.ofDays(400)))).isFalse();
         assertThat(TarifPruefung.inSchonfrist(danach, JETZT.plus(Duration.ofDays(40)))).isFalse();
         assertThat(TarifPruefung.sperrGrund(danach)).isNull();
-        verify(mail, never()).sendZahlungMail(any(), any(), any(), any(), any());
+        verify(mail, never()).sendZahlungMail(any(), any(), anyBoolean(), any(), any(), any());
         assertThat(hinweisListe.findAll().stream().anyMatch(h -> s.getId().equals(h.getShopId())
                 && "BEENDET".equals(h.getArt()) && h.getText().contains("Sonderpreis 0 €"))).isTrue();
         // Die App bietet nichts zum Bezahlen an.
@@ -3436,7 +3437,7 @@ class ZahlungTest {
         assertThat(posten().get(0).felder().get("description")).contains("zurückgeholte Lastschrift");
         // Sperre und Mail wie bisher.
         assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
-        verify(mail).sendZahlungMail(eq(s.getEmail()), any(), eq(EmailService.ZahlungMail.ZURUECKGEHOLT), any(), any());
+        verify(mail).sendZahlungMail(eq(s.getEmail()), any(), anyBoolean(), eq(EmailService.ZahlungMail.ZURUECKGEHOLT), any(), any());
 
         String karte = nr("ch");
         abbuchungMitArt(karte, kunde, "card", "succeeded");
@@ -3469,7 +3470,7 @@ class ZahlungTest {
 
         assertThat(gebuehren.findById("FEHL-" + ch)).isPresent();
         assertThat(stripe.schluessel).containsOnly("stampit-FEHL-" + ch);
-        verify(mail, times(1)).sendZahlungMail(any(), any(), eq(EmailService.ZahlungMail.FEHLGESCHLAGEN), any(), any());
+        verify(mail, times(1)).sendZahlungMail(any(), any(), anyBoolean(), eq(EmailService.ZahlungMail.FEHLGESCHLAGEN), any(), any());
     }
 
     @Test

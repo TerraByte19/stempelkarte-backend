@@ -96,6 +96,14 @@ class AnmeldeMailTest {
         assertThat(EmailService.anrede(de, "Konto gesperrt: evil.example")).startsWith("Hallo,<br>");
         assertThat(EmailService.anrede(de, "<b>x</b>")).startsWith("Hallo,<br>");
         assertThat(EmailService.anrede(de, "Max 0800 123")).startsWith("Hallo,<br>");
+        // Abgekuerzter Nachname und Ziffern im Namen: Anrede bleibt (fiel anfangs weg).
+        assertThat(EmailService.anrede(de, "Max M.")).startsWith("Hallo Max M.,<br>");
+        assertThat(EmailService.anrede(de, "Dr. Anna Berg")).startsWith("Hallo Dr. Anna Berg,<br>");
+        assertThat(EmailService.anrede(de, "Anna2")).startsWith("Hallo Anna2,<br>");
+        assertThat(EmailService.anrede(de, "evil.example")).startsWith("Hallo,<br>");
+        assertThat(EmailService.anrede(de, "Max M..de")).startsWith("Hallo,<br>");
+        assertThat(EmailService.anrede(de, "Max 01512345678")).startsWith("Hallo,<br>");
+        assertThat(EmailService.anrede(de, "Anna Maria Katharina von Berg zu X.")).startsWith("Hallo,<br>");
         assertThat(EmailService.anrede(de, null)).startsWith("Hallo,<br>");
         assertThat(EmailService.anrede(Texts.t("ar", "mail.delete_body", EmailService.ANREDE), "www.x.de"))
                 .startsWith("مرحبًا،<br>");

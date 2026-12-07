@@ -21,6 +21,12 @@ import static org.mockito.Mockito.when;
  * stand ein klickbarer Fremd-Link in Betreff und Text einer Mail von unserer
  * Absenderadresse (Review 07.12.). Festgehalten: normale Namen bleiben
  * Zeichen fuer Zeichen gleich, alles Link-Artige wird entschaerft.
+ *
+ * Nachgeschaerft: mit Akzent, Null-Breite-Zeichen oder Vollbreite-Punkt neben
+ * dem Punkt kam eine Domain noch durch. Jetzt NFKC und die Regel "ein Punkt
+ * bleibt nur vor Leerzeichen oder am Ende". Und: das Ganze gilt nur fuer
+ * selbst angemeldete Laeden - vorher wurden auch die Namen der vom Admin
+ * angelegten Laeden sichtbar veraendert ("No.1 Döner" wurde "No 1 Döner").
  */
 class LadenNameMailTest {
 
@@ -60,6 +66,49 @@ class LadenNameMailTest {
     }
 
     @Test
+    void umgehungenNebenDemPunktGreifenNicht() {
+        assertThat(LadenNameMail.sicher("evil\u0301.example")).doesNotContain(".").endsWith(" example");
+        assertThat(LadenNameMail.sicher("evil.\u0301example")).isEqualTo("evil example");
+        assertThat(LadenNameMail.sicher("evil.\u200Bexample")).isEqualTo("evil example");
+        assertThat(LadenNameMail.sicher("evil\u00AD.example")).isEqualTo("evil example");
+        assertThat(LadenNameMail.sicher("evil\u200D.example")).isEqualTo("evil example");
+        assertThat(LadenNameMail.sicher("evil\uFF0Eexample")).isEqualTo("evil example");
+        assertThat(LadenNameMail.sicher("evil\uFF61example")).isEqualTo("evil example");
+        assertThat(LadenNameMail.sicher("evil\uFE52example")).isEqualTo("evil example");
+        assertThat(LadenNameMail.sicher("evil\u2024example")).isEqualTo("evil example");
+        // Vollbreite Buchstaben werden normale, dann greift die Regel.
+        assertThat(LadenNameMail.sicher("\uFF45\uFF56\uFF49\uFF4C.example")).isEqualTo("evil example");
+        assertThat(LadenNameMail.sicher("xn--bcher-kva.example")).isEqualTo("xn--bcher-kva example");
+        assertThat(LadenNameMail.sicher("Laden evil.example.")).isEqualTo("Laden evil example.");
+        // Mit Leerzeichen dazwischen verlinkt kein Client etwas: darf so bleiben.
+        assertThat(LadenNameMail.sicher("e v i l . e x a m p l e")).isEqualTo("e v i l . e x a m p l e");
+    }
+
+    @Test
+    void punktBleibtNurVorLeerzeichenOderAmEnde() {
+        assertThat(LadenNameMail.sicher("No.1 Döner")).isEqualTo("No 1 Döner");
+        assertThat(LadenNameMail.sicher("Café No. 5")).isEqualTo("Café No. 5");
+        assertThat(LadenNameMail.sicher("Bäckerei Müller GmbH & Co.")).isEqualTo("Bäckerei Müller GmbH & Co.");
+        // Emoji mit ZWJ bleibt ganz.
+        assertThat(LadenNameMail.sicher("Koch \uD83D\uDC68\u200D\uD83C\uDF73")).isEqualTo("Koch \uD83D\uDC68\u200D\uD83C\uDF73");
+    }
+
+    @Test
+    void vomAdminAngelegt_bleibtDerNameWieEingetragen() {
+        Shop admin = Shop.create("a@test.de", "hash", "No.1 Döner", 3);
+        assertThat(LadenNameMail.fuer(admin)).isEqualTo("No.1 Döner");
+        String lang = "Bäckerei und Konditorei Müller am Marktplatz Nr.7";
+        assertThat(LadenNameMail.fuer(lang, false)).isEqualTo(lang);
+        // Nur Zeilenumbrueche fliegen raus, die haben im Betreff nichts verloren.
+        assertThat(LadenNameMail.fuer("Laden\r\nBcc: x", false)).isEqualTo("Laden  Bcc: x");
+
+        Shop selbst = Shop.create("s@test.de", "hash", "No.1 Döner", 3);
+        selbst.setSelbstAngemeldetAm(java.time.Instant.now());
+        assertThat(LadenNameMail.fuer(selbst)).isEqualTo("No 1 Döner");
+        assertThat(LadenNameMail.fuer(lang, true)).endsWith("…");
+    }
+
+    @Test
     void langeNamenWerdenGekuerzt() {
         String lang = "Achtung Ihr Konto wurde gesperrt bitte sofort anmelden unter";
         String s = LadenNameMail.sicher(lang);
@@ -85,6 +134,7 @@ class LadenNameMailTest {
         ReflectionTestUtils.setField(mailer, "dailyLimit", 300);
 
         Shop shop = Shop.create("boese@test.de", "hash", "Konto gesperrt: evil.example/x", 3);
+        shop.setSelbstAngemeldetAm(java.time.Instant.now());
         Customer kunde = Customer.create("Max", "opfer@example.com");
         kunde.requireNewConfirmation();
 
@@ -99,5 +149,51 @@ class LadenNameMailTest {
         assertThat(msg.getSubject()).doesNotContain("evil.example").contains("evil example/x");
         assertThat(absender).isEqualTo("Konto gesperrt: evil example/x");
         assertThat(html).doesNotContain("evil.example").contains("evil example/x");
+    }
+
+    /** Laden vom Admin: Betreff, Absender und Text tragen den Namen wie vorher. */
+    @Test
+    void bestaetigungsMail_vomAdminAngelegt_nameUnveraendert() throws Exception {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        when(sender.createMimeMessage()).thenAnswer(a -> new JavaMailSenderImpl().createMimeMessage());
+        EmailService mailer = new EmailService(sender);
+        ReflectionTestUtils.setField(mailer, "enabled", true);
+        ReflectionTestUtils.setField(mailer, "from", "info@stampit-app.de");
+        ReflectionTestUtils.setField(mailer, "dailyLimit", 300);
+
+        String name = "No.1 Döner & Grill am Hauptbahnhof Nordausgang";
+        Shop shop = Shop.create("laden@test.de", "hash", name, 3);
+        Customer kunde = Customer.create("Max", "kunde@example.com");
+        kunde.requireNewConfirmation();
+
+        mailer.sendConfirmationMail(kunde, shop, "CARD-1", null);
+
+        var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(fang.capture());
+        MimeMessage msg = fang.getValue();
+        String html = (String) msg.getContent();
+        assertThat(msg.getSubject()).contains(name);
+        assertThat(((InternetAddress) msg.getFrom()[0]).getPersonal()).isEqualTo(name);
+        assertThat(html).contains("No.1 Döner &amp; Grill am Hauptbahnhof Nordausgang");
+    }
+
+    /** Zahlungs-Mail bekommt nur den Namen und dazu, ob der Laden selbst angemeldet ist. */
+    @Test
+    void zahlungsMail_entschaerftNurSelbstAngemeldete() throws Exception {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        when(sender.createMimeMessage()).thenAnswer(a -> new JavaMailSenderImpl().createMimeMessage());
+        EmailService mailer = new EmailService(sender);
+        ReflectionTestUtils.setField(mailer, "enabled", true);
+        ReflectionTestUtils.setField(mailer, "from", "info@stampit-app.de");
+        ReflectionTestUtils.setField(mailer, "dailyLimit", 300);
+        var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
+
+        mailer.sendZahlungMail("a@test.de", "No.1 Döner", false,
+                EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/dashboard");
+        mailer.sendZahlungMail("b@test.de", "No.1 Döner", true,
+                EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/dashboard");
+        verify(sender, org.mockito.Mockito.times(2)).send(fang.capture());
+        assertThat((String) fang.getAllValues().get(0).getContent()).contains("Hallo No.1 Döner,");
+        assertThat((String) fang.getAllValues().get(1).getContent()).contains("Hallo No 1 Döner,");
     }
 }

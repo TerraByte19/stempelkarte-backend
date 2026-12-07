@@ -51,7 +51,8 @@ public class ZahlungBuchung {
 
     /** Was nach der Transaktion per Mail rausgeht (ZahlungService). */
     public record Nachricht(Art art, String shopId, String name, String email,
-                            Instant gesperrtAb, Instant naechsteAbbuchung, String stripeStatus) {}
+                            Instant gesperrtAb, Instant naechsteAbbuchung, String stripeStatus,
+                            boolean selbstAngemeldet) {}
 
     /**
      * Was die Meldung selbst ueber ihren Laden sagt. Damit wird der Laden
@@ -599,7 +600,8 @@ public class ZahlungBuchung {
 
     private static Nachricht nachricht(Art art, Shop shop) {
         return new Nachricht(art, shop.getId(), shop.getName(), shop.getEmail(),
-                shop.schonfristBis(), shop.getStripePeriodeBis(), shop.getStripeStatus());
+                shop.schonfristBis(), shop.getStripePeriodeBis(), shop.getStripeStatus(),
+                shop.getSelbstAngemeldetAm() != null);
     }
 
     // ── JSON von Stripe ─────────────────────────────────────────────────

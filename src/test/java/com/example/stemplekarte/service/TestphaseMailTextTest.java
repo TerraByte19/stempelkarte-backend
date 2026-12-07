@@ -93,7 +93,7 @@ class TestphaseMailTextTest {
     @Test
     void zahlungEingerichtet_nenntDieErsteAbbuchung() throws Exception {
         bereit();
-        assertThat(mailer.sendZahlungMail("laden@test.de", "Café <Test>",
+        assertThat(mailer.sendZahlungMail("laden@test.de", "Café <Test>", false,
                 EmailService.ZahlungMail.EINGERICHTET_SPAETER, "29.12.2026", "https://app.test/dashboard")).isTrue();
         String h = gesendet();
         assertThat(h).contains("Die erste Abbuchung kommt am <b>29.12.2026</b>");
@@ -105,7 +105,7 @@ class TestphaseMailTextTest {
     @Test
     void zahlungFehlgeschlagen_nenntDasSperrdatum() throws Exception {
         bereit();
-        assertThat(mailer.sendZahlungMail("laden@test.de", "Laden",
+        assertThat(mailer.sendZahlungMail("laden@test.de", "Laden", false,
                 EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/dashboard")).isTrue();
         String h = gesendet();
         assertThat(h).contains("Bis zum <b>08.12.2026</b> läuft noch alles weiter")
@@ -122,7 +122,7 @@ class TestphaseMailTextTest {
     @Test
     void zahlungFehlgeschlagen_sagtWieManNachzahlt_undDassDieNeueIbanBleibt() throws Exception {
         bereit();
-        assertThat(mailer.sendZahlungMail("laden@test.de", "Laden",
+        assertThat(mailer.sendZahlungMail("laden@test.de", "Laden", false,
                 EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/dashboard")).isTrue();
         String h = gesendet();
         assertThat(h).contains("Bitte zahle die offene Rechnung")
@@ -153,6 +153,6 @@ class TestphaseMailTextTest {
 
     @Test
     void zahlungMail_ohneAdresse_gehtNichtRaus() {
-        assertThat(mailer.sendZahlungMail(" ", "Laden", EmailService.ZahlungMail.FEHLGESCHLAGEN, "", "x")).isFalse();
+        assertThat(mailer.sendZahlungMail(" ", "Laden", false, EmailService.ZahlungMail.FEHLGESCHLAGEN, "", "x")).isFalse();
     }
 }

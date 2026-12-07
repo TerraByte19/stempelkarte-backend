@@ -84,8 +84,8 @@ public class EmailService {
         if (customer.getConfirmToken() == null) return; // schon bestätigt
 
         String lang = Texts.sprache(customer, shop);
-        // Name ist frei gewaehlt, die Mail geht an eine eingetippte Adresse (LadenNameMail).
-        String shopName = LadenNameMail.sicher(shop.getName());
+        // Selbst angemeldet: Name frei gewaehlt, die Mail geht an eine eingetippte Adresse (LadenNameMail).
+        String shopName = LadenNameMail.fuer(shop);
         String confirmUrl = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/confirm?token=" + customer.getConfirmToken()
                 + "&customerId=" + customer.getId() + "&cardId=" + cardId;
         String deleteUrl  = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/delete-request?c=" + customer.getId();
@@ -190,7 +190,7 @@ public class EmailService {
                                       NewsletterInhalt inhalt, NewsletterEmpfaenger e) {
         if (mailsAus(shop)) return false;
         String lang = Texts.sprache(shop);
-        String shopName = LadenNameMail.sicher(shop.getName());
+        String shopName = LadenNameMail.fuer(shop);
         String farbe = (shop.getColorBackground() != null) ? shop.getColorBackground() : STAMPIT_FARBE;
 
         StringBuilder bilder = new StringBuilder();
@@ -280,7 +280,7 @@ public class EmailService {
                 .withZone(java.time.ZoneId.of("Europe/Berlin"));
         String datum = f.format(bis);
         String sperrDatum = f.format(bis.plus(java.time.Duration.ofDays(Shop.SCHONFRIST_TAGE)));
-        String hallo = "Hallo " + esc(LadenNameMail.sicher(shop.getName())) + ",<br><br>";
+        String hallo = "Hallo " + esc(LadenNameMail.fuer(shop)) + ",<br><br>";
         String preis = preisText == null || preisText.isBlank()
                 ? "Wir melden uns mit einem Angebot für deinen Laden."
                 : "Danach kostet Stampit <b>" + esc(preisText) + "</b> netto zzgl. 19 % MwSt., alle Funktionen inklusive.";
@@ -337,11 +337,12 @@ public class EmailService {
 
     /**
      * datum: bei EINGERICHTET die naechste Abbuchung, sonst der Tag, ab dem
-     * gesperrt wird (TT.MM.JJJJ, darf leer sein).
+     * gesperrt wird (TT.MM.JJJJ, darf leer sein). selbstAngemeldet: Laden kam
+     * ueber die Selbst-Anmeldung, dann wird der Name entschaerft (LadenNameMail).
      */
-    public boolean sendZahlungMail(String an, String ladenName, ZahlungMail art, String datum, String dashboardUrl) {
+    public boolean sendZahlungMail(String an, String ladenName, boolean selbstAngemeldet, ZahlungMail art, String datum, String dashboardUrl) {
         if (an == null || an.isBlank()) return false;
-        String hallo = "Hallo " + esc(LadenNameMail.sicher(ladenName)) + ",<br><br>";
+        String hallo = "Hallo " + esc(LadenNameMail.fuer(ladenName, selbstAngemeldet)) + ",<br><br>";
         // Preise sind netto: die Abbuchung ist der Betrag zzgl. MwSt., die
         // Rechnung weist sie aus (Steuersatz STRIPE_TAX_RATE im ZahlungService).
         String rechnung = "Die Rechnung mit ausgewiesener MwSt. bekommst du jedes Mal per Mail "
@@ -418,7 +419,7 @@ public class EmailService {
                         + "Das geht bis zur Löschung, auch wenn Scanner und Nachrichten gesperrt sind."
                 : "Möchtest du die Daten deiner Kunden behalten, melde dich bis dahin bei uns. "
                         + "Wir stellen sie dir dann bereit.";
-        String text = "Hallo " + esc(LadenNameMail.sicher(shop.getName())) + ",<br><br>"
+        String text = "Hallo " + esc(LadenNameMail.fuer(shop)) + ",<br><br>"
                 + "dein Vertrag mit Stampit ist seit dem " + esc(vertragEnde) + " beendet. "
                 + fristTage + " Tage nach Vertragsende löschen wir alle Daten deines Ladens: "
                 + "Karten, Kunden, Stempel und Bilder. Die Wallet-Karten deiner Kunden werden dann ungültig.<br><br>"
@@ -618,7 +619,7 @@ public class EmailService {
                 ? shop.getColorBackground() : STAMPIT_FARBE;
         String vordergrund = (shop != null && shop.getColorForeground() != null)
                 ? shop.getColorForeground() : "#FFFFFF";
-        String name = (shop != null) ? LadenNameMail.sicher(shop.getName()) : "Stampit";
+        String name = (shop != null) ? LadenNameMail.fuer(shop) : "Stampit";
         String logoUrl = (shop != null) ? shop.getLogoUrl() : null;
 
         StringBuilder b = new StringBuilder();
@@ -700,14 +701,21 @@ public class EmailService {
      * einem Namen aussieht. Der Name kommt aus einem offenen Formular (Anmeldung
      * am Laden), die Mail geht an eine Adresse, die jeder eintippen kann. Mit
      * "Hallo Konto gesperrt: evil.example," liesse sich unsere Absenderadresse
-     * fuer Phishing-Text an Fremde nutzen (Review 07.12.). Ohne Punkt, Doppelpunkt,
-     * Ziffern und Schraegstrich passt keine Adresse und kein Link hinein; sonst
-     * einfach "Hallo," - in allen vier Sprachen steht der Name hinter einem
-     * Leerzeichen direkt vor dem Komma.
+     * fuer Phishing-Text an Fremde nutzen (Review 07.12.). Ohne Doppelpunkt,
+     * Schraegstrich und Punkt mitten im Wort passt keine Adresse und kein Link
+     * hinein; sonst einfach "Hallo," - in allen vier Sprachen steht der Name
+     * hinter einem Leerzeichen direkt vor dem Komma.
+     *
+     * Erlaubt sind ein Punkt vor Leerzeichen oder am Ende ("Max M.", wie in
+     * LadenNameMail) und Ziffern ("Anna2") - beides fiel anfangs weg, und
+     * echte Kunden bekamen kein "Hallo Max" mehr. Ziffern aber hoechstens 4:
+     * eine Telefonnummer ("Max 0800 123") bleibt draussen.
      */
     static String anrede(String text, String name) {
         String n = name == null ? "" : name.strip();
-        boolean sicher = !n.isEmpty() && n.length() <= 30 && n.matches("[\\p{L}\\p{M}][\\p{L}\\p{M} '\u2019-]*");
+        boolean sicher = !n.isEmpty() && n.length() <= 30
+                && n.matches("[\\p{L}\\p{M}](?:[\\p{L}\\p{M}\\p{N} '\u2019-]|\\.(?=\\s|$))*")
+                && n.codePoints().filter(Character::isDigit).count() <= 4;
         return sicher ? text.replace(ANREDE, n) : text.replace(" " + ANREDE, "").replace(ANREDE, "");
     }
 

@@ -711,7 +711,7 @@ public class ZahlungService {
             String frist = n.gesperrtAb() == null ? "" : DATUM.format(n.gesperrtAb());
             String naechste = n.naechsteAbbuchung() == null ? "" : DATUM.format(n.naechsteAbbuchung());
             switch (n.art()) {
-                case EINGERICHTET -> mail.sendZahlungMail(n.email(), n.name(),
+                case EINGERICHTET -> mail.sendZahlungMail(n.email(), n.name(), n.selbstAngemeldet(),
                         "trialing".equals(n.stripeStatus())
                                 ? EmailService.ZahlungMail.EINGERICHTET_SPAETER
                                 : EmailService.ZahlungMail.EINGERICHTET_SOFORT,
@@ -746,14 +746,14 @@ public class ZahlungService {
                 hinweis(n, "Abbuchung fehlgeschlagen: " + n.name(),
                         "Bei " + n.name() + " (" + n.shopId() + ") ist eine Abbuchung fehlgeschlagen. "
                                 + "Der Laden hat eine Mail bekommen. Gesperrt wird am " + frist + ".");
-                mail.sendZahlungMail(n.email(), n.name(), EmailService.ZahlungMail.FEHLGESCHLAGEN, frist, dashboardUrl);
+                mail.sendZahlungMail(n.email(), n.name(), n.selbstAngemeldet(), EmailService.ZahlungMail.FEHLGESCHLAGEN, frist, dashboardUrl);
             }
             case ZURUECKGEHOLT -> {
                 hinweis(n, "Lastschrift zurückgeholt: " + n.name(),
                         n.name() + " (" + n.shopId() + ") hat eine Lastschrift bei der Bank zurückgeholt. "
                                 + "Gesperrt wird am " + frist + ". Bitte in Stripe prüfen: zahlt der Laden "
                                 + "im nächsten Monat wieder, wird die Frist automatisch gelöscht.");
-                mail.sendZahlungMail(n.email(), n.name(), EmailService.ZahlungMail.ZURUECKGEHOLT, frist, dashboardUrl);
+                mail.sendZahlungMail(n.email(), n.name(), n.selbstAngemeldet(), EmailService.ZahlungMail.ZURUECKGEHOLT, frist, dashboardUrl);
             }
             case BEENDET -> hinweis(n, "Abo beendet: " + n.name(),
                     "Das Abo von " + n.name() + " (" + n.shopId() + ") ist bei Stripe beendet. "
