@@ -86,9 +86,11 @@ stempelkarte:
   # die Endpunkte antworten 404. Erst nach dem Test einschalten.
   # SELBST_ANMELDUNG_MAILS_PRO_TAG: eigenes Tageskontingent fuer Anmelde-Mails,
   # damit Anmeldungen nie die Brevo-Mails der Kunden aufbrauchen.
+  # SELBST_ANMELDUNG_PRO_IP_TAG: Anfragen (Anmelden + Link nochmal) je IP und Tag.
   selbst-anmeldung:
     aktiv: ${SELBST_ANMELDUNG_AKTIV:false}
     mails-pro-tag: ${SELBST_ANMELDUNG_MAILS_PRO_TAG:50}
+    pro-ip-tag: ${SELBST_ANMELDUNG_PRO_IP_TAG:25}
   upload-path: ${UPLOAD_PATH:./uploads}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   # Adresse, die Kunden sehen (QR, Aufkleber, Mails). Leer = base-url. Siehe config.KundenLink.

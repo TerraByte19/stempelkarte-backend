@@ -80,8 +80,15 @@ public class SelbstAnmeldungService {
     public static final int MAX_MAILS = 5;
     /** Hinweis-Mail "Du hast schon ein Konto" hoechstens einmal in diesem Abstand. */
     public static final Duration HINWEIS_ABSTAND = Duration.ofHours(24);
-    /** Anfragen (Anmelden + erneut) je IP und Tag. */
-    public static final int JE_IP_UND_TAG = 10;
+    /**
+     * Anfragen (Anmelden + erneut) je IP und Tag, Standard. Erst 10 - zu knapp,
+     * wenn mehrere Laeden hinter einem Netz sitzen (Mobilfunk-NAT, Messe-WLAN).
+     * Einstellbar ueber SELBST_ANMELDUNG_PRO_IP_TAG.
+     */
+    public static final int JE_IP_UND_TAG = 25;
+    /** Text zu IP_TAG: ehrlich, dass es erst morgen wieder geht. */
+    static final String IP_TAG_TEXT = "Heute sind von diesem Netz zu viele Anmeldungen gekommen. "
+            + "Morgen wieder, oder schreib an info@stampit-app.de.";
     /** So lange nach Ablauf des Links bleibt die Zeile, dann loescht aufraeumen() sie. */
     public static final Duration AUFBEWAHRUNG = Duration.ofDays(5);
     /** Neue Laeden starten mit so vielen Scanner-Zugaengen, wie beim Admin ueblich. */
@@ -130,7 +137,7 @@ public class SelbstAnmeldungService {
     // Ueber den Tag, Anmelden und erneut zusammen: mit den Stunden-Drosseln
     // allein kam eine IP auf 15 Mails je Stunde und haette das Tageskontingent
     // (50) in wenigen Stunden allein verbraucht.
-    private final Drossel jeIpUndTag = new Drossel(JE_IP_UND_TAG, Duration.ofDays(1));
+    private final Drossel jeIpUndTag;
     // Den Link errat niemand (256 Bit). Die Drossel haelt nur Dauerfeuer ab.
     private final Drossel bestaetigenJeIp = new Drossel(30, Duration.ofMinutes(10));
 
@@ -143,7 +150,8 @@ public class SelbstAnmeldungService {
                                   @Qualifier("applicationTaskExecutor") Executor versand,
                                   @Value("${stempelkarte.selbst-anmeldung.aktiv:false}") boolean aktiv,
                                   @Value("${FRONTEND_URL:https://stempelkarte-frontend.vercel.app}") String frontendUrl,
-                                  @Value("${stempelkarte.selbst-anmeldung.mails-pro-tag:50}") int mailsProTag) {
+                                  @Value("${stempelkarte.selbst-anmeldung.mails-pro-tag:50}") int mailsProTag,
+                                  @Value("${stempelkarte.selbst-anmeldung.pro-ip-tag:" + JE_IP_UND_TAG + "}") int proIpTag) {
         this.anmeldungen = anmeldungen;
         this.shops = shops;
         this.shopService = shopService;
@@ -154,6 +162,7 @@ public class SelbstAnmeldungService {
         String erste = frontendUrl.split(",")[0].trim();
         this.frontendUrl = erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste;
         this.mailsProTag = Math.max(0, mailsProTag);
+        this.jeIpUndTag = new Drossel(Math.max(1, proIpTag), Duration.ofDays(1));
     }
 
     public boolean istAktiv() { return aktiv; }
@@ -172,7 +181,7 @@ public class SelbstAnmeldungService {
         String e = email(email);
         String sprache = Texts.norm(lang);
         drossel(anmeldenJeIp, ip, jetzt);
-        drossel(jeIpUndTag, ip, jetzt);
+        ipTag(ip, jetzt);
         drossel(anmeldenJeMail, ShopService.normierteEmail(e), jetzt);
         // Vor dem Nachschauen: ein leeres Kontingent sieht fuer jede E-Mail gleich aus.
         kontingentFrei();
@@ -226,7 +235,7 @@ public class SelbstAnmeldungService {
         pruefeAktiv();
         String e = email(email);
         drossel(erneutJeIp, ip, jetzt);
-        drossel(jeIpUndTag, ip, jetzt);
+        ipTag(ip, jetzt);
         drossel(erneutJeMail, ShopService.normierteEmail(e), jetzt);
         // Vor dem Nachschauen: ein leeres Kontingent sieht fuer jede E-Mail gleich aus.
         kontingentFrei();
@@ -401,6 +410,18 @@ public class SelbstAnmeldungService {
             d.pruefe(key, jetzt);
         } catch (IllegalArgumentException ex) {
             throw new AnmeldeFehler(429, "ZU_OFT", Drossel.TEXT);
+        }
+    }
+
+    /**
+     * Tagesgrenze je IP. Eigene Kennung IP_TAG: "in ein paar Minuten" (ZU_OFT)
+     * stimmte hier nicht, es geht erst nach einem Tag wieder.
+     */
+    private void ipTag(String ip, Instant jetzt) {
+        try {
+            jeIpUndTag.pruefe(ip, jetzt);
+        } catch (IllegalArgumentException ex) {
+            throw new AnmeldeFehler(429, "IP_TAG", IP_TAG_TEXT);
         }
     }
 

@@ -35,6 +35,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -57,7 +58,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *       selbst - mit einer neuen erfundenen je Anfrage lief er an jeder
  *       Drossel vorbei. Jetzt CF-Connecting-IP, sonst die LETZTE.</li>
  *   <li>Eine IP kam auf 15 Mails je Stunde und haette das Tageskontingent
- *       allein verbraucht. Jetzt hoechstens 10 Anfragen je IP und Tag.</li>
+ *       allein verbraucht. Jetzt hoechstens 25 Anfragen je IP und Tag
+ *       (SELBST_ANMELDUNG_PRO_IP_TAG), dann 429 IP_TAG mit ehrlichem Text.</li>
  *   <li>Die Hinweis-Mail "Du hast schon ein Konto" ging bei jeder Anfrage
  *       raus. Jetzt hoechstens eine je Tag, vermerkt am Laden.</li>
  *   <li>Nach 5 Mails sperrte ein Fremder die Adresse fuer Tage ("in ein paar
@@ -155,12 +157,42 @@ class SelbstAnmeldungSchutzTest {
                 .andExpect(status().isTooManyRequests());
     }
 
+    /**
+     * 25 Anfragen je IP und Tag (vorher 10 - zu knapp hinter einem Netz).
+     * Ueber den Tag verteilt, sonst greift vorher die Stunden-Drossel. Die 26.
+     * kommt mit eigener Kennung IP_TAG und ehrlichem Text, nicht "in ein paar
+     * Minuten" - das stimmte nicht.
+     */
     @Test
-    void eineIpHoechstensZehnAnfragenAmTag() throws Exception {
-        String ip = "10.99." + (int) (Math.random() * 200) + "." + (int) (Math.random() * 200 + 1);
-        for (int i = 0; i < 5; i++) anmelden(email(), "X-Forwarded-For", ip).andExpect(status().isOk());
-        for (int i = 0; i < 5; i++) erneut(email(), ip).andExpect(status().isOk());
-        erneut(email(), ip).andExpect(status().isTooManyRequests());
+    void eineIpHoechstens25AnfragenAmTag_mitEigenerKennung() {
+        String ip = SelbstAnmeldungTest.neueIp();
+        Instant start = Instant.now();
+        for (int i = 0; i < SelbstAnmeldungService.JE_IP_UND_TAG; i++) {
+            Instant t = start.plus(Duration.ofMinutes(13L * i));
+            if (i % 2 == 0) service.anmelden("Netzladen", email(), "de", ip, t);
+            else service.erneut(email(), ip, t);
+        }
+        Instant spaeter = start.plus(Duration.ofHours(8));
+        assertThatThrownBy(() -> service.anmelden("Netzladen", email(), "de", ip, spaeter))
+                .isInstanceOfSatisfying(AnmeldeFehler.class, f -> {
+                    assertThat(f.status()).isEqualTo(429);
+                    assertThat(f.code()).isEqualTo("IP_TAG");
+                    assertThat(f.getMessage()).contains("Morgen wieder").contains("info@stampit-app.de")
+                            .doesNotContain("Minuten");
+                });
+        // Einen Tag nach der ersten Anfrage geht es wieder.
+        service.anmelden("Netzladen", email(), "de", ip, start.plus(Duration.ofHours(25)));
+    }
+
+    @Test
+    void ipTag_kommtAlsFehlerkennungImJson() throws Exception {
+        String ip = SelbstAnmeldungTest.neueIp();
+        Instant start = Instant.now().minus(Duration.ofHours(20));
+        for (int i = 0; i < SelbstAnmeldungService.JE_IP_UND_TAG; i++) {
+            service.erneut(email(), ip, start.plus(Duration.ofMinutes(7L * i)));
+        }
+        erneut(email(), ip).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.fehler").value("IP_TAG"));
     }
 
     // ── Hinweis-Mail ────────────────────────────────────────────────────

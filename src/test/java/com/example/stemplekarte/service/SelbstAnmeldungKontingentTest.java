@@ -36,7 +36,8 @@ class SelbstAnmeldungKontingentTest {
 
     private SelbstAnmeldungService dienst(int proTag) {
         SelbstAnmeldungService s = new SelbstAnmeldungService(anmeldungen, shops, mock(ShopService.class),
-                mock(JwtService.class), mail, Runnable::run, true, "https://app.test", proTag);
+                mock(JwtService.class), mail, Runnable::run, true, "https://app.test", proTag,
+                SelbstAnmeldungService.JE_IP_UND_TAG);
         ReflectionTestUtils.setField(s, "betreiber", betreiber);
         return s;
     }
