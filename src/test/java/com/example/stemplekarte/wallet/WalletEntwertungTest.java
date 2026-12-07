@@ -192,7 +192,10 @@ class WalletEntwertungTest {
             }
             mittendrin[0] = Instant.now();
         });
-        assertThat(grabsteine.findById(cc.getId()).orElseThrow().getGeloeschtAm()).isAfterOrEqualTo(mittendrin[0]);
+        // Die Datenbank speichert nur Mikrosekunden: liegt der Commit in derselben
+        // Mikrosekunde wie "mittendrin", war der Vergleich mit Nanosekunden rot.
+        assertThat(grabsteine.findById(cc.getId()).orElseThrow().getGeloeschtAm())
+                .isAfterOrEqualTo(mittendrin[0].truncatedTo(java.time.temporal.ChronoUnit.MICROS));
     }
 
     @Test
