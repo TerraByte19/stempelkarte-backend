@@ -1,0 +1,257 @@
+package com.example.stemplekarte.service;
+
+import com.example.stemplekarte.model.Card;
+import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.repository.CardRepository;
+import com.example.stemplekarte.repository.ShopRepository;
+import com.example.stemplekarte.wallet.GoogleWalletService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+
+/**
+ * Einrichtungs-Assistent nach der Selbst-Anmeldung: Adresse, Branche,
+ * Logo, Praemie, Farben (Spec docs/specs/2026-12-07-selbst-anmeldung-design.md).
+ *
+ * <p>Der Assistent arbeitet an EINER Karte: der ersten aktiven Stempelkarte
+ * des Ladens. Gibt es keine, legt er sie aus der Vorlage der Branche an.
+ * So entsteht keine zweite Karte, wenn der Laden einen Schritt zurueckgeht
+ * und die Branche wechselt.
+ *
+ * <p>Die Adresse ist Pflicht, weil sie auch der Standort fuer die
+ * Geo-Pruefung ist: ein neuer Laden darf ohne Standort nicht scannen
+ * (StandortPflicht). Wird die Adresse gefunden, ist das gleich erledigt.
+ */
+@Service
+public class EinrichtungService {
+
+    private static final Logger log = LoggerFactory.getLogger(EinrichtungService.class);
+
+    public static final int PRAEMIE_MAX = 25;      // wie das Feld im Karten-Editor
+    public static final int STEMPEL_MIN = 1;
+    public static final int STEMPEL_MAX = 100;     // wie StampDesignController.updateCardInfo
+    private static final String FARBE = "#[0-9A-Fa-f]{6}";
+
+    private final ShopRepository shops;
+    private final CardRepository karten;
+    private final Geocoder geocoder;
+    // Nominatim erlaubt eine Anfrage je Sekunde fuer alle zusammen.
+    private final Drossel suchenJeLaden = new Drossel(10, Duration.ofMinutes(10));
+
+    @Autowired(required = false)
+    private GoogleWalletService googleWallet;
+
+    public EinrichtungService(ShopRepository shops, CardRepository karten, Geocoder geocoder) {
+        this.shops = shops;
+        this.karten = karten;
+        this.geocoder = geocoder;
+    }
+
+    /** Ergebnis von "Adresse speichern". anzeige = was die Ortssuche gefunden hat. */
+    public record AdressErgebnis(String adresse, boolean standortGefunden, String anzeige) {}
+
+    /** Eingaben des Assistenten fuer die Karte. null = nicht aendern. */
+    public record KartenWunsch(String branche, Integer rewardThreshold, String rewardText,
+                               String colorBackground, String colorForeground, String colorLabel,
+                               Boolean logoUebernehmen) {}
+
+    // ── Stand ───────────────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> stand(String shopId) {
+        Shop shop = laden(shopId);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("selbstAngemeldet", shop.getSelbstAngemeldetAm() != null);
+        m.put("selbstAngemeldetAm", shop.getSelbstAngemeldetAm() != null ? shop.getSelbstAngemeldetAm().toString() : null);
+        m.put("assistentOffen", shop.isAssistentOffen());
+        m.put("adresse", shop.getAdresse());
+        m.put("branche", shop.getBranche());
+        m.put("standortGesetzt", StandortPflicht.hatStandort(shop));
+        m.put("logoUrl", shop.getLogoUrl() != null ? shop.getLogoUrl() : "");
+        m.put("karte", assistentenKarte(shop).map(EinrichtungService::karteAlsMap).orElse(null));
+        List<Map<String, Object>> vorlagen = new ArrayList<>();
+        for (KartenVorlage v : KartenVorlage.values()) vorlagen.add(vorlageAlsMap(v));
+        m.put("vorlagen", vorlagen);
+        return m;
+    }
+
+    // ── Schritt 1: Adresse ──────────────────────────────────────────────
+
+    @Transactional
+    public AdressErgebnis adresse(String shopId, String strasse, String plz, String ort, Instant jetzt) {
+        String s = feld(strasse, 3, 100, "Straße und Hausnummer");
+        String p = feld(plz, 4, 10, "Postleitzahl");
+        if (!p.matches("[0-9A-Za-z -]{4,10}")) {
+            throw new IllegalArgumentException("Bitte prüfe die Postleitzahl.");
+        }
+        String o = feld(ort, 2, 60, "Ort");
+        String adresse = s + ", " + p + " " + o;
+        suchenJeLaden.pruefe(shopId, jetzt);
+
+        Shop shop = laden(shopId);
+        shop.setAdresse(adresse);
+        Optional<Geocoder.Punkt> punkt = geocoder.suche(adresse);
+        // Nicht gefunden: einen schon gesetzten Standort NICHT loeschen.
+        punkt.ifPresent(pt -> shop.updateLockScreen(null, pt.latitude(), pt.longitude()));
+        shops.save(shop);
+        log.info("[EINRICHTUNG] Laden {} Adresse gespeichert, Standort gefunden={}", shopId, punkt.isPresent());
+        return new AdressErgebnis(adresse, punkt.isPresent(), punkt.map(Geocoder.Punkt::anzeige).orElse(null));
+    }
+
+    // ── Schritte 2 bis 5: Karte ─────────────────────────────────────────
+
+    /**
+     * Karte des Assistenten anlegen oder aendern. Neue Branche = Vorlage neu
+     * anwenden. Farben gehen auch an den Laden (Mails, spaetere Karten).
+     */
+    @Transactional
+    public Map<String, Object> karte(String shopId, KartenWunsch w) {
+        KartenVorlage neueBranche = null;
+        if (w.branche() != null && !w.branche().isBlank()) {
+            neueBranche = KartenVorlage.von(w.branche());
+            if (neueBranche == null) throw new IllegalArgumentException("Unbekannte Branche");
+        }
+        if (w.rewardThreshold() != null
+                && (w.rewardThreshold() < STEMPEL_MIN || w.rewardThreshold() > STEMPEL_MAX)) {
+            throw new IllegalArgumentException("Stempelzahl muss zwischen " + STEMPEL_MIN + " und " + STEMPEL_MAX + " liegen");
+        }
+        String praemie = null;
+        if (w.rewardText() != null) {
+            praemie = w.rewardText().replaceAll("\\p{Cntrl}", " ").strip();
+            if (praemie.isEmpty() || praemie.length() > PRAEMIE_MAX) {
+                throw new IllegalArgumentException("Die Prämie muss 1 bis " + PRAEMIE_MAX + " Zeichen haben");
+            }
+        }
+        for (String f : new String[]{w.colorBackground(), w.colorForeground(), w.colorLabel()}) {
+            if (f != null && !f.strip().matches(FARBE)) {
+                throw new IllegalArgumentException("Farbe muss im Format #RRGGBB sein");
+            }
+        }
+
+        Shop shop = laden(shopId);
+        Optional<Card> vorhanden = assistentenKarte(shop);
+        Card karte;
+        if (neueBranche != null) shop.setBranche(neueBranche.name());
+        if (vorhanden.isEmpty()) {
+            KartenVorlage v = neueBranche != null ? neueBranche
+                    : Optional.ofNullable(KartenVorlage.von(shop.getBranche())).orElse(KartenVorlage.SONSTIGES);
+            karte = Card.create(shop, v.kartenName, v.kartenName, v.stempel, v.praemie);
+            vorlageAnwenden(karte, shop, v);
+        } else {
+            karte = vorhanden.get();
+            if (neueBranche != null) vorlageAnwenden(karte, shop, neueBranche);
+        }
+
+        if (w.rewardThreshold() != null) karte.setRewardThreshold(w.rewardThreshold());
+        if (praemie != null) karte.setRewardText(praemie);
+        String bg = strip(w.colorBackground());
+        String fg = strip(w.colorForeground());
+        String label = strip(w.colorLabel());
+        karte.updateColors(bg, fg, label);
+        shop.update(null, null, bg, fg, label);
+        if (Boolean.TRUE.equals(w.logoUebernehmen()) && shop.getLogoUrl() != null && !shop.getLogoUrl().isBlank()) {
+            karte.setLogoUrl(shop.getLogoUrl());
+            karte.setLogoOriginalUrl(shop.getLogoOriginalUrl());
+        }
+        shops.save(shop);
+        karten.save(karte);
+        if (vorhanden.isPresent() && googleWallet != null) {
+            // Wie im Karten-Editor: gespeicherte Android-Karten zeigen sonst den alten Stand.
+            googleWallet.refreshClassForCard(karte);
+        }
+        return karteAlsMap(karte);
+    }
+
+    // ── Abschluss ───────────────────────────────────────────────────────
+
+    /** Assistent fertig oder uebersprungen. Ohne Adresse nicht: die ist Pflicht. */
+    @Transactional
+    public void fertig(String shopId, Instant jetzt) {
+        Shop shop = laden(shopId);
+        if (shop.getAdresse() == null || shop.getAdresse().isBlank()) {
+            throw new IllegalArgumentException("Bitte trag zuerst die Adresse deines Ladens ein.");
+        }
+        if (shop.getEinrichtungFertigAm() == null) {
+            shop.setEinrichtungFertigAm(jetzt);
+            shops.save(shop);
+            log.info("[EINRICHTUNG] Laden {} Assistent abgeschlossen", shopId);
+        }
+    }
+
+    // ── intern ──────────────────────────────────────────────────────────
+
+    private Shop laden(String shopId) {
+        return shops.findById(shopId).orElseThrow(() -> new NoSuchElementException("Shop nicht gefunden"));
+    }
+
+    /** Erste aktive Stempelkarte (aelteste zuerst). */
+    Optional<Card> assistentenKarte(Shop shop) {
+        return karten.findByShopAndActiveTrue(shop).stream()
+                .filter(Card::isStamp)
+                .min(Comparator.comparing(Card::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())));
+    }
+
+    private static void vorlageAnwenden(Card karte, Shop shop, KartenVorlage v) {
+        karte.setName(v.kartenName);
+        karte.setRewardThreshold(v.stempel);
+        karte.setRewardText(v.praemie);
+        karte.updateColors(v.hintergrund, v.schrift, v.akzent);
+        // Stempel in der Akzentfarbe, damit sie sich vom Hintergrund abheben.
+        karte.updateDesign(null, "preset", v.stempelSymbol, v.akzent, null);
+        shop.update(null, null, v.hintergrund, v.schrift, v.akzent);
+    }
+
+    private static String feld(String wert, int min, int max, String name) {
+        String w = wert == null ? "" : wert.replaceAll("\\p{Cntrl}", " ").replaceAll("\\s+", " ").strip();
+        if (w.length() < min || w.length() > max) {
+            throw new IllegalArgumentException("Bitte prüfe das Feld „" + name + "“.");
+        }
+        return w;
+    }
+
+    private static String strip(String s) {
+        return s == null ? null : s.strip();
+    }
+
+    static Map<String, Object> vorlageAlsMap(KartenVorlage v) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("branche", v.name());
+        m.put("name", v.kartenName);
+        m.put("rewardThreshold", v.stempel);
+        m.put("rewardText", v.praemie);
+        m.put("colorBackground", v.hintergrund);
+        m.put("colorForeground", v.schrift);
+        m.put("colorLabel", v.akzent);
+        m.put("stampPreset", v.stempelSymbol);
+        return m;
+    }
+
+    static Map<String, Object> karteAlsMap(Card c) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.getId());
+        m.put("name", c.getName());
+        m.put("rewardThreshold", c.getRewardThreshold());
+        m.put("rewardText", c.getRewardText());
+        m.put("colorBackground", c.getColorBackground());
+        m.put("colorForeground", c.getColorForeground());
+        m.put("colorLabel", c.getColorLabel());
+        m.put("stampPreset", c.getStampPreset());
+        m.put("stampColor", c.getStampColor());
+        m.put("walletStyle", c.getWalletStyle());
+        m.put("emptyStampStyle", c.getEmptyStampStyle());
+        m.put("logoUrl", c.getLogoUrl() != null ? c.getLogoUrl() : "");
+        return m;
+    }
+}
