@@ -6,7 +6,9 @@ import com.example.stemplekarte.repository.AppleDeviceRepository;
 import com.example.stemplekarte.service.CustomerService;
 import com.example.stemplekarte.wallet.ApnsPushService;
 import com.example.stemplekarte.wallet.ApplePassService;
+import com.example.stemplekarte.wallet.WalletEntwertung;
 import com.example.stemplekarte.wallet.WalletHostZaehler;
+import com.example.stemplekarte.model.WalletGrabstein;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/wallet/v1")
@@ -37,6 +40,13 @@ public class AppleWalletWebService {
 
     private final com.example.stemplekarte.wallet.WalletDiagnose diagnose;
     private final WalletHostZaehler hosts;
+
+    // Grabsteine geloeschter Karten (ungueltiger Pass). Optional, damit Tests
+    // den Dienst ohne Datenbank bauen koennen - dann wie frueher.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WalletEntwertung entwertung;
+
+    public void entwertung(WalletEntwertung e) { this.entwertung = e; }
 
     public AppleWalletWebService(AppleDeviceRepository deviceRepo,
                                  CustomerService customerService,
@@ -153,6 +163,16 @@ public class AppleWalletWebService {
                 CustomerCard cc = customerService.getCustomerCardById(serial);
                 updated = cc.getUpdatedAt() != null ? cc.getUpdatedAt().toEpochMilli() : 0L;
             } catch (Exception e) {
+                // Geloeschte Karte mit Grabstein: einmal melden (Loeschzeit als
+                // Stand), damit das iPhone den ungueltigen Pass holt - danach
+                // nicht mehr, sonst holte es ihn bei jedem Abruf neu.
+                Optional<WalletGrabstein> g = grabstein(serial);
+                if (g.isPresent()) {
+                    long geloescht = g.get().getGeloeschtAm().toEpochMilli();
+                    if (geloescht > maxUpdated) maxUpdated = geloescht;
+                    if (geloescht > sinceMs) changed.add(serial);
+                    continue;
+                }
                 // Karte gibt es nicht mehr -> trotzdem melden, damit iOS sie
                 // abfragt und ueber 404 sauber entfernt.
                 changed.add(serial);
@@ -207,7 +227,12 @@ public class AppleWalletWebService {
         CustomerCard cc;
         byte[] pass;
         try {
-            cc = customerService.getCustomerCardById(serial);
+            Optional<CustomerCard> lebend = karte(serial);
+            if (lebend.isEmpty()) {
+                // Auth ging durch, Karte ist weg -> es gibt einen Grabstein.
+                return entwertetAntwort(serial, request, startNs);
+            }
+            cc = lebend.get();
             pass = applePass.generatePass(cc);
         } catch (Exception e) {
             // Schlaegt der Pass-Bau fehl, bekommt iOS einen Fehler und behaelt
@@ -233,6 +258,42 @@ public class AppleWalletWebService {
                 .header("Cache-Control", "no-store, no-cache, must-revalidate")
                 .header("Pragma", "no-cache")
                 .body(pass);
+    }
+
+    /** Letzter Stand einer geloeschten Karte: ungueltiger Pass aus dem Grabstein. */
+    private ResponseEntity<byte[]> entwertetAntwort(String serial, HttpServletRequest request, long startNs)
+            throws Exception {
+        WalletGrabstein g = grabstein(serial).orElseThrow(
+                () -> new java.util.NoSuchElementException("CustomerCard nicht gefunden: " + serial));
+        byte[] pass = applePass.generateEntwertetPass(g, token(request));
+        String lastModified = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME
+                .format(g.getGeloeschtAm().atZone(java.time.ZoneId.of("GMT")));
+        log.info("[WALLET] PASS-ABRUF-UNGUELTIG serial={} geloeschtAm={} bytes={} dauerMs={}",
+                serial, g.getGeloeschtAm(), pass.length, (System.nanoTime() - startNs) / 1_000_000L);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/vnd.apple.pkpass"))
+                .header("Last-Modified", lastModified)
+                .header("Cache-Control", "no-store, no-cache, must-revalidate")
+                .header("Pragma", "no-cache")
+                .body(pass);
+    }
+
+    private Optional<CustomerCard> karte(String serial) {
+        try {
+            return Optional.ofNullable(customerService.getCustomerCardById(serial));
+        } catch (java.util.NoSuchElementException e) {
+            return Optional.empty();
+        }
+    }
+
+    private Optional<WalletGrabstein> grabstein(String serial) {
+        return entwertung != null ? entwertung.grabstein(serial) : Optional.empty();
+    }
+
+    private static String token(HttpServletRequest request) {
+        String header = request.getHeader("Authorization");
+        if (header == null || !header.startsWith("ApplePass ")) return null;
+        return header.substring("ApplePass ".length()).trim();
     }
 
     @DeleteMapping("/devices/{deviceId}/registrations/{passType}/{serial}")
@@ -281,7 +342,18 @@ public class AppleWalletWebService {
         }
         String token = header.substring("ApplePass ".length()).trim();
         try {
-            CustomerCard cc = customerService.getCustomerCardById(serial);
+            Optional<CustomerCard> lebend = karte(serial);
+            if (lebend.isEmpty()) {
+                // Geloeschte Karte: Token gegen den Hash im Grabstein pruefen.
+                // Sonst bekaeme das iPhone 401 und behielte den alten, scheinbar
+                // gueltigen Pass.
+                Optional<WalletGrabstein> g = grabstein(serial);
+                if (g.isEmpty()) throw new java.util.NoSuchElementException("CustomerCard nicht gefunden: " + serial);
+                boolean ok = g.get().tokenPasst(token);
+                if (!ok) log.warn("[WALLET] AUTH-TOKEN-ABWEICHUNG serial={} (Grabstein)", serial);
+                return ok;
+            }
+            CustomerCard cc = lebend.get();
             boolean ok = cc.getAuthToken().equals(token);
             if (!ok) {
                 log.warn("[WALLET] AUTH-TOKEN-ABWEICHUNG serial={} handySchickte={} dbHat={}",

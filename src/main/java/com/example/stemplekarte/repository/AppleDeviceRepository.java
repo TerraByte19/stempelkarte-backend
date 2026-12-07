@@ -15,6 +15,11 @@ public interface AppleDeviceRepository extends JpaRepository<AppleDeviceRegistra
     void deleteByPushToken(String pushToken);
     void deleteBySerialNumber(String serialNumber);
 
+    /** Welche dieser Karten haben mindestens ein registriertes iPhone? (WalletEntwertung) */
+    @Query("select distinct r.serialNumber from AppleDeviceRegistration r where r.serialNumber in :serials")
+    List<String> findSerialsMitGeraet(@org.springframework.data.repository.query.Param("serials")
+                                      java.util.Collection<String> serials);
+
     /** Alle Karten mit mindestens einem registrierten iPhone (stilles Wallet-Update). */
     @Query("select distinct r.serialNumber from AppleDeviceRegistration r order by r.serialNumber")
     List<String> findAlleSerials();

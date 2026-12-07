@@ -175,6 +175,15 @@ public class ApplePassService {
         Card card = cc.getCard();
         Shop shop = card.getShop();
 
+        // Vom Laden geloeschte (deaktivierte) Karte: stempeln geht nicht mehr
+        // (CustomerService#stempeln), also auch kein QR-Code mehr, sondern
+        // der ungueltige Pass. Vorher sah die Karte in der Wallet aus wie immer.
+        if (!card.isActive()) {
+            log.info("[WALLET] PASS-BAU-UNGUELTIG serial={} grund=KARTE_DEAKTIVIERT", cc.getId());
+            return signiereEntwertet(entwertetPass(cc.getId(), cc.getAuthToken(),
+                    Texts.sprache(cc.getCustomer(), shop), shop.getName(), card.getName()));
+        }
+
         String walletStyle = (card.getWalletStyle() != null && !card.getWalletStyle().isBlank())
                 ? card.getWalletStyle() : shop.getWalletStyle();
         boolean grid = "grid".equalsIgnoreCase(walletStyle);
@@ -235,6 +244,73 @@ public class ApplePassService {
         PKPassTemplateFolder template = new PKPassTemplateFolder(templatePath);
         return new PKFileBasedSigningUtil()
                 .createSignedAndZippedPkPassArchive(pass, template, signingInfo);
+    }
+
+    /**
+     * Letzter Stand einer geloeschten Kundenkarte (Grabstein). authToken ist
+     * der Token, den das iPhone gerade geschickt hat und der gegen den Hash
+     * im Grabstein geprueft wurde - der Token selbst ist nicht gespeichert.
+     */
+    public byte[] generateEntwertetPass(com.example.stemplekarte.model.WalletGrabstein g, String authToken)
+            throws Exception {
+        log.info("[WALLET] PASS-BAU-UNGUELTIG serial={} grund=KARTE_GELOESCHT", g.getSerialNumber());
+        return signiereEntwertet(entwertetPass(g.getSerialNumber(), authToken, g.getSprache(),
+                g.getLadenName(), g.getKartenName()));
+    }
+
+    private byte[] signiereEntwertet(PKPass pass) throws Exception {
+        if (signingInfo == null) {
+            throw new IllegalStateException("Apple Wallet Zertifikate nicht konfiguriert.");
+        }
+        PKPassTemplateFolder template = new PKPassTemplateFolder(
+                templateGenerator.entwertetTemplate(pass.getSerialNumber()));
+        return new PKFileBasedSigningUtil().createSignedAndZippedPkPassArchive(pass, template, signingInfo);
+    }
+
+    /**
+     * Ungueltiger Pass: voided=true - iOS zeigt die Karte als "ungueltig" an
+     * und bietet sie nicht mehr am Sperrbildschirm an. Dazu grau und mit
+     * Hinweis in der Sprache des Kunden, damit es auch ohne den iOS-Hinweis
+     * klar ist.
+     *
+     * Was bleibt wie im lebenden Pass: Typ, Team, Seriennummer, webServiceURL
+     * und authenticationToken. Weicht eins davon ab, verwirft iOS das Update
+     * oder meldet das Geraet danach nicht mehr korrekt ab.
+     *
+     * Bewusst weg: QR-Code (es gibt nichts mehr zu stempeln), Orte (kein
+     * Sperrbildschirm-Hinweis mehr am Laden), Kundenname, Stempelstand,
+     * Bilder. Ohne changeMessage: der Pass wird still ungueltig, es klingelt
+     * nichts - die Felder des alten Passes kennen wir beim Grabstein nicht.
+     */
+    PKPass entwertetPass(String serial, String authToken, String lang,
+                         String ladenName, String kartenName) throws java.net.MalformedURLException {
+        String name = (ladenName != null && !ladenName.isBlank()) ? ladenName : "Stampit";
+        PKGenericPass felder = PKGenericPass.builder()
+                .passType(PKPassType.PKStoreCard)
+                .primaryFieldBuilder(PKField.builder()
+                        .key("ungueltig").label(Texts.t(lang, "pass.void_label"))
+                        .value(Texts.t(lang, "pass.void_value")))
+                .backFieldBuilder(PKField.builder()
+                        .key("ungueltig-hinweis").label(Texts.t(lang, "pass.void_back_label"))
+                        .value(Texts.t(lang, "pass.void_back")))
+                .build();
+        String grau = hexToRgb(PassTemplateGenerator.ENTWERTET_FARBE);
+        return PKPass.builder()
+                .formatVersion(1)
+                .passTypeIdentifier(props.apple().passTypeIdentifier())
+                .teamIdentifier(props.apple().teamIdentifier())
+                .organizationName(name)
+                .serialNumber(serial)
+                .description(kartenName != null && !kartenName.isBlank() ? kartenName : name)
+                .logoText(name)
+                .foregroundColor("rgb(255,255,255)")
+                .backgroundColor(grau)
+                .labelColor("rgb(235,235,240)")
+                .webServiceURL(new URL(props.baseUrl() + "/wallet/"))
+                .authenticationToken(authToken)
+                .voided(true)
+                .pass(felder)
+                .build();
     }
 
     // Ab welcher Entfernung zum Laden iOS die Karte auf dem Sperrbildschirm

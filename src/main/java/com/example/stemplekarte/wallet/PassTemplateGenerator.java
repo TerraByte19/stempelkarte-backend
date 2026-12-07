@@ -186,6 +186,24 @@ public class PassTemplateGenerator {
         return passDir;
     }
 
+    /** Grau der ungueltigen Karte (ApplePassService#entwertetPass). */
+    public static final String ENTWERTET_FARBE = "#8E8E93";
+
+    /**
+     * Vorlage fuer den ungueltigen Pass (voided): nur das Plattform-Icon.
+     * Kein Laden-Logo, kein Streifen - nach dem Loeschen eines Ladens sind
+     * seine Bilder bei Cloudinary ohnehin weg, und ein Abruf, der haengt,
+     * soll den letzten Pass nicht aufhalten. Eigener Ordner, damit die
+     * Vorlage einer noch lebenden Karte nicht ueberschrieben wird.
+     */
+    public String entwertetTemplate(String serial) throws IOException {
+        String passDir = uploadPath + "/pass-templates/" + serial + ".ungueltig.pass";
+        Path templatePath = Paths.get(passDir);
+        Files.createDirectories(templatePath);
+        generateIconImages(null, ENTWERTET_FARBE, templatePath);
+        return passDir;
+    }
+
     // ── pass.json ─────────────────────────────────────────────────────────────
 
     private String generatePassJson(String orgName, String cardName,

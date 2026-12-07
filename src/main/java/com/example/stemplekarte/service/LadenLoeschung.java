@@ -22,7 +22,9 @@ import java.util.Set;
  * Ausloeser: "Laden loeschen" im Admin-Panel und die Loeschung 30 Tage nach
  * Vertragsende (LadenLoeschService).
  *
- * <p>Geloescht werden: Karten, Kundenkarten, Apple-Registrierungen,
+ * <p>Geloescht werden: Karten, Kundenkarten, Apple-Registrierungen (die
+ * von Karten mit iPhone erst nach der Grabstein-Frist, siehe
+ * wallet.WalletEntwertung),
  * Praemien, Scanner-Zugaenge, Filial-Logins, Orte, NFC-Karten, Newsletter-
  * und Kampagnen-Verlauf, Rueckmeldungen, Auto-Nachrichten, Automationen,
  * API-Schluessel, Webhook-Ausgang, Korrektur-Protokoll, Scan-Protokoll,
@@ -91,6 +93,10 @@ public class LadenLoeschung {
     // Gratis-Monat-Merker schreiben. Optional nur fuer Tests ohne ShopService.
     @Autowired(required = false)
     private ShopService shopService;
+    // Wallet-Paesse als ungueltig markieren. Optional nur fuer Tests ohne
+    // Wallet - dann wie frueher: Registrierungen weg, Pass bleibt wie er war.
+    @Autowired(required = false)
+    private com.example.stemplekarte.wallet.WalletEntwertung entwertung;
 
     public LadenLoeschung(ShopRepository shops, CardRepository cards, CustomerCardRepository customerCards,
                           CustomerRepository customers, AppleDeviceRepository appleDevices,
@@ -133,6 +139,7 @@ public class LadenLoeschung {
     void nfcTags(NfcTagRepository r) { this.nfcTags = r; }
     void cloudinary(CloudinaryService c) { this.cloudinary = c; }
     void shopService(ShopService s) { this.shopService = s; }
+    void entwertung(com.example.stemplekarte.wallet.WalletEntwertung e) { this.entwertung = e; }
 
     /** Laden nach ID loeschen (Admin-Panel). */
     @Transactional
@@ -159,9 +166,13 @@ public class LadenLoeschung {
         int kundenkarten = 0;
         for (Card card : alleKarten) {
             List<CustomerCard> ccs = customerCards.findByCard(card);
+            // Karten mit iPhone bekommen einen Grabstein und behalten ihre
+            // Registrierungen, damit das iPhone den ungueltigen Pass noch
+            // holen kann (WalletEntwertung). Weg nach Ablauf der Frist.
+            Set<String> behalten = entwertung != null ? entwertung.vorLoeschen(ccs) : Set.of();
             for (CustomerCard cc : ccs) {
                 // serialNumber der Apple-Registrierung == CustomerCard-ID
-                appleDevices.deleteBySerialNumber(cc.getId());
+                if (!behalten.contains(cc.getId())) appleDevices.deleteBySerialNumber(cc.getId());
             }
             kundenkarten += ccs.size();
             customerCards.deleteAll(ccs);

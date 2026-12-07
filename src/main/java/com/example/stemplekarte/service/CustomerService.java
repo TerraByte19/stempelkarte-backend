@@ -257,6 +257,12 @@ public class CustomerService {
         return customerCardRepo.findByCustomer(customer);
     }
 
+    // Optional: Tests bauen den Dienst ohne Wallet.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.wallet.WalletEntwertung entwertung;
+
+    void entwertung(com.example.stemplekarte.wallet.WalletEntwertung e) { this.entwertung = e; }
+
     // Optional wie der Webhook-Dienst: Tests bauen den Dienst ohne dieses Protokoll.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.repository.KorrekturLogRepository korrekturLogRepo;
@@ -274,9 +280,13 @@ public class CustomerService {
                 .orElseThrow(() -> new NoSuchElementException("Kunde nicht gefunden: " + customerId));
 
         List<CustomerCard> cards = customerCardRepo.findByCustomer(customer);
+        // Wallet-Paesse als ungueltig markieren: Grabstein ohne Personendaten,
+        // die Registrierungen der Karten mit iPhone bleiben bis zum Ablauf der
+        // Frist stehen, sonst kaeme der letzte Stand nie an (WalletEntwertung).
+        java.util.Set<String> behalten = entwertung != null ? entwertung.vorLoeschen(cards) : java.util.Set.of();
         for (CustomerCard cc : cards) {
             // serialNumber der Apple-Registrierung == CustomerCard-ID
-            appleDeviceRepo.deleteBySerialNumber(cc.getId());
+            if (!behalten.contains(cc.getId())) appleDeviceRepo.deleteBySerialNumber(cc.getId());
             // Korrektur-Protokoll der Filialen haengt an der Kundenkarte.
             if (korrekturLogRepo != null) korrekturLogRepo.deleteByCustomerCardId(cc.getId());
         }

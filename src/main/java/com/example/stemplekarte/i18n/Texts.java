@@ -209,6 +209,10 @@ public final class Texts {
         m.put("pass.message_label", "NACHRICHT");
         m.put("pass.message_none", "Hier erscheinen Nachrichten von {0}.");
         m.put("pass.card_link_label", "DEINE KARTE");
+        m.put("pass.void_label", "STATUS");
+        m.put("pass.void_value", "Nicht mehr gültig");
+        m.put("pass.void_back_label", "HINWEIS");
+        m.put("pass.void_back", "Diese Karte ist nicht mehr gültig. Du kannst sie aus deiner Wallet entfernen.");
         m.put("pass.card_link_text", "Karte öffnen");
         m.put("pass.points_label", "PUNKTE");
         m.put("pass.msg_points_ready", "🎉 Du kannst einlösen! Punktestand: %@");
@@ -426,6 +430,10 @@ public final class Texts {
         m.put("pass.message_label", "MESSAGE");
         m.put("pass.message_none", "Messages from {0} will appear here.");
         m.put("pass.card_link_label", "YOUR CARD");
+        m.put("pass.void_label", "STATUS");
+        m.put("pass.void_value", "No longer valid");
+        m.put("pass.void_back_label", "NOTE");
+        m.put("pass.void_back", "This card is no longer valid. You can remove it from your Wallet.");
         m.put("pass.card_link_text", "Open card");
         m.put("pass.points_label", "POINTS");
         m.put("pass.msg_points_ready", "🎉 You can redeem! Points: %@");
@@ -643,6 +651,10 @@ public final class Texts {
         m.put("pass.message_label", "رسالة");
         m.put("pass.message_none", "ستظهر هنا الرسائل من {0}.");
         m.put("pass.card_link_label", "بطاقتك");
+        m.put("pass.void_label", "الحالة");
+        m.put("pass.void_value", "لم تعد صالحة");
+        m.put("pass.void_back_label", "ملاحظة");
+        m.put("pass.void_back", "هذه البطاقة لم تعد صالحة. يمكنك إزالتها من المحفظة.");
         m.put("pass.card_link_text", "افتح البطاقة");
         m.put("pass.points_label", "النقاط");
         m.put("pass.msg_points_ready", "🎉 يمكنك الاستبدال الآن! رصيد نقاطك: %@");
@@ -860,6 +872,10 @@ public final class Texts {
         m.put("pass.message_label", "MESAJ");
         m.put("pass.message_none", "{0} işletmesinden gelen mesajlar burada görünecek.");
         m.put("pass.card_link_label", "KARTIN");
+        m.put("pass.void_label", "DURUM");
+        m.put("pass.void_value", "Artık geçerli değil");
+        m.put("pass.void_back_label", "NOT");
+        m.put("pass.void_back", "Bu kart artık geçerli değil. Kartı Wallet'ından kaldırabilirsin.");
         m.put("pass.card_link_text", "Kartı aç");
         m.put("pass.points_label", "PUAN");
         m.put("pass.msg_points_ready", "🎉 Ödülünü alabilirsin! Puanın: %@");

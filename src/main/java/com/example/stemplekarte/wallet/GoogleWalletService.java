@@ -88,7 +88,45 @@ public class GoogleWalletService {
     }
 
     private String objectIdFor(CustomerCard cc) {
-        return props.google().issuerId() + "." + cc.getId().replace("-", "_");
+        return objectIdFor(cc.getId());
+    }
+
+    private String objectIdFor(String customerCardId) {
+        return props.google().issuerId() + "." + customerCardId.replace("-", "_");
+    }
+
+    /** ACTIVE, solange die Karte beim Laden aktiv ist, sonst EXPIRED. */
+    static String objektZustand(Card card) {
+        return card == null || card.isActive() ? "ACTIVE" : "EXPIRED";
+    }
+
+    /**
+     * Kundenkarte geloescht oder Karte vom Laden deaktiviert (WalletEntwertung):
+     * das Objekt bei Google auf EXPIRED setzen. Google Wallet schiebt die
+     * Karte dann zu den abgelaufenen Karten. Nur der Zustand wird gepatcht
+     * (so Googles eigenes Beispiel zum Ablaufen lassen) - die Kundenkarte
+     * gibt es beim Loeschen schon nicht mehr, nur ihre ID.
+     *
+     * Bestmoeglich: 404 ist der Normalfall (Kunde hatte die Karte nie in
+     * Google Wallet), alles andere wird geloggt. Wirft nie.
+     *
+     * @return true, wenn Google den Zustand angenommen hat
+     */
+    public boolean entwerteObjekt(String customerCardId) {
+        if (credentials == null || walletClient == null || customerCardId == null) return false;
+        String objectId = objectIdFor(customerCardId);
+        try {
+            walletClient.loyaltyobject().patch(objectId, new LoyaltyObject().setState("EXPIRED")).execute();
+            log.info("Google Wallet Objekt abgelaufen gesetzt: {}", objectId);
+            return true;
+        } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
+            if (e.getStatusCode() != 404) {
+                log.warn("Google Wallet Objekt nicht abgelaufen gesetzt ({}): {}", e.getStatusCode(), objectId);
+            }
+        } catch (Exception e) {
+            log.warn("Google Wallet Objekt nicht abgelaufen gesetzt: {} grund={}", objectId, e.getMessage());
+        }
+        return false;
     }
 
     public String generateSaveUrl(CustomerCard cc) {
@@ -527,7 +565,9 @@ public class GoogleWalletService {
         LoyaltyObject loyaltyObject = new LoyaltyObject()
                 .setId(objectId)
                 .setClassId(classId)
-                .setState("ACTIVE")
+                // Vom Laden geloeschte (deaktivierte) Karte bleibt abgelaufen,
+                // auch wenn sie spaeter noch einmal aktualisiert wird.
+                .setState(objektZustand(card))
                 // Ohne Namen (Karte ohne Anmeldung): ausdruecklich leeren. Ein
                 // weggelassenes Feld bliebe beim Patch mit dem alten Wert stehen.
                 .setAccountName(cc.getCustomer().getName() == null || cc.getCustomer().getName().isBlank()

@@ -74,10 +74,26 @@ public class CardService {
         return card;
     }
 
+    // Wallet-Paesse der Kunden als ungueltig markieren. Optional nur fuer
+    // Tests, die den Dienst von Hand bauen.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.wallet.WalletEntwertung entwertung;
+
+    void entwertung(com.example.stemplekarte.wallet.WalletEntwertung e) { this.entwertung = e; }
+
+    /**
+     * "Karte loeschen" im Dashboard. Endgueltig: es gibt keinen Weg zurueck,
+     * stempeln geht nicht mehr. Die Paesse der Kunden werden ungueltig
+     * (WalletEntwertung) - vorher lagen sie unveraendert in der Wallet.
+     * Ein zweiter Aufruf fuer eine schon deaktivierte Karte pusht nicht noch
+     * einmal.
+     */
     @Transactional
     public void deactivate(String cardId, Shop shop) {
         Card card = getByIdAndShop(cardId, shop);
+        if (!card.isActive()) return;
         card.setActive(false);
         cardRepo.save(card);
+        if (entwertung != null) entwertung.karteDeaktiviert(card);
     }
 }

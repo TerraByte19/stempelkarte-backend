@@ -192,6 +192,18 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
             + "cc.updatedAt = :jetzt where cc.id = :id and cc.updatedAt < :jetzt")
     int passStillAuffrischen(String id, java.time.Instant jetzt);
 
+    // Karte vom Laden deaktiviert (WalletEntwertung#karteDeaktiviert): updatedAt
+    // aller Kundenkarten anheben, damit passesUpdatedSince sie meldet und das
+    // iPhone den ungueltigen Pass holt. Sonst wie passStillAuffrischen.
+    @Modifying
+    @Query("update CustomerCard cc set cc.lastVisitAt = coalesce(cc.lastVisitAt, cc.updatedAt), "
+            + "cc.updatedAt = :jetzt where cc.card = :card")
+    int passAuffrischenFuerKarte(@org.springframework.data.repository.query.Param("card") Card card,
+                                 @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
+
+    @Query("select cc.id from CustomerCard cc where cc.card = :card")
+    List<String> idsVonKarte(@org.springframework.data.repository.query.Param("card") Card card);
+
     // Loeschen eines Ladens (LadenLoeschung): wer hatte hier eine Karte?
     @org.springframework.data.jpa.repository.Query("select distinct cc.customer.id from CustomerCard cc where cc.card.shop = :shop")
     List<String> kundenIdsVonLaden(@org.springframework.data.repository.query.Param("shop") Shop shop);
