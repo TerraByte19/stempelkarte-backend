@@ -165,6 +165,37 @@ class StillesUpdateServiceTest {
         assertThat(dienst.status()).containsEntry("ohneKarte", 1).containsEntry("gesendet", 1);
     }
 
+    /**
+     * Geloeschte Karte MIT Grabstein (WalletEntwertung): wird gepusht, damit
+     * das iPhone den ungueltigen Pass holt. Vorher zaehlte sie als ohneKarte
+     * und wurde uebersprungen - starb der Server mitten in der gedrosselten
+     * Push-Schlange nach einer Loeschung, holte kein stiller Lauf das nach.
+     * Der Trockenlauf zaehlt sie wie bisher mit (eine Registrierung = eine Karte).
+     */
+    @Test
+    void geloeschteKarteMitGrabstein_wirdGepusht() {
+        com.example.stemplekarte.repository.WalletGrabsteinRepository grabsteine =
+                mock(com.example.stemplekarte.repository.WalletGrabsteinRepository.class);
+        dienst.grabsteine(grabsteine);
+        serials(3);
+        when(karten.passStillAuffrischen(eq("CC-0"), any())).thenReturn(0);
+        when(karten.existsById("CC-0")).thenReturn(false);
+        when(grabsteine.existsById("CC-0")).thenReturn(true);
+        when(karten.passStillAuffrischen(eq("CC-1"), any())).thenReturn(0);
+        when(karten.existsById("CC-1")).thenReturn(false);
+        when(grabsteine.existsById("CC-1")).thenReturn(false);
+
+        assertThat(dienst.trockenlauf(10, 5000)).containsEntry("karten", 3);
+        dienst.starte(10, 0);
+        laufAbarbeiten();
+
+        verify(apns).pushAnGeraete("CC-0", true);
+        verify(apns, never()).pushAnGeraete(eq("CC-1"), anyBoolean());
+        assertThat(dienst.status()).containsEntry("entwertet", 1).containsEntry("ohneKarte", 1)
+                .containsEntry("aufgefrischt", 1).containsEntry("gesendet", 2)
+                .containsEntry("kartenFertig", 3);
+    }
+
     @Test
     void ausnahmeBeiEinerKarte_laufGehtWeiter() {
         serials(3);

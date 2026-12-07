@@ -2,6 +2,7 @@ package com.example.stemplekarte.wallet;
 
 import com.example.stemplekarte.repository.AppleDeviceRepository;
 import com.example.stemplekarte.repository.CustomerCardRepository;
+import com.example.stemplekarte.repository.WalletGrabsteinRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,6 +86,7 @@ public class StillesUpdateService {
         final AtomicInteger kartenFertig = new AtomicInteger();
         final AtomicInteger aufgefrischt = new AtomicInteger();
         final AtomicInteger ohneKarte = new AtomicInteger();
+        final AtomicInteger entwertet = new AtomicInteger();
         final AtomicInteger gesendet = new AtomicInteger();
         final AtomicInteger fehler = new AtomicInteger();
         final AtomicInteger unregistered = new AtomicInteger();
@@ -111,6 +113,7 @@ public class StillesUpdateService {
             m.put("kartenFertig", kartenFertig.get());
             m.put("aufgefrischt", aufgefrischt.get());
             m.put("ohneKarte", ohneKarte.get());
+            m.put("entwertet", entwertet.get());
             m.put("gesendet", gesendet.get());
             m.put("fehler", fehler.get());
             m.put("unregistered", unregistered.get());
@@ -126,6 +129,13 @@ public class StillesUpdateService {
     private final Executor executor;
     private volatile boolean heruntergefahren;
     private final Schlaefer schlaefer;
+
+    // Grabsteine geloeschter Karten (WalletEntwertung). Optional, damit die
+    // Tests, die den Dienst von Hand bauen, bleiben, wie sie sind.
+    @Autowired(required = false)
+    private WalletGrabsteinRepository grabsteine;
+
+    void grabsteine(WalletGrabsteinRepository g) { this.grabsteine = g; }
 
     private final AtomicReference<Lauf> laufend = new AtomicReference<>();
     private volatile Lauf letzter;
@@ -301,9 +311,9 @@ public class StillesUpdateService {
             laufend.set(null);
             // Die eine Zeile, die den Lauf im Log zusammenfasst.
             log.info("[WALLET-STILL] LAUF-ENDE lauf={} zustand={} karten={} fertig={} aufgefrischt={} "
-                            + "ohneKarte={} gesendet={} fehler={} unregistered={} dauerSek={}",
+                            + "ohneKarte={} entwertet={} gesendet={} fehler={} unregistered={} dauerSek={}",
                     lauf.id, lauf.zustand, lauf.karten, lauf.kartenFertig.get(), lauf.aufgefrischt.get(),
-                    lauf.ohneKarte.get(), lauf.gesendet.get(), lauf.fehler.get(), lauf.unregistered.get(),
+                    lauf.ohneKarte.get(), lauf.entwertet.get(), lauf.gesendet.get(), lauf.fehler.get(), lauf.unregistered.get(),
                     Duration.between(lauf.gestartet, lauf.beendet).toSeconds());
         }
     }
@@ -323,10 +333,19 @@ public class StillesUpdateService {
             if (customerCardRepo.passStillAuffrischen(serial, Instant.now()) > 0) {
                 lauf.aufgefrischt.incrementAndGet();
             } else if (!customerCardRepo.existsById(serial)) {
-                // Registrierung zu einer geloeschten Karte: kein Push, das
-                // iPhone bekaeme beim Abruf ohnehin nur eine Ablehnung.
-                lauf.ohneKarte.incrementAndGet();
-                return;
+                if (grabsteine != null && grabsteine.existsById(serial)) {
+                    // Geloeschte Karte MIT Grabstein: auch pushen. Das iPhone holt
+                    // dann den ungueltigen Pass (Poll-Liste meldet den Grabstein,
+                    // solange es ihn noch nicht abgeholt hat). So heilt ein stiller
+                    // Lauf einen Neustart mitten in der gedrosselten Push-Schlange
+                    // nach einer Loeschung (WalletEntwertung#versende).
+                    lauf.entwertet.incrementAndGet();
+                } else {
+                    // Weder Karte noch Grabstein: kein Push, das iPhone bekaeme
+                    // beim Abruf ohnehin nur eine Ablehnung.
+                    lauf.ohneKarte.incrementAndGet();
+                    return;
+                }
             }
             ApnsPushService.PushErgebnis p = apns.pushAnGeraete(serial, true);
             lauf.gesendet.addAndGet(p.gesendet());
