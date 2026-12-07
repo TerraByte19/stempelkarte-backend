@@ -48,7 +48,9 @@ public class ApplePassService {
     private final AppProperties props;
     private final PassTemplateGenerator templateGenerator;
     private final RewardService rewardService;
-    private final PKSigningInformation signingInfo;
+    // Nicht final: Tests setzen ein selbst erzeugtes Zertifikat (signingInfo(...)),
+    // damit der echte Weg Vorlage -> Signatur -> Zip einmal durchlaeuft.
+    private PKSigningInformation signingInfo;
 
     // Fertig signierte .pkpass-Bytes zwischenspeichern. iOS holt denselben Pass
     // nach einem Push oft mehrfach kurz hintereinander - jedes Mal neu zu bauen
@@ -131,6 +133,11 @@ public class ApplePassService {
                     e.getMessage());
             return null;
         }
+    }
+
+    /** Nur fuer Tests. */
+    void signingInfo(PKSigningInformation info) {
+        this.signingInfo = info;
     }
 
     public boolean isReady() {
@@ -227,6 +234,11 @@ public class ApplePassService {
                 .labelColor(hexToRgb(labelColor))
                 .webServiceURL(new URL(props.baseUrl() + "/wallet/"))
                 .authenticationToken(cc.getAuthToken())
+                // Inhaber-Entscheidung: kein Teilen-Knopf in der Wallet (AirDrop,
+                // Nachricht). Eine weitergegebene Karte waere dieselbe Kundenkarte
+                // mit demselben QR-Code - zwei Leute sammelten auf ein Konto.
+                // Der Link "Karte oeffnen" auf der Rueckseite bleibt.
+                .sharingProhibited(true)
                 .barcodes(List.of(barcode))
                 .pass(genericPass);
 
@@ -309,6 +321,8 @@ public class ApplePassService {
                 .webServiceURL(new URL(props.baseUrl() + "/wallet/"))
                 .authenticationToken(authToken)
                 .voided(true)
+                // Wie beim lebenden Pass: auch der ungueltige wird nicht weitergegeben.
+                .sharingProhibited(true)
                 .pass(felder)
                 .build();
     }
