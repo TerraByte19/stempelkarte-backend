@@ -48,6 +48,6 @@ class SelbstAnmeldungAusTest {
         mvc.perform(post("/api/public/anmeldung/bestaetigen").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"irgendwas\"}"))
                 .andExpect(status().isNotFound());
-        verify(mail, never()).sendAnmeldeMail(anyString(), anyString(), any(), any(), anyString(), anyInt());
+        verify(mail, never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
     }
 }

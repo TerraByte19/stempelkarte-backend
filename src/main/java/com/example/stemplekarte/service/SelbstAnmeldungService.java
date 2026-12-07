@@ -150,7 +150,7 @@ public class SelbstAnmeldungService {
         if (shops.existsByEmail(e)) {
             // Kein neuer Laden, nichts geaendert. Nur ein Hinweis an den Inhaber.
             kontingent();
-            schicke(e, sprache, null, EmailService.AnmeldeMail.SCHON_KONTO, frontendUrl + "/login");
+            schicke(e, sprache, EmailService.AnmeldeMail.SCHON_KONTO, frontendUrl + "/login");
             log.info("[ANMELDUNG] E-Mail hat schon einen Laden, Hinweis-Mail verschickt");
             return;
         }
@@ -175,7 +175,7 @@ public class SelbstAnmeldungService {
         }
         a.mailGesendet(jetzt);
         anmeldungen.save(a);
-        schicke(e, sprache, n, EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token));
+        schicke(e, sprache, EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token));
         log.info("[ANMELDUNG] Offene Anmeldung {} (Mail {})", a.getId(), a.getMails());
     }
 
@@ -200,7 +200,7 @@ public class SelbstAnmeldungService {
         a.neuerLink(tokenHash(token), jetzt);
         a.mailGesendet(jetzt);
         anmeldungen.save(a);
-        schicke(e, a.getLanguage(), a.getName(), EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token));
+        schicke(e, a.getLanguage(), EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token));
         log.info("[ANMELDUNG] Link erneut verschickt {} (Mail {})", a.getId(), a.getMails());
     }
 
@@ -356,9 +356,9 @@ public class SelbstAnmeldungService {
         kontingentVerbraucht++;
     }
 
-    private void schicke(String an, String lang, String name, EmailService.AnmeldeMail art, String link) {
+    private void schicke(String an, String lang, EmailService.AnmeldeMail art, String link) {
         int stunden = (int) SelbstAnmeldung.GUELTIG.toHours();
-        if (!mail.sendAnmeldeMail(an, lang, name, art, link, stunden)) {
+        if (!mail.sendAnmeldeMail(an, lang, art, link, stunden)) {
             // Rollt die offene Anmeldung zurueck: ohne Mail kaeme nie jemand an den Link.
             throw mailGehtNicht();
         }

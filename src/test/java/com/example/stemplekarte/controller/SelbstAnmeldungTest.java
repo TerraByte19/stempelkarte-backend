@@ -33,7 +33,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -85,7 +84,7 @@ class SelbstAnmeldungTest {
 
     @BeforeEach
     void mailGehtRaus() {
-        when(mail.sendAnmeldeMail(anyString(), anyString(), any(), any(), anyString(), anyInt())).thenReturn(true);
+        when(mail.sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt())).thenReturn(true);
     }
 
     static String neueIp() {
@@ -107,7 +106,7 @@ class SelbstAnmeldungTest {
     /** Link aus der letzten Bestaetigungs-Mail an diese Adresse. */
     private String token(String email) {
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
-        verify(mail, org.mockito.Mockito.atLeastOnce()).sendAnmeldeMail(eq(email), anyString(), any(),
+        verify(mail, org.mockito.Mockito.atLeastOnce()).sendAnmeldeMail(eq(email), anyString(),
                 eq(EmailService.AnmeldeMail.BESTAETIGEN), link.capture(), anyInt());
         String l = link.getValue();
         assertThat(l).startsWith("https://app.test/anmeldung/bestaetigen?token=");
@@ -141,7 +140,7 @@ class SelbstAnmeldungTest {
         anmelden("Café Sonne", e, "tr", neueIp()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.ok").value(true));
         assertThat(shops.existsByEmail(e)).isFalse();
-        verify(mail).sendAnmeldeMail(eq(e), eq("tr"), eq("Café Sonne"),
+        verify(mail).sendAnmeldeMail(eq(e), eq("tr"),
                 eq(EmailService.AnmeldeMail.BESTAETIGEN), anyString(), eq(48));
 
         Instant vorher = Instant.now();
@@ -207,7 +206,7 @@ class SelbstAnmeldungTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
         assertThat(alt).isEqualTo(neu);
-        verify(mail).sendAnmeldeMail(eq(e), eq("en"), isNull(), eq(EmailService.AnmeldeMail.SCHON_KONTO),
+        verify(mail).sendAnmeldeMail(eq(e), eq("en"), eq(EmailService.AnmeldeMail.SCHON_KONTO),
                 eq("https://app.test/login"), anyInt());
         assertThat(anmeldungen.findByEmail(e)).isEmpty();
         // Name und Passwort des bestehenden Ladens unveraendert.
@@ -257,7 +256,7 @@ class SelbstAnmeldungTest {
         mvc.perform(post("/api/public/anmeldung/erneut").header("X-Forwarded-For", neueIp())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + email() + "\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(true));
-        verify(mail, never()).sendAnmeldeMail(anyString(), anyString(), any(), any(), anyString(), anyInt());
+        verify(mail, never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
     }
 
     @Test
@@ -315,7 +314,7 @@ class SelbstAnmeldungTest {
 
     @Test
     void mailGingNichtRaus_503UndNichtsBleibtLiegen() throws Exception {
-        when(mail.sendAnmeldeMail(anyString(), anyString(), any(), any(), anyString(), anyInt())).thenReturn(false);
+        when(mail.sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt())).thenReturn(false);
         String e = email();
         anmelden("Ohne Mail", e, "de", neueIp()).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.fehler").value("MAIL"));
@@ -329,7 +328,7 @@ class SelbstAnmeldungTest {
         anmelden("Laden", "keine-mail", "de", neueIp()).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fehler").value("EMAIL"));
         anmelden("Laden", "a@b", "de", neueIp()).andExpect(status().isBadRequest());
-        verify(mail, never()).sendAnmeldeMail(anyString(), anyString(), any(), any(), anyString(), anyInt());
+        verify(mail, never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
     }
 
     @Test
@@ -372,7 +371,7 @@ class SelbstAnmeldungTest {
                         .content("{\"name\":\"Bot\",\"email\":\"" + email() + "\",\"password\":\"geheim123\","
                                 + "\"website\":\"http://spam.test\"}"))
                 .andExpect(status().isOk());
-        verify(mail, never()).sendAnmeldeMail(anyString(), anyString(), any(), any(), anyString(), anyInt());
+        verify(mail, never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
     }
 
     @Test

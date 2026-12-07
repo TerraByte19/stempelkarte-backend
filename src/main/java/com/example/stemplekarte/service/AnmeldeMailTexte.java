@@ -13,8 +13,13 @@ import java.util.Map;
  * die erste Mail, die ein neuer Laden je von uns bekommt - wer die Website
  * auf Tuerkisch gelesen hat, soll den Knopf auch auf Tuerkisch finden.
  *
- * <p>{0} = Ladenname (schon HTML-entschaerft), {1} = Stunden, die der Link gilt.
- * Keine Geviertstriche (Hausregel).
+ * <p>{1} = Stunden, die der Link gilt. Keine Geviertstriche (Hausregel).
+ *
+ * <p>Bewusst OHNE Ladennamen: die Mail geht an eine Adresse, die jeder ins
+ * Formular tippen kann, und der Name kaeme ebenso ungeprueft aus dem
+ * Formular. Mit "Hallo {name}" liesse sich unsere Absenderadresse fuer
+ * Phishing-Text an Fremde nutzen ("Konto gesperrt: evil.example ...").
+ * Deshalb auch kein {0} mehr in den Texten - AnmeldeMailTest prueft das.
  */
 final class AnmeldeMailTexte {
 
@@ -29,7 +34,7 @@ final class AnmeldeMailTexte {
             "de", new Text(
                     "Bitte bestätige deine E-Mail - Stampit",
                     "Fast geschafft",
-                    "Hallo {0},<br><br>danke für deine Anmeldung bei Stampit. Klick auf den Knopf, "
+                    "Hallo,<br><br>danke für deine Anmeldung bei Stampit. Klick auf den Knopf, "
                             + "um deine E-Mail zu bestätigen und dein Passwort festzulegen. Danach bist du direkt "
                             + "in deinem Konto und richtest deine Karte in ein paar Minuten ein.<br><br>"
                             + "Der Link gilt {1} Stunden. Du hast dich nicht angemeldet? Dann ignoriere diese Mail einfach.",
@@ -37,21 +42,21 @@ final class AnmeldeMailTexte {
             "en", new Text(
                     "Please confirm your email - Stampit",
                     "Almost done",
-                    "Hello {0},<br><br>thanks for signing up for Stampit. Click the button to confirm "
+                    "Hello,<br><br>thanks for signing up for Stampit. Click the button to confirm "
                             + "your email and choose your password. You will go straight to your account and set up your card in a few minutes.<br><br>"
                             + "The link is valid for {1} hours. You did not sign up? Then just ignore this email.",
                     "Confirm email"),
             "tr", new Text(
                     "Lütfen e-postanı onayla - Stampit",
                     "Neredeyse bitti",
-                    "Merhaba {0},<br><br>Stampit'e kaydolduğun için teşekkürler. E-postanı onaylamak ve "
+                    "Merhaba,<br><br>Stampit'e kaydolduğun için teşekkürler. E-postanı onaylamak ve "
                             + "şifreni belirlemek için düğmeye tıkla. Ardından doğrudan hesabına girersin ve kartını birkaç dakikada kurarsın.<br><br>"
                             + "Bağlantı {1} saat geçerlidir. Kaydolmadın mı? O zaman bu e-postayı dikkate alma.",
                     "E-postayı onayla"),
             "ar", new Text(
                     "يرجى تأكيد بريدك الإلكتروني - Stampit",
                     "اقتربت من الانتهاء",
-                    "مرحبًا {0}،<br><br>شكرًا لتسجيلك في Stampit. اضغط على الزر لتأكيد بريدك الإلكتروني واختيار كلمة المرور. "
+                    "مرحبًا،<br><br>شكرًا لتسجيلك في Stampit. اضغط على الزر لتأكيد بريدك الإلكتروني واختيار كلمة المرور. "
                             + "بعدها تدخل مباشرة إلى حسابك وتجهّز بطاقتك في بضع دقائق.<br><br>"
                             + "الرابط صالح لمدة {1} ساعة. لم تسجّل بنفسك؟ تجاهل هذه الرسالة ببساطة.",
                     "تأكيد البريد الإلكتروني")

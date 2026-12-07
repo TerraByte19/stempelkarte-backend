@@ -93,7 +93,7 @@ public class EmailService {
                 lang, shop,
                 Texts.t(lang, "mail.confirm_preview"),
                 textBlock(Texts.t(lang, "mail.confirm_title", shopName),
-                        Texts.t(lang, "mail.confirm_body", esc(customer.getName()), esc(shopName)))
+                        anrede(Texts.t(lang, "mail.confirm_body", ANREDE, esc(shopName)), customer.getName()))
                         + willkommenBlock(lang, willkommenText)
                         + knopfBlock(Texts.t(lang, "mail.confirm_button"), confirmUrl,
                         shop.getColorBackground() != null ? shop.getColorBackground() : STAMPIT_FARBE)
@@ -149,7 +149,7 @@ public class EmailService {
                 lang, null,
                 Texts.t(lang, "mail.delete_preview"),
                 textBlock(Texts.t(lang, "mail.delete_title"),
-                        Texts.t(lang, "mail.delete_body", esc(customer.getName())))
+                        anrede(Texts.t(lang, "mail.delete_body", ANREDE), customer.getName()))
                         + knopfBlock(Texts.t(lang, "mail.delete_button"), deleteConfirmUrl, "#c0392b")
                         + textBlock(null,
                         "<span style=\"font-size:13px;color:#8a8a95\">"
@@ -455,13 +455,13 @@ public class EmailService {
      * Laden noch nicht gibt. Nicht @Async: der Aufrufer sagt dem Formular
      * ehrlich, ob die Mail rausging (Tageslimit, Mail aus).
      */
-    public boolean sendAnmeldeMail(String an, String lang, String name, AnmeldeMail art, String link,
-                                   int stundenGueltig) {
+    public boolean sendAnmeldeMail(String an, String lang, AnmeldeMail art, String link, int stundenGueltig) {
         if (an == null || an.isBlank()) return false;
         String l = Texts.norm(lang);
         AnmeldeMailTexte.Text t = art == AnmeldeMail.BESTAETIGEN
                 ? AnmeldeMailTexte.bestaetigen(l) : AnmeldeMailTexte.schonKonto(l);
-        String text = t.text().replace("{0}", esc(name)).replace("{1}", String.valueOf(stundenGueltig));
+        // Kein Ladenname: der kaeme ungeprueft aus dem Formular (AnmeldeMailTexte).
+        String text = t.text().replace("{1}", String.valueOf(stundenGueltig));
         String html = seite(l, null, t.ueberschrift(),
                 textBlock(t.ueberschrift(), text) + knopfBlock(t.knopf(), link, STAMPIT_FARBE), null);
         return send(an, "Stampit", null, t.betreff(), html);
@@ -688,6 +688,25 @@ public class EmailService {
         if (s == null) return "";
         return s.replace("&", "&amp;").replace("\"", "&quot;")
                 .replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    /** Platzhalter fuer den Namen in der Anrede, ersetzt von {@link #anrede}. */
+    static final String ANREDE = "{{ANREDE}}";
+
+    /**
+     * Name des Kunden in die Anrede ("Hallo Max,") - aber nur, wenn er nach
+     * einem Namen aussieht. Der Name kommt aus einem offenen Formular (Anmeldung
+     * am Laden), die Mail geht an eine Adresse, die jeder eintippen kann. Mit
+     * "Hallo Konto gesperrt: evil.example," liesse sich unsere Absenderadresse
+     * fuer Phishing-Text an Fremde nutzen (Review 07.12.). Ohne Punkt, Doppelpunkt,
+     * Ziffern und Schraegstrich passt keine Adresse und kein Link hinein; sonst
+     * einfach "Hallo," - in allen vier Sprachen steht der Name hinter einem
+     * Leerzeichen direkt vor dem Komma.
+     */
+    static String anrede(String text, String name) {
+        String n = name == null ? "" : name.strip();
+        boolean sicher = !n.isEmpty() && n.length() <= 30 && n.matches("[\\p{L}\\p{M}][\\p{L}\\p{M} '\u2019-]*");
+        return sicher ? text.replace(ANREDE, n) : text.replace(" " + ANREDE, "").replace(ANREDE, "");
     }
 
     /** HTML-Sonderzeichen entschärfen (Nutzereingaben in Mails). */
