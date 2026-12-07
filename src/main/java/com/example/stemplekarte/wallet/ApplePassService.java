@@ -298,6 +298,7 @@ public class ApplePassService {
             nachrichtFeld(punkte, card.getShop(), cc);
             tagesangebotFeld(punkte, card.getShop(), cc);
             statusFeld(punkte, card, cc);
+            kartenLinkFeld(punkte, card, cc);
             return punkte.build();
         }
 
@@ -307,6 +308,7 @@ public class ApplePassService {
             nachrichtFeld(mitglied, card.getShop(), cc);
             tagesangebotFeld(mitglied, card.getShop(), cc);
             statusFeld(mitglied, card, cc);
+            kartenLinkFeld(mitglied, card, cc);
             return mitglied.build();
         }
 
@@ -316,6 +318,7 @@ public class ApplePassService {
             nachrichtFeld(paket, card.getShop(), cc);
             tagesangebotFeld(paket, card.getShop(), cc);
             statusFeld(paket, card, cc);
+            kartenLinkFeld(paket, card, cc);
             return paket.build();
         }
 
@@ -327,6 +330,7 @@ public class ApplePassService {
             nachrichtFeld(gesperrt, card.getShop(), cc);
             tagesangebotFeld(gesperrt, card.getShop(), cc);
             statusFeld(gesperrt, card, cc);
+            kartenLinkFeld(gesperrt, card, cc);
             return gesperrt.build();
         }
 
@@ -381,6 +385,7 @@ public class ApplePassService {
         nachrichtFeld(genericPass, card.getShop(), cc);
         tagesangebotFeld(genericPass, card.getShop(), cc);
         statusFeld(genericPass, card, cc);
+        kartenLinkFeld(genericPass, card, cc);
         return genericPass.build();
     }
 
@@ -471,6 +476,50 @@ public class ApplePassService {
                 .key("status").label(Texts.t(lang, "pass.status_label"))
                 .value(com.example.stemplekarte.service.Stufen.text(
                         lang, s, com.example.stemplekarte.service.Stufen.besuche(card, cc))));
+    }
+
+    /**
+     * Link "Karte oeffnen" auf der Rueckseite: die Kartenseite des Kunden im
+     * Browser, auf der Kundenadresse (KundenLink), nicht auf onrender.com.
+     *
+     * Die Adresse traegt die Kunden-ID und ist damit der Schluessel zur
+     * Karte (siehe LandingController#landingPage). Das ist hier kein neues
+     * Leck: wer die Rueckseite sieht, haelt den Pass samt authToken ohnehin
+     * in der Hand, und dieselbe Adresse steht schon in der Bestaetigungs-Mail
+     * und ist die Seite, auf der jeder Kunde nach der Anmeldung landet.
+     * Stempeln kann man mit ihr nicht - das geht nur ueber den Laden.
+     *
+     * attributedValue macht den Text "Karte oeffnen" zum Link. value traegt
+     * die nackte Adresse: Wallet-Versionen, die attributedValue nicht
+     * kennen, zeigen sie und machen sie ueber die Link-Erkennung klickbar
+     * (so lief auch der fruehere Rueckmeldungs-Link).
+     *
+     * Ohne Changemessage: das Feld soll nie klingeln. Bestehende Paesse
+     * bekommen es erst mit ihrem naechsten Update.
+     */
+    private void kartenLinkFeld(PKGenericPassBuilder pass, Card card, CustomerCard cc) {
+        String url = kartenLink(cc);
+        if (url == null) return;
+        String lang = Texts.sprache(cc.getCustomer(), card.getShop());
+        pass.backFieldBuilder(PKField.builder()
+                .key("karte-link").label(Texts.t(lang, "pass.card_link_label"))
+                .value(url)
+                .attributedValue("<a href='" + attributEscape(url) + "'>"
+                        + attributEscape(Texts.t(lang, "pass.card_link_text")) + "</a>"));
+    }
+
+    /** Adresse der Kartenseite oder null, wenn Kunde, Karte oder Serveradresse fehlen. */
+    private String kartenLink(CustomerCard cc) {
+        if (cc.getCustomer() == null || cc.getCard() == null) return null;
+        return com.example.stemplekarte.config.KundenLink.kartenseite(
+                props.baseUrl(), cc.getCustomer().getId(), cc.getCard().getId());
+    }
+
+    // Apple nimmt im attributedValue nur <a href>, der Rest ist Text. IDs und
+    // Texte sind unsere eigenen, trotzdem kein Zeichen, das das Tag sprengt.
+    private static String attributEscape(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("'", "&#39;").replace("\"", "&quot;");
     }
 
     /**

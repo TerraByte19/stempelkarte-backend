@@ -536,6 +536,9 @@ public class GoogleWalletService {
                 .setLoyaltyPoints(haupt)
                 .setSecondaryLoyaltyPoints(neben)
                 .setTextModulesData(module)
+                // Link "Karte oeffnen" in den Details - Gegenstueck zum
+                // Rueckseitenfeld bei Apple (ApplePassService#kartenLinkFeld).
+                .setLinksModuleData(kartenLinks(cc, props.baseUrl(), lang))
                 // setAlternateText("") überschreibt den alten CUST-Text bei bestehenden Karten mit leer
                 .setBarcode(new Barcode()
                         .setType("QR_CODE")
@@ -573,6 +576,29 @@ public class GoogleWalletService {
                 throw e;
             }
         }
+    }
+
+    /**
+     * Link-Baustein mit der Kartenseite des Kunden auf der Kundenadresse
+     * (KundenLink). Paketsichtbar fuer den Test.
+     *
+     * Die Adresse ist der Schluessel zur Karte (Kunden-ID darin), aber kein
+     * neues Leck: wer die Karte in der Wallet hat, ist der Kunde, und
+     * dieselbe Adresse steht schon in der Bestaetigungs-Mail.
+     *
+     * Immer mit kompletter Liste: ein Patch ersetzt die Liste, so steht nach
+     * einem Wechsel der Kundenadresse nicht der alte Link daneben. null =
+     * Feld nicht senden (fehlt etwas, bleibt die Karte wie bisher).
+     */
+    static LinksModuleData kartenLinks(CustomerCard cc, String baseUrl, String lang) {
+        if (cc.getCustomer() == null || cc.getCard() == null) return null;
+        String url = com.example.stemplekarte.config.KundenLink.kartenseite(
+                baseUrl, cc.getCustomer().getId(), cc.getCard().getId());
+        if (url == null) return null;
+        return new LinksModuleData().setUris(List.of(new Uri()
+                .setId("karte")
+                .setUri(url)
+                .setDescription(Texts.t(lang, "gw.card_link"))));
     }
 
     /**

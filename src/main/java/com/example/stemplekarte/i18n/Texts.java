@@ -208,6 +208,8 @@ public final class Texts {
         m.put("pass.gift_how_label", "SO GEHT'S");
         m.put("pass.message_label", "NACHRICHT");
         m.put("pass.message_none", "Hier erscheinen Nachrichten von {0}.");
+        m.put("pass.card_link_label", "DEINE KARTE");
+        m.put("pass.card_link_text", "Karte öffnen");
         m.put("pass.points_label", "PUNKTE");
         m.put("pass.msg_points_ready", "🎉 Du kannst einlösen! Punktestand: %@");
         m.put("pass.msg_points_update", "Update! Dein Punktestand: %@");
@@ -259,6 +261,7 @@ public final class Texts {
         m.put("gw.rewards_none", "noch keine");
         m.put("gw.today", "Heute");
         m.put("gw.status", "Status");
+        m.put("gw.card_link", "Karte öffnen");
         m.put("gw.stamps", "Stempel");
         m.put("gw.reward", "Belohnung");
         m.put("review.back", "Zurück zur Karte");
@@ -422,6 +425,8 @@ public final class Texts {
         m.put("pass.gift_how_label", "HOW IT WORKS");
         m.put("pass.message_label", "MESSAGE");
         m.put("pass.message_none", "Messages from {0} will appear here.");
+        m.put("pass.card_link_label", "YOUR CARD");
+        m.put("pass.card_link_text", "Open card");
         m.put("pass.points_label", "POINTS");
         m.put("pass.msg_points_ready", "🎉 You can redeem! Points: %@");
         m.put("pass.msg_points_update", "Update! Your points: %@");
@@ -473,6 +478,7 @@ public final class Texts {
         m.put("gw.rewards_none", "none yet");
         m.put("gw.today", "Today");
         m.put("gw.status", "Status");
+        m.put("gw.card_link", "Open card");
         m.put("gw.stamps", "Stamps");
         m.put("gw.reward", "Reward");
         m.put("review.back", "Back to the card");
@@ -636,6 +642,8 @@ public final class Texts {
         m.put("pass.gift_how_label", "كيف يعمل");
         m.put("pass.message_label", "رسالة");
         m.put("pass.message_none", "ستظهر هنا الرسائل من {0}.");
+        m.put("pass.card_link_label", "بطاقتك");
+        m.put("pass.card_link_text", "افتح البطاقة");
         m.put("pass.points_label", "النقاط");
         m.put("pass.msg_points_ready", "🎉 يمكنك الاستبدال الآن! رصيد نقاطك: %@");
         m.put("pass.msg_points_update", "تحديث! رصيد نقاطك: %@");
@@ -687,6 +695,7 @@ public final class Texts {
         m.put("gw.rewards_none", "لا يوجد بعد");
         m.put("gw.today", "اليوم");
         m.put("gw.status", "المستوى");
+        m.put("gw.card_link", "افتح البطاقة");
         m.put("gw.stamps", "الأختام");
         m.put("gw.reward", "المكافأة");
         m.put("review.back", "العودة إلى البطاقة");
@@ -850,6 +859,8 @@ public final class Texts {
         m.put("pass.gift_how_label", "NASIL ÇALIŞIR");
         m.put("pass.message_label", "MESAJ");
         m.put("pass.message_none", "{0} işletmesinden gelen mesajlar burada görünecek.");
+        m.put("pass.card_link_label", "KARTIN");
+        m.put("pass.card_link_text", "Kartı aç");
         m.put("pass.points_label", "PUAN");
         m.put("pass.msg_points_ready", "🎉 Ödülünü alabilirsin! Puanın: %@");
         m.put("pass.msg_points_update", "Güncelleme! Puanın: %@");
@@ -901,6 +912,7 @@ public final class Texts {
         m.put("gw.rewards_none", "henüz yok");
         m.put("gw.today", "Bugün");
         m.put("gw.status", "Durum");
+        m.put("gw.card_link", "Kartı aç");
         m.put("gw.stamps", "Damga");
         m.put("gw.reward", "Ödül");
         m.put("review.back", "Karta geri dön");

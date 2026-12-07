@@ -74,7 +74,9 @@ class ApplePassPunkteTest {
                 mock(RewardService.class));
 
         var pass = dienst.baueFelder(card, cc, false);
-        assertThat(pass.getBackFields()).isNullOrEmpty();
+        // Mit Kunden-ID und Serveradresse steht nur der Link "Karte oeffnen"
+        // hinten (KartenLinkTest) - kein Rueckmeldungs-Feld mehr.
+        assertThat(pass.getBackFields()).extracting(f -> f.getKey()).containsExactly("karte-link");
         // Kopf-Feld unveraendert, inklusive Key.
         assertThat(pass.getHeaderFields().get(0).getKey()).isEqualTo("stamps-header");
     }

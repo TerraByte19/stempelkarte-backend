@@ -61,6 +61,23 @@ public class KundenLink {
     }
 
     /**
+     * Kartenseite eines Kunden ("/karte/CUST-.../CARD-..."), wie sie der
+     * Kunde nach der Anmeldung sieht. Die Kunden-ID darin ist der Schluessel
+     * zur Karte - der Link gehoert nur dahin, wo der Kunde ihn ohnehin hat
+     * (Bestaetigungs-Mail, eigene Wallet-Karte).
+     *
+     * null, wenn etwas fehlt: lieber kein Link als einer auf "null/karte/...".
+     */
+    public static String kartenseite(String baseUrl, String customerId, String cardId) {
+        String basis = basis(baseUrl);
+        if (basis == null || basis.isBlank() || customerId == null || customerId.isBlank()
+                || cardId == null || cardId.isBlank()) {
+            return null;
+        }
+        return basis + "/karte/" + customerId + "/" + cardId;
+    }
+
+    /**
      * Adresse fuer den NFC-Tag am Tresen. Muss auf der Kundenadresse liegen:
      * das Handy schickt das Kunden-Cookie nur an die Adresse, auf der der
      * Kunde sich angemeldet hat.
