@@ -373,6 +373,25 @@ public class Shop {
     @Column(name = "agb_akzeptiert_von", length = 255)
     private String agbAkzeptiertVon;
 
+    // Selbst-Anmeldung (service.SelbstAnmeldungService, Einrichtungs-
+    // Assistent). Alles null bei Laeden, die der Admin angelegt hat - die
+    // sehen weder Assistent noch Schild im Admin-Panel.
+    @Column(name = "selbst_angemeldet_am")
+    private Instant selbstAngemeldetAm;
+
+    // "Strasse Nr, PLZ Ort" aus dem Assistenten. Die Koordinaten daraus
+    // stehen in latitude/longitude (Standort-Pflicht beim Scannen).
+    @Column(name = "adresse", length = 200)
+    private String adresse;
+
+    // Branche aus dem Assistenten (service.KartenVorlage), z.B. CAFE.
+    @Column(name = "branche", length = 20)
+    private String branche;
+
+    // Assistent abgeschlossen oder uebersprungen. Danach nie wieder zeigen.
+    @Column(name = "einrichtung_fertig_am")
+    private Instant einrichtungFertigAm;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -1131,5 +1150,27 @@ public class Shop {
         this.agbAkzeptiertAm = wann;
         this.agbAkzeptiertVon = login;
         this.updatedAt = wann;
+    }
+
+    // ── Selbst-Anmeldung und Einrichtungs-Assistent ─────────────────────
+
+    public Instant getSelbstAngemeldetAm() { return selbstAngemeldetAm; }
+    public void setSelbstAngemeldetAm(Instant am) { this.selbstAngemeldetAm = am; }
+
+    public String getAdresse() { return adresse; }
+    public void setAdresse(String adresse) {
+        this.adresse = adresse;
+        this.updatedAt = Instant.now();
+    }
+
+    public String getBranche() { return branche; }
+    public void setBranche(String branche) { this.branche = branche; }
+
+    public Instant getEinrichtungFertigAm() { return einrichtungFertigAm; }
+    public void setEinrichtungFertigAm(Instant am) { this.einrichtungFertigAm = am; }
+
+    /** Assistent zeigen: nur selbst angemeldet und noch nicht fertig. */
+    public boolean isAssistentOffen() {
+        return selbstAngemeldetAm != null && einrichtungFertigAm == null;
     }
 }

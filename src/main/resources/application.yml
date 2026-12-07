@@ -81,6 +81,14 @@ stempelkarte:
     max-pro-lauf: ${LOESCHUNG_MAX_PRO_LAUF:3}
     geschuetzt: ${LOESCHUNG_GESCHUETZT:}
     export-in-app: ${LOESCHUNG_EXPORT_IN_APP:true}
+  # ── Selbst-Anmeldung auf der Website (service.SelbstAnmeldungService) ──
+  # SELBST_ANMELDUNG_AKTIV=false (Standard): Website zeigt keinen Anmelde-Weg,
+  # die Endpunkte antworten 404. Erst nach dem Test einschalten.
+  # SELBST_ANMELDUNG_MAILS_PRO_TAG: eigenes Tageskontingent fuer Anmelde-Mails,
+  # damit Anmeldungen nie die Brevo-Mails der Kunden aufbrauchen.
+  selbst-anmeldung:
+    aktiv: ${SELBST_ANMELDUNG_AKTIV:false}
+    mails-pro-tag: ${SELBST_ANMELDUNG_MAILS_PRO_TAG:50}
   upload-path: ${UPLOAD_PATH:./uploads}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   # Adresse, die Kunden sehen (QR, Aufkleber, Mails). Leer = base-url. Siehe config.KundenLink.

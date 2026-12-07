@@ -224,6 +224,9 @@ public class AdminController {
             map.put("schonfristTage", shop.schonfristTageUebrig(java.time.Instant.now()));
             map.put("demo", shop.isDemo());
             map.put("ordner", shop.getAdminOrdner());
+            // Selbst auf der Website angemeldet (SelbstAnmeldungService): Schild
+            // mit Datum. Der einzige Weg, auf dem der Betreiber davon erfaehrt.
+            map.put("selbstAngemeldetAm", shop.getSelbstAngemeldetAm() != null ? shop.getSelbstAngemeldetAm().toString() : null);
             // Abo: bezahlt bis (nur Markierung, sperrt nichts).
             map.put("paidUntil", shop.getPaidUntil() != null ? shop.getPaidUntil().toString() : null);
             map.put("ueberfaelligTage", com.example.stemplekarte.service.AboService.ueberfaelligTage(shop, heute));

@@ -9,7 +9,12 @@ Freigabe von Hand. Alles hinter dem Schalter `SELBST_ANMELDUNG_AKTIV`
 
 - Anmeldung nur mit Ladenname, E-Mail, Passwort. Schutz gegen Fake-Anmeldungen
   nur ueber die Bestaetigungs-Mail (kein Captcha, kein Telefon).
-- Nach dem Klick auf den Link ist der Laden sofort angemeldet.
+  **Abweichung (Sicherheits-Review 07.12.):** das Passwort wird nicht im
+  Formular, sondern auf der Seite hinter dem Link festgelegt. Sonst: Fremder
+  schickt die E-Mail des Inhabers mit eigenem Passwort hinterher, Inhaber
+  klickt den neuesten Link, Konto laeuft mit dem Passwort des Fremden.
+  Formular = Name + E-Mail, Link -> Passwort festlegen -> drin.
+- Nach dem Klick auf den Link (und dem Passwort) ist der Laden sofort angemeldet.
 - Assistent: 1 Adresse (Pflicht), 2 Branche (fertige Karte), 3 Logo,
   4 Praemie, 5 Farben. 2-5 ueberspringbar, spaeter im Editor aenderbar.
 - Danach im Dashboard (nicht blockierend): Aushang drucken, Teststempel.
@@ -32,7 +37,6 @@ den Gratis-Monat, und sie tauchen nicht in der Admin-Liste auf.
 | id | UUID |
 | email | klein geschrieben, getrimmt, eindeutig |
 | name | Ladenname, hoechstens 60 Zeichen |
-| password_hash | BCrypt, wie beim Laden |
 | language | de/en/ar/tr - Sprache der Mail, spaeter Shop.language |
 | token_hash | SHA-256 des Links, eindeutig. Der Link selbst wird nie gespeichert |
 | gueltig_bis | 48 Stunden nach der letzten Mail |
@@ -61,19 +65,19 @@ Bestehende Laeden: alles null, also kein Assistent, kein Schild.
 - `GET /api/public/anmeldung` -> `{ aktiv }`. Immer 200. Die Website zeigt
   den Weg zur Anmeldung nur bei `aktiv: true`. Ein aelteres Backend liefert
   hier einen Fehler -> Website zeigt nichts (rueckwaertskompatibel).
-- `POST /api/public/anmeldung` `{ name, email, password, language, website }`
+- `POST /api/public/anmeldung` `{ name, email, language, website }` (ein
+  mitgeschicktes `password` wird ignoriert)
   - Schalter aus: 404.
   - `website` = Honigtopf: gefuellt -> 200 ohne Wirkung.
-  - Pruefung: Name 2-60 Zeichen, E-Mail-Form, Passwort 8-72 Zeichen
-    (wie `AuthController.RegisterRequest`, 72 = BCrypt-Grenze). Sonst 400.
+  - Pruefung: Name 2-60 Zeichen, E-Mail-Form. Sonst 400.
   - Drossel: 5 je IP und Stunde, 3 je E-Mail und Stunde (E-Mail normiert wie
     beim Gratis-Monat: klein, ohne "+zusatz"). Sonst 429.
   - Antwort immer gleich `{ ok: true }`, egal ob die E-Mail schon einen Laden
     hat - so verraet das Formular nicht, wer Kunde ist:
     - E-Mail hat schon einen Laden: Mail "Du hast schon ein Konto" mit Link
       zum Login (kein neuer Laden, keine Aenderung).
-    - offene Anmeldung zur selben E-Mail: wird ueberschrieben (neues Passwort,
-      neuer Name, neuer Link; der alte Link gilt nicht mehr).
+    - offene Anmeldung zur selben E-Mail: Name/Sprache werden ueberschrieben,
+      neuer Link; der alte Link gilt nicht mehr.
     - sonst neue offene Anmeldung + Bestaetigungs-Mail.
   - Mail ging nicht raus (Tageslimit, Mail aus, Fehler): 503 "Gerade koennen
     wir keine Mail verschicken". Eigenes Tageskontingent fuer Anmelde-Mails
@@ -82,7 +86,11 @@ Bestehende Laeden: alles null, also kein Assistent, kein Schild.
 - `POST /api/public/anmeldung/erneut` `{ email }` -> immer `{ ok: true }`.
   Offene, unbestaetigte Anmeldung: neuer Link, Frist neu. Hoechstens 5 Mails
   je Anmeldung, Drossel wie oben.
-- `POST /api/public/anmeldung/bestaetigen` `{ token }`
+- `POST /api/public/anmeldung/link` `{ token }` -> `{ email, name }` oder
+  dieselben Fehler wie unten. Fuer die Seite hinter dem Link, legt nichts an.
+- `POST /api/public/anmeldung/bestaetigen` `{ token, password }`
+  - Passwort 8-72 Zeichen (wie `AuthController.RegisterRequest`, 72 Bytes =
+    BCrypt-Grenze), sonst 400 `PASSWORT` - der Link gilt dann weiter.
   - 200 `{ token, shopId, name, rolle: "SHOP" }` - wie der Login, der Laden
     ist sofort drin.
   - 400 `{ fehler: "UNGUELTIG" }`, 410 `{ fehler: "ABGELAUFEN" }`,
@@ -138,10 +146,10 @@ der Laden aendert ihn in Schritt 4.
 
 - Website: "Kostenlos testen" in Hero und Preis-Karte fuehrt auf
   `/anmelden` (nur wenn `aktiv`). Kontaktformular bleibt.
-- `/anmelden`: Formular (Name, E-Mail, Passwort), danach "Schau in dein
-  Postfach" mit "Mail nochmal schicken".
-- `/anmeldung/bestaetigen?token=...`: bestaetigt, speichert den Login, geht
-  zum Assistenten. Fehlerfaelle mit Knopf "Neuen Link schicken" bzw. Login.
+- `/anmelden`: Formular (Name, E-Mail), danach "Schau in dein Postfach" mit
+  "Mail nochmal schicken".
+- `/anmeldung/bestaetigen?token=...`: prueft den Link, fragt das Passwort,
+  bestaetigt, speichert den Login, geht zum Assistenten. Fehlerfaelle mit Knopf "Neuen Link schicken" bzw. Login.
 - `/einrichtung` (im Laden-Bereich): 5 Schritte mit Kartenvorschau.
   Dashboard schickt selbst angemeldete Laeden dorthin, solange der
   Assistent offen ist.

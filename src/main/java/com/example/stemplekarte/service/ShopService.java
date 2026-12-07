@@ -138,12 +138,7 @@ public class ShopService {
      * Schluessel: reiner SHA-256 (Warnung beim Start).
      */
     static String gratisMonatSchluessel(String email, String geheim) {
-        String e = email.strip().toLowerCase(java.util.Locale.ROOT);
-        int at = e.lastIndexOf('@');
-        if (at > 0) {
-            int plus = e.indexOf('+');
-            if (plus > 0 && plus < at) e = e.substring(0, plus) + e.substring(at);
-        }
+        String e = normierteEmail(email);
         byte[] text = e.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         try {
             byte[] h;
@@ -159,6 +154,22 @@ public class ShopService {
         } catch (java.security.GeneralSecurityException ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+    /**
+     * E-Mail so, wie der Gratis-Monat-Merker sie sieht: klein, ohne
+     * Leerzeichen, ohne "+zusatz" vor dem @. Auch die Drossel der
+     * Selbst-Anmeldung zaehlt danach - sonst waeren "laden+1@" bis
+     * "laden+99@" hundert verschiedene Absender.
+     */
+    public static String normierteEmail(String email) {
+        String e = email == null ? "" : email.strip().toLowerCase(java.util.Locale.ROOT);
+        int at = e.lastIndexOf('@');
+        if (at > 0) {
+            int plus = e.indexOf('+');
+            if (plus > 0 && plus < at) e = e.substring(0, plus) + e.substring(at);
+        }
+        return e;
     }
 
     public String login(String email, String password) {

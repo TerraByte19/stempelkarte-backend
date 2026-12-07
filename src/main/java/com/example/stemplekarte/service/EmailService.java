@@ -444,6 +444,29 @@ public class EmailService {
         return send(an.strip(), "Stampit", null, betreff, html);
     }
 
+    // ── 7. Selbst-Anmeldung (SelbstAnmeldungService) ──────────────────────
+
+    /** BESTAETIGEN: Link zum Bestaetigen. SCHON_KONTO: E-Mail hat schon einen Laden, Link zum Login. */
+    public enum AnmeldeMail { BESTAETIGEN, SCHON_KONTO }
+
+    /**
+     * Mail an jemanden, der sich auf der Website anmelden will. In der
+     * Sprache der Website (de, en, ar, tr), Stampit-Farben, weil es den
+     * Laden noch nicht gibt. Nicht @Async: der Aufrufer sagt dem Formular
+     * ehrlich, ob die Mail rausging (Tageslimit, Mail aus).
+     */
+    public boolean sendAnmeldeMail(String an, String lang, String name, AnmeldeMail art, String link,
+                                   int stundenGueltig) {
+        if (an == null || an.isBlank()) return false;
+        String l = Texts.norm(lang);
+        AnmeldeMailTexte.Text t = art == AnmeldeMail.BESTAETIGEN
+                ? AnmeldeMailTexte.bestaetigen(l) : AnmeldeMailTexte.schonKonto(l);
+        String text = t.text().replace("{0}", esc(name)).replace("{1}", String.valueOf(stundenGueltig));
+        String html = seite(l, null, t.ueberschrift(),
+                textBlock(t.ueberschrift(), text) + knopfBlock(t.knopf(), link, STAMPIT_FARBE), null);
+        return send(an, "Stampit", null, t.betreff(), html);
+    }
+
     // ── intern ────────────────────────────────────────────────────────────
 
     /**
