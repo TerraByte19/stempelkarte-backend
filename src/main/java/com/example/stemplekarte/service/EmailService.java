@@ -452,8 +452,9 @@ public class EmailService {
     /**
      * Mail an jemanden, der sich auf der Website anmelden will. In der
      * Sprache der Website (de, en, ar, tr), Stampit-Farben, weil es den
-     * Laden noch nicht gibt. Nicht @Async: der Aufrufer sagt dem Formular
-     * ehrlich, ob die Mail rausging (Tageslimit, Mail aus).
+     * Laden noch nicht gibt. Nicht @Async: SelbstAnmeldungService ruft sie
+     * schon nach dem Commit auf dem Task-Pool auf und loggt, wenn sie nicht
+     * rausging (Tageslimit, Mail aus).
      */
     public boolean sendAnmeldeMail(String an, String lang, AnmeldeMail art, String link, int stundenGueltig) {
         if (an == null || an.isBlank()) return false;
