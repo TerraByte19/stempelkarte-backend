@@ -235,4 +235,34 @@ class AdminArchivTest {
         mockMvc.perform(admin(get("/api/admin/kette/anfragen")))
                 .andExpect(jsonPath("$[*].shopId", not(hasItem(alt.getId()))));
     }
+
+    /**
+     * PUT /shops/order schreibt nur sort_order (Review 07.12.). Vorher lud der
+     * Endpunkt alle Laeden und schrieb sie ganz zurueck - ein Archivieren
+     * zwischen Laden und Speichern ging dabei verloren. Hier: der Laden ist
+     * archiviert, das Panel schickt eine alte Liste mit ihm - archiviert bleibt
+     * er, und nicht mitgeschickte Laeden behalten ihre Reihenfolge hinten dran.
+     */
+    @Test
+    void reihenfolgeSchreibtNurDieSortierung() throws Exception {
+        archiviere(alt, true);
+        Instant archiviertAm = shops.findById(alt.getId()).orElseThrow().getArchiviertAm();
+
+        mockMvc.perform(admin(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .put("/api/admin/shops/order"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shopIds\":[\"" + alt.getId() + "\",\"" + aktiv.getId() + "\",\"gibt-es-nicht\"]}"))
+                .andExpect(status().isOk());
+
+        Shop a = shops.findById(alt.getId()).orElseThrow();
+        Shop b = shops.findById(aktiv.getId()).orElseThrow();
+        assertThat(a.getSortOrder()).isEqualTo(0);
+        assertThat(b.getSortOrder()).isEqualTo(1);
+        assertThat(a.getArchiviertAm()).isEqualTo(archiviertAm);
+        assertThat(a.getAdminOrdner()).isEqualTo("Intern");
+        assertThat(a.getPaidUntil()).isEqualTo(LocalDate.of(2027, 1, 31));
+        // Alle anderen Laeden stehen dahinter.
+        assertThat(shops.findAll()).filteredOn(s -> !s.getId().equals(alt.getId()) && !s.getId().equals(aktiv.getId()))
+                .allMatch(s -> s.getSortOrder() >= 2);
+    }
 }

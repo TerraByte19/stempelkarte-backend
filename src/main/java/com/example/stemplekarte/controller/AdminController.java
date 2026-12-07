@@ -262,19 +262,21 @@ public class AdminController {
             return ResponseEntity.badRequest().body(Map.of("error", "Keine Reihenfolge uebergeben"));
         }
 
-        Map<String, Shop> vorhanden = new HashMap<>();
-        for (Shop s : shopRepo.findAll()) vorhanden.put(s.getId(), s);
+        // Nur die Kennungen laden und nur sort_order schreiben. Vorher wurden
+        // alle Laeden geladen und ganz zurueckgeschrieben (saveAll): ein
+        // gleichzeitiges Archivieren (archiviert_am) oder ein Stripe-Webhook
+        // wurde dabei mit dem alten Stand ueberschrieben.
+        java.util.Set<String> vorhanden = new java.util.LinkedHashSet<>(shopRepo.idsNachSortierung());
 
-        List<Shop> neu = new ArrayList<>();
+        List<String> neu = new ArrayList<>();
         for (String id : req.shopIds()) {
-            Shop s = vorhanden.remove(id);
-            if (s != null) neu.add(s);
+            if (vorhanden.remove(id)) neu.add(id);
         }
-        // Was nicht mitgeschickt wurde, haengt hinten dran statt zu verschwinden.
-        neu.addAll(vorhanden.values());
+        // Was nicht mitgeschickt wurde (z.B. archivierte Laeden), haengt in
+        // seiner bisherigen Reihenfolge hinten dran statt zu verschwinden.
+        neu.addAll(vorhanden);
 
-        for (int i = 0; i < neu.size(); i++) neu.get(i).setSortOrder(i);
-        shopRepo.saveAll(neu);
+        for (int i = 0; i < neu.size(); i++) shopRepo.sortierungSetzen(neu.get(i), i);
 
         return ResponseEntity.ok(Map.of("sorted", neu.size()));
     }

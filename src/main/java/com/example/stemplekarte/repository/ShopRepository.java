@@ -78,4 +78,17 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
     int anmeldeHinweisVermerken(@org.springframework.data.repository.query.Param("email") String email,
                                 @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt,
                                 @org.springframework.data.repository.query.Param("grenze") java.time.Instant grenze);
+
+    // Reihenfolge im Admin-Panel (AdminController#updateShopOrder): nur diese
+    // Spalte. Vorher lud der Endpunkt alle Laeden und schrieb sie ganz zurueck
+    // (saveAll) - ein gleichzeitiges Archivieren oder ein Stripe-Webhook ging
+    // dabei verloren.
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Shop s set s.sortOrder = :pos where s.id = :id")
+    int sortierungSetzen(@org.springframework.data.repository.query.Param("id") String id,
+                         @org.springframework.data.repository.query.Param("pos") int pos);
+
+    @org.springframework.data.jpa.repository.Query("select s.id from Shop s order by s.sortOrder asc, s.name asc")
+    java.util.List<String> idsNachSortierung();
 }
