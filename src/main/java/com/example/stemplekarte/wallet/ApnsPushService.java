@@ -128,6 +128,37 @@ public class ApnsPushService {
     }
 
     /**
+     * Push an genau EIN Geraet: das iPhone, das sich gerade fuer die Karte
+     * angemeldet hat (AppleWalletWebService#register).
+     *
+     * Frueher ging hier notifyUpdate raus, also an ALLE Geraete der Karte.
+     * Hat ein Kunde iPhone und Apple Watch (oder zwei iPhones mit derselben
+     * Apple-ID), bekam das andere Geraet einen Push, fragte nach und erfuhr
+     * "nichts geaendert" - in Apples Geraete-Log ein "spurious push", und er
+     * kostet einen der ~3 Pass-Pushes pro Tag. An der Karte hat sich durch
+     * die Anmeldung nichts geaendert; nur das neue Geraet kann aelter sein.
+     */
+    @Async
+    public void notifyNeuesGeraet(String serialNumber, String deviceId) {
+        if (!aktiv()) {
+            log.warn("[WALLET] PUSH-ABBRUCH serial={} grund=APNS_DEAKTIVIERT (neues Geraet)", serialNumber);
+            return;
+        }
+        pushAnEinGeraet(serialNumber, deviceId);
+    }
+
+    /** Wie pushAnGeraete, aber nur an die Registrierung (deviceId, serial). */
+    public PushErgebnis pushAnEinGeraet(String serialNumber, String deviceId) {
+        var reg = deviceRepo.findById(new AppleDeviceRegistration.PK(deviceId, serialNumber));
+        if (reg.isEmpty()) {
+            log.warn("[WALLET] PUSH-ABBRUCH serial={} grund=GERAET_NICHT_REGISTRIERT (neues Geraet)", serialNumber);
+            return PushErgebnis.KEIN_GERAET;
+        }
+        log.info("[WALLET] PUSH-NEUES-GERAET serial={} -> nur an dieses Geraet", serialNumber);
+        return pushAn(serialNumber, List.of(reg.get()), false);
+    }
+
+    /**
      * APNs-Schluessel nicht lesbar oder Provider-Token nicht baubar. Nur im
      * leisen Modus (Massenlauf) geworfen: dort soll der Lauf beim ersten Mal
      * stehen bleiben, statt fuer jede Karte denselben Stacktrace zu loggen.
@@ -174,7 +205,10 @@ public class ApnsPushService {
             return PushErgebnis.KEIN_GERAET;
         }
         if (!leise) log.info("[WALLET] PUSH-GERAETE serial={} anzahl={}", serialNumber, devices.size());
+        return pushAn(serialNumber, devices, leise);
+    }
 
+    private PushErgebnis pushAn(String serialNumber, List<AppleDeviceRegistration> devices, boolean leise) {
         String jwt;
         try {
             jwt = getProviderToken();

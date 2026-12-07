@@ -92,18 +92,21 @@ public class AppleWalletWebService {
         // meldet sich an, fuegt den Pass hinzu und wird oft SEKUNDEN spaeter
         // gestempelt - da ist noch kein Geraet registriert, der Push nach dem
         // Scan geht ins Leere, und danach triggert nichts mehr. Darum jetzt:
-        // sobald sich ein Geraet NEU registriert, direkt einen Push an genau
-        // diese Karte schicken, damit das frische Geraet den aktuellen Stand
-        // holt. Erst NACH dem Commit, sonst findet pushOnce die Zeile nicht.
+        // sobald sich ein Geraet NEU registriert, einen Push an GENAU DIESES
+        // Geraet, damit es den aktuellen Stand holt. Nicht an die anderen
+        // Geraete der Karte (zweites iPhone, Watch derselben Apple-ID): fuer
+        // die hat sich nichts geaendert, sie bekaemen einen leeren Push
+        // ("spurious push") und verbrauchten einen der ~3 Pushes am Tag.
+        // Erst NACH dem Commit, sonst findet der Push die Zeile nicht.
         if (!exists) {
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override public void afterCommit() {
-                        try { apnsPush.notifyUpdate(serial); } catch (Exception ignored) {}
+                        try { apnsPush.notifyNeuesGeraet(serial, deviceId); } catch (Exception ignored) {}
                     }
                 });
             } else {
-                try { apnsPush.notifyUpdate(serial); } catch (Exception ignored) {}
+                try { apnsPush.notifyNeuesGeraet(serial, deviceId); } catch (Exception ignored) {}
             }
         }
 
