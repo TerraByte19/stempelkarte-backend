@@ -99,7 +99,17 @@ public class ScannerMessungService {
 
     /** Zusammenfassung der letzten 60 Tage, je Geraetetyp und Herausforderer. */
     public List<Zeile> zusammenfassung(Instant jetzt) {
-        return zusammenfassung(repo.findTop20000ByErstelltAmAfterOrderByErstelltAmDesc(jetzt.minus(Duration.ofDays(ZEITRAUM_TAGE))));
+        return zusammenfassung(jetzt, java.util.Set.of());
+    }
+
+    /** Wie oben, ohne die Messungen dieser Laeden (archiviert im Admin-Panel). */
+    public List<Zeile> zusammenfassung(Instant jetzt, java.util.Set<String> ohneLaeden) {
+        List<ScannerMessung> messungen = repo.findTop20000ByErstelltAmAfterOrderByErstelltAmDesc(
+                jetzt.minus(Duration.ofDays(ZEITRAUM_TAGE)));
+        if (!ohneLaeden.isEmpty()) {
+            messungen = messungen.stream().filter(m -> !ohneLaeden.contains(m.getShopId())).toList();
+        }
+        return zusammenfassung(messungen);
     }
 
     private record Gruppe(String geraet, String gegner) {}

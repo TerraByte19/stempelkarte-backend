@@ -12,4 +12,22 @@ public interface BetreiberHinweisRepository extends JpaRepository<BetreiberHinwe
     List<BetreiberHinweis> findByGelesenFalse();
 
     long countByGelesenFalse();
+
+    // Admin-Panel: Hinweise zu archivierten Laeden (Shop.archiviertAm) stehen
+    // nicht in der Liste und zaehlen nicht bei "ungelesen". Ohne Laden oder
+    // zu einem geloeschten Laden: sichtbar wie bisher.
+    String SICHTBAR = "(h.shopId is null or h.shopId not in "
+            + "(select s.id from Shop s where s.archiviertAm is not null))";
+
+    @org.springframework.data.jpa.repository.Query(
+            "select h from BetreiberHinweis h where " + SICHTBAR + " order by h.erstelltAm desc, h.id desc")
+    List<BetreiberHinweis> sichtbareNeuesteZuerst(org.springframework.data.domain.Pageable seite);
+
+    @org.springframework.data.jpa.repository.Query(
+            "select h from BetreiberHinweis h where h.gelesen = false and " + SICHTBAR)
+    List<BetreiberHinweis> sichtbareUngelesene();
+
+    @org.springframework.data.jpa.repository.Query(
+            "select count(h) from BetreiberHinweis h where h.gelesen = false and " + SICHTBAR)
+    long zaehleSichtbareUngelesene();
 }

@@ -55,13 +55,14 @@ public class BetreiberHinweisService {
         }
     }
 
-    /** Die neuesten 100, neueste zuerst. */
+    /** Die neuesten 100, neueste zuerst. Ohne archivierte Laeden (Shop.archiviertAm). */
     public List<BetreiberHinweis> letzte() {
-        return hinweise.findTop100ByOrderByErstelltAmDescIdDesc();
+        return hinweise.sichtbareNeuesteZuerst(org.springframework.data.domain.PageRequest.of(0, 100));
     }
 
+    /** Ungelesene ohne archivierte Laeden - die Zahl im Admin-Panel. */
     public long ungelesen() {
-        return hinweise.countByGelesenFalse();
+        return hinweise.zaehleSichtbareUngelesene();
     }
 
     @Transactional
@@ -73,10 +74,14 @@ public class BetreiberHinweisService {
         hinweise.save(h);
     }
 
-    /** Markiert alle ungelesenen als gelesen und gibt ihre Anzahl zurueck. */
+    /**
+     * Markiert alle sichtbaren ungelesenen als gelesen und gibt ihre Anzahl
+     * zurueck. Die eines archivierten Ladens bleiben ungelesen: der Betreiber
+     * hat sie nie gesehen, nach dem Zurueckholen stehen sie wieder offen da.
+     */
     @Transactional
     public int alleGelesen() {
-        List<BetreiberHinweis> offen = hinweise.findByGelesenFalse();
+        List<BetreiberHinweis> offen = hinweise.sichtbareUngelesene();
         offen.forEach(h -> h.setGelesen(true));
         hinweise.saveAll(offen);
         return offen.size();

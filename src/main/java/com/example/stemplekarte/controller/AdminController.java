@@ -142,10 +142,54 @@ public class AdminController {
         }
     }
 
+    /** Alle Laeden des Admin-Panels - ohne die archivierten (die stehen unter /shops/archiviert). */
     @GetMapping("/shops")
     public ResponseEntity<List<Map<String, Object>>> getAllShops() {
+        return ResponseEntity.ok(ladenZeilen(shopRepo.findByArchiviertAmIsNullOrderBySortOrderAscNameAsc()));
+    }
+
+    /**
+     * Archiv im Admin-Panel: dieselben Zeilen wie /shops (der Loeschen-Dialog
+     * braucht Kunden und Zahlung), dazu archiviertAm. Zuletzt archiviert zuerst.
+     */
+    @GetMapping("/shops/archiviert")
+    public ResponseEntity<List<Map<String, Object>>> getArchivierteShops() {
+        List<Shop> laeden = shopRepo.findByArchiviertAmIsNotNullOrderByArchiviertAmDesc();
+        Map<String, String> am = new HashMap<>();
+        for (Shop s : laeden) am.put(s.getId(), s.getArchiviertAm().toString());
+        List<Map<String, Object>> zeilen = ladenZeilen(laeden);
+        zeilen.forEach(z -> z.put("archiviertAm", am.get((String) z.get("id"))));
+        return ResponseEntity.ok(zeilen);
+    }
+
+    public record ArchivRequest(boolean archiviert) {}
+
+    /**
+     * Laden archivieren oder zurueckholen. Wirkt NUR im Admin-Panel: der Laden
+     * verschwindet aus allen Listen und Zahlen dort. Login, Stempeln, Wallet,
+     * Zahlung und die Loeschung nach Vertragsende laufen unveraendert weiter.
+     * Erneutes Archivieren behaelt das erste Datum.
+     */
+    @PostMapping("/shops/{shopId}/archiv")
+    public ResponseEntity<Map<String, Object>> setArchiv(@PathVariable String shopId, @RequestBody ArchivRequest req) {
+        Shop shop = shopRepo.findById(shopId).orElse(null);
+        if (shop == null) {
+            return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
+        }
+        java.time.Instant am = !req.archiviert() ? null
+                : shop.getArchiviertAm() != null ? shop.getArchiviertAm() : java.time.Instant.now();
+        shopRepo.archivSetzen(shopId, am);
+        log.info("[ADMIN] Archiv laden={} archiviert={}", shopId, req.archiviert());
+        Map<String, Object> out = new HashMap<>();
+        out.put("id", shopId);
+        out.put("archiviert", am != null);
+        out.put("archiviertAm", am != null ? am.toString() : null);
+        return ResponseEntity.ok(out);
+    }
+
+    private List<Map<String, Object>> ladenZeilen(List<Shop> laeden) {
         java.time.LocalDate heute = com.example.stemplekarte.service.AboService.heute();
-        List<Map<String, Object>> result = shopRepo.findAllByOrderBySortOrderAscNameAsc().stream().map(shop -> {
+        List<Map<String, Object>> result = laeden.stream().map(shop -> {
             int cardCount = cardRepo.findByShopAndActiveTrue(shop).size();
             // Personen, nicht customer_card-Zeilen (bei Mehrfachkarten sonst doppelt).
             long customerCount = customerCardRepo.countDistinctCustomersByShop(shop);
@@ -196,7 +240,7 @@ public class AdminController {
             return map;
         }).toList();
 
-        return ResponseEntity.ok(result);
+        return result;
     }
 
     public record ShopOrderRequest(List<String> shopIds) {}
@@ -268,8 +312,9 @@ public class AdminController {
     @GetMapping("/geo-vorfaelle")
     public ResponseEntity<List<Map<String, Object>>> getGeoVorfaelle(
             @RequestParam(required = false) String shopId) {
+        // Ohne Laden-Filter: archivierte Laeden fehlen (Archiv im Admin-Panel).
         var liste = (shopId == null || shopId.isBlank())
-                ? geoVorfaelle.findTop100ByOrderByPassiertAmDesc()
+                ? geoVorfaelle.ohneArchivNeuesteZuerst(org.springframework.data.domain.PageRequest.of(0, 100))
                 : geoVorfaelle.findTop100ByShopIdOrderByPassiertAmDesc(shopId);
 
         Map<String, String> namen = new java.util.HashMap<>();
@@ -329,7 +374,8 @@ public class AdminController {
 
     @GetMapping("/stats")
     public ResponseEntity<Map<String, Object>> getGlobalStats() {
-        List<Shop> allShops = shopRepo.findAll();
+        // Archivierte Laeden zaehlen in keiner Zahl des Admin-Panels mit.
+        List<Shop> allShops = shopRepo.findByArchiviertAmIsNullOrderBySortOrderAscNameAsc();
 
         int totalShops = allShops.size();
         int activeShops = 0;
@@ -505,7 +551,7 @@ public class AdminController {
     @GetMapping("/scanner-messung")
     public List<com.example.stemplekarte.service.ScannerMessungService.Zeile> scannerMessung() {
         if (scannerMessungen == null) return List.of();
-        return scannerMessungen.zusammenfassung(java.time.Instant.now());
+        return scannerMessungen.zusammenfassung(java.time.Instant.now(), shopRepo.archivierteIds());
     }
 
     /** Hochformat gegen Querformat je Laden und Geraet, letzte 60 Tage. */
@@ -514,7 +560,9 @@ public class AdminController {
         if (scannerMessungen == null) return List.of();
         Map<String, String> namen = new HashMap<>();
         List<Map<String, Object>> out = new ArrayList<>();
+        java.util.Set<String> archiviert = shopRepo.archivierteIds();
         for (var z : scannerMessungen.lagen(java.time.Instant.now())) {
+            if (archiviert.contains(z.shopId())) continue;   // Archiv im Admin-Panel
             String laden = namen.computeIfAbsent(z.shopId(),
                     id -> shopRepo.findById(id).map(Shop::getName).orElse(id));
             Map<String, Object> m = new java.util.LinkedHashMap<>();

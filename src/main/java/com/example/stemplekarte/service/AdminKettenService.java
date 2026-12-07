@@ -103,10 +103,15 @@ public class AdminKettenService {
         return uebersicht(shopId);
     }
 
-    /** Alle Filialen aller Ketten, die auf die Bestaetigung warten. */
+    /**
+     * Alle Filialen aller Ketten, die auf die Bestaetigung warten. Ohne
+     * archivierte Laeden (Shop.archiviertAm): deren Filialen haengen am
+     * Hauptkonto und verschwinden mit ihm aus dem Admin-Panel.
+     */
     @Transactional(readOnly = true)
     public List<Anfrage> anfragen() {
         return orteService.offene().stream()
+                .filter(o -> !o.getShop().isArchiviert())
                 .map(o -> new Anfrage(o.getShop().getId(), o.getShop().getName(), o.getId(), o.getLabel(),
                         o.getAdresse(), o.getCreatedAt().toString(),
                         zugangService.liste(o.getShop()).stream()

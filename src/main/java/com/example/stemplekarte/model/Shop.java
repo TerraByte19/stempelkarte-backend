@@ -271,6 +271,15 @@ public class Shop {
     @Column(name = "admin_ordner", length = 40)
     private String adminOrdner;
 
+    // Archiviert im Admin-Panel: der Laden verschwindet aus allen Listen und
+    // Zahlen des Admin-Panels und steht nur noch unter "Archiviert". Wirkt
+    // NUR dort - Login, Stempeln, Wallet, Zahlung und die Loeschung nach
+    // Vertragsende (LadenLoeschService) laufen unveraendert. Eigenes Feld
+    // statt Ordner, damit der Ordner beim Zurueckholen erhalten bleibt.
+    // Null = nicht archiviert.
+    @Column(name = "archiviert_am")
+    private Instant archiviertAm;
+
     // Abo: bis einschliesslich welchem Tag bezahlt ist (AboService). Null =
     // kein Abo erfasst (Tester, Demo, kostenlose Laeden) - dann passiert
     // nichts. Nur eine Markierung fuer den Betreiber: ein ueberschrittenes
@@ -1043,6 +1052,13 @@ public class Shop {
         if (o.length() > 40) o = o.substring(0, 40).strip();
         this.adminOrdner = o.isEmpty() ? null : o;
     }
+
+    public Instant getArchiviertAm() { return archiviertAm; }
+
+    public boolean isArchiviert() { return archiviertAm != null; }
+
+    /** Vom Admin. Null = zurueckgeholt. */
+    public void setArchiviertAm(Instant am) { this.archiviertAm = am; }
 
     /** Vom Admin. */
     public void setDemo(boolean demo) {

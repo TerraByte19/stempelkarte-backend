@@ -128,7 +128,7 @@ class BetreiberHinweisServiceTest {
     void alleGelesen_markiertAlleUngelesenen() {
         BetreiberHinweis a = BetreiberHinweis.create("BEENDET", "SHOP-1", "A", "Betreff", "Text");
         BetreiberHinweis b = BetreiberHinweis.create("BEENDET", "SHOP-2", "B", "Betreff", "Text");
-        when(liste.findByGelesenFalse()).thenReturn(List.of(a, b));
+        when(liste.sichtbareUngelesene()).thenReturn(List.of(a, b));
         assertThat(dienst("").alleGelesen()).isEqualTo(2);
         assertThat(a.isGelesen()).isTrue();
         assertThat(b.isGelesen()).isTrue();

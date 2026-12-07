@@ -115,9 +115,12 @@ public class StimmenService {
         });
     }
 
+    /** Admin-Liste. Ohne archivierte Laeden (Shop.archiviertAm); auf der Website aendert das nichts. */
     @Transactional(readOnly = true)
     public List<AdminZeile> alle() {
-        return repo.findAllByOrderByGeaendertAmDesc().stream().map(AdminZeile::von).toList();
+        return repo.findAllByOrderByGeaendertAmDesc().stream()
+                .filter(s -> !s.getShop().isArchiviert())
+                .map(AdminZeile::von).toList();
     }
 
     @Transactional

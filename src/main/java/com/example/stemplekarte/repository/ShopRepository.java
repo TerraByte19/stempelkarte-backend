@@ -13,6 +13,24 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
     // stabil und lesbar sortiert sind statt in Datenbank-Reihenfolge.
     java.util.List<Shop> findAllByOrderBySortOrderAscNameAsc();
 
+    // Archiv im Admin-Panel (Shop.archiviertAm): die normale Liste ohne die
+    // archivierten, das Archiv zuletzt archiviert zuerst.
+    java.util.List<Shop> findByArchiviertAmIsNullOrderBySortOrderAscNameAsc();
+
+    java.util.List<Shop> findByArchiviertAmIsNotNullOrderByArchiviertAmDesc();
+
+    @org.springframework.data.jpa.repository.Query("select s.id from Shop s where s.archiviertAm is not null")
+    java.util.Set<String> archivierteIds();
+
+    // Archivieren/Zurueckholen: nur dieses eine Feld. Gezielt statt
+    // save(shop), damit ein gleichzeitiger Webhook von Stripe (Zahlung) nicht
+    // von einem veralteten Laden ueberschrieben wird. 1 = gesetzt, 0 = kein Laden.
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Shop s set s.archiviertAm = :am where s.id = :id")
+    int archivSetzen(@org.springframework.data.repository.query.Param("id") String id,
+                     @org.springframework.data.repository.query.Param("am") java.time.Instant am);
+
     // Demo-Laeden fuer die Website (DemoService).
     java.util.List<Shop> findByDemoTrue();
 
