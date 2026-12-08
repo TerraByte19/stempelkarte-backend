@@ -498,6 +498,72 @@ class ZahlungTest {
                 .containsEntry("return_url", "https://app.test.invalid/zahlung/fertig?ergebnis=portal");
     }
 
+    /**
+     * Fehler 08.12.2026: Laden auf www.stampit-app.de angemeldet, Stripe schickte
+     * ihn auf die erste Adresse aus FRONTEND_URL zurueck - andere Domain, anderer
+     * localStorage, kein Login. Jetzt kommt er dorthin zurueck, wo er gestartet ist.
+     */
+    @Test
+    void checkout_kommtAufDieDomainZurueck_vonDerErKam() throws Exception {
+        Shop s = laden();
+        mockMvc.perform(post("/api/shop/zahlung/checkout")
+                        .header("Authorization", "Bearer " + jwt.generateToken(s.getId(), s.getEmail()))
+                        .header("Origin", "https://www.stampit-app.de")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"zahlweise\":\"MONAT\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value("https://checkout.stripe.test/sitzung"));
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("success_url", "https://www.stampit-app.de/zahlung/fertig?ergebnis=ok")
+                .containsEntry("cancel_url", "https://www.stampit-app.de/zahlung/fertig?ergebnis=abbruch");
+    }
+
+    @Test
+    void checkout_ohneBekannteHerkunft_ersteAdresseAusFrontendUrl() throws Exception {
+        Shop s = laden();
+        // Ohne Origin (kein Browser) und mit einer Origin, die CORS durchlaesst,
+        // die aber keine Rueckkehr-Adresse ist (Vorschau auf vercel.app).
+        for (String herkunft : new String[]{null, "https://vorschau.vercel.app"}) {
+            stripe.aufrufe.clear();
+            var anfrage = post("/api/shop/zahlung/checkout")
+                    .header("Authorization", "Bearer " + jwt.generateToken(s.getId(), s.getEmail()))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"zahlweise\":\"MONAT\"}");
+            if (herkunft != null) anfrage.header("Origin", herkunft);
+            mockMvc.perform(anfrage).andExpect(status().isOk());
+            assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                    .as(String.valueOf(herkunft))
+                    .containsEntry("success_url", "https://app.test.invalid/zahlung/fertig?ergebnis=ok");
+        }
+    }
+
+    @Test
+    void portal_kommtAufDieDomainZurueck_vonDerErKam() throws Exception {
+        Shop mit = eingerichtet(nr("sub"), nr("cus"), "active");
+        mockMvc.perform(post("/api/shop/zahlung/portal")
+                        .header("Authorization", "Bearer " + jwt.generateToken(mit.getId(), mit.getEmail()))
+                        .header("Origin", "https://stampit-app.de"))
+                .andExpect(status().isOk());
+        assertThat(stripe.letzter("POST", "/v1/billing_portal/sessions").felder())
+                .containsEntry("return_url", "https://stampit-app.de/zahlung/fertig?ergebnis=portal");
+    }
+
+    @Test
+    void mails_nehmenWeiterDieErsteAdresseAusFrontendUrl() {
+        // Nur die Rueckkehr von Stripe folgt der Herkunft, der Knopf in den Mails nicht.
+        Shop s = laden();
+        zahlung.checkout(s, Preis.Zahlweise.MONAT, "https://www.stampit-app.de");
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("success_url", "https://www.stampit-app.de/zahlung/fertig?ergebnis=ok");
+        String kunde = frisch(s).getStripeCustomerId();
+        String aboId = abo(nr("sub"), kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        melde("checkout.session.completed", "{\"id\":\"cs_herkunft\",\"mode\":\"subscription\","
+                + "\"client_reference_id\":\"" + s.getId() + "\",\"customer\":\"" + kunde + "\","
+                + "\"subscription\":\"" + aboId + "\"}");
+        verify(mail).sendZahlungMail(eq(s.getEmail()), anyString(), any(), anyString(),
+                eq("https://app.test.invalid/dashboard"));
+    }
+
     // ── Rechnungen ──────────────────────────────────────────────────────
 
     /** Legt die Rechnungsliste eines Kunden bei der Attrappe ab. */

@@ -66,11 +66,12 @@ public class ZahlungService {
     private final Set<String> testLaeden;
     private final String dashboardUrl;
     /**
-     * Rueckkehr von Stripe (Bezahlseite, Kundenportal). Eigene Seite ohne
-     * Login-Pflicht: Auf dem iPhone oeffnet Stripe ausserhalb der PWA, das
-     * Fenster dort kennt den Login der App nicht.
+     * Rueckkehr von Stripe (Bezahlseite, Kundenportal) auf /zahlung/fertig.
+     * Eigene Seite ohne Login-Pflicht: Auf dem iPhone oeffnet Stripe
+     * ausserhalb der PWA, das Fenster dort kennt den Login der App nicht.
+     * Die Domain ist die, von der der Laden kam (RueckkehrAdresse).
      */
-    private final String rueckkehrUrl;
+    private final RueckkehrAdresse rueckkehr;
     private final Set<String> produkteDa = ConcurrentHashMap.newKeySet();
 
     // Mails gehen nach der Antwort an Stripe raus. Tests setzen Runnable::run.
@@ -95,10 +96,13 @@ public class ZahlungService {
         this.testLaeden = Arrays.stream((testLaeden == null ? "" : testLaeden).split(","))
                 .map(String::strip).filter(s -> !s.isEmpty()).collect(Collectors.toUnmodifiableSet());
         // FRONTEND_URL kann eine Liste sein (CORS); die erste ist die App.
-        String erste = frontendUrl.split(",")[0].strip();
-        String app = erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste;
-        this.dashboardUrl = app + "/dashboard";
-        this.rueckkehrUrl = app + "/zahlung/fertig";
+        this.rueckkehr = new RueckkehrAdresse(frontendUrl);
+        this.dashboardUrl = rueckkehr.kanonisch() + "/dashboard";
+    }
+
+    /** /zahlung/fertig auf der Domain basis (aus RueckkehrAdresse, nie ungeprueft). */
+    private static String rueckkehrUrl(String basis, String ergebnis) {
+        return basis + "/zahlung/fertig?ergebnis=" + ergebnis;
     }
 
     void setNachher(Executor nachher) { this.nachher = nachher; }
@@ -180,7 +184,32 @@ public class ZahlungService {
         return checkout(angemeldet, zahlweise, Instant.now());
     }
 
+    /**
+     * Wie checkout, Rueckkehr auf die Domain herkunft, wenn sie eine bekannte
+     * Adresse der App ist (sonst die erste aus FRONTEND_URL).
+     *
+     * @param herkunft Origin des Aufrufs (z. B. aus rueckkehrBasis); wird hier
+     *                 nochmal gegen die erlaubten Adressen geprueft
+     */
+    public String checkout(Shop angemeldet, Preis.Zahlweise zahlweise, String herkunft) {
+        return checkout(angemeldet, zahlweise, Instant.now(), herkunft);
+    }
+
     String checkout(Shop angemeldet, Preis.Zahlweise zahlweise, Instant jetzt) {
+        return checkout(angemeldet, zahlweise, jetzt, null);
+    }
+
+    /** Basis der Rueckkehr fuer einen Aufruf mit diesen Kopfzeilen Origin und Referer. */
+    public String rueckkehrBasis(String origin, String referer) {
+        return rueckkehr.basis(origin, referer);
+    }
+
+    private String basis(String herkunft) {
+        // Nochmal pruefen: ein Aufrufer koennte etwas Ungeprueftes durchreichen.
+        return herkunft == null ? rueckkehr.kanonisch() : rueckkehr.basis(herkunft, null);
+    }
+
+    private String checkout(Shop angemeldet, Preis.Zahlweise zahlweise, Instant jetzt, String herkunft) {
         if (zahlweise == null) throw new IllegalArgumentException("Zahlweise fehlt");
         Shop shop = shops.findById(angemeldet.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Laden nicht gefunden"));
@@ -206,8 +235,9 @@ public class ZahlungService {
         f.put("client_reference_id", shop.getId());
         f.put("payment_method_types[0]", "sepa_debit");
         f.put("locale", sprache(shop));
-        f.put("success_url", rueckkehrUrl + "?ergebnis=ok");
-        f.put("cancel_url", rueckkehrUrl + "?ergebnis=abbruch");
+        String basis = basis(herkunft);
+        f.put("success_url", rueckkehrUrl(basis, "ok"));
+        f.put("cancel_url", rueckkehrUrl(basis, "abbruch"));
         // Rechnungsanschrift und USt-IdNr. fuer die Rechnung des Ladens.
         f.put("billing_address_collection", "required");
         f.put("tax_id_collection[enabled]", "true");
@@ -298,6 +328,11 @@ public class ZahlungService {
 
     /** IBAN aendern, Rechnungen ansehen, kuendigen - auf der Seite von Stripe. */
     public String portal(Shop angemeldet) {
+        return portal(angemeldet, null);
+    }
+
+    /** Wie portal, Rueckkehr auf die Domain herkunft (siehe checkout). */
+    public String portal(Shop angemeldet, String herkunft) {
         Shop shop = shops.findById(angemeldet.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Laden nicht gefunden"));
         if (!api.bereit() || shop.getStripeCustomerId() == null) {
@@ -305,7 +340,7 @@ public class ZahlungService {
         }
         Map<String, String> f = new LinkedHashMap<>();
         f.put("customer", shop.getStripeCustomerId());
-        f.put("return_url", rueckkehrUrl + "?ergebnis=portal");
+        f.put("return_url", rueckkehrUrl(basis(herkunft), "portal"));
         String url = ZahlungBuchung.text(api.post("/v1/billing_portal/sessions", f).path("url"));
         if (url == null) throw new StripeFehler(0, "keine_adresse", "Stripe hat kein Kundenportal geliefert");
         return url;
