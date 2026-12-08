@@ -322,4 +322,117 @@ class KartenWalletNameTest {
         // 18 px waeren 109 breit, Platz neben dem Logo ist 102.
         assertThat(a.font().getSize()).isEqualTo(17);
     }
+
+    // ── Name passt auch so nicht: Aussehen wie bisher ────────────────
+    // Wird gekuerzt, bringt ein kleineres Logo nichts. Bestehende Laeden mit
+    // sehr langem Namen sollen pixelgleich bleiben.
+
+    /** Die alte Regel inklusive Kuerzen: {logoW, Schriftgroesse}, text in [0]. */
+    private static String alteRegelText(BufferedImage logo, String name, int maxW, int h, int[] logoUndSchrift) {
+        double f = Math.min((double) h / logo.getHeight(), maxW * 0.45 / logo.getWidth());
+        int logoW = Math.max(1, (int) Math.round(logo.getWidth() * f));
+        int platz = Math.max(1, maxW - logoW - (int) Math.round(h * 0.16));
+        Graphics2D mg = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try {
+            int gr = (int) Math.round(h * 0.36);
+            int min = (int) Math.round(h * 0.26);
+            java.awt.FontMetrics fm = mg.getFontMetrics(PassTemplateGenerator.namensSchrift(gr));
+            while (fm.stringWidth(name) > platz && gr > min) {
+                fm = mg.getFontMetrics(PassTemplateGenerator.namensSchrift(--gr));
+            }
+            String text = name;
+            while (fm.stringWidth(text) > platz && text.length() > 1) {
+                text = text.substring(0, text.length() - 2).stripTrailing() + "…";
+            }
+            logoUndSchrift[0] = logoW;
+            logoUndSchrift[1] = gr;
+            return text;
+        } finally {
+            mg.dispose();
+        }
+    }
+
+    @Test
+    void zuLangeNamen_sehenAusWieMitDerAltenRegel() {
+        List<String> namen = List.of(
+                "Bäckerei und Konditorei Mustermann Mitte",   // 40 Zeichen
+                "Baeckereikonditoreimustermannberlinmitte",   // 40 ohne Leerzeichen
+                "WWWWWWWWWWWWWWWWWWWW");
+        for (String name : namen) {
+            for (BufferedImage logo : List.of(quadratischesLogo(), breitesLogo())) {
+                for (int[] g : GROESSEN) {
+                    String wo = name + " bei " + g[0] + "x" + g[1];
+                    int[] alt = new int[2];
+                    String altText = alteRegelText(logo, name, g[0], g[1], alt);
+                    PassTemplateGenerator.Aufteilung a = PassTemplateGenerator.aufteilen(logo, name, g[0], g[1]);
+                    assertThat(a.zeilen()).as(wo).containsExactly(altText);
+                    assertThat(altText).as(wo + ": wird gekuerzt").endsWith("…");
+                    assertThat(a.logoW()).as(wo).isEqualTo(alt[0]);
+                    assertThat(a.font().getSize()).as(wo).isEqualTo(alt[1]);
+                    assertThat(a.abstand()).as(wo).isEqualTo((int) Math.round(g[1] * 0.16));
+                }
+            }
+        }
+    }
+
+    @Test
+    void einzeiligKleineSchrift_logoBleibtBeiMindestens30Prozent() {
+        // Ohne Leerzeichen geht keine zweite Zeile: Stufe 3.
+        String name = "Kaffeehausmeisterei";
+        for (BufferedImage logo : List.of(quadratischesLogo(), breitesLogo())) {
+            for (int[] g : GROESSEN) {
+                PassTemplateGenerator.Aufteilung a = PassTemplateGenerator.aufteilen(logo, name, g[0], g[1]);
+                assertThat(a.zeilen()).containsExactly(name);
+                assertThat(a.logoW()).as(name + " bei " + g[0]).isGreaterThanOrEqualTo((int) Math.round(g[0] * 0.30) - 1);
+            }
+        }
+    }
+
+    // ── Text-Logo (kein Logo-Bild, keine Namensfarbe) ─────────────────
+
+    private static int breite(java.awt.Font font, String text) {
+        Graphics2D mg = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try {
+            return mg.getFontMetrics(font).stringWidth(text);
+        } finally {
+            mg.dispose();
+        }
+    }
+
+    @Test
+    void textLogo_kurzerName_wieBisher() {
+        // Passte schon: Schrift h/2, Text unveraendert - gleiches Bild wie vorher.
+        for (String name : List.of("BackBaron", "UMA Hub", "Café Ole")) {
+            for (int[] g : GROESSEN) {
+                PassTemplateGenerator.TextLogo t = PassTemplateGenerator.textLogoAufteilen(name, g[0], g[1]);
+                assertThat(t.text()).isEqualTo(name);
+                assertThat(t.font().getSize()).as(name + " bei " + g[0]).isEqualTo(g[1] / 2);
+            }
+        }
+    }
+
+    @Test
+    void textLogo_langerName_wirdKleinerStattAbgeschnitten() {
+        for (String name : LANGE_NAMEN) {
+            for (int[] g : GROESSEN) {
+                String wo = name + " bei " + g[0] + "x" + g[1];
+                PassTemplateGenerator.TextLogo t = PassTemplateGenerator.textLogoAufteilen(name, g[0], g[1]);
+                assertThat(t.text()).as(wo).isEqualTo(name);
+                assertThat(breite(t.font(), t.text())).as(wo).isLessThanOrEqualTo(g[0]);
+                assertThat(t.font().getSize()).as(wo).isLessThan(g[1] / 2)
+                        .isGreaterThanOrEqualTo((int) Math.round(g[1] * 0.22));
+            }
+        }
+    }
+
+    @Test
+    void textLogo_vielZuBreit_wirdMitAuslassungGekuerzt() {
+        String name = "WWWWWWWWWWWWWWWWWWWW";
+        for (int[] g : GROESSEN) {
+            PassTemplateGenerator.TextLogo t = PassTemplateGenerator.textLogoAufteilen(name, g[0], g[1]);
+            assertThat(t.text()).endsWith("…");
+            assertThat(breite(t.font(), t.text())).isLessThanOrEqualTo(g[0]);
+            assertThat(t.font().getSize()).isEqualTo((int) Math.round(g[1] * 0.22));
+        }
+    }
 }

@@ -537,6 +537,9 @@ public class PassTemplateGenerator {
     /** Anteile der Breite, die das Logo bei langen Namen noch bekommt (Stufe 2 und 3). */
     private static final double[] LOGO_ANTEILE_LANG = {0.45, 0.35, 0.25, 0.20, 0.15};
 
+    /** Stufe 3 (eine Zeile, kleine Schrift): das Logo bleibt bei mindestens 30 %. */
+    private static final double[] LOGO_ANTEILE_EINZEILIG = {0.45, 0.35, 0.30};
+
     /**
      * Teilt die Flaeche zwischen Logo und Name auf.
      *
@@ -550,9 +553,10 @@ public class PassTemplateGenerator {
      * nach Breite ab (bis 15 %). Zwei Zeilen lesen sich besser als eine
      * winzige.
      * Stufe 3: eine Zeile mit kleinerer Schrift (bis 0,18 h), fuer Namen ohne
-     * Leerzeichen.
-     * Stufe 4: kuerzen. Trifft nur noch sehr breite Namen (z. B. 20
-     * Grossbuchstaben).
+     * Leerzeichen. Das Logo behaelt hier mindestens 30 %.
+     * Stufe 4: kuerzen - genau wie die alte Regel (Logo 45 %, Schrift 0,26 h,
+     * "…"). Wird der Name ohnehin gekuerzt, bringt ein kleineres Logo nichts;
+     * bestehende Laeden mit langem Namen sehen so aus wie vorher.
      */
     static Aufteilung aufteilen(BufferedImage logo, String name, int maxW, int h) {
         BufferedImage mess = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
@@ -578,23 +582,23 @@ public class PassTemplateGenerator {
                     if (a != null) return a;
                 }
             }
-            // Stufe 3: eine Zeile, kleinere Schrift.
-            for (double anteil : LOGO_ANTEILE_LANG) {
+            // Stufe 3: eine Zeile, kleinere Schrift, Logo nicht unter 30 %.
+            for (double anteil : LOGO_ANTEILE_EINZEILIG) {
                 for (int gr = minAlt; gr >= einsMin; gr--) {
                     Aufteilung a = einzeilig(mg, logo, name, maxW, h, anteil, abstandEng, gr);
                     if (a != null) return a;
                 }
             }
-            // Stufe 4: passt gar nicht - kleinste Aufteilung, Name kuerzen.
-            int[] lg = logoGroesse(logo, maxW, h, LOGO_ANTEILE_LANG[LOGO_ANTEILE_LANG.length - 1]);
-            int platz = Math.max(1, maxW - lg[0] - abstandEng);
-            Font font = namensSchrift(einsMin);
+            // Stufe 4: passt gar nicht - alte Regel, Name kuerzen.
+            int[] lg = logoGroesse(logo, maxW, h, 0.45);
+            int platz = Math.max(1, maxW - lg[0] - abstandAlt);
+            Font font = namensSchrift(minAlt);
             FontMetrics fm = mg.getFontMetrics(font);
             String text = name;
             while (fm.stringWidth(text) > platz && text.length() > 1) {
                 text = text.substring(0, text.length() - 2).stripTrailing() + "…";
             }
-            return new Aufteilung(lg[0], lg[1], abstandEng, font, fm, java.util.List.of(text));
+            return new Aufteilung(lg[0], lg[1], abstandAlt, font, fm, java.util.List.of(text));
         } finally {
             mg.dispose();
         }
@@ -980,15 +984,44 @@ public class PassTemplateGenerator {
         g.setColor(new Color(0, 0, 0, 0));
         g.fillRect(0, 0, width, height);
         g.setColor(Color.WHITE);
-        // Dieselbe mitgelieferte Schrift wie beim Namen mit Namensfarbe.
-        g.setFont(namensSchrift(height / 2));
+        TextLogo t = textLogoAufteilen(text, width, height);
+        g.setFont(t.font());
         FontMetrics fm = g.getFontMetrics();
-        String displayText = text.length() > 15 ? text.substring(0, 13) + ".." : text;
-        int x = (width - fm.stringWidth(displayText)) / 2;
+        int x = (width - fm.stringWidth(t.text())) / 2;
         int y = (height + fm.getAscent() - fm.getDescent()) / 2;
-        g.drawString(displayText, Math.max(0, x), y);
+        g.drawString(t.text(), Math.max(0, x), y);
         g.dispose();
         ImageIO.write(img, "PNG", Paths.get(outputPath).toFile());
+    }
+
+    record TextLogo(Font font, String text) {}
+
+    /**
+     * Schrift und Text fuer das Text-Logo (kein Logo-Bild, keine Namensfarbe).
+     * Vorher: Schrift immer h/2, gekuerzt nur nach Zeichenzahl (ab 16 auf
+     * 13 + ".."). Breite Namen liefen rechts aus dem Bild - seit dem
+     * Kartennamen (bis 20 Zeichen) haeufiger. Jetzt: wie bisher, wenn es
+     * passt; sonst Schrift kleiner bis 0,22 h, erst darunter "…".
+     */
+    static TextLogo textLogoAufteilen(String text, int width, int height) {
+        BufferedImage mess = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D mg = mess.createGraphics();
+        try {
+            int min = (int) Math.round(height * 0.22);
+            for (int gr = height / 2; gr >= min; gr--) {
+                Font font = namensSchrift(gr);
+                if (mg.getFontMetrics(font).stringWidth(text) <= width) return new TextLogo(font, text);
+            }
+            Font font = namensSchrift(min);
+            FontMetrics fm = mg.getFontMetrics(font);
+            String kurz = text;
+            while (fm.stringWidth(kurz) > width && kurz.length() > 1) {
+                kurz = kurz.substring(0, kurz.length() - 2).stripTrailing() + "…";
+            }
+            return new TextLogo(font, kurz);
+        } finally {
+            mg.dispose();
+        }
     }
 
     private void createColorIcon(String bgColor, int size, String outputPath) throws IOException {

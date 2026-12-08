@@ -31,11 +31,18 @@ wie bisher, für bestehende Karten ändert sich nichts.
   breiter. Der erste Fix war deshalb nur unter Windows grün. DejaVu, weil
   Render sie vermutlich schon nutzt: Läden mit Namensfarbe sehen aus wie
   bisher. Gilt auch für das Text-Logo ohne Logo-Bild (vorher „Arial“).
+- **Text-Logo** (kein Logo-Bild, keine Namensfarbe): Schrift h/2 wie bisher,
+  wenn der Name passt; sonst kleiner bis 0,22 h, erst darunter „…". Vorher
+  wurde nur nach Zeichenzahl gekürzt und breite Namen liefen rechts aus dem
+  Bild.
 - **Langer Name im Logo-Bild:** Was mit der alten Aufteilung passt (eine
   Zeile, Logo bis 45 % der Breite, Schrift 0,36 h bis 0,26 h), bleibt wie
   bisher. Sonst zwei Zeilen, geteilt am Leerzeichen mit der kürzesten
   längeren Zeile, Schrift 0,30 h bis 0,22 h, das Logo gibt nur bei Bedarf
-  Breite ab (bis 15 %). Danach eine Zeile bis 0,18 h, zuletzt kürzen. Mit
+  Breite ab (bis 15 %). Danach eine Zeile bis 0,18 h (Logo mindestens
+  30 %). Passt auch das nicht, wird genau wie bisher gekürzt (Logo 45 %,
+  Schrift 0,26 h, „…"): das Aussehen ändert sich nur, wenn der Name dann
+  ganz passt. Mit
   dieser Schrift passen „BackBaron Wittenau", „Café Mokka Kreuzberg",
   „Döner König Neukölln", „Bäckerei Mustermann1", „Pizzeria Da Giovanni"
   in allen drei Größen neben quadratischem und 3:1-Logo ungekürzt.
