@@ -463,6 +463,43 @@ class KampagnenServiceTest {
     }
 
     @Test
+    void zaehle_tagesangebotSelbstZaehltAlsAngebotNichtAlsBlockiert() {
+        // Nach dem Setzen des Tagesangebots stand in der Box "Geht an 0
+        // Kunden. 22 hatten heute schon eine Nachricht" - die 22 waren die
+        // Empfaenger des Angebots selbst. heuteSchon bleibt (fuer "Nachricht
+        // schreiben" blockieren sie ja), heuteAngebot sagt, wie viele davon
+        // das Tagesangebot waren.
+        CustomerCard vomAngebot1 = kundenkarte();
+        CustomerCard vomAngebot2 = kundenkarte();
+        CustomerCard andereKampagne = kundenkarte();
+        CustomerCard frei = kundenkarte();
+        vomAngebot1.kampagneErhalten("Heute: 2 fuer 1", jetzt);
+        vomAngebot2.kampagneErhalten("Heute: 2 fuer 1", jetzt);
+        andereKampagne.kampagneErhalten("Neue Torte", jetzt);
+        basis(vomAngebot1, vomAngebot2, andereKampagne, frei);
+        when(empfaengerRepo.kartenVonGruppeSeit(eq("SHOP-1"), eq("TAGESANGEBOT"), any()))
+                .thenReturn(List.of(vomAngebot1.getId(), vomAngebot2.getId()));
+
+        var alle = dienst.zaehle(shop).stream()
+                .filter(z -> z.gruppe() == Zielgruppe.ALLE).findFirst().orElseThrow();
+
+        assertThat(alle.empfaenger()).isEqualTo(1);
+        assertThat(alle.heuteSchon()).isEqualTo(3);
+        assertThat(alle.heuteAngebot()).isEqualTo(2);
+    }
+
+    @Test
+    void zaehle_ohneTagesangebotHeute_heuteAngebotNull() {
+        CustomerCard b = kundenkarte();
+        b.kampagneErhalten("vorhin", jetzt);
+        basis(b);
+        var alle = dienst.zaehle(shop).stream()
+                .filter(z -> z.gruppe() == Zielgruppe.ALLE).findFirst().orElseThrow();
+        assertThat(alle.heuteSchon()).isEqualTo(1);
+        assertThat(alle.heuteAngebot()).isZero();
+    }
+
+    @Test
     void heuteSchon_gesternZaehltNicht() {
         CustomerCard cc = kundenkarte();
         Instant tag = KampagnenService.tagesbeginn(jetzt);

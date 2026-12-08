@@ -94,8 +94,17 @@ public class KampagnenService {
 
     // ── Zielgruppen ──────────────────────────────────────────────────────
 
-    /** empfaenger = trifft die Gruppe und hatte heute noch keine; heuteSchon = wird uebersprungen. */
-    public record GruppenZahl(Zielgruppe gruppe, long empfaenger, long heuteSchon) {}
+    /**
+     * empfaenger = trifft die Gruppe und hatte heute noch keine; heuteSchon =
+     * wird uebersprungen. heuteAngebot = der Teil von heuteSchon, dessen
+     * Nachricht heute das Tagesangebot selbst war - die Tagesangebot-Box
+     * zeigt sie als "ging an", nicht als "hatten schon eine Nachricht".
+     */
+    public record GruppenZahl(Zielgruppe gruppe, long empfaenger, long heuteSchon, long heuteAngebot) {
+        public GruppenZahl(Zielgruppe gruppe, long empfaenger, long heuteSchon) {
+            this(gruppe, empfaenger, heuteSchon, 0);
+        }
+    }
 
     /**
      * Alle Gruppen in einem Durchlauf ueber die Grundmenge. Gezaehlt werden
@@ -105,7 +114,9 @@ public class KampagnenService {
         Instant jetzt = Instant.now();
         Function<Card, List<Reward>> katalog = katalogCache();
         List<CustomerCard> basis = customerCardRepo.findKampagnenBasis(shop);
-        Set<String> heute = heuteBenachrichtigt(basis, tagesbeginn(jetzt));
+        Instant tagesbeginn = tagesbeginn(jetzt);
+        Set<String> heute = heuteBenachrichtigt(basis, tagesbeginn);
+        Set<String> angebot = heute.isEmpty() ? Set.of() : heuteTagesangebot(shop, basis, tagesbeginn);
         List<GruppenZahl> out = new ArrayList<>();
         for (Zielgruppe g : Zielgruppe.waehlbare()) {
             Set<String> passend = new HashSet<>(), uebersprungen = new HashSet<>();
@@ -114,9 +125,26 @@ public class KampagnenService {
                 String kunde = cc.getCustomer().getId();
                 if (heute.contains(kunde)) uebersprungen.add(kunde); else passend.add(kunde);
             }
-            out.add(new GruppenZahl(g, passend.size(), uebersprungen.size()));
+            long vomAngebot = uebersprungen.stream().filter(angebot::contains).count();
+            out.add(new GruppenZahl(g, passend.size(), uebersprungen.size(), vomAngebot));
         }
         return out;
+    }
+
+    /**
+     * Personen, die heute die Mitteilung zum Tagesangebot bekamen: Karte in
+     * der Empfaengerliste einer heutigen TAGESANGEBOT-Kampagne (ohne
+     * Kontrollgruppe) und heute benachrichtigt.
+     */
+    Set<String> heuteTagesangebot(Shop shop, List<CustomerCard> basis, Instant tagesbeginn) {
+        Set<String> karten = new HashSet<>(empfaengerRepo.kartenVonGruppeSeit(
+                shop.getId(), Zielgruppe.TAGESANGEBOT.name(), tagesbeginn));
+        if (karten.isEmpty()) return Set.of();
+        Set<String> kunden = new HashSet<>();
+        for (CustomerCard cc : basis) {
+            if (karten.contains(cc.getId()) && heuteSchon(cc, tagesbeginn)) kunden.add(cc.getCustomer().getId());
+        }
+        return kunden;
     }
 
     /**

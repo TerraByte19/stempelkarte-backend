@@ -26,4 +26,15 @@ public interface KampagneEmpfaengerRepository extends JpaRepository<KampagneEmpf
             "select e.customerCardId, max(k.erstelltAm) from KampagneEmpfaenger e, Kampagne k "
             + "where e.kampagneId = k.id and k.automationId = :automationId group by e.customerCardId")
     List<Object[]> letzterVersandJeKarte(@org.springframework.data.repository.query.Param("automationId") String automationId);
+
+    // Karten, die eine Kampagne dieser Gruppe seit einem Zeitpunkt bekamen
+    // (ohne Kontrollgruppe). Fuer "Tagesangebot ging heute an ..." in
+    // KampagnenService#zaehle.
+    @org.springframework.data.jpa.repository.Query(
+            "select distinct e.customerCardId from KampagneEmpfaenger e, Kampagne k "
+            + "where e.kampagneId = k.id and k.shop.id = :shopId and k.gruppe = :gruppe "
+            + "and k.erstelltAm >= :seit and (e.kontrolle is null or e.kontrolle = false)")
+    List<String> kartenVonGruppeSeit(@org.springframework.data.repository.query.Param("shopId") String shopId,
+                                     @org.springframework.data.repository.query.Param("gruppe") String gruppe,
+                                     @org.springframework.data.repository.query.Param("seit") java.time.Instant seit);
 }

@@ -64,7 +64,8 @@ public class KampagnenController {
         }
     }
 
-    public record GruppeItem(String gruppe, long empfaenger, long heuteSchon) {}
+    /** heuteAngebot: Teil von heuteSchon, der heute das Tagesangebot bekam (neu, Dezember 2026). */
+    public record GruppeItem(String gruppe, long empfaenger, long heuteSchon, long heuteAngebot) {}
 
     public record KampagnenStand(int textMax, List<GruppeItem> gruppen, List<KampagneItem> items) {}
 
@@ -75,7 +76,7 @@ public class KampagnenController {
     public KampagnenStand stand(Authentication auth) {
         Shop shop = currentShop(auth);
         List<GruppeItem> gruppen = kampagnenService.zaehle(shop).stream()
-                .map(z -> new GruppeItem(z.gruppe().name(), z.empfaenger(), z.heuteSchon()))
+                .map(z -> new GruppeItem(z.gruppe().name(), z.empfaenger(), z.heuteSchon(), z.heuteAngebot()))
                 .toList();
         Instant jetzt = Instant.now();
         List<KampagneItem> items = kampagneRepo.findTop20ByShopOrderByErstelltAmDesc(shop)
