@@ -546,12 +546,15 @@ public class Card {
      */
     public static String sauberWalletName(String roh) {
         if (roh == null) return null;
-        // Steuer-, Format- und alle Trennzeichen (auch geschuetztes und
-        // Null-Breiten-Leerzeichen) werden zu einem normalen Leerzeichen.
-        // trim() kannte nur ASCII-Leerraum: ein Name aus lauter NBSP/ZWSP
-        // blieb stehen und zeigte im Pass eine leere Zeile statt des
-        // Ladennamens.
-        String neu = roh.replaceAll("[\\p{Cc}\\p{Cf}\\p{Z}]", " ")
+        // Format-Zeichen (Null-Breiten-Leerzeichen, BOM, Richtungsmarken)
+        // fallen ersatzlos weg - sie stehen oft mitten im Wort, ein
+        // Leerzeichen wuerde es zerreissen. Steuer- und alle Trennzeichen
+        // (auch geschuetztes Leerzeichen) werden zu einem normalen
+        // Leerzeichen. trim() kannte nur ASCII-Leerraum: ein Name aus lauter
+        // NBSP/ZWSP blieb stehen und zeigte im Pass eine leere Zeile statt
+        // des Ladennamens.
+        String neu = roh.replaceAll("\\p{Cf}", "")
+                .replaceAll("[\\p{Cc}\\p{Z}]", " ")
                 .replaceAll(" {2,}", " ")
                 .strip();
         if (neu.isEmpty()) return null;

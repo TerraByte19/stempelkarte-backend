@@ -13,22 +13,32 @@ wie bisher, für bestehende Karten ändert sich nichts.
 
 - **Feld:** `Card.walletName`, Spalte `wallet_name`, nullable, höchstens 20
   Zeichen (Review: 30 war neben Logo und Kopffeld zu lang; „BackBaron
-  Wittenau" hat 18). Steuer-, Format- und alle Trennzeichen (`\p{Cc}`,
-  `\p{Cf}`, `\p{Z}`, also auch geschütztes und Null-Breiten-Leerzeichen)
-  werden zu einem Leerzeichen, mehrere zu einem, dann `strip()`. Leer = null,
-  ein Name aus lauter NBSP/ZWSP wird also wieder zum Ladennamen.
+  Wittenau" hat 18). Format-Zeichen (`\p{Cf}`, z. B. Null-Breiten-Leerzeichen)
+  fallen ersatzlos weg, Steuer- und Trennzeichen (`\p{Cc}`, `\p{Z}`, auch
+  geschütztes Leerzeichen) werden zu einem Leerzeichen, mehrere zu einem,
+  dann `strip()`. Leer = null, ein Name aus lauter NBSP/ZWSP wird also wieder
+  zum Ladennamen.
   Zu lang = 400 mit „Der Name auf dem iPhone darf höchstens 20 Zeichen haben".
 - **Wirksamer Name:** `Card#walletNameOderLaden()` = eigener Name, sonst
   `shop.getName()`. Er steht in `logoText` (ApplePassService) und im
   Logo-Bild mit eigener Namensfarbe (`generateLogoMitName`), außerdem im
   Text-Logo, das gezeichnet wird, wenn kein Logo-Bild geladen werden kann.
   Die Namensfarb-Logik bleibt sonst gleich: mit eigener Farbe kein logoText.
-- **Langer Name im Logo-Bild:** Was mit der alten Aufteilung passt (Logo bis
-  45 % der Breite, Schrift 0,36 h bis 0,26 h), bleibt pixelgleich. Sonst
-  bekommt das Logo schrittweise weniger Breite (35, 25, 20, 15 %), je Stufe
-  darf die Schrift bis 0,22 h schrumpfen, Abstand 0,10 h. Erst wenn auch das
-  nicht reicht, wird gekürzt. Falle: Die Breiten hängen an der Server-Schrift
-  (lokal Arial, auf Render vermutlich DejaVu Sans, breiter).
+- **Schrift für den gezeichneten Namen:** mitgeliefert,
+  `src/main/resources/fonts/DejaVuSans-Bold.ttf` (Lizenz daneben), geladen
+  mit `Font.createFont`, sonst Rückfall auf SansSerif. Grund: SansSerif ist
+  lokal Arial, auf Render (eclipse-temurin, Linux) DejaVu Sans, deutlich
+  breiter. Der erste Fix war deshalb nur unter Windows grün. DejaVu, weil
+  Render sie vermutlich schon nutzt: Läden mit Namensfarbe sehen aus wie
+  bisher. Gilt auch für das Text-Logo ohne Logo-Bild (vorher „Arial“).
+- **Langer Name im Logo-Bild:** Was mit der alten Aufteilung passt (eine
+  Zeile, Logo bis 45 % der Breite, Schrift 0,36 h bis 0,26 h), bleibt wie
+  bisher. Sonst zwei Zeilen, geteilt am Leerzeichen mit der kürzesten
+  längeren Zeile, Schrift 0,30 h bis 0,22 h, das Logo gibt nur bei Bedarf
+  Breite ab (bis 15 %). Danach eine Zeile bis 0,18 h, zuletzt kürzen. Mit
+  dieser Schrift passen „BackBaron Wittenau", „Café Mokka Kreuzberg",
+  „Döner König Neukölln", „Bäckerei Mustermann1", „Pizzeria Da Giovanni"
+  in allen drei Größen neben quadratischem und 3:1-Logo ungekürzt.
 - **organizationName bleibt der Ladenname.** Er steht nicht auf der Karte
   (Sperrbildschirm/Mitteilungen nutzen ihn), weniger Risiko.
 - **Google bleibt unverändert.** Dort steht der Kartenname schon als

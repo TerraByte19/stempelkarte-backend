@@ -11,9 +11,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import javax.imageio.ImageIO;
 import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -122,6 +124,14 @@ class KartenWalletNameTest {
     }
 
     @Test
+    void formatZeichen_fallenErsatzlosWeg() {
+        // Ein Null-Breiten-Leerzeichen mitten im Wort darf das Wort nicht
+        // zerreissen (vorher wurde daraus "Back Baron").
+        assertThat(Card.sauberWalletName("Back​Baron")).isEqualTo("BackBaron");
+        assertThat(Card.sauberWalletName("﻿BackBaron‎ Wittenau‍")).isEqualTo("BackBaron Wittenau");
+    }
+
+    @Test
     void laengeZaehltNachDemBereinigen() {
         // 20 sichtbare Zeichen mit Null-Breiten- und doppelten Leerzeichen drumherum: erlaubt.
         assertThat(Card.sauberWalletName("​  " + "x".repeat(20) + "   "))
@@ -209,9 +219,16 @@ class KartenWalletNameTest {
     // ── Langer Name neben dem Logo: nicht kuerzen ────────────────────
     // Vorher bekam das Logo immer bis 45 % der Breite und die Schrift ging
     // nur bis 0,26 h: neben einem quadratischen Logo endete "BackBaron
-    // Wittenau" auf "…".
+    // Wittenau" auf "…". Der erste Fix war nur unter Windows gruen - dort
+    // ist SansSerif Arial, auf Render das breitere DejaVu Sans. Seitdem ist
+    // die Schrift mitgeliefert, und diese Tests laufen auf jedem Rechner
+    // mit derselben.
 
     private static final int[][] GROESSEN = {{160, 50}, {320, 100}, {480, 150}};
+
+    private static final List<String> LANGE_NAMEN = List.of(
+            "BackBaron Wittenau", "Café Mokka Kreuzberg", "Döner König Neukölln",
+            "Bäckerei Mustermann1", "Pizzeria Da Giovanni");
 
     private static BufferedImage quadratischesLogo() {
         return new BufferedImage(400, 400, BufferedImage.TYPE_INT_ARGB);
@@ -221,13 +238,23 @@ class KartenWalletNameTest {
         return new BufferedImage(600, 200, BufferedImage.TYPE_INT_ARGB);
     }
 
+    @Test
+    void mitgelieferteSchrift_wirdGeladen() {
+        assertThat(PassTemplateGenerator.eigeneSchriftGeladen()).isTrue();
+        assertThat(PassTemplateGenerator.namensSchrift(18).getFamily()).isEqualTo("DejaVu Sans");
+    }
+
     private static void ohneKuerzung(BufferedImage logo, String name) {
         for (int[] g : GROESSEN) {
+            String wo = name + " bei " + g[0] + "x" + g[1];
             PassTemplateGenerator.Aufteilung a = PassTemplateGenerator.aufteilen(logo, name, g[0], g[1]);
-            assertThat(a.text()).as(name + " bei " + g[0] + "x" + g[1]).isEqualTo(name).doesNotContain("…");
-            assertThat(a.logoW() + a.abstand() + a.fm().stringWidth(a.text()))
-                    .as("passt in die Breite").isLessThanOrEqualTo(g[0]);
-            assertThat(a.logoW()).as("Logo bleibt sichtbar").isGreaterThan(0);
+            assertThat(a.zeilen()).as(wo).noneMatch(z -> z.contains("…"));
+            assertThat(a.text()).as(wo).isEqualTo(name);
+            assertThat(a.logoW() + a.abstand() + a.textBreite())
+                    .as(wo + ": passt in die Breite").isLessThanOrEqualTo(g[0]);
+            assertThat(a.zeilen().size() * (a.fm().getAscent() + a.fm().getDescent()))
+                    .as(wo + ": passt in die Hoehe").isLessThanOrEqualTo(g[1]);
+            assertThat(a.logoW()).as(wo + ": Logo bleibt sichtbar").isGreaterThan(0);
             BufferedImage img = PassTemplateGenerator.logoMitName(logo, name, Color.RED, g[0], g[1]);
             assertThat(img.getWidth()).isLessThanOrEqualTo(g[0]);
             assertThat(img.getHeight()).isEqualTo(g[1]);
@@ -235,28 +262,64 @@ class KartenWalletNameTest {
     }
 
     @Test
-    void backBaronWittenau_quadratischesLogo_ohneKuerzung() {
-        ohneKuerzung(quadratischesLogo(), "BackBaron Wittenau");
+    void langeNamen_quadratischesLogo_ohneKuerzung() {
+        for (String name : LANGE_NAMEN) ohneKuerzung(quadratischesLogo(), name);
     }
 
     @Test
-    void backBaronWittenau_breitesLogo_ohneKuerzung() {
-        ohneKuerzung(breitesLogo(), "BackBaron Wittenau");
+    void langeNamen_breitesLogo_ohneKuerzung() {
+        for (String name : LANGE_NAMEN) ohneKuerzung(breitesLogo(), name);
+    }
+
+    /**
+     * Die alte Regel, nachgebaut: eine Zeile, Logo bis 45 % der Breite,
+     * Abstand 0,16 h, groesste Schrift von 0,36 h bis 0,26 h, die passt.
+     * null = passte schon frueher nicht.
+     */
+    private static int[] alteRegel(BufferedImage logo, String name, int maxW, int h) {
+        double f = Math.min((double) h / logo.getHeight(), maxW * 0.45 / logo.getWidth());
+        int logoW = Math.max(1, (int) Math.round(logo.getWidth() * f));
+        int platz = maxW - logoW - (int) Math.round(h * 0.16);
+        Graphics2D mg = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try {
+            for (int gr = (int) Math.round(h * 0.36); gr >= (int) Math.round(h * 0.26); gr--) {
+                if (mg.getFontMetrics(PassTemplateGenerator.namensSchrift(gr)).stringWidth(name) <= platz) {
+                    return new int[] {logoW, gr};
+                }
+            }
+            return null;
+        } finally {
+            mg.dispose();
+        }
     }
 
     @Test
-    void zwanzigZeichen_ohneKuerzung() {
-        ohneKuerzung(quadratischesLogo(), "Café Mokka Kreuzberg");
-        ohneKuerzung(breitesLogo(), "Café Mokka Kreuzberg");
+    void namenDieSchonPassten_bleibenWieBisher() {
+        int geprueft = 0;
+        for (String name : List.of("BackBaron", "Café Mokka", "UMA Hub", "KING OF CUT", "HAFERMILCH", "doppio coffe")) {
+            for (BufferedImage logo : List.of(quadratischesLogo(), breitesLogo())) {
+                for (int[] g : GROESSEN) {
+                    int[] alt = alteRegel(logo, name, g[0], g[1]);
+                    if (alt == null) continue; // passte schon frueher nicht
+                    geprueft++;
+                    PassTemplateGenerator.Aufteilung a = PassTemplateGenerator.aufteilen(logo, name, g[0], g[1]);
+                    assertThat(a.zeilen()).containsExactly(name);
+                    assertThat(a.logoW()).as(name).isEqualTo(alt[0]);
+                    assertThat(a.font().getSize()).as(name).isEqualTo(alt[1]);
+                    assertThat(a.abstand()).isEqualTo((int) Math.round(g[1] * 0.16));
+                }
+            }
+        }
+        assertThat(geprueft).as("genug Faelle, die schon frueher passten").isGreaterThanOrEqualTo(20);
     }
 
     @Test
-    void kurzerName_bleibtWieBisher() {
-        // Stufe 1 = alte Regel: quadratisches Logo in voller Hoehe, groesste Schrift.
+    void kurzerName_quadratischesLogo_volleHoeheUndGroessteSchrift() {
         PassTemplateGenerator.Aufteilung a = PassTemplateGenerator.aufteilen(quadratischesLogo(), "BackBaron", 160, 50);
-        assertThat(a.text()).isEqualTo("BackBaron");
+        assertThat(a.zeilen()).containsExactly("BackBaron");
         assertThat(a.logoW()).isEqualTo(50);
         assertThat(a.abstand()).isEqualTo(8);
-        assertThat(a.font().getSize()).isEqualTo(18);
+        // 18 px waeren 109 breit, Platz neben dem Logo ist 102.
+        assertThat(a.font().getSize()).isEqualTo(17);
     }
 }
