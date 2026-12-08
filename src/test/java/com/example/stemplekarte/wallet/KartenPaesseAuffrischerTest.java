@@ -175,4 +175,34 @@ class KartenPaesseAuffrischerTest {
         verify(apns).pushAnGeraete("CC-1", true);
         verify(apns).pushAnGeraete("CC-3", true);
     }
+
+    @Test
+    void ersetzterLauf_derTrotzdemStartet_pushtNicht() {
+        // cancel(false) kommt zu spaet, wenn der Lauf gerade anlaeuft. Dann
+        // darf er nicht pushen - der neuere Lauf uebernimmt.
+        when(devices.findSerialsFuerKarte("CARD-1")).thenReturn(List.of("CC-1"));
+
+        dienst.auffrischen(card);
+        dienst.auffrischen(card);
+        Geplant alt = geplant.get(0);
+        Geplant neu = geplant.get(1);
+
+        alt.lauf().run();
+        verify(apns, never()).pushAnGeraete(anyString(), anyBoolean());
+        assertThat(dienst.wartendeLaeufe()).isEqualTo(1);
+
+        neu.lauf().run();
+        verify(apns, times(1)).pushAnGeraete("CC-1", true);
+        assertThat(dienst.wartendeLaeufe()).isZero();
+    }
+
+    @Test
+    void fehlerImLauf_wirdGefangenUndGeloggt() {
+        when(devices.findSerialsFuerKarte("CARD-1")).thenThrow(new RuntimeException("DB weg"));
+
+        dienst.auffrischen(card);
+        // Ohne den Fang verschwaende die Ausnahme still im Future.
+        org.assertj.core.api.Assertions.assertThatCode(this::zeitVergeht).doesNotThrowAnyException();
+        verify(apns, never()).pushAnGeraete(anyString(), anyBoolean());
+    }
 }

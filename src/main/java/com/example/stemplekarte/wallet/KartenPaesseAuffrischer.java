@@ -124,8 +124,16 @@ public class KartenPaesseAuffrischer {
         AtomicReference<Future<?>> meiner = new AtomicReference<>();
         Runnable lauf = () -> {
             synchronized (wartend) {
-                // Nur austragen, wenn kein neuerer Lauf an seine Stelle trat.
-                wartend.remove(cardId, meiner.get());
+                // Nur laufen, wenn dieser Lauf noch der eingetragene ist. Ein
+                // Abbrechen kommt zu spaet, wenn der Lauf gerade startet -
+                // dann stuende ein neuerer schon in der Map und beide
+                // pushten. Der neuere uebernimmt.
+                Future<?> eigener = meiner.get();
+                if (eigener == null || wartend.get(cardId) != eigener) {
+                    log.info("[WALLET-KARTE] karte={} Lauf ersetzt, uebersprungen", cardId);
+                    return;
+                }
+                wartend.remove(cardId);
             }
             ausfuehren(cardId);
         };
@@ -147,6 +155,15 @@ public class KartenPaesseAuffrischer {
     }
 
     void ausfuehren(String cardId) {
+        // Ein Fehler hier landete sonst still im Future des Zeitplaners.
+        try {
+            pushen(cardId);
+        } catch (RuntimeException e) {
+            log.error("[WALLET-KARTE] karte={} Push-Lauf abgebrochen", cardId, e);
+        }
+    }
+
+    private void pushen(String cardId) {
         if (!apns.aktiv()) {
             log.warn("[WALLET-KARTE] karte={} APNs aus - kein Push, updatedAt ist schon oben", cardId);
             return;
