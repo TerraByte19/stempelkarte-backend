@@ -297,34 +297,18 @@ public class ZahlungBuchung {
      * zwingend nach "bezahlt": kam sie zuerst, darf die schon zurueckgeholte
      * Rechnung die Frist nicht aufheben.
      *
-     * <p>Die Abbuchung: bis API-Version 2025-03-31 unter charge bzw.
-     * payment_intent -> latest_charge, danach unter payments (nur mit
-     * expand[]=payments). Ohne Abbuchung (ausserhalb von Stripe bezahlt,
-     * Guthaben) zaehlt amount_paid. Nicht lesbar (404 und andere dauerhafte
+     * <p>Die Abbuchung: charge bzw. payment_intent -> latest_charge, in
+     * der neuen API-Form unter payments (zahlungDerRechnung). Ohne Abbuchung
+     * (ausserhalb von Stripe bezahlt, Guthaben) zaehlt amount_paid. Nicht lesbar (404 und andere dauerhafte
      * 4xx): nein, die Frist bleibt. Voruebergehende Fehler (429, 5xx, nicht
      * erreichbar) fliegen weiter - Stripe stellt erneut zu.
      */
     private boolean geldDa(JsonNode rechnung) {
         if (rechnung == null || rechnung.path("amount_paid").asLong(0) <= 0) return false;
-        String abbuchung = kennung(rechnung.path("charge"));
-        String zahlung = kennung(rechnung.path("payment_intent"));
-        if (abbuchung == null && zahlung == null) {
-            JsonNode zahlungen = rechnung.path("payments");
-            // Neuere API-Version (erkennbar an parent): payments kommt nur mit
-            // expand mit. Die alte Version kennt payments nicht und lehnte das
-            // expand ab - dort heisst "keine Kennung" wirklich: keine Abbuchung.
-            if ((zahlungen.isMissingNode() || zahlungen.isNull()) && rechnung.has("parent")) {
-                String rechnungId = text(rechnung.path("id"));
-                if (rechnungId != null) {
-                    zahlungen = stripeObjekt("/v1/invoices/", rechnungId, "?expand[]=payments");
-                    if (zahlungen == null) return false;
-                    zahlungen = zahlungen.path("payments");
-                }
-            }
-            JsonNode zahlungAusListe = bezahlteZahlung(zahlungen);
-            abbuchung = kennung(zahlungAusListe.path("charge"));
-            zahlung = kennung(zahlungAusListe.path("payment_intent"));
-        }
+        RechnungsZahlung z = zahlungDerRechnung(rechnung, "paid", this::stripeObjekt);
+        if (!z.lesbar()) return false;
+        String abbuchung = z.abbuchung();
+        String zahlung = z.vorgang();
         if (abbuchung == null && zahlung != null) {
             JsonNode intent = stripeObjekt("/v1/payment_intents/", zahlung, "");
             if (intent == null) return false;
@@ -337,11 +321,6 @@ public class ZahlungBuchung {
         // faellt dann erst mit der naechsten Zahlung (oder von Hand). refunded
         // heisst voll erstattet; eine Teilerstattung zaehlt als "Geld da".
         return !charge.path("disputed").asBoolean(false) && !charge.path("refunded").asBoolean(false);
-    }
-
-    /** Aus invoice.payments die bezahlte Zahlung (sonst die erste); das Feld payment daraus. */
-    static JsonNode bezahlteZahlung(JsonNode zahlungen) {
-        return zahlungAusListe(zahlungen, "paid");
     }
 
     /** Aus invoice.payments die erste mit diesem Status (sonst die erste); das Feld payment daraus. */
@@ -440,6 +419,18 @@ public class ZahlungBuchung {
                     + "Frist wegen Ausfall bleibt, bitte von Hand pruefen", pfad, id, status, e.getCode(), e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Wie stripeObjekt(pfad, id, zusatz), aber mit einem Pfad samt Kennung
+     * und Zusatz, etwa /v1/invoices/in_1?expand[]=payments.
+     */
+    private JsonNode stripeObjekt(String pfadMitKennung) {
+        int frage = pfadMitKennung.indexOf('?');
+        String vorne = frage < 0 ? pfadMitKennung : pfadMitKennung.substring(0, frage);
+        int schnitt = vorne.lastIndexOf('/') + 1;
+        return stripeObjekt(vorne.substring(0, schnitt), vorne.substring(schnitt),
+                frage < 0 ? "" : pfadMitKennung.substring(frage));
     }
 
     /**

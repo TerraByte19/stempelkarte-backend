@@ -3065,6 +3065,38 @@ class ZahlungTest {
                 .containsExactly(Map.entry("default_payment_method", "pm_neu"));
     }
 
+    /**
+     * Meldung in der neuen Form, unsere Anfragen in der alten API-Version
+     * (STRIPE_API_VERSION, Vorgabe 2024-06-20): die frisch geholte Rechnung
+     * hat payment_intent - expand[]=payments kennt diese Version nicht.
+     */
+    @Test
+    void neueFormDerMeldung_alteFormDerAnfrage_zahlungsvorgangAusDerFrischenRechnung() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        String rechnungId = nr("in");
+        String pi = nr("pi");
+        String meldung = "{\"id\":\"" + rechnungId + "\",\"status\":\"paid\","
+                + "\"parent\":{\"subscription_details\":{\"subscription\":\"" + aboId + "\"}},"
+                + "\"amount_paid\":4900,\"lines\":{\"data\":[{\"period\":{\"end\":"
+                + JETZT.plus(Duration.ofDays(30)).getEpochSecond() + "}}]}}";
+        stripe.antworten.put("/v1/invoices/" + rechnungId, stripe.node("{\"id\":\"" + rechnungId + "\","
+                + "\"status\":\"paid\",\"subscription\":\"" + aboId + "\",\"amount_paid\":4900,"
+                + "\"payment_intent\":\"" + pi + "\",\"lines\":{\"data\":[{\"period\":{\"end\":"
+                + JETZT.plus(Duration.ofDays(30)).getEpochSecond() + "}}]}}"));
+        bezahltMit(pi, "pm_neu", kunde, NEU, "mandate_v");
+        mandat("mandate_v", "active", "multi_use");
+        aboMitIban(aboId, kunde, "active", "pm_alt", ALT, null, true);
+
+        melde(nr("evt"), "invoice.paid", meldung, JETZT);
+
+        assertThat(frisch(s).getPaidUntil()).isNotNull();
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
+                .containsExactly(Map.entry("default_payment_method", "pm_neu"));
+        assertThat(stripe.aufrufe).noneMatch(a -> a.pfad().contains("expand[]=payments"));
+    }
+
     @Test
     void rechnungEinesErsetztenAbos_stelltAmNeuenNichtsUm() {
         String altesAbo = nr("sub");
