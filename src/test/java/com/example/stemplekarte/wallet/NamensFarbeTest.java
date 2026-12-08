@@ -1,5 +1,6 @@
 package com.example.stemplekarte.wallet;
 
+import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.Shop;
 import org.junit.jupiter.api.Test;
 
@@ -24,15 +25,19 @@ class NamensFarbeTest {
         return shop;
     }
 
+    private Card karte(String farbe) {
+        return Card.create(laden(farbe), "Kaffee", "Kaffee", 10, "1 Kaffee gratis");
+    }
+
     @Test
     void ohneFarbe_bleibtLogoText() {
-        assertThat(ApplePassService.logoTextFuer(laden(null))).isEqualTo("Café Mokka");
+        assertThat(ApplePassService.logoTextFuer(karte(null))).isEqualTo("Café Mokka");
         assertThat(PassTemplateGenerator.eigeneNamensFarbe(laden(null))).isNull();
     }
 
     @Test
     void mitFarbe_keinLogoText() {
-        assertThat(ApplePassService.logoTextFuer(laden("#FF8800"))).isNull();
+        assertThat(ApplePassService.logoTextFuer(karte("#FF8800"))).isNull();
         assertThat(PassTemplateGenerator.eigeneNamensFarbe(laden("#FF8800")))
                 .isEqualTo(new Color(0xFF8800));
     }
@@ -40,7 +45,7 @@ class NamensFarbeTest {
     @Test
     void kaputteFarbe_wieOhne() {
         assertThat(PassTemplateGenerator.eigeneNamensFarbe(laden("red;}"))).isNull();
-        assertThat(ApplePassService.logoTextFuer(laden("red;}"))).isEqualTo("Café Mokka");
+        assertThat(ApplePassService.logoTextFuer(karte("red;}"))).isEqualTo("Café Mokka");
     }
 
     @Test

@@ -41,7 +41,8 @@ class KarteUmbenennenTest {
     private final GoogleWalletService google = mock(GoogleWalletService.class);
     private final StampDesignController controller = new StampDesignController(
             mock(ShopRepository.class), cardService,
-            mock(CloudinaryService.class), google);
+            mock(CloudinaryService.class), google,
+            mock(com.example.stemplekarte.wallet.KartenPaesseAuffrischer.class));
 
     private final Card card = Card.create(mock(Shop.class), "Kafee-Karte", "Kaffee",
             10, "1 Kaffee gratis");

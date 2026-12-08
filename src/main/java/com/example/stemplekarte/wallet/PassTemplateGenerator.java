@@ -156,14 +156,20 @@ public class PassTemplateGenerator {
         Path templatePath = Paths.get(passDir);
         Files.createDirectories(templatePath);
 
+        // Name neben dem Logo: eigener Wallet-Name der Karte, sonst der
+        // Ladenname. Derselbe Wert wie logoText im ApplePassService - das
+        // Vorlagen-Verzeichnis liegt je Kundenkarte, zwei Karten eines
+        // Ladens teilen sich also kein gezeichnetes Logo.
+        String logoName = card.walletNameOderLaden();
+
         Files.writeString(templatePath.resolve("pass.json"),
-                generatePassJson(shop.getName(), card.getName(), bgColor, fgColor, labelColor));
+                generatePassJson(shop.getName(), card.getName(), logoName, bgColor, fgColor, labelColor));
 
         Color namensFarbe = eigeneNamensFarbe(shop);
         if (namensFarbe != null) {
-            generateLogoMitName(logoUrl, shop.getName(), namensFarbe, templatePath);
+            generateLogoMitName(logoUrl, logoName, namensFarbe, templatePath);
         } else {
-            generateLogoImages(logoUrl, shop.getName(), bgColor, templatePath);
+            generateLogoImages(logoUrl, logoName, bgColor, templatePath);
         }
         generateIconImages(logoUrl, bgColor, templatePath);
 
@@ -188,7 +194,7 @@ public class PassTemplateGenerator {
 
     // ── pass.json ─────────────────────────────────────────────────────────────
 
-    private String generatePassJson(String orgName, String cardName,
+    private String generatePassJson(String orgName, String cardName, String logoText,
                                     String bgColor, String fgColor, String labelColor) {
         return """
                 {
@@ -208,7 +214,7 @@ public class PassTemplateGenerator {
                 teamIdentifier,
                 orgName,
                 cardName,
-                orgName,
+                logoText,
                 hexToRgb(fgColor != null ? fgColor : "#FFFFFF"),
                 hexToRgb(bgColor != null ? bgColor : "#3C3489"),
                 hexToRgb(labelColor != null ? labelColor : "#FAC875")

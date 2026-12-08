@@ -208,7 +208,7 @@ public class ApplePassService {
                 .organizationName(shop.getName())
                 .serialNumber(cc.getId())
                 .description(card.getName())
-                .logoText(logoTextFuer(shop))
+                .logoText(logoTextFuer(card))
                 // KEIN groupingIdentifier: laut Apple nur fuer Bordkarten und
                 // Event-Tickets zulaessig. Auf einer StoreCard koennen neuere
                 // iOS den aktualisierten Pass bei der Validierung ablehnen ->
@@ -246,9 +246,13 @@ public class ApplePassService {
      * Mit eigener Namensfarbe steckt der Name im Logo-Bild
      * (PassTemplateGenerator#logoMitName). Apple faerbt logoText immer in der
      * Textfarbe der Karte - stuende er zusaetzlich da, kaeme der Name doppelt.
+     *
+     * Der Name ist der eigene Wallet-Name der Karte, sonst der Ladenname
+     * (Card#walletNameOderLaden) - derselbe, den das Logo-Bild zeichnet.
      */
-    static String logoTextFuer(Shop shop) {
-        return PassTemplateGenerator.eigeneNamensFarbe(shop) != null ? null : shop.getName();
+    static String logoTextFuer(Card card) {
+        return PassTemplateGenerator.eigeneNamensFarbe(card.getShop()) != null
+                ? null : card.walletNameOderLaden();
     }
 
     public static final long LOCK_SCREEN_RADIUS_M = 100L;

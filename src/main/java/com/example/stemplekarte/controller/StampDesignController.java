@@ -7,6 +7,7 @@ import com.example.stemplekarte.security.JwtAuthFilter;
 import com.example.stemplekarte.service.CardService;
 import com.example.stemplekarte.wallet.CloudinaryService;
 import com.example.stemplekarte.wallet.GoogleWalletService;
+import com.example.stemplekarte.wallet.KartenPaesseAuffrischer;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -25,14 +26,17 @@ public class StampDesignController {
     private final CardService cardService;
     private final CloudinaryService cloudinary;
     private final GoogleWalletService googleWalletService;
+    private final KartenPaesseAuffrischer paesseAuffrischer;
 
     public StampDesignController(ShopRepository shopRepo, CardService cardService,
                                  CloudinaryService cloudinary,
-                                 GoogleWalletService googleWalletService) {
+                                 GoogleWalletService googleWalletService,
+                                 KartenPaesseAuffrischer paesseAuffrischer) {
         this.shopRepo = shopRepo;
         this.cardService = cardService;
         this.cloudinary = cloudinary;
         this.googleWalletService = googleWalletService;
+        this.paesseAuffrischer = paesseAuffrischer;
     }
 
     private Shop currentShop(Authentication auth) {
@@ -43,7 +47,10 @@ public class StampDesignController {
             String walletStyle, String stampIconType, String stampPreset,
             String stampColor, String emptyStampStyle,
             String colorBackground, String colorForeground, String colorLabel,
-            String stripImageUrl
+            String stripImageUrl,
+            // Name neben dem Logo im Apple-Pass. null = unveraendert (aelteres
+            // Panel schickt das Feld nicht), leer = zurueck zum Ladennamen.
+            String walletName
     ) {}
 
     // originalBase64 (optional): unbeschnittenes Bild fuers spaetere
@@ -72,6 +79,8 @@ public class StampDesignController {
                                                 Authentication auth) {
         Shop shop = currentShop(auth);
         Card card = cardService.getByIdAndShop(cardId, shop);
+        // Zuerst pruefen: ist der Name zu lang, bleibt die Karte unberuehrt (400).
+        if (req.walletName() != null) Card.sauberWalletName(req.walletName());
         card.updateDesign(req.walletStyle(), req.stampIconType(), req.stampPreset(),
                 req.stampColor(), req.emptyStampStyle());
         card.updateColors(req.colorBackground(), req.colorForeground(), req.colorLabel());
@@ -80,9 +89,14 @@ public class StampDesignController {
             com.example.stemplekarte.service.BildUrl.pruefe(req.stripImageUrl(), "stripImageUrl");
             card.setStripImageUrl(req.stripImageUrl().isBlank() ? null : req.stripImageUrl());
         }
+        boolean walletNameNeu = req.walletName() != null && card.updateWalletName(req.walletName());
         cardService.save(card);
         // Google Wallet Class neu schreiben → Farb-/Design-Änderung kommt bei gespeicherten Karten an
         googleWalletService.refreshClassForCard(card);
+        // Der Name steht oben im Apple-Pass. Gespeicherte iPhones holen ihn
+        // nur nach einem Push - und nur bei echter Aenderung, jeder Push
+        // zaehlt gegen Apples Tageslimit. Erst nach dem save (committet).
+        if (walletNameNeu) paesseAuffrischer.auffrischen(card);
         return toMap(card);
     }
 
@@ -369,6 +383,7 @@ public class StampDesignController {
         map.put("stampIconOriginalUrl", card.getStampIconOriginalUrl() != null ? card.getStampIconOriginalUrl() : "");
         map.put("stripImageUrl", card.getStripImageUrl() != null ? card.getStripImageUrl() : "");
         map.put("stripOriginalUrl", card.getStripOriginalUrl() != null ? card.getStripOriginalUrl() : "");
+        map.put("walletName", card.getWalletName() != null ? card.getWalletName() : "");
         return map;
     }
 }

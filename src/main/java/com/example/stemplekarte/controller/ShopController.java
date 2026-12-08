@@ -109,7 +109,9 @@ public class ShopController {
             // 10er-Karte: Einheit der Besuche ("Kurse"); rewardThreshold = Paketgroesse.
             String paketEinheit,
             // Alle eigenen Stempel-Bilder in Reihenfolge; stampIconUrl ist das erste.
-            java.util.List<String> stampIconUrls
+            java.util.List<String> stampIconUrls,
+            // Name neben dem Logo im Apple-Pass; "" = Ladenname.
+            String walletName
     ) {
         static CardResponse from(Card c) {
             return new CardResponse(
@@ -125,7 +127,8 @@ public class ShopController {
                     c.getPointsPerEuroX100(),
                     c.isPoints() ? c.getPointsRounding().name() : null,
                     c.isPackage() ? c.getPaketEinheit() : null,
-                    c.getStampIconListe()
+                    c.getStampIconListe(),
+                    c.getWalletName() != null ? c.getWalletName() : ""
             );
         }
     }

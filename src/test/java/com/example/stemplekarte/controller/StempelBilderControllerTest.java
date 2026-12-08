@@ -37,7 +37,8 @@ class StempelBilderControllerTest {
     private final CardService cardService = mock(CardService.class);
     private final CloudinaryService cloudinary = mock(CloudinaryService.class);
     private final StampDesignController controller = new StampDesignController(
-            mock(ShopRepository.class), cardService, cloudinary, mock(GoogleWalletService.class));
+            mock(ShopRepository.class), cardService, cloudinary, mock(GoogleWalletService.class),
+            mock(com.example.stemplekarte.wallet.KartenPaesseAuffrischer.class));
 
     private final Card card = Card.create(mock(Shop.class), "Karte", "Beschreibung", 10, "Gratis");
 
