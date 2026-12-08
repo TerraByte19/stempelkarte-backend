@@ -218,7 +218,9 @@ public class Card {
     // Kette: jede Filialkarte kann oben ihren eigenen Namen tragen
     // ("BackBaron Wittenau"). Null = Ladenname wie bisher. Google zeigt den
     // Kartennamen ohnehin schon als programName und bleibt unberuehrt.
-    public static final int WALLET_NAME_MAX = 30;
+    // 20 statt 30: oben neben Logo und Kopffeld ist wenig Platz, laengere
+    // Namen wuerden gekuerzt. "BackBaron Wittenau" (18) passt.
+    public static final int WALLET_NAME_MAX = 20;
     @Column(name = "wallet_name", length = WALLET_NAME_MAX)
     private String walletName;
 
@@ -524,8 +526,8 @@ public class Card {
     public void setStampIconOriginalUrl(String v) { this.stampIconOriginalUrl = v; }
 
     /**
-     * Name neben dem Logo im Apple-Pass setzen. Steuerzeichen werden zu
-     * Leerzeichen, aussen getrimmt; leer = null = Ladenname.
+     * Name neben dem Logo im Apple-Pass setzen. Bereinigt wie
+     * {@link #sauberWalletName}; leer = null = Ladenname.
      *
      * @return true, wenn sich der Wert geaendert hat (dann Paesse auffrischen)
      * @throws IllegalArgumentException wenn laenger als {@link #WALLET_NAME_MAX}
@@ -544,7 +546,14 @@ public class Card {
      */
     public static String sauberWalletName(String roh) {
         if (roh == null) return null;
-        String neu = roh.replaceAll("\\p{Cntrl}", " ").trim();
+        // Steuer-, Format- und alle Trennzeichen (auch geschuetztes und
+        // Null-Breiten-Leerzeichen) werden zu einem normalen Leerzeichen.
+        // trim() kannte nur ASCII-Leerraum: ein Name aus lauter NBSP/ZWSP
+        // blieb stehen und zeigte im Pass eine leere Zeile statt des
+        // Ladennamens.
+        String neu = roh.replaceAll("[\\p{Cc}\\p{Cf}\\p{Z}]", " ")
+                .replaceAll(" {2,}", " ")
+                .strip();
         if (neu.isEmpty()) return null;
         if (neu.length() > WALLET_NAME_MAX) {
             throw new IllegalArgumentException(

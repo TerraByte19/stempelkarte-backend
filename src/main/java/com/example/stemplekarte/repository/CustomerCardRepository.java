@@ -192,6 +192,17 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
             + "cc.updatedAt = :jetzt where cc.id = :id and cc.updatedAt < :jetzt")
     int passStillAuffrischen(String id, java.time.Instant jetzt);
 
+    // Dasselbe fuer ALLE Kundenkarten einer Karte in einer Zeile
+    // (KartenPaesseAuffrischer, Wallet-Name geaendert). Laeuft synchron im
+    // Request: geht der Server vor dem verzoegerten Push neu an, ist
+    // updatedAt trotzdem schon oben, und der naechste Abgleich des iPhones
+    // (z. B. nach dem naechsten Stempel) bringt den neuen Namen mit.
+    @Modifying
+    @Transactional
+    @Query("update CustomerCard cc set cc.lastVisitAt = coalesce(cc.lastVisitAt, cc.updatedAt), "
+            + "cc.updatedAt = :jetzt where cc.card.id = :cardId and cc.updatedAt < :jetzt")
+    int passStillAuffrischenFuerKarte(String cardId, java.time.Instant jetzt);
+
     // Loeschen eines Ladens (LadenLoeschung): wer hatte hier eine Karte?
     @org.springframework.data.jpa.repository.Query("select distinct cc.customer.id from CustomerCard cc where cc.card.shop = :shop")
     List<String> kundenIdsVonLaden(@org.springframework.data.repository.query.Param("shop") Shop shop);

@@ -9,35 +9,50 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
-import java.util.concurrent.Executor;
+import java.util.Map;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Bringt eine Aenderung am Apple-Pass einer Karte (z. B. den eigenen Namen
- * neben dem Logo) auf alle iPhones, die diese Karte gespeichert haben.
+ * Bringt eine Aenderung am Apple-Pass einer Karte (den eigenen Namen neben
+ * dem Logo) auf die iPhones, die diese Karte gespeichert haben.
  *
- * Je Kundenkarte wie beim stillen Update (StillesUpdateService): erst
- * updatedAt anheben (CustomerCardRepository#passStillAuffrischen, eine
- * UPDATE-Zeile - ueberschreibt keinen Stempel, der gerade am Tresen gebucht
- * wird), dann Push mit leerem Payload. Kein changeMessage, kein
- * Nachrichtenlimit beruehrt.
+ * Zwei Schritte, bewusst getrennt:
  *
- * Gedrosselt im eigenen Hintergrund-Thread: jedes iPhone holt nach dem Push
- * seinen Pass, und ein Pass-Bau kostet Server-Zeit. Eine Filialkarte kann
- * einige hundert Kunden haben - ohne Pause kaeme die ganze Welle auf einmal.
- * Mehrere Aenderungen hintereinander laufen nacheinander ab (ein Thread).
+ *  1. Sofort, im Request: updatedAt ALLER Kundenkarten der Karte in einer
+ *     UPDATE-Zeile anheben (CustomerCardRepository#passStillAuffrischenFuerKarte).
+ *     Geht der Server danach neu an und der geplante Push faellt weg, holt
+ *     das iPhone den neuen Namen trotzdem beim naechsten Abgleich (spaetestens
+ *     mit dem naechsten Stempel-Push). Ein UPDATE ueberschreibt keinen Stempel,
+ *     der gerade am Tresen gebucht wird.
+ *  2. Verzoegert, im Hintergrund: stiller Push an die registrierten iPhones.
+ *     Erst 10 Minuten nach der LETZTEN Aenderung - wer im Editor dreimal
+ *     hintereinander speichert, loest einen Lauf aus, nicht drei. Apple
+ *     erlaubt nur wenige Pass-Pushes am Tag; Karten, die heute schon 2 Pushes
+ *     hatten (WalletDiagnose), bekommen keinen weiteren - der Name kommt dann
+ *     mit dem naechsten Stempel.
  *
- * Jeder Push zaehlt bei Apple gegen das Tageslimit des Passes - deshalb ruft
- * der Controller das nur, wenn sich der Wert wirklich geaendert hat.
+ * Der Lauf ist gedrosselt (10 Pushes, dann 5 s Pause): jedes iPhone holt
+ * danach seinen Pass, und ein Pass-Bau kostet Server-Zeit.
  */
 @Service
 public class KartenPaesseAuffrischer {
 
     private static final Logger log = LoggerFactory.getLogger(KartenPaesseAuffrischer.class);
 
+    static final long VERZOEGERUNG_MS = 10 * 60_000L;
     static final int BATCH = 10;
     static final long PAUSE_MS = 5_000L;
+    /** Ab so vielen Pushes heute bekommt eine Kundenkarte keinen weiteren. */
+    static final int MAX_PUSHES_HEUTE = 2;
+
+    /** Fuer Tests austauschbar: plant einen Lauf nach einer Verzoegerung. */
+    interface Planer { Future<?> planen(Runnable lauf, long verzoegerungMs); }
 
     /** Fuer Tests austauschbar: die Pause zwischen zwei Batches. */
     interface Schlaefer { void schlafe(long ms) throws InterruptedException; }
@@ -45,75 +60,117 @@ public class KartenPaesseAuffrischer {
     private final AppleDeviceRepository deviceRepo;
     private final CustomerCardRepository customerCardRepo;
     private final ApnsPushService apns;
-    private final Executor executor;
+    private final WalletDiagnose diagnose;
+    private final Planer planer;
     private final Schlaefer schlaefer;
+    private final ScheduledExecutorService eigenerThread;
+
+    /** Wartender Lauf je Karte. Eine neue Aenderung ersetzt ihn. */
+    private final Map<String, Future<?>> wartend = new HashMap<>();
 
     @Autowired
     public KartenPaesseAuffrischer(AppleDeviceRepository deviceRepo,
                                    CustomerCardRepository customerCardRepo,
-                                   ApnsPushService apns) {
-        this(deviceRepo, customerCardRepo, apns,
-                Executors.newSingleThreadExecutor(r -> {
+                                   ApnsPushService apns, WalletDiagnose diagnose) {
+        this(deviceRepo, customerCardRepo, apns, diagnose,
+                Executors.newSingleThreadScheduledExecutor(r -> {
                     Thread t = new Thread(r, "wallet-karte-auffrischen");
                     t.setDaemon(true);
                     return t;
-                }),
-                Thread::sleep);
+                }));
+    }
+
+    private KartenPaesseAuffrischer(AppleDeviceRepository deviceRepo,
+                                    CustomerCardRepository customerCardRepo,
+                                    ApnsPushService apns, WalletDiagnose diagnose,
+                                    ScheduledExecutorService thread) {
+        this(deviceRepo, customerCardRepo, apns, diagnose,
+                (lauf, ms) -> thread.schedule(lauf, ms, TimeUnit.MILLISECONDS),
+                Thread::sleep, thread);
     }
 
     KartenPaesseAuffrischer(AppleDeviceRepository deviceRepo,
                             CustomerCardRepository customerCardRepo,
-                            ApnsPushService apns, Executor executor, Schlaefer schlaefer) {
+                            ApnsPushService apns, WalletDiagnose diagnose,
+                            Planer planer, Schlaefer schlaefer,
+                            ScheduledExecutorService eigenerThread) {
         this.deviceRepo = deviceRepo;
         this.customerCardRepo = customerCardRepo;
         this.apns = apns;
-        this.executor = executor;
+        this.diagnose = diagnose;
+        this.planer = planer;
         this.schlaefer = schlaefer;
+        this.eigenerThread = eigenerThread;
     }
 
     /**
-     * Startet das Auffrischen im Hintergrund und kehrt sofort zurueck. Die
-     * Aenderung an der Karte muss vorher gespeichert (committet) sein, sonst
-     * holt das iPhone noch den alten Stand.
+     * Hebt updatedAt aller Kundenkarten der Karte sofort an und plant den
+     * Push in {@link #VERZOEGERUNG_MS}. Ein schon wartender Lauf fuer diese
+     * Karte wird ersetzt. Die Aenderung an der Karte muss vorher gespeichert
+     * (committet) sein.
      *
-     * @return wie viele Kundenkarten mit iPhone betroffen sind
+     * @return wie viele Kundenkarten aufgefrischt wurden
      */
     public int auffrischen(Card card) {
         String cardId = card.getId();
-        List<String> serials = deviceRepo.findSerialsFuerKarte(cardId);
-        if (serials.isEmpty()) {
-            log.info("[WALLET-KARTE] karte={} keine iPhones registriert, nichts aufzufrischen", cardId);
-            return 0;
-        }
-        log.info("[WALLET-KARTE] START karte={} kundenkarten={}", cardId, serials.size());
-        executor.execute(() -> ausfuehren(cardId, serials));
-        return serials.size();
+        int aufgefrischt = customerCardRepo.passStillAuffrischenFuerKarte(cardId, Instant.now());
+        planen(cardId);
+        log.info("[WALLET-KARTE] karte={} aufgefrischt={} push geplant in {} min",
+                cardId, aufgefrischt, VERZOEGERUNG_MS / 60_000L);
+        return aufgefrischt;
     }
 
-    void ausfuehren(String cardId, List<String> serials) {
-        int aufgefrischt = 0, gesendet = 0, fehler = 0;
-        boolean pushen = apns.aktiv();
-        if (!pushen) {
-            log.warn("[WALLET-KARTE] karte={} APNs aus - nur updatedAt angehoben, kein Push", cardId);
+    private void planen(String cardId) {
+        AtomicReference<Future<?>> meiner = new AtomicReference<>();
+        Runnable lauf = () -> {
+            synchronized (wartend) {
+                // Nur austragen, wenn kein neuerer Lauf an seine Stelle trat.
+                wartend.remove(cardId, meiner.get());
+            }
+            ausfuehren(cardId);
+        };
+        synchronized (wartend) {
+            Future<?> alt = wartend.remove(cardId);
+            if (alt != null) {
+                alt.cancel(false);
+                log.info("[WALLET-KARTE] karte={} wartender Push ersetzt", cardId);
+            }
+            Future<?> neu = planer.planen(lauf, VERZOEGERUNG_MS);
+            meiner.set(neu);
+            wartend.put(cardId, neu);
         }
+    }
+
+    /** Wie viele Laeufe gerade warten (Tests). */
+    int wartendeLaeufe() {
+        synchronized (wartend) { return wartend.size(); }
+    }
+
+    void ausfuehren(String cardId) {
+        if (!apns.aktiv()) {
+            log.warn("[WALLET-KARTE] karte={} APNs aus - kein Push, updatedAt ist schon oben", cardId);
+            return;
+        }
+        // Erst jetzt laden: in den 10 Minuten koennen iPhones dazugekommen sein.
+        List<String> serials = deviceRepo.findSerialsFuerKarte(cardId);
+        int gesendet = 0, ausgelassen = 0, fehler = 0, gepusht = 0;
         try {
-            for (int i = 0; i < serials.size(); i++) {
-                if (i > 0 && i % BATCH == 0) schlaefer.schlafe(PAUSE_MS);
-                String serial = serials.get(i);
+            for (String serial : serials) {
+                if (diagnose.pushesHeute(serial) >= MAX_PUSHES_HEUTE) {
+                    ausgelassen++;
+                    continue;
+                }
+                if (gepusht > 0 && gepusht % BATCH == 0) schlaefer.schlafe(PAUSE_MS);
+                gepusht++;
                 try {
-                    if (customerCardRepo.passStillAuffrischen(serial, Instant.now()) > 0) aufgefrischt++;
-                    if (pushen) {
-                        ApnsPushService.PushErgebnis p = apns.pushAnGeraete(serial, true);
-                        gesendet += p.gesendet();
-                        fehler += p.fehler();
-                    }
+                    ApnsPushService.PushErgebnis p = apns.pushAnGeraete(serial, true);
+                    gesendet += p.gesendet();
+                    fehler += p.fehler();
                 } catch (ApnsPushService.SchluesselFehler e) {
-                    // Gilt fuer jede weitere Karte genauso: nicht weiter pushen,
-                    // updatedAt aber weiter anheben - das iPhone holt dann beim
-                    // naechsten eigenen Abgleich den neuen Pass.
-                    pushen = false;
+                    // Gilt fuer jede weitere Karte genauso - aufhoeren.
                     fehler++;
                     log.error("[WALLET-KARTE] karte={} APNs-Schluessel fehlerhaft: {}", cardId, e.getMessage());
+                    break;
                 } catch (RuntimeException e) {
                     fehler++;
                     log.warn("[WALLET-KARTE] karte={} serial={} fehler={}", cardId, serial, e.getMessage());
@@ -122,14 +179,14 @@ public class KartenPaesseAuffrischer {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
-            log.info("[WALLET-KARTE] ENDE karte={} kundenkarten={} aufgefrischt={} gesendet={} fehler={}",
-                    cardId, serials.size(), aufgefrischt, gesendet, fehler);
+            log.info("[WALLET-KARTE] PUSH-ENDE karte={} kundenkarten={} gesendet={} ausgelassenLimit={} fehler={}",
+                    cardId, serials.size(), gesendet, ausgelassen, fehler);
         }
     }
 
-    /** Server faehrt herunter: den Thread nicht haengen lassen. */
+    /** Server faehrt herunter: wartende Laeufe verwerfen (updatedAt ist schon oben). */
     @jakarta.annotation.PreDestroy
     void herunterfahren() {
-        if (executor instanceof java.util.concurrent.ExecutorService es) es.shutdownNow();
+        if (eigenerThread != null) eigenerThread.shutdownNow();
     }
 }

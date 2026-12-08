@@ -68,4 +68,33 @@ class KartenWalletNameAbfragenTest {
         assertThat(devices.findSerialsFuerKarte(haupt.getId()))
                 .containsExactly(andereKarte.getId());
     }
+
+    @Test
+    void auffrischenFuerKarte_hebtAlleKundenkartenDieserKarteAn_inEinerZeile() {
+        Shop shop = shops.save(Shop.create("laden3@localhost.test", "hash", "BackBaron", 5));
+        Card haupt = cards.save(Card.create(shop, "Haupt", "Brot", 10, "Gratis"));
+        Card wittenau = cards.save(Card.create(shop, "Wittenau", "Brot", 10, "Gratis"));
+        CustomerCard a = customerCards.save(CustomerCard.create(
+                customers.save(Customer.create("A", "a3@test.de")), wittenau));
+        CustomerCard b = customerCards.save(CustomerCard.create(
+                customers.save(Customer.create("B", "b3@test.de")), wittenau));
+        CustomerCard fremd = customerCards.save(CustomerCard.create(
+                customers.save(Customer.create("C", "c3@test.de")), haupt));
+        em.flush();
+        em.clear();
+        java.time.Instant vorherFremd = customerCards.findById(fremd.getId()).orElseThrow().getUpdatedAt();
+        java.time.Instant jetzt = java.time.Instant.now().plusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+
+        // Ohne iPhone-Registrierung zaehlt auch: der Pass koennte noch auf
+        // einem Geraet liegen, das sich spaeter meldet.
+        int n = customerCards.passStillAuffrischenFuerKarte(wittenau.getId(), jetzt);
+        em.clear();
+
+        assertThat(n).isEqualTo(2);
+        assertThat(customerCards.findById(a.getId()).orElseThrow().getUpdatedAt()).isEqualTo(jetzt);
+        assertThat(customerCards.findById(b.getId()).orElseThrow().getUpdatedAt()).isEqualTo(jetzt);
+        assertThat(customerCards.findById(fremd.getId()).orElseThrow().getUpdatedAt()).isEqualTo(vorherFremd);
+        // Stempel bleiben, der Besuch wird nicht vorgetaeuscht.
+        assertThat(customerCards.findById(a.getId()).orElseThrow().getLastVisitAt()).isNotEqualTo(jetzt);
+    }
 }

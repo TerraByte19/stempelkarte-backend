@@ -76,15 +76,56 @@ class KartenWalletNameTest {
     }
 
     @Test
-    void dreissigZeichen_gehen_einunddreissig_nicht() {
+    void zwanzigZeichen_gehen_einundzwanzig_nicht() {
+        assertThat(Card.WALLET_NAME_MAX).isEqualTo(20);
         Card card = karte(laden(null));
-        String dreissig = "x".repeat(Card.WALLET_NAME_MAX);
-        assertThat(card.updateWalletName(dreissig)).isTrue();
+        String zwanzig = "x".repeat(20);
+        assertThat(card.updateWalletName(zwanzig)).isTrue();
 
-        assertThatThrownBy(() -> card.updateWalletName(dreissig + "y"))
+        assertThatThrownBy(() -> card.updateWalletName(zwanzig + "y"))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("höchstens 30 Zeichen");
-        assertThat(card.getWalletName()).isEqualTo(dreissig);
+                .hasMessageContaining("höchstens 20 Zeichen");
+        assertThat(card.getWalletName()).isEqualTo(zwanzig);
+    }
+
+    @Test
+    void backBaronWittenau_passt() {
+        Card card = karte(laden(null));
+        assertThat(card.updateWalletName("BackBaron Wittenau")).isTrue();
+        assertThat(card.getWalletName()).isEqualTo("BackBaron Wittenau");
+    }
+
+    // ── Bereinigen: Unicode-Leerraum ─────────────────────────────────
+
+    @Test
+    void nurGeschuetzteOderNullBreitenLeerzeichen_giltAlsLeer() {
+        // trim() kennt nur ASCII-Leerraum: vorher blieb so ein Name stehen
+        // und der Pass zeigte oben eine leere Zeile statt des Ladennamens.
+        assertThat(Card.sauberWalletName("  ")).isNull();
+        assertThat(Card.sauberWalletName("​​​")).isNull();
+        assertThat(Card.sauberWalletName(" ​  　﻿")).isNull();
+        assertThat(Card.sauberWalletName("\t\n\r")).isNull();
+
+        Card card = karte(laden(null));
+        card.updateWalletName("BackBaron Wittenau");
+        assertThat(card.updateWalletName(" ​")).isTrue();
+        assertThat(card.getWalletName()).isNull();
+        assertThat(card.walletNameOderLaden()).isEqualTo("BackBaron");
+    }
+
+    @Test
+    void sonderLeerraumInnen_wirdZuEinemLeerzeichen() {
+        assertThat(Card.sauberWalletName(" BackBaron  ​Wittenau "))
+                .isEqualTo("BackBaron Wittenau");
+        assertThat(Card.sauberWalletName("BackBaron   Wittenau")).isEqualTo("BackBaron Wittenau");
+        assertThat(Card.sauberWalletName("BackBaron\tWittenau")).isEqualTo("BackBaron Wittenau");
+    }
+
+    @Test
+    void laengeZaehltNachDemBereinigen() {
+        // 20 sichtbare Zeichen mit Null-Breiten- und doppelten Leerzeichen drumherum: erlaubt.
+        assertThat(Card.sauberWalletName("​  " + "x".repeat(20) + "   "))
+                .isEqualTo("x".repeat(20));
     }
 
     // ── logoText ──────────────────────────────────────────────────────
@@ -163,5 +204,59 @@ class KartenWalletNameTest {
         String passJson = Files.readString(pfadWittenau.resolve("pass.json"));
         assertThat(passJson).contains("\"organizationName\": \"BackBaron\"")
                 .contains("\"logoText\": \"BackBaron Wittenau\"");
+    }
+
+    // ── Langer Name neben dem Logo: nicht kuerzen ────────────────────
+    // Vorher bekam das Logo immer bis 45 % der Breite und die Schrift ging
+    // nur bis 0,26 h: neben einem quadratischen Logo endete "BackBaron
+    // Wittenau" auf "…".
+
+    private static final int[][] GROESSEN = {{160, 50}, {320, 100}, {480, 150}};
+
+    private static BufferedImage quadratischesLogo() {
+        return new BufferedImage(400, 400, BufferedImage.TYPE_INT_ARGB);
+    }
+
+    private static BufferedImage breitesLogo() {
+        return new BufferedImage(600, 200, BufferedImage.TYPE_INT_ARGB);
+    }
+
+    private static void ohneKuerzung(BufferedImage logo, String name) {
+        for (int[] g : GROESSEN) {
+            PassTemplateGenerator.Aufteilung a = PassTemplateGenerator.aufteilen(logo, name, g[0], g[1]);
+            assertThat(a.text()).as(name + " bei " + g[0] + "x" + g[1]).isEqualTo(name).doesNotContain("…");
+            assertThat(a.logoW() + a.abstand() + a.fm().stringWidth(a.text()))
+                    .as("passt in die Breite").isLessThanOrEqualTo(g[0]);
+            assertThat(a.logoW()).as("Logo bleibt sichtbar").isGreaterThan(0);
+            BufferedImage img = PassTemplateGenerator.logoMitName(logo, name, Color.RED, g[0], g[1]);
+            assertThat(img.getWidth()).isLessThanOrEqualTo(g[0]);
+            assertThat(img.getHeight()).isEqualTo(g[1]);
+        }
+    }
+
+    @Test
+    void backBaronWittenau_quadratischesLogo_ohneKuerzung() {
+        ohneKuerzung(quadratischesLogo(), "BackBaron Wittenau");
+    }
+
+    @Test
+    void backBaronWittenau_breitesLogo_ohneKuerzung() {
+        ohneKuerzung(breitesLogo(), "BackBaron Wittenau");
+    }
+
+    @Test
+    void zwanzigZeichen_ohneKuerzung() {
+        ohneKuerzung(quadratischesLogo(), "Café Mokka Kreuzberg");
+        ohneKuerzung(breitesLogo(), "Café Mokka Kreuzberg");
+    }
+
+    @Test
+    void kurzerName_bleibtWieBisher() {
+        // Stufe 1 = alte Regel: quadratisches Logo in voller Hoehe, groesste Schrift.
+        PassTemplateGenerator.Aufteilung a = PassTemplateGenerator.aufteilen(quadratischesLogo(), "BackBaron", 160, 50);
+        assertThat(a.text()).isEqualTo("BackBaron");
+        assertThat(a.logoW()).isEqualTo(50);
+        assertThat(a.abstand()).isEqualTo(8);
+        assertThat(a.font().getSize()).isEqualTo(18);
     }
 }

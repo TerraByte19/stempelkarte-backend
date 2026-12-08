@@ -487,42 +487,103 @@ public class PassTemplateGenerator {
         }
     }
 
+    /** Wie Logo und Name in maxW x h aufgeteilt werden; text ist der gezeichnete (evtl. gekuerzte) Name. */
+    record Aufteilung(int logoW, int logoH, int abstand, Font font, FontMetrics fm, String text) {}
+
+    /** Anteile der Breite, die das Logo bei langen Namen noch bekommt (Stufe 2). */
+    private static final double[] LOGO_ANTEILE_LANG = {0.45, 0.35, 0.25, 0.20, 0.15};
+
+    /**
+     * Teilt die Flaeche zwischen Logo und Name auf.
+     *
+     * Stufe 1 ist die alte Regel und bleibt fuer alles, was damit passt,
+     * pixelgleich: Logo bis 45 % der Breite, Schrift von 0,36 h bis 0,26 h.
+     * Mit eigenem Kartennamen (Kette: "BackBaron Wittenau", bis 20 Zeichen)
+     * reichte das nicht - neben einem quadratischen Logo blieben ~100 von 160
+     * Punkten, und der Name endete auf "…". Stufe 2 gibt dem Logo deshalb
+     * schrittweise weniger Breite (bis 15 %) und laesst die Schrift je Stufe
+     * moderat weiter schrumpfen (bis 0,22 h), mit etwas kleinerem Abstand.
+     * Das Logo bleibt so gross wie moeglich - es ist das Erkennungszeichen.
+     * Gekuerzt wird nur, wenn auch das nicht reicht.
+     *
+     * Falle: die Breiten haengen an der Schrift des Servers. Lokal (Windows)
+     * ist SansSerif Arial, auf Render (Linux) meist das breitere DejaVu Sans.
+     */
+    static Aufteilung aufteilen(BufferedImage logo, String name, int maxW, int h) {
+        BufferedImage mess = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D mg = mess.createGraphics();
+        try {
+            int gross = (int) Math.round(h * 0.36);
+            int minAlt = (int) Math.round(h * 0.26);
+            int minNeu = (int) Math.round(h * 0.22);
+            int abstandAlt = logo != null ? (int) Math.round(h * 0.16) : 0;
+            int abstandEng = logo != null ? (int) Math.round(h * 0.10) : 0;
+
+            // Stufe 1: wie bisher.
+            for (int gr = gross; gr >= minAlt; gr--) {
+                Aufteilung a = versuche(mg, logo, name, maxW, h, 0.45, abstandAlt, gr);
+                if (a != null) return a;
+            }
+            // Stufe 2: schmaleres Logo, je Stufe die Schrift bis 0,22 h.
+            for (double anteil : LOGO_ANTEILE_LANG) {
+                for (int gr = minAlt; gr >= minNeu; gr--) {
+                    Aufteilung a = versuche(mg, logo, name, maxW, h, anteil, abstandEng, gr);
+                    if (a != null) return a;
+                }
+            }
+            // Stufe 3: passt gar nicht - kleinste Aufteilung, Name kuerzen.
+            int[] lg = logoGroesse(logo, maxW, h, LOGO_ANTEILE_LANG[LOGO_ANTEILE_LANG.length - 1]);
+            int platz = Math.max(1, maxW - lg[0] - abstandEng);
+            Font font = new Font(Font.SANS_SERIF, Font.BOLD, minNeu);
+            FontMetrics fm = mg.getFontMetrics(font);
+            String text = name;
+            while (fm.stringWidth(text) > platz && text.length() > 1) {
+                text = text.substring(0, text.length() - 2).stripTrailing() + "…";
+            }
+            return new Aufteilung(lg[0], lg[1], abstandEng, font, fm, text);
+        } finally {
+            mg.dispose();
+        }
+    }
+
+    private static Aufteilung versuche(Graphics2D mg, BufferedImage logo, String name, int maxW, int h,
+                                       double anteil, int abstand, int groesse) {
+        int[] lg = logoGroesse(logo, maxW, h, anteil);
+        int platz = Math.max(1, maxW - lg[0] - abstand);
+        Font font = new Font(Font.SANS_SERIF, Font.BOLD, groesse);
+        FontMetrics fm = mg.getFontMetrics(font);
+        if (fm.stringWidth(name) > platz) return null;
+        return new Aufteilung(lg[0], lg[1], abstand, font, fm, name);
+    }
+
+    /** Logo-Breite und -Hoehe: hoechstens h hoch und anteil * maxW breit. Ohne Logo 0 x 0. */
+    private static int[] logoGroesse(BufferedImage logo, int maxW, int h, double anteil) {
+        if (logo == null) return new int[] {0, 0};
+        double f = Math.min((double) h / logo.getHeight(), maxW * anteil / logo.getWidth());
+        return new int[] {
+                Math.max(1, (int) Math.round(logo.getWidth() * f)),
+                Math.max(1, (int) Math.round(logo.getHeight() * f))};
+    }
+
     /**
      * Logo und Ladenname nebeneinander in einem Bild, der Name in der eigenen
      * Farbe. Apple faerbt logoText immer in der Textfarbe der Karte - eine
      * eigene Farbe fuer den Namen geht nur, wenn er im Bild steckt.
      *
      * Hoechstens maxW x h (Apple: 160 x 50 pt). Schrift so gross wie Apples
-     * eigener logoText; reicht der Platz nicht, wird sie kleiner und zuletzt
-     * der Name gekuerzt. Das Bild ist nur so breit wie sein Inhalt, damit
-     * die Kopffelder rechts daneben ihren Platz behalten.
+     * eigener logoText; reicht der Platz nicht, wird sie kleiner (siehe
+     * {@link #aufteilen}) und erst zuletzt der Name gekuerzt. Das Bild ist nur
+     * so breit wie sein Inhalt, damit die Kopffelder rechts daneben ihren
+     * Platz behalten.
      */
     static BufferedImage logoMitName(BufferedImage logo, String name, Color farbe, int maxW, int h) {
-        int logoW = 0;
-        int logoH = 0;
-        if (logo != null) {
-            double f = Math.min((double) h / logo.getHeight(), maxW * 0.45 / logo.getWidth());
-            logoW = Math.max(1, (int) Math.round(logo.getWidth() * f));
-            logoH = Math.max(1, (int) Math.round(logo.getHeight() * f));
-        }
-        int abstand = logo != null ? (int) Math.round(h * 0.16) : 0;
-        int platz = Math.max(1, maxW - logoW - abstand);
-
-        BufferedImage mess = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D mg = mess.createGraphics();
-        int groesse = (int) Math.round(h * 0.36);
-        int minGroesse = (int) Math.round(h * 0.26);
-        Font font = new Font(Font.SANS_SERIF, Font.BOLD, groesse);
-        FontMetrics fm = mg.getFontMetrics(font);
-        while (fm.stringWidth(name) > platz && groesse > minGroesse) {
-            font = new Font(Font.SANS_SERIF, Font.BOLD, --groesse);
-            fm = mg.getFontMetrics(font);
-        }
-        String text = name;
-        while (fm.stringWidth(text) > platz && text.length() > 1) {
-            text = text.substring(0, text.length() - 2).stripTrailing() + "…";
-        }
-        mg.dispose();
+        Aufteilung a = aufteilen(logo, name, maxW, h);
+        int logoW = a.logoW();
+        int logoH = a.logoH();
+        int abstand = a.abstand();
+        Font font = a.font();
+        FontMetrics fm = a.fm();
+        String text = a.text();
 
         int textW = fm.stringWidth(text);
         int w = Math.min(maxW, logoW + abstand + textW + 2);

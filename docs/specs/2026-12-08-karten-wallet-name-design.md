@@ -11,14 +11,24 @@ wie bisher, für bestehende Karten ändert sich nichts.
 
 ## Entscheidungen
 
-- **Feld:** `Card.walletName`, Spalte `wallet_name`, nullable, höchstens 30
-  Zeichen. Steuerzeichen werden zu Leerzeichen, außen getrimmt, leer = null.
-  Zu lang = 400 mit „Der Name auf dem iPhone darf höchstens 30 Zeichen haben".
+- **Feld:** `Card.walletName`, Spalte `wallet_name`, nullable, höchstens 20
+  Zeichen (Review: 30 war neben Logo und Kopffeld zu lang; „BackBaron
+  Wittenau" hat 18). Steuer-, Format- und alle Trennzeichen (`\p{Cc}`,
+  `\p{Cf}`, `\p{Z}`, also auch geschütztes und Null-Breiten-Leerzeichen)
+  werden zu einem Leerzeichen, mehrere zu einem, dann `strip()`. Leer = null,
+  ein Name aus lauter NBSP/ZWSP wird also wieder zum Ladennamen.
+  Zu lang = 400 mit „Der Name auf dem iPhone darf höchstens 20 Zeichen haben".
 - **Wirksamer Name:** `Card#walletNameOderLaden()` = eigener Name, sonst
   `shop.getName()`. Er steht in `logoText` (ApplePassService) und im
   Logo-Bild mit eigener Namensfarbe (`generateLogoMitName`), außerdem im
   Text-Logo, das gezeichnet wird, wenn kein Logo-Bild geladen werden kann.
   Die Namensfarb-Logik bleibt sonst gleich: mit eigener Farbe kein logoText.
+- **Langer Name im Logo-Bild:** Was mit der alten Aufteilung passt (Logo bis
+  45 % der Breite, Schrift 0,36 h bis 0,26 h), bleibt pixelgleich. Sonst
+  bekommt das Logo schrittweise weniger Breite (35, 25, 20, 15 %), je Stufe
+  darf die Schrift bis 0,22 h schrumpfen, Abstand 0,10 h. Erst wenn auch das
+  nicht reicht, wird gekürzt. Falle: Die Breiten hängen an der Server-Schrift
+  (lokal Arial, auf Render vermutlich DejaVu Sans, breiter).
 - **organizationName bleibt der Ladenname.** Er steht nicht auf der Karte
   (Sperrbildschirm/Mitteilungen nutzen ihn), weniger Risiko.
 - **Google bleibt unverändert.** Dort steht der Kartenname schon als
@@ -31,16 +41,22 @@ wie bisher, für bestehende Karten ändert sich nichts.
   Ladennamen). Geprüft wird vor jeder anderen Änderung. `walletName` steht in
   der Antwort, in `GET /cards/{id}/design` und in der Kartenliste
   (`GET /api/shop/cards`, "" wenn leer).
-- **Auffrischen bestehender iPhones:** Nur wenn sich der Wert wirklich
-  ändert (jeder Push zählt gegen Apples Tageslimit), nach dem Speichern.
-  Neuer Dienst `KartenPaesseAuffrischer`: Kundenkarten dieser Karte mit
-  registriertem iPhone (`AppleDeviceRepository#findSerialsFuerKarte`), je
-  Karte `passStillAuffrischen` (nur updatedAt, als UPDATE-Zeile) und
-  stiller Push. Im eigenen Hintergrund-Thread, 10 Karten, dann 5 s Pause,
-  damit die Pass-Abrufe nicht alle auf einmal kommen. Die übrigen
-  Design-Änderungen pushen weiterhin nicht (wie bisher: Apple holt sie beim
-  nächsten Pass-Abruf).
+- **Auffrischen bestehender iPhones** (`KartenPaesseAuffrischer`), nur wenn
+  sich der Wert wirklich ändert, direkt nach dem `save` und vor dem
+  Google-Aufruf:
+  1. Sofort im Request: `updatedAt` ALLER Kundenkarten der Karte in einer
+     UPDATE-Zeile anheben (`passStillAuffrischenFuerKarte`). Geht der Server
+     vor dem Push neu an, bringt der nächste Abgleich (spätestens der nächste
+     Stempel-Push) den Namen trotzdem mit.
+  2. Push verzögert: 10 Minuten nach der letzten Änderung dieser Karte. Eine
+     weitere Änderung ersetzt den wartenden Lauf, es gibt keinen zweiten. Im
+     Lauf bekommt eine Kundenkarte keinen Push, wenn sie heute schon 2 hatte
+     (`WalletDiagnose#pushesHeute`, nur im Speicher). Gedrosselt: 10 Pushes,
+     dann 5 s Pause.
+  Die übrigen Design-Änderungen pushen weiterhin nicht (wie bisher: Apple
+  holt sie beim nächsten Pass-Abruf).
 - **Panel:** Feld „Name auf dem iPhone" im Karten-Editor (alle Kartentypen),
-  Platzhalter = Ladenname, maxLength 30, Hinweis „Leer = Ladenname". Geht mit
+  Platzhalter = Ladenname, maxLength 20, Hinweis „Leer = Ladenname". Geht mit
   dem Design-Speichern raus. Die Apple-Vorschau zeigt den wirksamen Namen.
+  Ein 400 mit Meldung vom Server wird angezeigt statt des allgemeinen Fehlers.
   Beim Anlegen einer Karte gibt es das Feld nicht (erst danach im Editor).

@@ -32,9 +32,10 @@ class KartenWalletNameControllerTest {
 
     private final CardService cardService = mock(CardService.class);
     private final KartenPaesseAuffrischer auffrischer = mock(KartenPaesseAuffrischer.class);
+    private final GoogleWalletService google = mock(GoogleWalletService.class);
     private final StampDesignController controller = new StampDesignController(
             mock(ShopRepository.class), cardService,
-            mock(CloudinaryService.class), mock(GoogleWalletService.class), auffrischer);
+            mock(CloudinaryService.class), google, auffrischer);
 
     private final Card card = Card.create(ladenMock(), "Brotkarte", "Brot", 10, "1 Brot gratis");
 
@@ -63,9 +64,23 @@ class KartenWalletNameControllerTest {
 
         assertThat(card.getWalletName()).isEqualTo("BackBaron Wittenau");
         assertThat(antwort).containsEntry("walletName", "BackBaron Wittenau");
-        var reihenfolge = inOrder(cardService, auffrischer);
+        // Apple direkt nach dem Speichern, vor Google: wirft Google, ist
+        // updatedAt trotzdem schon oben.
+        var reihenfolge = inOrder(cardService, auffrischer, google);
         reihenfolge.verify(cardService).save(card);
         reihenfolge.verify(auffrischer).auffrischen(card);
+        reihenfolge.verify(google).refreshClassForCard(card);
+    }
+
+    @Test
+    void googleWirft_appleIstSchonAufgefrischt() {
+        org.mockito.Mockito.doThrow(new RuntimeException("Google weg")).when(google).refreshClassForCard(any());
+        Authentication auth = auth();
+
+        assertThatThrownBy(() -> controller.updateCardDesign("CARD-1", mitName("BackBaron Wittenau"), auth))
+                .hasMessageContaining("Google weg");
+
+        verify(auffrischer).auffrischen(card);
     }
 
     @Test
@@ -102,11 +117,11 @@ class KartenWalletNameControllerTest {
         Authentication auth = auth();
         StampDesignController.DesignRequest req = new StampDesignController.DesignRequest(
                 "grid", null, null, null, null, "#000000", null, null, null,
-                "x".repeat(Card.WALLET_NAME_MAX + 1));
+                "x".repeat(21));
 
         assertThatThrownBy(() -> controller.updateCardDesign("CARD-1", req, auth))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("höchstens 30 Zeichen");
+                .hasMessageContaining("höchstens 20 Zeichen");
 
         // Vor jeder Aenderung geprueft: auch das Design bleibt wie es war.
         assertThat(card.getWalletStyle()).isEqualTo("number");

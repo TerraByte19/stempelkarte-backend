@@ -91,12 +91,13 @@ public class StampDesignController {
         }
         boolean walletNameNeu = req.walletName() != null && card.updateWalletName(req.walletName());
         cardService.save(card);
+        // Der Name steht oben im Apple-Pass. Direkt nach dem save (committet)
+        // und vor Google: updatedAt aller Kundenkarten sofort anheben, der
+        // Push folgt verzoegert. Nur bei echter Aenderung - jeder Push zaehlt
+        // gegen Apples Tageslimit. Wirft Google, ist Apple schon erledigt.
+        if (walletNameNeu) paesseAuffrischer.auffrischen(card);
         // Google Wallet Class neu schreiben → Farb-/Design-Änderung kommt bei gespeicherten Karten an
         googleWalletService.refreshClassForCard(card);
-        // Der Name steht oben im Apple-Pass. Gespeicherte iPhones holen ihn
-        // nur nach einem Push - und nur bei echter Aenderung, jeder Push
-        // zaehlt gegen Apples Tageslimit. Erst nach dem save (committet).
-        if (walletNameNeu) paesseAuffrischer.auffrischen(card);
         return toMap(card);
     }
 
