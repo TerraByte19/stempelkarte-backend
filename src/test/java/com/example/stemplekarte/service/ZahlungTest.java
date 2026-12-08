@@ -3750,4 +3750,86 @@ class ZahlungTest {
 
         assertThat(posten()).isEmpty();
     }
+
+    /**
+     * geldDa bei einer Meldung in der neuen Form, unsere Anfragen aber in der
+     * alten API-Version: die frisch geholte Rechnung hat charge wieder. Die
+     * zurueckgeholte Abbuchung haelt die Frist, expand[]=payments wird nie
+     * gefragt; eine neue, nicht angefochtene Zahlung hebt die Frist auf.
+     */
+    @Test
+    void geldDa_neueFormDerMeldung_alteFormDerAnfrage_rueckholungHaeltDieFrist() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = ausgefallen(aboId, kunde);
+        Instant frist = JETZT.plus(Duration.ofDays(7));
+
+        String a = nr("in");
+        String chA = nr("ch");
+        String meldungA = neueFormBezahlt(a, aboId);
+        rechnung(a, aboId, 4900, JETZT.plus(Duration.ofDays(30)), "paid");
+        rechnungsFeld(a, "charge", chA);
+        abbuchung(chA, kunde, true);
+        abo(aboId, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        melde(nr("evt"), "invoice.paid", meldungA, JETZT.plus(Duration.ofMinutes(1)));
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(frist);
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+
+        String b = nr("in");
+        String chB = nr("ch");
+        String meldungB = neueFormBezahlt(b, aboId);
+        rechnung(b, aboId, 4900, JETZT.plus(Duration.ofDays(60)), "paid");
+        rechnungsFeld(b, "charge", chB);
+        abbuchung(chB, kunde, false);
+        melde(nr("evt"), "invoice.paid", meldungB, JETZT.plus(Duration.ofDays(2)));
+        assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
+        assertThat(stripe.aufrufe).noneMatch(x -> x.pfad().contains("expand[]=payments"));
+    }
+
+    /** invoice.paid in der neuen Form: Abo unter parent, keine Abbuchung an der Rechnung. */
+    private String neueFormBezahlt(String rechnungId, String aboId) {
+        return "{\"id\":\"" + rechnungId + "\",\"status\":\"paid\",\"amount_paid\":4900,"
+                + "\"parent\":{\"subscription_details\":{\"subscription\":\"" + aboId + "\"}}}";
+    }
+
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void gebuehr_neueForm_rechnungDauerhaftNichtLesbar_keineGebuehr_warnung(
+            org.springframework.boot.test.system.CapturedOutput log) {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String rechnungId = geplatzteRechnungNeueForm(aboId, 4900);
+        stripe.fehlerBeimGet.put("/v1/invoices/" + rechnungId,
+                new StripeFehler(403, "permission_denied", "eingeschraenkter Schluessel"));
+
+        // Direkt am Dienst: ueber die Meldung liefe schon die Buchung auf
+        // denselben Fehler (rechnungBezahlt), die Gebuehr kaeme gar nicht dran.
+        gebuehrMitSteuer("", "").fehlschlag(stripe.antworten.get("/v1/invoices/" + rechnungId));
+
+        assertThat(posten()).isEmpty();
+        assertThat(gespeichert(s, "GEBUEHR")).isFalse();
+        assertThat(log.getOut()).contains("WARN").contains("[GEBUEHR] /v1/invoices/" + rechnungId + " nicht lesbar")
+                .contains("lesbar=false");
+        assertThat(stripe.aufrufe).noneMatch(x -> x.pfad().contains("expand[]=payments"));
+    }
+
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void gebuehr_betragNull_istAus_nurInfo(org.springframework.boot.test.system.CapturedOutput log) {
+        String kunde = nr("cus");
+        eingerichtet(nr("sub"), kunde, "active");
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "failed");
+        RuecklastschriftGebuehr aus = new RuecklastschriftGebuehr(stripe, shops, gebuehren, hinweise, 0, 0, "", "");
+        aus.fehlschlag(stripe.node("{\"id\":\"in_x\",\"amount_due\":4900,\"charge\":\"" + ch + "\"}"));
+        aus.rueckholung(stripe.node("{\"id\":\"" + nr("dp") + "\"}"), stripe.antworten.get("/v1/charges/" + ch));
+        assertThat(posten()).isEmpty();
+        assertThat(log.getOut()).contains("INFO").contains("[GEBUEHR] Gebuehr fuer geplatzte Lastschriften ist aus")
+                .contains("[GEBUEHR] Gebuehr fuer zurueckgeholte Lastschriften ist aus");
+        assertThat(log.getOut().lines().filter(z -> z.contains("ist aus (Betrag 0)")))
+                .allMatch(z -> z.contains(" INFO ")).hasSize(2);
+    }
 }

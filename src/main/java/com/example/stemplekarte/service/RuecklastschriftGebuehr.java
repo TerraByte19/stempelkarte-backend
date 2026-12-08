@@ -85,7 +85,7 @@ public class RuecklastschriftGebuehr {
      */
     public void fehlschlag(JsonNode rechnung) {
         if (fehlschlagCent <= 0) {
-            log.warn("[GEBUEHR] Gebuehr fuer geplatzte Lastschriften ist aus (Betrag 0): keine Gebuehr");
+            log.info("[GEBUEHR] Gebuehr fuer geplatzte Lastschriften ist aus (Betrag 0): keine Gebuehr");
             return;
         }
         if (rechnung == null) {
@@ -136,7 +136,7 @@ public class RuecklastschriftGebuehr {
      */
     public void rueckholung(JsonNode rueckholung, JsonNode charge) {
         if (rueckholungCent <= 0) {
-            log.warn("[GEBUEHR] Gebuehr fuer zurueckgeholte Lastschriften ist aus (Betrag 0): keine Gebuehr");
+            log.info("[GEBUEHR] Gebuehr fuer zurueckgeholte Lastschriften ist aus (Betrag 0): keine Gebuehr");
             return;
         }
         String id = rueckholung == null ? null : ZahlungBuchung.text(rueckholung.path("id"));
