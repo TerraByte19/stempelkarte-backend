@@ -161,7 +161,8 @@ public class WalletEntwertung {
             Shop shop = card != null ? card.getShop() : null;
             grabsteine.save(WalletGrabstein.create(cc.getId(), cc.getAuthToken(),
                     Texts.sprache(cc.getCustomer(), shop),
-                    shop != null ? shop.getName() : null,
+                    // Name wie im lebenden Pass (eigener Wallet-Name, sonst Laden).
+                    card != null ? card.walletNameOderLaden() : shop != null ? shop.getName() : null,
                     card != null ? card.getName() : null,
                     jetzt, dsgvo));
             geschrieben.add(cc.getId());

@@ -185,10 +185,11 @@ public class ApplePassService {
         // Vom Laden geloeschte (deaktivierte) Karte: stempeln geht nicht mehr
         // (CustomerService#stempeln), also auch kein QR-Code mehr, sondern
         // der ungueltige Pass. Vorher sah die Karte in der Wallet aus wie immer.
+        // Name wie im lebenden Pass: eigener Wallet-Name der Karte, sonst Laden.
         if (!card.isActive()) {
             log.info("[WALLET] PASS-BAU-UNGUELTIG serial={} grund=KARTE_DEAKTIVIERT", cc.getId());
             return signiereEntwertet(entwertetPass(cc.getId(), cc.getAuthToken(),
-                    Texts.sprache(cc.getCustomer(), shop), shop.getName(), card.getName()));
+                    Texts.sprache(cc.getCustomer(), shop), card.walletNameOderLaden(), card.getName()));
         }
 
         String walletStyle = (card.getWalletStyle() != null && !card.getWalletStyle().isBlank())

@@ -148,6 +148,25 @@ class PassSignaturTest {
     }
 
     @Test
+    void deaktivierteKarte_zeigtWalletNamenDerKarte_sonstLadenname() throws Exception {
+        // Derselbe Name wie im lebenden Pass (Card#walletNameOderLaden), sonst
+        // wechselt die Karte beim Ungueltigwerden ploetzlich den Namen.
+        Card mitName = Card.create(Shop.create("wn@test.de", "hash", "Laden Lang GmbH", 3), "Karte", "x", 10, "Kaffee");
+        mitName.updateWalletName("Mokka Bar");
+        mitName.setActive(false);
+        JsonNode p = json.readTree(entpacke(pass.generatePass(
+                CustomerCard.create(Customer.create("C", "c@test.de"), mitName))).get("pass.json"));
+        assertThat(p.path("voided").asBoolean()).isTrue();
+        assertThat(p.path("logoText").asText()).isEqualTo("Mokka Bar");
+
+        Card ohneName = Card.create(Shop.create("on@test.de", "hash", "Laden Ohne", 3), "Karte", "x", 10, "Kaffee");
+        ohneName.setActive(false);
+        JsonNode q = json.readTree(entpacke(pass.generatePass(
+                CustomerCard.create(Customer.create("D", "d@test.de"), ohneName))).get("pass.json"));
+        assertThat(q.path("logoText").asText()).isEqualTo("Laden Ohne");
+    }
+
+    @Test
     void lebendeKarte_teilenVerboten_qrBleibt() throws Exception {
         Card card = Card.create(Shop.create("live@test.de", "hash", "Laden Live", 3), "Karte", "x", 10, "Kaffee");
         CustomerCard cc = CustomerCard.create(Customer.create("B", "b@test.de"), card);

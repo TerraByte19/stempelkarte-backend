@@ -86,6 +86,27 @@ class WalletEntwertungTest {
     }
 
     @Test
+    void grabstein_merktWalletNamenDerKarte() {
+        // Der ungueltige Pass zeigt denselben Namen wie zuletzt der lebende
+        // (Card#walletNameOderLaden), nicht ploetzlich den Ladennamen.
+        Shop shop = shops.save(Shop.create("wn@laden.test", "hash", "Café Weg GmbH", 3));
+        Card karte = Card.create(shop, "Kaffeekarte", "10 Stempel", 10, "Kaffee");
+        karte.updateWalletName("Café Weg");
+        cards.save(karte);
+        CustomerCard cc = customerCards.save(CustomerCard.create(
+                customers.save(Customer.create("Kunde", "wn@kunde.test")), karte));
+        appleDevices.save(AppleDeviceRegistration.of("geraet-wn", cc.getId(), "push-wn"));
+        em.flush();
+        em.clear();
+
+        loeschung.loesche(shop.getId());
+        em.flush();
+        em.clear();
+
+        assertThat(grabsteine.findById(cc.getId()).orElseThrow().getLadenName()).isEqualTo("Café Weg");
+    }
+
+    @Test
     void grabstein_enthaeltKeinePersonendaten() {
         Shop shop = shops.save(Shop.create("p@laden.test", "hash", "Laden", 3));
         Card karte = cards.save(Card.create(shop, "Karte", "x", 10, "Kaffee"));
