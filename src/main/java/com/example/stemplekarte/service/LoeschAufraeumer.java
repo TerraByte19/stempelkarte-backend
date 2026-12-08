@@ -31,6 +31,12 @@ import java.util.List;
  * nie - vor der Auswahl und noch einmal mit Zeilensperre. Mehr loeschbare
  * Laeden als LOESCHUNG_MAX_PRO_LAUF in einer Nacht: gar nichts loeschen,
  * Betreiber warnen (Notbremse).
+ *
+ * Betreiber-Hinweise wie main ueber BetreiberHinweisService (Admin-Panel,
+ * Mail nur mit BETREIBER_MAIL): je Lauf hoechstens einer, mit Anzahl -
+ * Trockenlauf, Notbremse und uebersprungene geschuetzte Laeden zusammen.
+ * Der Dienst entdoppelt nicht; solange etwas offen ist, kommt also jede
+ * Nacht einer.
  */
 @Service
 public class LoeschAufraeumer {
@@ -42,16 +48,18 @@ public class LoeschAufraeumer {
     private final ZahlungService zahlung;
     private final EmailService mail;
     private final LadenLoeschService sicherung;
+    private final BetreiberHinweisService hinweise;
     private final String betreiberMail;
 
     public LoeschAufraeumer(ShopRepository shops, LadenLoeschung loeschung, ZahlungService zahlung,
-                            EmailService mail, LadenLoeschService sicherung,
+                            EmailService mail, LadenLoeschService sicherung, BetreiberHinweisService hinweise,
                             @Value("${stempelkarte.stripe.betreiber-mail:}") String betreiberMail) {
         this.shops = shops;
         this.loeschung = loeschung;
         this.zahlung = zahlung;
         this.mail = mail;
         this.sicherung = sicherung;
+        this.hinweise = hinweise;
         this.betreiberMail = betreiberMail == null ? "" : betreiberMail.strip();
     }
 
@@ -68,17 +76,19 @@ public class LoeschAufraeumer {
     int lauf(Instant jetzt) {
         Instant grenze = jetzt.minus(Duration.ofDays(Shop.LOESCH_FRIST_TAGE));
         List<Shop> faellig = new ArrayList<>();
+        // Geschuetzte Laeden mit offenem Antrag: "ID (Grund)" fuer den Hinweis.
+        List<String> geschuetzt = new ArrayList<>();
         for (Shop shop : shops.findByLoeschungBeantragtAmBefore(grenze)) {
             String schutz = sicherung.festerSchutz(shop);
             if (schutz != null) {
                 log.warn("[LOESCHUNG] Konto loeschen: Laden {} uebersprungen: {}", shop.getId(), schutz);
+                geschuetzt.add(shop.getId() + " (" + schutz + ")");
                 continue;
             }
             faellig.add(shop);
         }
-        if (faellig.isEmpty()) return 0;
 
-        if (!sicherung.isAktiv()) {
+        if (!faellig.isEmpty() && !sicherung.isAktiv()) {
             // Wie LadenLoeschService: nur loggen, was geloescht wuerde.
             for (Shop shop : faellig) {
                 log.info("[LOESCHUNG] Trockenlauf: wuerde Laden {} loeschen (Konto loeschen, Antrag {}), "
@@ -86,6 +96,10 @@ public class LoeschAufraeumer {
                         loeschung.kundenkarten(shop), shop.hatLaufendesAbo() ? ", Abo laeuft noch" : "");
             }
             log.info("[LOESCHUNG] Trockenlauf Konto loeschen fertig: {} Loeschung(en) waeren faellig", faellig.size());
+            melden("Konto löschen: Trockenlauf",
+                    faellig.size() + " Konto-Löschung(en) überfällig, LOESCHUNG_AKTIV ist aus. Es wurde nichts "
+                            + "gelöscht, die Läden bleiben gesperrt. Bitte prüfen (Log [LOESCHUNG]) und "
+                            + "LOESCHUNG_AKTIV einschalten, wenn gelöscht werden soll.", geschuetzt);
             return 0;
         }
 
@@ -94,11 +108,16 @@ public class LoeschAufraeumer {
             // Notbremse wie LadenLoeschService: so viele auf einmal ist eher ein Fehler als Alltag.
             log.error("[LOESCHUNG] Konto loeschen ANGEHALTEN: {} Laeden faellig, erlaubt sind {} je Lauf. "
                     + "Nichts geloescht.", faellig.size(), max);
-            mail.sendBetreiberHinweis(betreiberMail, "Löschung angehalten (Konto löschen)",
+            melden("Löschung angehalten (Konto löschen)",
                     faellig.size() + " Läden mit dem Antrag \"Konto löschen\" sind zur Löschung fällig, erlaubt "
                             + "sind " + max + " je Lauf. Es wurde nichts gelöscht. Bitte prüfen (Log [LOESCHUNG]) "
-                            + "und LOESCHUNG_MAX_PRO_LAUF anpassen, wenn das so stimmt.");
+                            + "und LOESCHUNG_MAX_PRO_LAUF anpassen, wenn das so stimmt.", geschuetzt);
             return 0;
+        }
+        if (!geschuetzt.isEmpty()) {
+            melden("Konto löschen: geschützte Läden übersprungen",
+                    "Diese Läden haben \"Konto löschen\" beantragt, werden aber nie automatisch gelöscht.",
+                    geschuetzt);
         }
 
         int geloescht = 0;
@@ -121,6 +140,14 @@ public class LoeschAufraeumer {
         }
         if (geloescht > 0) log.info("Loesch-Aufraeumer: {} Laden/Laeden endgueltig geloescht", geloescht);
         return geloescht;
+    }
+
+    /** Ein Hinweis je Lauf, ohne Ladennamen und Mail-Adressen: nur IDs und Zahlen. */
+    private void melden(String betreff, String text, List<String> geschuetzt) {
+        String rest = geschuetzt.isEmpty() ? ""
+                : " " + geschuetzt.size() + " geschützte(r) Laden/Läden mit offenem Antrag übersprungen "
+                        + "(Demo, LOESCHUNG_GESCHUETZT, Ordner Intern): " + String.join(", ", geschuetzt) + ".";
+        hinweise.melden("LOESCHUNG", null, null, betreff, text + rest);
     }
 
     /**

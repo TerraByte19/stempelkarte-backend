@@ -12,10 +12,12 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalMatchers.and;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -45,6 +47,7 @@ class LoeschAufraeumerTest {
     private LadenLoeschung loeschung;
     private StripeApi stripe;
     private EmailService mail;
+    private BetreiberHinweisService hinweise;
     private ZahlungService zahlung;
     private LoeschAufraeumer dienst;
 
@@ -56,6 +59,7 @@ class LoeschAufraeumerTest {
         stripe = mock(StripeApi.class);
         when(stripe.bereit()).thenReturn(true);
         mail = mock(EmailService.class);
+        hinweise = mock(BetreiberHinweisService.class);
         zahlung = new ZahlungService(stripe, mock(ZahlungBuchung.class), repo, mail, mock(BetreiberHinweisService.class),
                 mock(ZahlungsmittelAbgleich.class), new ObjectMapper(), "", "", "", "https://app.test");
         dienst = aufraeumer(true, 3, "");
@@ -65,7 +69,7 @@ class LoeschAufraeumerTest {
     private LoeschAufraeumer aufraeumer(boolean aktiv, int max, String geschuetzt) {
         LadenLoeschService sicherung = new LadenLoeschService(repo, mock(ShopPaymentRepository.class), loeschung,
                 mail, mock(BetreiberHinweisService.class), aktiv, 30, max, geschuetzt, false, "https://app.test");
-        return new LoeschAufraeumer(repo, loeschung, zahlung, mail, sicherung, "betreiber@test.invalid");
+        return new LoeschAufraeumer(repo, loeschung, zahlung, mail, sicherung, hinweise, "betreiber@test.invalid");
     }
 
     private Shop laden(String id) {
@@ -90,6 +94,8 @@ class LoeschAufraeumerTest {
         assertThat(dienst.lauf(JETZT)).isEqualTo(1);
         verify(repo).findByLoeschungBeantragtAmBefore(GRENZE);
         verify(loeschung).loeschenWennFaellig(eq("A"), eq(GRENZE), any());
+        // Normaler Lauf ohne geschuetzte Laeden: kein Betreiber-Hinweis.
+        verify(hinweise, never()).melden(anyString(), any(), any(), anyString(), anyString());
         // Bilder bei Cloudinary erst nach der Loesch-Transaktion.
         verify(loeschung).bilderLoeschen(ERGEBNIS);
         verify(stripe, never()).delete(anyString());
@@ -179,10 +185,16 @@ class LoeschAufraeumerTest {
     @Test
     void trockenlauf_loeschtNichts_keinStripe_keineMail() {
         dienst = aufraeumer(false, 3, "");
-        List<Shop> faellig = List.of(mitAbo(), laden("A"));
+        Shop demo = Shop.create("demo@test.invalid", "hash", "Demo", 3);
+        demo.setDemo(true);
+        List<Shop> faellig = List.of(mitAbo(), laden("A"), demo);
         when(repo.findByLoeschungBeantragtAmBefore(GRENZE)).thenReturn(faellig);
 
         assertThat(dienst.lauf(JETZT)).isZero();
+        // Ein Sammel-Hinweis je Lauf (Admin-Panel), mit Anzahl und dem geschuetzten Laden.
+        verify(hinweise, org.mockito.Mockito.times(1)).melden(eq("LOESCHUNG"), isNull(), isNull(),
+                contains("Trockenlauf"), and(contains("2 Konto-Löschung"),
+                        and(contains("LOESCHUNG_AKTIV ist aus"), contains(demo.getId() + " (Demo-Laden)"))));
         verify(loeschung, never()).loeschenWennFaellig(anyString(), any(), any());
         verify(loeschung, never()).loesche(any(Shop.class));
         verify(loeschung, never()).bilderLoeschen(any());
@@ -208,6 +220,10 @@ class LoeschAufraeumerTest {
             verify(loeschung, never()).loeschenWennFaellig(eq(s.getId()), any(), any());
         }
         verify(stripe, never()).delete(anyString());
+        // Offene Antraege geschuetzter Laeden: ein Sammel-Hinweis statt nur Log.
+        verify(hinweise, org.mockito.Mockito.times(1)).melden(eq("LOESCHUNG"), isNull(), isNull(),
+                contains("geschützt"), and(contains(demo.getId()),
+                        and(contains(intern.getId() + " (Ordner Intern)"), contains(geschuetzt.getId()))));
     }
 
     /**
@@ -240,8 +256,10 @@ class LoeschAufraeumerTest {
         assertThat(dienst.lauf(JETZT)).isZero();
         verify(loeschung, never()).loeschenWennFaellig(anyString(), any(), any());
         verify(stripe, never()).delete(anyString());
-        verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), contains("angehalten"),
-                contains("LOESCHUNG_MAX_PRO_LAUF"));
+        // Wie main: ueber BetreiberHinweisService (Admin-Panel, Mail nur mit BETREIBER_MAIL).
+        verify(hinweise, org.mockito.Mockito.times(1)).melden(eq("LOESCHUNG"), isNull(), isNull(),
+                contains("angehalten"), and(contains("3 Läden"), contains("LOESCHUNG_MAX_PRO_LAUF")));
+        verify(mail, never()).sendBetreiberHinweis(anyString(), anyString(), anyString());
     }
 
     /** Geschuetzte Laeden zaehlen nicht zur Notbremse. */
