@@ -538,6 +538,52 @@ class ZahlungTest {
     }
 
     @Test
+    void checkout_nurReferer_ohneOrigin_kommtAufDieseDomainZurueck() throws Exception {
+        Shop s = laden();
+        mockMvc.perform(post("/api/shop/zahlung/checkout")
+                        .header("Authorization", "Bearer " + jwt.generateToken(s.getId(), s.getEmail()))
+                        .header("Referer", "https://www.stampit-app.de/profil")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"zahlweise\":\"MONAT\"}"))
+                .andExpect(status().isOk());
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("success_url", "https://www.stampit-app.de/zahlung/fertig?ergebnis=ok");
+    }
+
+    @Test
+    void portal_unbekannteHerkunft_ersteAdresseAusFrontendUrl() throws Exception {
+        Shop mit = eingerichtet(nr("sub"), nr("cus"), "active");
+        mockMvc.perform(post("/api/shop/zahlung/portal")
+                        .header("Authorization", "Bearer " + jwt.generateToken(mit.getId(), mit.getEmail()))
+                        .header("Origin", "https://vorschau.vercel.app"))
+                .andExpect(status().isOk());
+        assertThat(stripe.letzter("POST", "/v1/billing_portal/sessions").felder())
+                .containsEntry("return_url", "https://app.test.invalid/zahlung/fertig?ergebnis=portal");
+    }
+
+    /**
+     * Die erste Adresse aus FRONTEND_URL bleibt, wie sie ist (Pfad, Schreibweise):
+     * die zweite Pruefung im Service darf sie nicht auf die reine Origin kuerzen.
+     */
+    @Test
+    void kanonischeAdresse_bleibtUnveraendert_auchMitPfad() {
+        ZahlungService mitPfad = new ZahlungService(stripe, buchung, shops, mail, hinweise, zahlungsmittel,
+                new ObjectMapper(), GEHEIM, "", "", "https://App.Test.Invalid/app/, https://zwei.test.invalid");
+        String basis = mitPfad.rueckkehrBasis("https://evil.test.invalid", null);
+        assertThat(basis).isEqualTo("https://App.Test.Invalid/app");
+
+        Shop s = laden();
+        mitPfad.checkout(s, Preis.Zahlweise.MONAT, basis);
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("success_url", "https://App.Test.Invalid/app/zahlung/fertig?ergebnis=ok");
+
+        Shop mit = eingerichtet(nr("sub"), nr("cus"), "active");
+        mitPfad.portal(mit, basis);
+        assertThat(stripe.letzter("POST", "/v1/billing_portal/sessions").felder())
+                .containsEntry("return_url", "https://App.Test.Invalid/app/zahlung/fertig?ergebnis=portal");
+    }
+
+    @Test
     void portal_kommtAufDieDomainZurueck_vonDerErKam() throws Exception {
         Shop mit = eingerichtet(nr("sub"), nr("cus"), "active");
         mockMvc.perform(post("/api/shop/zahlung/portal")

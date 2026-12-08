@@ -205,8 +205,11 @@ public class ZahlungService {
     }
 
     private String basis(String herkunft) {
+        // Die erste Adresse aus FRONTEND_URL unveraendert lassen: die Pruefung
+        // unten kuerzte sie auf die reine Origin (Pfad und Schreibweise weg).
+        if (herkunft == null || herkunft.equals(rueckkehr.kanonisch())) return rueckkehr.kanonisch();
         // Nochmal pruefen: ein Aufrufer koennte etwas Ungeprueftes durchreichen.
-        return herkunft == null ? rueckkehr.kanonisch() : rueckkehr.basis(herkunft, null);
+        return rueckkehr.basis(herkunft, null);
     }
 
     private String checkout(Shop angemeldet, Preis.Zahlweise zahlweise, Instant jetzt, String herkunft) {
