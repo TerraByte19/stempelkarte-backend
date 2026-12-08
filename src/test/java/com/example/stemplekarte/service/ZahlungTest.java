@@ -3596,4 +3596,126 @@ class ZahlungTest {
                 .rueckholung(stripe.node("{\"id\":\"" + nr("dp") + "\"}"), stripe.antworten.get("/v1/charges/" + ch));
         assertThat(posten()).isEmpty();
     }
+
+    // ── Gebuehr bei Rechnungen in der neuen API-Form (ab 2025-03-31.basil) ──
+    // Test 08.12.2026 (SHOP-988C4EC6): Die Meldung kam ohne charge und
+    // payment_intent (stehen nur noch unter invoice.payments), die Gebuehr
+    // brach still ab.
+
+    /** Fehlgeschlagene Rechnung in der neuen Form: Abo unter parent, keine Abbuchung an der Rechnung. */
+    private String geplatzteRechnungNeueForm(String aboId, long betrag) {
+        String rechnungId = nr("in");
+        stripe.antworten.put("/v1/invoices/" + rechnungId, stripe.node("{\"id\":\"" + rechnungId + "\","
+                + "\"status\":\"open\",\"amount_due\":" + betrag + ",\"amount_paid\":0,"
+                + "\"parent\":{\"subscription_details\":{\"subscription\":\"" + aboId + "\"}},"
+                + "\"lines\":{\"data\":[{\"period\":{\"start\":1,\"end\":"
+                + JETZT.plus(Duration.ofDays(30)).getEpochSecond() + "}}]}}"));
+        return rechnungId;
+    }
+
+    /** invoice.payments der Rechnung (nur mit expand[]=payments), Eintraege als JSON. */
+    private void rechnungsZahlungen(String rechnungId, String... eintraege) {
+        stripe.antworten.put("/v1/invoices/" + rechnungId + "?expand[]=payments", stripe.node("{\"id\":\""
+                + rechnungId + "\",\"parent\":{},\"payments\":{\"data\":[" + String.join(",", eintraege) + "]}}"));
+    }
+
+    private static String rechnungsZahlung(String status, String intentId) {
+        return "{\"status\":\"" + status + "\",\"payment\":{\"type\":\"payment_intent\","
+                + "\"payment_intent\":\"" + intentId + "\"}}";
+    }
+
+    @Test
+    void gebuehr_neueFormDerRechnung_abbuchungUeberPayments_jeAbbuchungEinmal() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String ch = nr("ch");
+        String pi = nr("pi");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "failed");
+        zahlungsvorgang(pi, ch);
+        String rechnungId = geplatzteRechnungNeueForm(aboId, 4900);
+        // Eine frueher abgebrochene Zahlung steht mit in der Liste - die offene zaehlt.
+        String alt = nr("pi");
+        zahlungsvorgang(alt, nr("ch"));
+        rechnungsZahlungen(rechnungId, rechnungsZahlung("canceled", alt), rechnungsZahlung("open", pi));
+        String ereignis = nr("evt");
+        String text = stripe.antworten.get("/v1/invoices/" + rechnungId).toString();
+
+        melde(ereignis, "invoice.payment_failed", text, JETZT);
+
+        assertThat(posten()).hasSize(1);
+        assertThat(posten().get(0).felder()).containsEntry("customer", kunde)
+                .containsEntry("amount", "350")
+                .containsEntry("metadata[stampit_gebuehr]", "FEHL-" + ch);
+        assertThat(gebuehren.findById("FEHL-" + ch)).isPresent();
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
+
+        // Doppelt zugestellt und unter neuer Meldung: keine zweite Gebuehr.
+        melde(ereignis, "invoice.payment_failed", text, JETZT);
+        melde(nr("evt"), "invoice.payment_failed", text, JETZT.plusSeconds(60));
+        assertThat(posten()).hasSize(1);
+        assertThat(gebuehren.findAll().stream().filter(g -> s.getId().equals(g.getShopId())).count()).isEqualTo(1);
+    }
+
+    /**
+     * Meldung in der neuen Form, unsere Anfragen aber mit der alten
+     * API-Version (STRIPE_API_VERSION, Vorgabe 2024-06-20): Die frisch
+     * geholte Rechnung hat charge wieder - expand[]=payments kennt diese
+     * Version nicht und darf gar nicht erst gefragt werden.
+     */
+    @Test
+    void gebuehr_neueFormDerMeldung_alteFormDerAnfrage_abbuchungAusDerFrischenRechnung() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "failed");
+        String rechnungId = geplatzteRechnungNeueForm(aboId, 4900);
+        String text = stripe.antworten.get("/v1/invoices/" + rechnungId).toString();
+        // So antwortet Stripe uns (alte Version): subscription und charge an der Rechnung.
+        stripe.antworten.put("/v1/invoices/" + rechnungId, stripe.node("{\"id\":\"" + rechnungId + "\","
+                + "\"subscription\":\"" + aboId + "\",\"amount_due\":4900,\"charge\":\"" + ch + "\"}"));
+
+        melde(nr("evt"), "invoice.payment_failed", text, JETZT);
+
+        assertThat(posten()).hasSize(1);
+        assertThat(posten().get(0).felder()).containsEntry("metadata[stampit_gebuehr]", "FEHL-" + ch);
+        assertThat(stripe.aufrufe).noneMatch(a -> a.pfad().contains("expand[]=payments"));
+    }
+
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void gebuehr_abbruch_stehtImLog(org.springframework.boot.test.system.CapturedOutput log) {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+
+        // Neue Form, aber keine Zahlung an der Rechnung (etwa kein Zahlungsmittel).
+        String ohne = geplatzteRechnungNeueForm(aboId, 4900);
+        rechnungsZahlungen(ohne);
+        meldeRechnung("invoice.payment_failed", ohne, JETZT);
+        assertThat(log.getOut()).contains("[GEBUEHR]").contains(ohne).contains("keine Abbuchung");
+
+        // Karte statt SEPA.
+        String karte = nr("ch");
+        abbuchungMitArt(karte, kunde, "card", "failed");
+        meldeRechnung("invoice.payment_failed", geplatzteRechnung(aboId, karte, 4900), JETZT);
+        assertThat(log.getOut()).contains("keine SEPA-Lastschrift").contains(karte);
+
+        // Abbuchung nicht geplatzt.
+        String laeuft = nr("ch");
+        abbuchungMitArt(laeuft, kunde, "sepa_debit", "pending");
+        meldeRechnung("invoice.payment_failed", geplatzteRechnung(aboId, laeuft, 4900), JETZT);
+        assertThat(log.getOut()).contains("nicht geplatzt").contains(laeuft);
+
+        // 0-Euro-Rechnung.
+        String gratis = geplatzteRechnung(aboId, null, 0);
+        meldeRechnung("invoice.payment_failed", gratis, JETZT);
+        assertThat(log.getOut()).contains("0-Euro-Rechnung").contains(gratis);
+
+        assertThat(posten()).isEmpty();
+    }
 }

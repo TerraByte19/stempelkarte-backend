@@ -341,12 +341,76 @@ public class ZahlungBuchung {
 
     /** Aus invoice.payments die bezahlte Zahlung (sonst die erste); das Feld payment daraus. */
     static JsonNode bezahlteZahlung(JsonNode zahlungen) {
+        return zahlungAusListe(zahlungen, "paid");
+    }
+
+    /** Aus invoice.payments die erste mit diesem Status (sonst die erste); das Feld payment daraus. */
+    static JsonNode zahlungAusListe(JsonNode zahlungen, String status) {
         JsonNode erste = null;
         for (JsonNode z : zahlungen.path("data")) {
             if (erste == null) erste = z;
-            if ("paid".equals(text(z.path("status")))) return z.path("payment");
+            if (status.equals(text(z.path("status")))) return z.path("payment");
         }
         return erste == null ? MissingNode.getInstance() : erste.path("payment");
+    }
+
+    /**
+     * Zahlung einer Rechnung bei Stripe: Abbuchung (ch_...) und/oder
+     * Zahlungsvorgang (pi_...). lesbar = false: die Rechnung liess sich
+     * bei Stripe nicht nachlesen, es ist also offen, ob es eine gibt.
+     */
+    record RechnungsZahlung(String abbuchung, String vorgang, boolean lesbar) {
+        static final RechnungsZahlung KEINE = new RechnungsZahlung(null, null, true);
+        static final RechnungsZahlung UNLESBAR = new RechnungsZahlung(null, null, false);
+
+        boolean gefunden() { return abbuchung != null || vorgang != null; }
+    }
+
+    /**
+     * Zahlung einer Rechnung, egal in welcher API-Form. Bis Version
+     * 2025-03-31 (basil) stehen charge und payment_intent an der Rechnung,
+     * danach nur unter payments (InvoicePayment) - und das nur mit
+     * expand[]=payments. Meldungen kommen in der Version des
+     * Webhook-Endpunkts, unsere Anfragen in STRIPE_API_VERSION; beide
+     * koennen verschieden sein. Deshalb:
+     * <ol>
+     *   <li>charge/payment_intent/payments an der Rechnung selbst,</li>
+     *   <li>sonst - nur bei der neuen Form (parent) - die Rechnung frisch
+     *       holen: in der alten Version hat sie charge/payment_intent wieder,</li>
+     *   <li>hat auch sie die neue Form, mit expand[]=payments nachfragen (die
+     *       alte Version lehnte dieses expand ab, deshalb erst danach).</li>
+     * </ol>
+     * Aus payments zaehlt die erste mit Status bevorzugt (paid fuer eine
+     * bezahlte, open fuer eine geplatzte Rechnung), sonst die erste.
+     *
+     * @param holen Pfad -> Objekt frisch von Stripe; null = nicht lesbar
+     */
+    static RechnungsZahlung zahlungDerRechnung(JsonNode rechnung, String bevorzugt,
+                                               java.util.function.Function<String, JsonNode> holen) {
+        if (rechnung == null) return RechnungsZahlung.KEINE;
+        RechnungsZahlung direkt = zahlungAn(rechnung, bevorzugt);
+        // Alte Form ohne Kennung heisst wirklich: keine Abbuchung.
+        if (direkt.gefunden() || !rechnung.has("parent")) return direkt;
+        String rechnungId = text(rechnung.path("id"));
+        if (rechnungId == null || !rechnungId.matches("[A-Za-z0-9_]+")) return RechnungsZahlung.KEINE;
+        JsonNode frisch = holen.apply("/v1/invoices/" + rechnungId);
+        if (frisch == null) return RechnungsZahlung.UNLESBAR;
+        RechnungsZahlung z = zahlungAn(frisch, bevorzugt);
+        if (z.gefunden() || !frisch.has("parent")) return z;
+        JsonNode mitZahlungen = holen.apply("/v1/invoices/" + rechnungId + "?expand[]=payments");
+        if (mitZahlungen == null) return RechnungsZahlung.UNLESBAR;
+        return zahlungAn(mitZahlungen, bevorzugt);
+    }
+
+    private static RechnungsZahlung zahlungAn(JsonNode rechnung, String bevorzugt) {
+        String abbuchung = kennung(rechnung.path("charge"));
+        String vorgang = kennung(rechnung.path("payment_intent"));
+        if (abbuchung == null && vorgang == null) {
+            JsonNode zahlung = zahlungAusListe(rechnung.path("payments"), bevorzugt);
+            abbuchung = kennung(zahlung.path("charge"));
+            vorgang = kennung(zahlung.path("payment_intent"));
+        }
+        return new RechnungsZahlung(abbuchung, vorgang, true);
     }
 
     /**
