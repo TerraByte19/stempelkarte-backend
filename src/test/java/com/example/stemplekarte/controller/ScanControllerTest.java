@@ -49,6 +49,7 @@ class ScanControllerTest {
         Card card = mock(Card.class);
         when(card.getId()).thenReturn("CARD-TEST");
         when(card.getRewardThreshold()).thenReturn(10);
+        when(card.getRewardText()).thenReturn("Gratis Kaffee");
 
         CustomerCard cc = mock(CustomerCard.class);
         when(cc.getId()).thenReturn("CC-TEST");
@@ -92,5 +93,22 @@ class ScanControllerTest {
         assertEquals("stamped", antwort.action());
         assertEquals("CARD-TEST", antwort.cardId());
         assertEquals(1, antwort.stamps());
+    }
+
+    @Test
+    void antwortTraegtDiePraemieFuerDenUebersetztenText() {
+        // Der Scanner zeigt "Stempel hinzugefuegt" / "... eingeloest" in der
+        // Sprache des Geraets und braucht dafuer die Praemie auch dann, wenn
+        // in diesem Scan keine verdient wurde (rewardText bleibt dann null).
+        Shop shop = mock(Shop.class);
+        when(shop.getId()).thenReturn("SHOP-TEST");
+        ScanController controller = controllerMitShop(shop);
+        var req = new ScanController.ScanRequest("{\"cid\":\"CUST-TEST\",\"cardId\":\"CARD-TEST\"}", 1, 0.0, 0.0);
+
+        var antwort = controller.scan(req, authFuer(shop));
+
+        assertEquals("Gratis Kaffee", antwort.praemie());
+        assertEquals(null, antwort.rewardText());
+        assertEquals(10, antwort.rewardThreshold());
     }
 }

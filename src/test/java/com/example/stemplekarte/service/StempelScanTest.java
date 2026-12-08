@@ -98,7 +98,7 @@ class StempelScanTest {
 
         assertThat(cc.getStamps()).isEqualTo(1);
         assertThat(r).isInstanceOf(ScanResult.Stamped.class);
-        assertThat(r.message()).isEqualTo("Stempel hinzugefuegt (1/10)");
+        assertThat(r.message()).isEqualTo("Stempel hinzugefügt (1/10)");
         assertThat(r.rewardsEarnedThisScan()).isZero();
     }
 
@@ -119,7 +119,7 @@ class StempelScanTest {
         ScanResult r = service.processScan(QR, shop, 1);
 
         assertThat(r).isInstanceOf(ScanResult.Redeemed.class);
-        assertThat(r.message()).contains("eingeloest");
+        assertThat(r.message()).endsWith(" eingelöst!");
         assertThat(cc.getStamps()).isZero();
         assertThat(cc.getTotalRewards()).isEqualTo(1);
     }

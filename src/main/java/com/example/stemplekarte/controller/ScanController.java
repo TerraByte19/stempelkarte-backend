@@ -155,8 +155,22 @@ public class ScanController {
             int rewardThreshold, int stampsAdded,
             boolean rewardEarned, String rewardText,
             // 10er-Karte: was vom Paket uebrig ist; bei anderen Karten null.
-            Integer paketRest
-    ) {}
+            Integer paketRest,
+            // Praemie der Karte, unabhaengig von rewardEarned (das bleibt wie
+            // bisher). Der Scanner baut daraus seinen Text in der Sprache des
+            // Geraets ("... eingeloest", "noch 2 bis ..."); message bleibt als
+            // deutscher Rueckfall fuer alte Staende. Null bei Mitglieds- und
+            // 10er-Karte und bei Aufladen/Willkommen/Zuruecksetzen.
+            String praemie
+    ) {
+        public ScanResponse(String action, String message, String customerId,
+                            String cardId, int stamps, int totalRewards,
+                            int rewardThreshold, int stampsAdded,
+                            boolean rewardEarned, String rewardText, Integer paketRest) {
+            this(action, message, customerId, cardId, stamps, totalRewards, rewardThreshold,
+                    stampsAdded, rewardEarned, rewardText, paketRest, null);
+        }
+    }
 
     /** Null bei allen Karten ausser der 10er-Karte. */
     private static Integer paketRest(com.example.stemplekarte.model.CustomerCard cc) {
@@ -276,7 +290,8 @@ public class ScanController {
                 result instanceof ScanResult.Empty ? 0 : count,
                 rewardEarned,
                 rewardEarned ? cc.getCard().getRewardText() : null,
-                paketRest(cc)
+                paketRest(cc),
+                cc.getCard().isMember() || cc.getCard().isPackage() ? null : cc.getCard().getRewardText()
         );
     }
 

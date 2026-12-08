@@ -393,14 +393,14 @@ public class CustomerService {
             if (cc.getStamps() >= threshold) {
                 cc.redeemReward(threshold);
                 eingeloestThisScan++;
-                result = new ScanResult.Redeemed(cc, card.getRewardText() + " eingeloest!", rewardsEarnedThisScan);
+                result = new ScanResult.Redeemed(cc, card.getRewardText() + " eingelöst!", rewardsEarnedThisScan);
             } else {
                 cc.addStamp();
                 if (cc.getStamps() == threshold) {
                     rewardsEarnedThisScan++;
                     result = new ScanResult.Full(cc, "Karte voll! " + card.getRewardText(), rewardsEarnedThisScan);
                 } else {
-                    result = new ScanResult.Stamped(cc, "Stempel hinzugefuegt (%d/%d)"
+                    result = new ScanResult.Stamped(cc, "Stempel hinzugefügt (%d/%d)"
                             .formatted(cc.getStamps(), threshold), rewardsEarnedThisScan);
                 }
             }
