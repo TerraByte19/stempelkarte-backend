@@ -105,7 +105,7 @@ public class ZahlungsmittelAbgleich {
             List<String> laeden = shops.idsZuStripeAbo(aboId);
             if (laeden.size() != 1) return;
 
-            String intentId = zahlungsvorgang(rechnung, rechnungId);
+            String intentId = zahlungsvorgang(rechnung);
             if (!kennungOk(intentId)) return;
             JsonNode intent = api.get("/v1/payment_intents/" + intentId
                     + "?expand[]=payment_method&expand[]=latest_charge");
@@ -183,13 +183,9 @@ public class ZahlungsmittelAbgleich {
         return null;
     }
 
-    /** Zahlungsvorgang der Rechnung: bis API-Version 2025-03-31 payment_intent, danach unter payments. */
-    private String zahlungsvorgang(JsonNode rechnung, String rechnungId) {
-        String id = ZahlungBuchung.kennung(rechnung.path("payment_intent"));
-        if (id != null || !rechnung.has("parent") || !kennungOk(rechnungId)) return id;
-        JsonNode mitZahlungen = api.get("/v1/invoices/" + rechnungId + "?expand[]=payments");
-        return ZahlungBuchung.kennung(ZahlungBuchung.bezahlteZahlung(mitZahlungen.path("payments"))
-                .path("payment_intent"));
+    /** Zahlungsvorgang der Rechnung, in alter und neuer API-Form (ZahlungBuchung.zahlungDerRechnung). */
+    private String zahlungsvorgang(JsonNode rechnung) {
+        return ZahlungBuchung.zahlungDerRechnung(rechnung, "paid", api::get).vorgang();
     }
 
     private void melden(String shopId, String rechnungId, String grund) {

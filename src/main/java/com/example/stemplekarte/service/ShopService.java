@@ -83,6 +83,8 @@ public class ShopService {
         java.time.Instant jetzt = java.time.Instant.now();
         String merker = gratisMonate == null ? null : gratisMonatSchluessel(email, gratisMonatGeheim);
         boolean gratis = merker == null || !gratisMonate.existsById(merker);
+        // Fuer die Texte (Dashboard, Mails, Scanner): ohne Gratis-Monat nie "Dein Gratis-Monat ist vorbei".
+        shop.setGratisMonat(gratis);
         if (gratis) {
             // Der Admin markiert ihn danach als bezahlt (testBis = null) oder verlaengert.
             shop.setTestBis(jetzt.plus(java.time.Duration.ofDays(Shop.TEST_TAGE)));

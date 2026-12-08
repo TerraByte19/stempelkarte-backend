@@ -84,18 +84,46 @@ public class RuecklastschriftGebuehr {
      *         erreichbar, 429, 5xx) - Stripe stellt die Meldung dann erneut zu
      */
     public void fehlschlag(JsonNode rechnung) {
-        if (fehlschlagCent <= 0 || rechnung == null) return;
+        if (fehlschlagCent <= 0) {
+            log.info("[GEBUEHR] Gebuehr fuer geplatzte Lastschriften ist aus (Betrag 0): keine Gebuehr");
+            return;
+        }
+        if (rechnung == null) {
+            log.warn("[GEBUEHR] Meldung ohne Rechnung: keine Gebuehr");
+            return;
+        }
+        String rechnungId = ZahlungBuchung.text(rechnung.path("id"));
         // 0-Euro-Rechnung (etwa der Gratis-Zeitraum): da wird nichts abgebucht.
-        if (rechnung.path("amount_due").asLong(0) <= 0) return;
-        String abbuchung = ZahlungBuchung.kennung(rechnung.path("charge"));
-        if (abbuchung == null) {
-            String zahlung = ZahlungBuchung.kennung(rechnung.path("payment_intent"));
-            JsonNode intent = zahlung == null ? null : objekt("/v1/payment_intents/", zahlung);
+        if (rechnung.path("amount_due").asLong(0) <= 0) {
+            log.warn("[GEBUEHR] 0-Euro-Rechnung, nichts abgebucht: keine Gebuehr: rechnung={}", rechnungId);
+            return;
+        }
+        // Abbuchung: charge bzw. payment_intent -> latest_charge, in der neuen
+        // API-Form (ab 2025-03-31) unter payments - wie in ZahlungBuchung.
+        ZahlungBuchung.RechnungsZahlung zahlung = ZahlungBuchung.zahlungDerRechnung(rechnung, "open", this::objekt);
+        String abbuchung = zahlung.abbuchung();
+        if (abbuchung == null && zahlung.vorgang() != null) {
+            JsonNode intent = objekt("/v1/payment_intents/" + zahlung.vorgang());
             if (intent != null) abbuchung = ZahlungBuchung.kennung(intent.path("latest_charge"));
         }
-        if (abbuchung == null) return;
-        JsonNode charge = objekt("/v1/charges/", abbuchung);
-        if (charge == null || !sepa(charge) || !"failed".equals(ZahlungBuchung.text(charge.path("status")))) return;
+        if (abbuchung == null) {
+            log.warn("[GEBUEHR] keine Abbuchung zur Rechnung gefunden (rechnung lesbar={} vorgang={}): keine Gebuehr: "
+                    + "rechnung={}", zahlung.lesbar(), zahlung.vorgang(), rechnungId);
+            return;
+        }
+        JsonNode charge = objekt("/v1/charges/" + abbuchung);
+        if (charge == null) return;
+        if (!sepa(charge)) {
+            log.warn("[GEBUEHR] keine SEPA-Lastschrift (art={}): keine Gebuehr: rechnung={} abbuchung={}",
+                    ZahlungBuchung.text(charge.path("payment_method_details").path("type")), rechnungId, abbuchung);
+            return;
+        }
+        String status = ZahlungBuchung.text(charge.path("status"));
+        if (!"failed".equals(status)) {
+            log.warn("[GEBUEHR] Abbuchung nicht geplatzt (status={}): keine Gebuehr: rechnung={} abbuchung={}",
+                    status, rechnungId, abbuchung);
+            return;
+        }
         String kunde = ZahlungBuchung.kennung(charge.path("customer"));
         if (kunde == null) kunde = ZahlungBuchung.kennung(rechnung.path("customer"));
         anlegen("FEHL-" + abbuchung, StripeGebuehr.ART_FEHLSCHLAG, fehlschlagCent, kunde,
@@ -107,9 +135,20 @@ public class RuecklastschriftGebuehr {
      * Bank zurueckgeholt wurde. charge = die Abbuchung, frisch von Stripe.
      */
     public void rueckholung(JsonNode rueckholung, JsonNode charge) {
-        if (rueckholungCent <= 0 || rueckholung == null || charge == null) return;
-        String id = ZahlungBuchung.text(rueckholung.path("id"));
-        if (id == null || !sepa(charge)) return;
+        if (rueckholungCent <= 0) {
+            log.info("[GEBUEHR] Gebuehr fuer zurueckgeholte Lastschriften ist aus (Betrag 0): keine Gebuehr");
+            return;
+        }
+        String id = rueckholung == null ? null : ZahlungBuchung.text(rueckholung.path("id"));
+        if (id == null || charge == null) {
+            log.warn("[GEBUEHR] Rueckholung ohne Kennung oder Abbuchung: keine Gebuehr: rueckholung={}", id);
+            return;
+        }
+        if (!sepa(charge)) {
+            log.warn("[GEBUEHR] keine SEPA-Lastschrift (art={}): keine Gebuehr: rueckholung={}",
+                    ZahlungBuchung.text(charge.path("payment_method_details").path("type")), id);
+            return;
+        }
         anlegen("RUECK-" + id, StripeGebuehr.ART_RUECKHOLUNG, rueckholungCent,
                 ZahlungBuchung.kennung(charge.path("customer")),
                 "Rücklastschrift-Gebühr (zurückgeholte Lastschrift" + vom(charge) + ")", "zurückgeholte Lastschrift");
@@ -229,14 +268,23 @@ public class RuecklastschriftGebuehr {
         return s == 0 || s == 429 || s >= 500 || (s == 409 && "idempotency_key_in_use".equals(e.getCode()));
     }
 
-    /** Objekt frisch von Stripe; null = unbekannt oder dauerhaft verweigert. */
-    private JsonNode objekt(String pfad, String id) {
-        if (!id.matches("[A-Za-z0-9_]+")) return null;
+    /**
+     * Objekt frisch von Stripe; null = unbekannt oder dauerhaft verweigert
+     * (mit WARN-Log). Pfad samt Kennung, etwa /v1/charges/ch_1.
+     */
+    private JsonNode objekt(String pfad) {
+        int frage = pfad.indexOf('?');
+        String ohneZusatz = frage < 0 ? pfad : pfad.substring(0, frage);
+        String id = ohneZusatz.substring(ohneZusatz.lastIndexOf('/') + 1);
+        if (!id.matches("[A-Za-z0-9_]+")) {
+            log.warn("[GEBUEHR] ungueltige Kennung, nicht abgefragt: {}: keine Gebuehr", pfad);
+            return null;
+        }
         try {
-            return api.get(pfad + id);
+            return api.get(pfad);
         } catch (StripeFehler e) {
             if (voruebergehend(e)) throw e;
-            log.warn("[GEBUEHR] {}{} nicht lesbar (status={}): keine Gebuehr", pfad, id, e.getStatus());
+            log.warn("[GEBUEHR] {} nicht lesbar (status={} code={}): keine Gebuehr", pfad, e.getStatus(), e.getCode());
             return null;
         }
     }

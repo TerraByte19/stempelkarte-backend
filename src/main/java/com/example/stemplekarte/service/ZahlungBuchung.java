@@ -119,15 +119,15 @@ public class ZahlungBuchung {
             log.info("[ZAHLUNG] gebucht: laden={} referenz={} betrag={} bezahltBis={}",
                     shop.getId(), referenz, betrag, nachher);
         }
-        if (aktuellesAbo && LAEUFT.contains(shop.getStripeStatus()) && shop.getZahlungGesperrtAb() != null) {
+        if (aktuellesAbo && LAEUFT.contains(shop.getStripeStatus()) && shop.getZahlungsFrist() != null) {
             if (!shop.sperreWegenAusfall()) {
                 log.info("[ZAHLUNG] Frist geloescht nach Zahlung: laden={} grund={} warAb={}",
-                        shop.getId(), shop.getZahlungSperrGrund(), shop.getZahlungGesperrtAb());
+                        shop.getId(), shop.getZahlungsFristGrund(), shop.getZahlungsFrist());
                 shop.setZahlungGesperrtAb(null);
             } else if (cent <= 0) {
                 // Gratis-Rechnung (Testzeitraum des neuen Abos): kein Geld, kein Ende des Ausfalls.
                 log.info("[ZAHLUNG] Rechnung ueber 0 Euro, Frist wegen Ausfall bleibt: laden={} gesperrtAb={}",
-                        shop.getId(), shop.getZahlungGesperrtAb());
+                        shop.getId(), shop.getZahlungsFrist());
             } else if (!neuGebucht) {
                 // Dieselbe Rechnung, nochmals gemeldet: sie war schon gebucht, als
                 // der Ausfall kam - etwa die danach zurueckgeholte Lastschrift.
@@ -136,13 +136,13 @@ public class ZahlungBuchung {
             } else if (!geldDa(rechnung)) {
                 // Die Rueckholung kam vor der Meldung "bezahlt" derselben Zahlung an.
                 log.warn("[ZAHLUNG] Rechnung bezahlt, Abbuchung aber zurueckgeholt/erstattet - Frist bleibt: "
-                        + "laden={} rechnung={} gesperrtAb={}", shop.getId(), rechnungId, shop.getZahlungGesperrtAb());
+                        + "laden={} rechnung={} gesperrtAb={}", shop.getId(), rechnungId, shop.getZahlungsFrist());
             } else {
                 log.info("[ZAHLUNG] Frist wegen Ausfall geloescht nach Zahlung: laden={} warAb={}",
-                        shop.getId(), shop.getZahlungGesperrtAb());
+                        shop.getId(), shop.getZahlungsFrist());
                 shop.setZahlungGesperrtAb(null);
             }
-        } else if (aktuellesAbo && ENDE.contains(shop.getStripeStatus()) && shop.getZahlungGesperrtAb() != null
+        } else if (aktuellesAbo && ENDE.contains(shop.getStripeStatus()) && shop.getZahlungsFrist() != null
                 && cent > 0 && neuGebucht && !ausfallOhneGeld(shop, rechnung, rechnungId)) {
             // Abo schon beendet (etwa: Stripe kuendigt nach fehlgeschlagenen
             // Versuchen), die offene Rechnung wird danach doch bezahlt. Der
@@ -151,7 +151,7 @@ public class ZahlungBuchung {
             // geworden sein. Nur bei frisch gebuchtem Geld: dieselbe Rechnung,
             // nochmals gemeldet, hebt etwa eine danach zurueckgeholte
             // Lastschrift nicht wieder auf.
-            Instant alt = shop.getZahlungGesperrtAb();
+            Instant alt = shop.getZahlungsFrist();
             Instant ende = endeBezahlt(shop, jetzt);
             if (shop.sperreWegenAusfall()) {
                 shop.setZahlungGesperrtAb(ende, Shop.SPERRE_ENDE);
@@ -217,12 +217,12 @@ public class ZahlungBuchung {
         // nach beendetem Abo) wird gekuerzt - das Geld dafuer ist ja wieder weg.
         // Die Frist faellt ab jetzt nur noch mit Geld, nicht mit einem neuen Abo.
         Instant sieben = jetzt.plus(Duration.ofDays(FRIST_TAGE));
-        Instant ab = shop.getZahlungGesperrtAb() != null && shop.getZahlungGesperrtAb().isBefore(sieben)
-                ? shop.getZahlungGesperrtAb() : sieben;
+        Instant ab = shop.getZahlungsFrist() != null && shop.getZahlungsFrist().isBefore(sieben)
+                ? shop.getZahlungsFrist() : sieben;
         shop.setZahlungGesperrtAb(ab, Shop.SPERRE_AUSFALL);
         shops.save(shop);
         log.warn("[ZAHLUNG] Lastschrift zurueckgeholt: laden={} gesperrtAb={}",
-                shop.getId(), shop.getZahlungGesperrtAb());
+                shop.getId(), shop.getZahlungsFrist());
         return List.of(nachricht(Art.ZURUECKGEHOLT, shop));
     }
 
@@ -287,7 +287,7 @@ public class ZahlungBuchung {
     private boolean ausfallOhneGeld(Shop shop, JsonNode rechnung, String rechnungId) {
         if (!shop.sperreWegenAusfall() || geldDa(rechnung)) return false;
         log.warn("[ZAHLUNG] Nachzahlung, Abbuchung aber zurueckgeholt/erstattet - Frist wegen Ausfall bleibt: "
-                + "laden={} rechnung={} gesperrtAb={}", shop.getId(), rechnungId, shop.getZahlungGesperrtAb());
+                + "laden={} rechnung={} gesperrtAb={}", shop.getId(), rechnungId, shop.getZahlungsFrist());
         return true;
     }
 
@@ -298,34 +298,18 @@ public class ZahlungBuchung {
      * zwingend nach "bezahlt": kam sie zuerst, darf die schon zurueckgeholte
      * Rechnung die Frist nicht aufheben.
      *
-     * <p>Die Abbuchung: bis API-Version 2025-03-31 unter charge bzw.
-     * payment_intent -> latest_charge, danach unter payments (nur mit
-     * expand[]=payments). Ohne Abbuchung (ausserhalb von Stripe bezahlt,
-     * Guthaben) zaehlt amount_paid. Nicht lesbar (404 und andere dauerhafte
+     * <p>Die Abbuchung: charge bzw. payment_intent -> latest_charge, in
+     * der neuen API-Form unter payments (zahlungDerRechnung). Ohne Abbuchung
+     * (ausserhalb von Stripe bezahlt, Guthaben) zaehlt amount_paid. Nicht lesbar (404 und andere dauerhafte
      * 4xx): nein, die Frist bleibt. Voruebergehende Fehler (429, 5xx, nicht
      * erreichbar) fliegen weiter - Stripe stellt erneut zu.
      */
     private boolean geldDa(JsonNode rechnung) {
         if (rechnung == null || rechnung.path("amount_paid").asLong(0) <= 0) return false;
-        String abbuchung = kennung(rechnung.path("charge"));
-        String zahlung = kennung(rechnung.path("payment_intent"));
-        if (abbuchung == null && zahlung == null) {
-            JsonNode zahlungen = rechnung.path("payments");
-            // Neuere API-Version (erkennbar an parent): payments kommt nur mit
-            // expand mit. Die alte Version kennt payments nicht und lehnte das
-            // expand ab - dort heisst "keine Kennung" wirklich: keine Abbuchung.
-            if ((zahlungen.isMissingNode() || zahlungen.isNull()) && rechnung.has("parent")) {
-                String rechnungId = text(rechnung.path("id"));
-                if (rechnungId != null) {
-                    zahlungen = stripeObjekt("/v1/invoices/", rechnungId, "?expand[]=payments");
-                    if (zahlungen == null) return false;
-                    zahlungen = zahlungen.path("payments");
-                }
-            }
-            JsonNode zahlungAusListe = bezahlteZahlung(zahlungen);
-            abbuchung = kennung(zahlungAusListe.path("charge"));
-            zahlung = kennung(zahlungAusListe.path("payment_intent"));
-        }
+        RechnungsZahlung z = zahlungDerRechnung(rechnung, "paid", this::stripeObjekt);
+        if (!z.lesbar()) return false;
+        String abbuchung = z.abbuchung();
+        String zahlung = z.vorgang();
         if (abbuchung == null && zahlung != null) {
             JsonNode intent = stripeObjekt("/v1/payment_intents/", zahlung, "");
             if (intent == null) return false;
@@ -340,14 +324,83 @@ public class ZahlungBuchung {
         return !charge.path("disputed").asBoolean(false) && !charge.path("refunded").asBoolean(false);
     }
 
-    /** Aus invoice.payments die bezahlte Zahlung (sonst die erste); das Feld payment daraus. */
-    static JsonNode bezahlteZahlung(JsonNode zahlungen) {
+    /**
+     * Aus invoice.payments eine mit diesem Status - bei mehreren die
+     * Standard-Zahlung (is_default), sonst die erste davon -, ohne solche
+     * die erste ueberhaupt; das Feld payment daraus.
+     */
+    static JsonNode zahlungAusListe(JsonNode zahlungen, String status) {
         JsonNode erste = null;
+        JsonNode ersteMitStatus = null;
         for (JsonNode z : zahlungen.path("data")) {
             if (erste == null) erste = z;
-            if ("paid".equals(text(z.path("status")))) return z.path("payment");
+            if (!status.equals(text(z.path("status")))) continue;
+            if (z.path("is_default").asBoolean(false)) return z.path("payment");
+            if (ersteMitStatus == null) ersteMitStatus = z;
         }
-        return erste == null ? MissingNode.getInstance() : erste.path("payment");
+        JsonNode gewaehlt = ersteMitStatus != null ? ersteMitStatus : erste;
+        return gewaehlt == null ? MissingNode.getInstance() : gewaehlt.path("payment");
+    }
+
+    /**
+     * Zahlung einer Rechnung bei Stripe: Abbuchung (ch_...) und/oder
+     * Zahlungsvorgang (pi_...). lesbar = false: die Rechnung liess sich
+     * bei Stripe nicht nachlesen, es ist also offen, ob es eine gibt.
+     */
+    record RechnungsZahlung(String abbuchung, String vorgang, boolean lesbar) {
+        static final RechnungsZahlung KEINE = new RechnungsZahlung(null, null, true);
+        static final RechnungsZahlung UNLESBAR = new RechnungsZahlung(null, null, false);
+
+        boolean gefunden() { return abbuchung != null || vorgang != null; }
+    }
+
+    /**
+     * Zahlung einer Rechnung, egal in welcher API-Form. Bis Version
+     * 2025-03-31 (basil) stehen charge und payment_intent an der Rechnung,
+     * danach nur unter payments (InvoicePayment) - und das nur mit
+     * expand[]=payments. Meldungen kommen in der Version des
+     * Webhook-Endpunkts, unsere Anfragen in STRIPE_API_VERSION; beide
+     * koennen verschieden sein. Deshalb:
+     * <ol>
+     *   <li>charge/payment_intent/payments an der Rechnung selbst,</li>
+     *   <li>sonst - nur bei der neuen Form (parent) - die Rechnung frisch
+     *       holen: in der alten Version hat sie charge/payment_intent wieder,</li>
+     *   <li>hat auch sie die neue Form, mit expand[]=payments nachfragen (die
+     *       alte Version lehnte dieses expand ab, deshalb erst danach).</li>
+     * </ol>
+     * Aus payments zaehlt eine mit Status bevorzugt (paid fuer eine
+     * bezahlte, open fuer eine geplatzte Rechnung; bei mehreren die mit
+     * is_default), sonst die erste.
+     *
+     * @param holen Pfad -> Objekt frisch von Stripe; null = nicht lesbar
+     */
+    static RechnungsZahlung zahlungDerRechnung(JsonNode rechnung, String bevorzugt,
+                                               java.util.function.Function<String, JsonNode> holen) {
+        if (rechnung == null) return RechnungsZahlung.KEINE;
+        RechnungsZahlung direkt = zahlungAn(rechnung, bevorzugt);
+        // Alte Form ohne Kennung heisst wirklich: keine Abbuchung.
+        if (direkt.gefunden() || !rechnung.has("parent")) return direkt;
+        String rechnungId = text(rechnung.path("id"));
+        // Neue Form ohne brauchbare Kennung: ob es eine Zahlung gibt, ist offen.
+        if (rechnungId == null || !rechnungId.matches("[A-Za-z0-9_]+")) return RechnungsZahlung.UNLESBAR;
+        JsonNode frisch = holen.apply("/v1/invoices/" + rechnungId);
+        if (frisch == null) return RechnungsZahlung.UNLESBAR;
+        RechnungsZahlung z = zahlungAn(frisch, bevorzugt);
+        if (z.gefunden() || !frisch.has("parent")) return z;
+        JsonNode mitZahlungen = holen.apply("/v1/invoices/" + rechnungId + "?expand[]=payments");
+        if (mitZahlungen == null) return RechnungsZahlung.UNLESBAR;
+        return zahlungAn(mitZahlungen, bevorzugt);
+    }
+
+    private static RechnungsZahlung zahlungAn(JsonNode rechnung, String bevorzugt) {
+        String abbuchung = kennung(rechnung.path("charge"));
+        String vorgang = kennung(rechnung.path("payment_intent"));
+        if (abbuchung == null && vorgang == null) {
+            JsonNode zahlung = zahlungAusListe(rechnung.path("payments"), bevorzugt);
+            abbuchung = kennung(zahlung.path("charge"));
+            vorgang = kennung(zahlung.path("payment_intent"));
+        }
+        return new RechnungsZahlung(abbuchung, vorgang, true);
     }
 
     /**
@@ -377,6 +430,18 @@ public class ZahlungBuchung {
                     + "Frist wegen Ausfall bleibt, bitte von Hand pruefen", pfad, id, status, e.getCode(), e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Wie stripeObjekt(pfad, id, zusatz), aber mit einem Pfad samt Kennung
+     * und Zusatz, etwa /v1/invoices/in_1?expand[]=payments.
+     */
+    private JsonNode stripeObjekt(String pfadMitKennung) {
+        int frage = pfadMitKennung.indexOf('?');
+        String vorne = frage < 0 ? pfadMitKennung : pfadMitKennung.substring(0, frage);
+        int schnitt = vorne.lastIndexOf('/') + 1;
+        return stripeObjekt(vorne.substring(0, schnitt), vorne.substring(schnitt),
+                frage < 0 ? "" : pfadMitKennung.substring(frage));
     }
 
     /**
@@ -448,7 +513,7 @@ public class ZahlungBuchung {
                     // waere frei - und beim naechsten Platzen gaebe es wieder
                     // 7 Tage. Deshalb bleibt die Frist bis zur bezahlten Rechnung.
                     log.warn("[ZAHLUNG] neues Abo nach Ausfall, Frist bleibt bis zur Zahlung: laden={} gesperrtAb={}",
-                            shop.getId(), shop.getZahlungGesperrtAb());
+                            shop.getId(), shop.getZahlungsFrist());
                 } else {
                     shop.setZahlungGesperrtAb(null);
                 }
@@ -463,28 +528,21 @@ public class ZahlungBuchung {
                 JsonNode letzte = rechnungFrisch(kennung(abo.path("latest_invoice")));
                 if (letzte != null && "paid".equals(text(letzte.path("status"))) && geldDa(letzte)) {
                     log.info("[ZAHLUNG] Frist geloescht, Abo wieder active und letzte Rechnung bezahlt: "
-                            + "laden={} warAb={}", shop.getId(), shop.getZahlungGesperrtAb());
+                            + "laden={} warAb={}", shop.getId(), shop.getZahlungsFrist());
                     shop.setZahlungGesperrtAb(null);
                 }
             }
         } else if (OFFEN.contains(status)) {
             fristSetzen(shop, jetzt, out);
         } else if (ENDE.contains(status)) {
-            // Laeuft der Gratis-Monat noch, regelt er die Sperre (Shop.schonfristBis).
-            // Sonderpreis 0 Euro: das Abo endet gewollt (ZahlungService.nullEuroBeenden), keine Frist.
             // Nur beim Wechsel auf beendet: eine spaete oder doppelte Meldung zum
             // selben, schon beendeten Abo setzt keine Frist neu - sonst kaeme
             // nach einer Aufhebung durch den Admin die Sperre (und das
             // Vertragsende) zurueck.
-            if (!status.equals(statusAlt)
-                    && shop.getZahlungGesperrtAb() == null && shop.getTestBis() == null && !shop.isKostenlos()) {
-                // Bis zum Ende des bezahlten Zeitraums; ohne bezahlten Zeitraum
-                // dieselbe Frist wie nach einer fehlgeschlagenen Abbuchung.
-                shop.setZahlungGesperrtAb(endeBezahlt(shop, jetzt), Shop.SPERRE_ENDE);
-            }
+            if (!status.equals(statusAlt)) endeFristSetzen(shop, jetzt);
             if (!status.equals(statusAlt)) {
                 out.add(nachricht(Art.BEENDET, shop));
-                log.info("[ZAHLUNG] Abo beendet: laden={} gesperrtAb={}", shop.getId(), shop.getZahlungGesperrtAb());
+                log.info("[ZAHLUNG] Abo beendet: laden={} gesperrtAb={}", shop.getId(), shop.getZahlungsFrist());
             }
         }
         return true;
@@ -586,16 +644,32 @@ public class ZahlungBuchung {
         }
     }
 
+    /**
+     * Frist nach dem Ende eines Abos (Grund ENDE). Auch KontoLoeschung
+     * braucht sie: nimmt der Admin eine Loeschung zurueck, ist das Abo
+     * gekuendigt, und die Stripe-Meldung dazu kam waehrend der Loeschsperre
+     * und hat nichts gesetzt.
+     */
+    static void endeFristSetzen(Shop shop, Instant jetzt) {
+        // Laeuft schon eine Frist, oder regelt der Gratis-Monat die Sperre
+        // (Shop.schonfristBis), bleibt es dabei. Sonderpreis 0 Euro: das Abo
+        // endet gewollt (ZahlungService.nullEuroBeenden), keine Frist.
+        if (shop.getZahlungsFrist() != null || shop.getTestBis() != null || shop.isKostenlos()) return;
+        // Bis zum Ende des bezahlten Zeitraums; ohne bezahlten Zeitraum
+        // dieselbe Frist wie nach einer fehlgeschlagenen Abbuchung.
+        shop.setZahlungGesperrtAb(endeBezahlt(shop, jetzt), Shop.SPERRE_ENDE);
+    }
+
     private void fristSetzen(Shop shop, Instant jetzt, List<Nachricht> out) {
-        if (shop.getZahlungGesperrtAb() != null) {
+        if (shop.getZahlungsFrist() != null) {
             // Datum bleibt (keine neuen 7 Tage), aber der Grund ist jetzt Ausfall.
-            shop.setZahlungGesperrtAb(shop.getZahlungGesperrtAb(), Shop.SPERRE_AUSFALL);
+            shop.setZahlungGesperrtAb(shop.getZahlungsFrist(), Shop.SPERRE_AUSFALL);
             return;
         }
         shop.setZahlungGesperrtAb(jetzt.plus(Duration.ofDays(FRIST_TAGE)), Shop.SPERRE_AUSFALL);
         out.add(nachricht(Art.FEHLGESCHLAGEN, shop));
         log.warn("[ZAHLUNG] Abbuchung fehlgeschlagen: laden={} gesperrtAb={}",
-                shop.getId(), shop.getZahlungGesperrtAb());
+                shop.getId(), shop.getZahlungsFrist());
     }
 
     private static Nachricht nachricht(Art art, Shop shop) {

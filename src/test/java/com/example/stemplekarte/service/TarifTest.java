@@ -134,4 +134,27 @@ class TarifTest {
         assertThatThrownBy(() -> Tarif.von(" ")).isInstanceOf(IllegalArgumentException.class);
     }
 
+    // ── Sperrtext ohne Gratis-Monat ─────────────────────────────────────
+
+    /** Fehler: Scanner meldete "Die Gratis-Testphase ist vorbei" an einen Laden, der nie eine hatte. */
+    @Test
+    void sperrText_ohneGratisMonat_neutral() {
+        Shop s = laden();
+        s.setTestBis(java.time.Instant.now().minus(java.time.Duration.ofDays(10)));
+        s.setGratisMonat(false);
+        assertThat(TarifPruefung.testVorbei(s, java.time.Instant.now())).isTrue();
+        assertThat(TarifPruefung.sperrText(s)).isEqualTo(TarifPruefung.OHNE_GRATIS_SPERR_TEXT)
+                .doesNotContainIgnoringCase("gratis");
+        assertThatThrownBy(() -> TarifPruefung.pruefeTestphase(s))
+                .isInstanceOf(TarifPruefung.TestVorbei.class)
+                .hasMessage(TarifPruefung.OHNE_GRATIS_SPERR_TEXT);
+    }
+
+    @Test
+    void sperrText_mitGratisMonat_wieBisher() {
+        Shop s = laden();
+        s.setTestBis(java.time.Instant.now().minus(java.time.Duration.ofDays(10)));
+        s.setGratisMonat(true);
+        assertThat(TarifPruefung.sperrText(s)).isEqualTo(TarifPruefung.TEST_VORBEI_TEXT);
+    }
 }

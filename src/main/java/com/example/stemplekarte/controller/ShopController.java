@@ -109,7 +109,9 @@ public class ShopController {
             // 10er-Karte: Einheit der Besuche ("Kurse"); rewardThreshold = Paketgroesse.
             String paketEinheit,
             // Alle eigenen Stempel-Bilder in Reihenfolge; stampIconUrl ist das erste.
-            java.util.List<String> stampIconUrls
+            java.util.List<String> stampIconUrls,
+            // Name neben dem Logo im Apple-Pass; "" = Ladenname.
+            String walletName
     ) {
         static CardResponse from(Card c) {
             return new CardResponse(
@@ -125,7 +127,8 @@ public class ShopController {
                     c.getPointsPerEuroX100(),
                     c.isPoints() ? c.getPointsRounding().name() : null,
                     c.isPackage() ? c.getPaketEinheit() : null,
-                    c.getStampIconListe()
+                    c.getStampIconListe(),
+                    c.getWalletName() != null ? c.getWalletName() : ""
             );
         }
     }
@@ -240,11 +243,17 @@ public class ShopController {
         map.put("hauptIstFiliale", shop.isHauptIstFiliale());
         // Testphase: testTage null = keine, 0 = zu Ende. Gesperrt ist erst testVorbei (nach der Schonfrist).
         map.put("testBis", shop.getTestBis() != null ? shop.getTestBis().toString() : null);
-        map.put("testTage", shop.testTageUebrig(java.time.Instant.now()));
+        // Sonderpreis 0 Euro: dauerhaft frei, nie gesperrt - keine Testphase zeigen.
+        map.put("testTage", shop.isKostenlos() ? null : shop.testTageUebrig(java.time.Instant.now()));
+        // Nur mit Gratis-Monat heisst es "Dein Gratis-Monat ist vorbei", sonst neutral.
+        // Fehlt das Feld (altes Backend), zeigt das Dashboard den neutralen Text.
+        map.put("gratisMonat", shop.hatteGratisMonat());
         map.put("testVorbei", com.example.stemplekarte.service.TarifPruefung.testVorbei(shop, java.time.Instant.now()));
         // Schonfrist: Test vorbei, aber noch nichts gesperrt (7 Tage).
         map.put("inSchonfrist", com.example.stemplekarte.service.TarifPruefung.inSchonfrist(shop, java.time.Instant.now()));
         map.put("schonfristTage", shop.schonfristTageUebrig(java.time.Instant.now()));
+        // Konto loeschen beantragt: Tag der endgueltigen Loeschung (Profil, Dashboard). Sonst null.
+        map.put("loeschungAm", shop.loeschungAm() != null ? shop.loeschungAm().toString() : null);
         // AGB: zustimmungNoetig = Dialog zeigen. Sperrt nichts.
         if (agb != null) map.put("agb", agb.stand(shop));
         return map;

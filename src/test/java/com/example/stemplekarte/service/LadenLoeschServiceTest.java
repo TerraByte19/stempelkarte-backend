@@ -244,6 +244,32 @@ class LadenLoeschServiceTest {
         nieGeloescht(s, dienst(true));
     }
 
+    /**
+     * Die festen Sicherungen gelten auch fuer "Konto loeschen"
+     * (LoeschAufraeumer, KontoController): Demo, LOESCHUNG_GESCHUETZT,
+     * Ordner "Intern". Der Stand des Abos zaehlt dort nicht.
+     */
+    @Test
+    void festerSchutz_demoGeschuetztIntern_sonstNull() {
+        LadenLoeschService d = dienst(true, 3, "SHOP-SCHUTZ1");
+        Shop normal = Shop.create("n@test.invalid", "hash", "Normal", 3);
+        normal.setStripeAbo("sub_n", "active", "MONAT", ENDE, false);
+        assertThat(d.festerSchutz(normal)).isNull();
+
+        Shop demo = Shop.create("d@test.invalid", "hash", "Demo", 3);
+        demo.setDemo(true);
+        assertThat(d.festerSchutz(demo)).isEqualTo("Demo-Laden");
+
+        Shop intern = Shop.create("i@test.invalid", "hash", "Intern", 3);
+        intern.setAdminOrdner(" intern ");
+        assertThat(d.festerSchutz(intern)).isEqualTo("Ordner Intern");
+
+        Shop geschuetzt = Shop.create("g@test.invalid", "hash", "Schutz", 3);
+        org.springframework.test.util.ReflectionTestUtils.setField(geschuetzt, "id", "SHOP-SCHUTZ1");
+        assertThat(d.festerSchutz(geschuetzt)).startsWith("geschuetzt");
+        assertThat(d.getMaxProLauf()).isEqualTo(3);
+    }
+
     @Test
     void sonderpreisNull_nie() {
         Shop s = gekuendigt();

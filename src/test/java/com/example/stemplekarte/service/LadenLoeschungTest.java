@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -142,5 +143,75 @@ class LadenLoeschungTest {
         s.setHeroImageUrl(eigen);
         s.setLogoOriginalUrl(fremd);
         assertThat(LadenLoeschung.bilderVon(s, List.of())).containsExactly(eigen);
+    }
+
+    /**
+     * Konto loeschen, Aufraeumer-Rennen: der Admin nimmt die Loeschung
+     * zurueck, waehrend der Lauf um 03:30 seine Liste schon geladen hat.
+     * Die Loesch-Transaktion prueft den frischen Stand.
+     */
+    @Test
+    void wennFaellig_loeschtNurBeiStehendemAntragVorDerGrenze() {
+        Instant jetzt = Instant.parse("2026-12-01T10:00:00Z");
+        Instant grenze = jetzt.minus(Duration.ofDays(Shop.LOESCH_FRIST_TAGE));
+
+        Shop faellig = shops.save(Shop.create("faellig@laden.test", "hash", "Faellig", 3));
+        faellig.loeschungBeantragen(jetzt.minus(Duration.ofDays(31)));
+        shops.save(faellig);
+
+        Shop zurueck = shops.save(Shop.create("zurueck@laden.test", "hash", "Zurueck", 3));
+        zurueck.loeschungBeantragen(jetzt.minus(Duration.ofDays(31)));
+        shops.save(zurueck);
+        zurueck.loeschungZuruecknehmen();
+        shops.save(zurueck);
+
+        Shop jung = shops.save(Shop.create("jung@laden.test", "hash", "Jung", 3));
+        jung.loeschungBeantragen(jetzt.minus(Duration.ofDays(29)));
+        shops.save(jung);
+
+        assertThat(loeschung.loeschenWennFaellig(faellig.getId(), grenze, OHNE_SCHUTZ)).isNotNull();
+        assertThat(loeschung.loeschenWennFaellig(zurueck.getId(), grenze, OHNE_SCHUTZ)).isNull();
+        assertThat(loeschung.loeschenWennFaellig(jung.getId(), grenze, OHNE_SCHUTZ)).isNull();
+        assertThat(loeschung.loeschenWennFaellig("gibt-es-nicht", grenze, OHNE_SCHUTZ)).isNull();
+
+        assertThat(shops.findById(faellig.getId())).isEmpty();
+        assertThat(shops.findById(zurueck.getId())).isPresent();
+        assertThat(shops.findById(jung.getId())).isPresent();
+    }
+
+    private static final java.util.function.Function<Shop, String> OHNE_SCHUTZ = s -> null;
+
+    /**
+     * Die Sicherung (Demo, LOESCHUNG_GESCHUETZT, Ordner "Intern") wird mit
+     * Zeilensperre auf dem frischen Stand geprueft: ein Grund = nicht loeschen.
+     */
+    @Test
+    void wennFaellig_geschuetzt_bleibt() {
+        Instant jetzt = Instant.parse("2026-12-01T10:00:00Z");
+        Instant grenze = jetzt.minus(Duration.ofDays(Shop.LOESCH_FRIST_TAGE));
+        Shop intern = shops.save(Shop.create("intern@laden.test", "hash", "Intern", 3));
+        intern.loeschungBeantragen(jetzt.minus(Duration.ofDays(31)));
+        intern.setAdminOrdner("Intern");
+        shops.save(intern);
+
+        assertThat(loeschung.loeschenWennFaellig(intern.getId(), grenze,
+                s -> "intern".equalsIgnoreCase(s.getAdminOrdner()) ? "Ordner Intern" : null)).isNull();
+        assertThat(shops.findById(intern.getId())).isPresent();
+    }
+
+    @Test
+    void abfrageFuerAufraeumer_nimmtNurAntraegeVorDerGrenze() {
+        Instant jetzt = Instant.parse("2026-12-01T10:00:00Z");
+        Shop alt = shops.save(Shop.create("alt@laden.test", "hash", "Alt", 3));
+        alt.loeschungBeantragen(jetzt.minus(Duration.ofDays(31)));
+        shops.save(alt);
+        Shop jung = shops.save(Shop.create("jung2@laden.test", "hash", "Jung", 3));
+        jung.loeschungBeantragen(jetzt.minus(Duration.ofDays(29)));
+        shops.save(jung);
+
+        assertThat(shops.findByLoeschungBeantragtAmBefore(jetzt.minus(Duration.ofDays(30))))
+                .extracting(Shop::getId)
+                .contains(alt.getId())
+                .doesNotContain(jung.getId());
     }
 }

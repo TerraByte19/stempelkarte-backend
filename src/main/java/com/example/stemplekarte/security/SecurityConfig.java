@@ -64,7 +64,13 @@ public class SecurityConfig {
                 "http://localhost:5173",
                 "http://localhost:5174",
                 "http://192.168.178.163:5173",
-                "http://192.168.178.163:5174"
+                "http://192.168.178.163:5174",
+                // Laden-App (Capacitor): die Seiten liegen im App-Paket.
+                // iOS meldet sich als capacitor://localhost, Android als
+                // https://localhost. Anmeldung laeuft ueber den Token im
+                // Kopf, nicht ueber Cookies - mehr braucht es nicht.
+                "capacitor://localhost",
+                "https://localhost"
         ));
 
         // Pattern-basierte Origins: deckt automatisch alle Subdomains von

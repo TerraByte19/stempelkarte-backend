@@ -11,16 +11,19 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
- * Loescht einen Laden mit allem, was an ihm haengt. Ein Weg fuer beide
- * Ausloeser: "Laden loeschen" im Admin-Panel und die Loeschung 30 Tage nach
- * Vertragsende (LadenLoeschService).
+ * Loescht einen Laden mit allem, was an ihm haengt. Ein Weg fuer alle
+ * Ausloeser: "Laden loeschen" im Admin-Panel, die Loeschung 30 Tage nach
+ * Vertragsende (LadenLoeschService) und "Konto loeschen" durch den Inhaber
+ * 30 Tage nach dem Antrag (LoeschAufraeumer, loeschenWennFaellig).
  *
  * <p>Geloescht werden: Karten, Kundenkarten, Apple-Registrierungen (die
  * von Karten mit iPhone erst nach der Grabstein-Frist, siehe
@@ -145,6 +148,35 @@ public class LadenLoeschung {
     @Transactional
     public Ergebnis loesche(String shopId) {
         Shop shop = shops.findById(shopId).orElseThrow(() -> new NoSuchElementException("Shop nicht gefunden"));
+        return loesche(shop);
+    }
+
+    /**
+     * LoeschAufraeumer: loescht nur, wenn der Antrag noch steht und vor der
+     * Grenze liegt. Der Aufraeumer laedt seine Liste einmal am Anfang; nimmt
+     * der Admin waehrend des Laufs (03:30) eine Loeschung zurueck, war der
+     * Laden vorher trotzdem weg. Mit Zeilensperre wie zuruecknehmen, damit
+     * beide nacheinander laufen und hier der frische Stand gilt.
+     * schutz: die festen Sicherungen (LadenLoeschService.festerSchutz) noch
+     * einmal auf dem frischen Stand - verschiebt der Admin den Laden waehrend
+     * des Laufs nach "Intern", bleibt er. Gibt schutz einen Grund, wird nicht
+     * geloescht.
+     * Rueckgabe: das Ergebnis (Bilder danach mit bilderLoeschen), null = nicht
+     * (mehr) faellig, nichts getan.
+     */
+    @Transactional
+    public Ergebnis loeschenWennFaellig(String shopId, Instant grenze, Function<Shop, String> schutz) {
+        Shop shop = shops.ladeMitSperre(shopId).orElse(null);
+        if (shop == null || shop.getLoeschungBeantragtAm() == null
+                || !shop.getLoeschungBeantragtAm().isBefore(grenze)) {
+            log.info("[LOESCHUNG] Laden {} nicht mehr zur Loeschung faellig, bleibt", shopId);
+            return null;
+        }
+        String grund = schutz.apply(shop);
+        if (grund != null) {
+            log.warn("[LOESCHUNG] Laden {} doch nicht geloescht (Konto loeschen): {}", shopId, grund);
+            return null;
+        }
         return loesche(shop);
     }
 

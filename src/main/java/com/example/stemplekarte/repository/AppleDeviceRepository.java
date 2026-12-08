@@ -23,4 +23,10 @@ public interface AppleDeviceRepository extends JpaRepository<AppleDeviceRegistra
     /** Alle Karten mit mindestens einem registrierten iPhone (stilles Wallet-Update). */
     @Query("select distinct r.serialNumber from AppleDeviceRegistration r order by r.serialNumber")
     List<String> findAlleSerials();
+
+    /** Kundenkarten einer Karte mit mindestens einem registrierten iPhone (KartenPaesseAuffrischer). */
+    @Query("select distinct r.serialNumber from AppleDeviceRegistration r "
+            + "where r.serialNumber in (select cc.id from CustomerCard cc where cc.card.id = :cardId) "
+            + "order by r.serialNumber")
+    List<String> findSerialsFuerKarte(@org.springframework.data.repository.query.Param("cardId") String cardId);
 }

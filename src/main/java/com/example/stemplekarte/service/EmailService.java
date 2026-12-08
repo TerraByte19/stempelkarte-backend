@@ -281,13 +281,16 @@ public class EmailService {
         String datum = f.format(bis);
         String sperrDatum = f.format(bis.plus(java.time.Duration.ofDays(Shop.SCHONFRIST_TAGE)));
         String hallo = "Hallo " + esc(LadenNameMail.fuer(shop)) + ",<br><br>";
+        // Ohne Gratis-Monat (E-Mail hatte schon einen): kein Wort davon, sonst gleich.
+        boolean gratis = shop.hatteGratisMonat();
         String preis = preisText == null || preisText.isBlank()
                 ? "Wir melden uns mit einem Angebot für deinen Laden."
-                : "Danach kostet Stampit <b>" + esc(preisText) + "</b> netto zzgl. 19 % MwSt., alle Funktionen inklusive.";
+                : (gratis ? "Danach kostet Stampit <b>" : "Stampit kostet <b>")
+                        + esc(preisText) + "</b> netto zzgl. 19 % MwSt., alle Funktionen inklusive.";
         String bleibt = "<b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b> ";
         String melden = zahlungMoeglich
-                ? "Richte jetzt in der App unter „Dein Preis“ deine Zahlung ein, dann läuft alles ohne Pause weiter. "
-                        + "Abgebucht wird erst, wenn der Gratis-Monat vorbei ist."
+                ? "Richte jetzt in der App unter „Dein Preis“ deine Zahlung ein, dann läuft alles ohne Pause weiter."
+                        + (gratis ? " Abgebucht wird erst, wenn der Gratis-Monat vorbei ist." : "")
                 : "Melde dich bei uns, dann läuft alles ohne Pause weiter.";
         String weiter = zahlungMoeglich
                 ? "Richte in der App unter „Dein Preis“ deine Zahlung ein, dann geht es sofort weiter."
@@ -307,9 +310,11 @@ public class EmailService {
                 text = hallo + "dein Gratis-Monat endet am <b>" + datum + "</b>. " + preis + "<br><br>" + melden;
             }
             case VORBEI -> {
-                betreff = "Dein Gratis-Monat ist vorbei – Stampit";
-                ueberschrift = "Dein Gratis-Monat ist vorbei";
-                text = hallo + "dein Gratis-Monat ist seit dem " + datum + " vorbei. "
+                // Ohne Gratis-Monat: Betreff passend zum Weg im Text (Zahlung einrichten oder melden).
+                ueberschrift = gratis ? "Dein Gratis-Monat ist vorbei"
+                        : zahlungMoeglich ? "Richte jetzt die Zahlung ein" : "So geht es mit Stampit weiter";
+                betreff = ueberschrift + " – Stampit";
+                text = hallo + (gratis ? "dein Gratis-Monat ist seit dem " + datum + " vorbei. " : "")
                         + "Bis zum <b>" + sperrDatum + "</b> läuft noch alles weiter. "
                         + "Danach sind Scanner und Nachrichten gesperrt.<br><br>"
                         + preis + "<br><br>" + bleibt + melden;
@@ -317,7 +322,7 @@ public class EmailService {
             default -> {
                 betreff = "Scanner und Nachrichten sind gesperrt – Stampit";
                 ueberschrift = "Scanner und Nachrichten sind gesperrt";
-                text = hallo + "dein Gratis-Monat ist seit dem " + datum + " vorbei. "
+                text = hallo + (gratis ? "dein Gratis-Monat ist seit dem " + datum + " vorbei. " : "")
                         + "Scanner und Nachrichten sind jetzt gesperrt.<br><br>"
                         + bleibt + weiter;
             }
@@ -468,6 +473,45 @@ public class EmailService {
         String html = seite(l, null, t.ueberschrift(),
                 textBlock(t.ueberschrift(), text) + knopfBlock(t.knopf(), link, STAMPIT_FARBE), null);
         return send(an, "Stampit", null, t.betreff(), html);
+    }
+
+    /** Was beim Antrag "Konto loeschen" mit dem Stripe-Abo geschah. */
+    public enum AboBeiLoeschung {
+        /** Kein laufendes Abo (Ueberweisung, Testphase, laengst beendet). */
+        KEINS,
+        /** Bei Stripe sofort beendet. */
+        GEKUENDIGT,
+        /** Stripe hat abgelehnt oder war nicht erreichbar: Betreiber kuendigt von Hand. */
+        FEHLGESCHLAGEN
+    }
+
+    /**
+     * Bestaetigung an den Laden nach "Konto loeschen". datum = Tag der
+     * endgueltigen Loeschung (TT.MM.JJJJ). Bis dahin nimmt der Betreiber
+     * sie auf Zuruf im Admin-Panel zurueck.
+     *
+     * abo: frueher stand hier immer "Dein Abo ist gekündigt" - auch wenn
+     * Stripe die Kuendigung abgelehnt hatte und weiter abbuchte. Der Satz
+     * steht deshalb nur noch, wenn er stimmt.
+     */
+    public boolean sendLoeschungMail(String an, String ladenName, String datum, AboBeiLoeschung abo) {
+        if (an == null || an.isBlank()) return false;
+        String ueberschrift = "Dein Konto wird gelöscht";
+        String aboSatz = switch (abo == null ? AboBeiLoeschung.KEINS : abo) {
+            case GEKUENDIGT -> "Dein Abo ist gekündigt, es wird nichts mehr abgebucht.";
+            case FEHLGESCHLAGEN -> "Dein Abo konnten wir nicht automatisch kündigen. "
+                    + "Wir kümmern uns von Hand um die Kündigung.";
+            case KEINS -> "";
+        };
+        String text = "Hallo " + esc(ladenName) + ",<br><br>"
+                + "wir haben deinen Wunsch erhalten, dein Stampit-Konto zu löschen. "
+                + "Scanner und Nachrichten sind ab sofort gesperrt, deine Kunden können keine Stempel mehr sammeln."
+                + (aboSatz.isEmpty() ? "" : " " + aboSatz) + "<br><br>"
+                + "Am <b>" + esc(datum) + "</b> löschen wir deinen Laden mit allen Karten, Kunden und Stempeln endgültig.<br><br>"
+                + "War das ein Versehen? Bis dahin können wir die Löschung rückgängig machen. "
+                + "Antworte einfach auf diese Mail oder schreib an info@stampit-app.de.";
+        String html = seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null);
+        return send(an, "Stampit", null, "Dein Stampit-Konto wird gelöscht", html);
     }
 
     // ── intern ────────────────────────────────────────────────────────────

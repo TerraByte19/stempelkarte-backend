@@ -137,6 +137,19 @@ class TestphaseErinnerungTest {
     }
 
     @Test
+    void kontoLoeschungBeantragt_keineErinnerungMehr() {
+        // Konto loeschen kuendigt das Abo sofort. Ohne diese Ausnahme liefen die
+        // Mails "Testphase endet" / "gesperrt, jetzt zahlen" an einen Laden weiter,
+        // der gerade gekuendigt hat.
+        shop.setTestBis(MITTAG.plus(Duration.ofDays(7)));
+        shop.loeschungBeantragen(MITTAG.minus(Duration.ofHours(1)));
+        assertThat(dienst.lauf(MITTAG)).isZero();
+        assertThat(dienst.lauf(MITTAG.plus(Duration.ofDays(6)))).isZero();
+        assertThat(dienst.lauf(MITTAG.plus(Duration.ofDays(8)))).isZero();
+        verify(mail, never()).sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean());
+    }
+
+    @Test
     void bezahlt_oderInaktiv_keineMail() {
         Shop bezahlt = Shop.create("b@example.de", "hash", "B", 3);
         when(repo.findByTestBisNotNull()).thenReturn(List.of(bezahlt));

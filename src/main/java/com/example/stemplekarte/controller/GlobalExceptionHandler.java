@@ -73,6 +73,15 @@ public class GlobalExceptionHandler {
                 "code", "TEST_VORBEI"));
     }
 
+    // Konto loeschen fuer einen geschuetzten Laden (Demo, LOESCHUNG_GESCHUETZT,
+    // Ordner "Intern"): 400 mit code, nicht 403 (darauf meldet das Frontend ab).
+    @ExceptionHandler(KontoController.Geschuetzt.class)
+    public ResponseEntity<Map<String, String>> handleKontoGeschuetzt(KontoController.Geschuetzt e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+                "error", e.getMessage(),
+                "code", "KONTO_GESCHUETZT"));
+    }
+
     // Stripe nicht erreichbar oder Fehler von Stripe. Die Meldung von Stripe
     // bleibt im Log; nach aussen geht ein allgemeiner Satz. 502: Stripe
     // wiederholt eine Meldung, die so beantwortet wird.

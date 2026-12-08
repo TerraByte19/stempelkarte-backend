@@ -48,6 +48,10 @@ public class AdminController {
     // Zahlung ueber Stripe. Optional, damit Tests den Controller ohne Stripe bauen koennen.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.ZahlungService zahlung;
+    // Konto loeschen zuruecknehmen (Admin-Knopf). Optional, damit Tests, die
+    // den Controller von Hand bauen, weiter laufen.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.KontoLoeschung kontoLoeschung;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.transaction.support.TransactionTemplate tx;
 
@@ -219,7 +223,8 @@ public class AdminController {
             map.put("preisArt", preis.art().name());
             map.put("festerPreisCent", shop.getFesterPreisCent());
             map.put("testBis", shop.getTestBis() != null ? shop.getTestBis().toString() : null);
-            map.put("testTage", shop.testTageUebrig(java.time.Instant.now()));
+            // Sonderpreis 0 Euro: nie gesperrt, keine Testphase zeigen (wie /api/shop/me).
+            map.put("testTage", shop.isKostenlos() ? null : shop.testTageUebrig(java.time.Instant.now()));
             map.put("inSchonfrist", com.example.stemplekarte.service.TarifPruefung.inSchonfrist(shop, java.time.Instant.now()));
             map.put("schonfristTage", shop.schonfristTageUebrig(java.time.Instant.now()));
             map.put("demo", shop.isDemo());
@@ -240,6 +245,8 @@ public class AdminController {
             map.put("promoCode", shop.getStripePromoCode());
             map.put("zahlungGesperrtAb", shop.getZahlungGesperrtAb() != null ? shop.getZahlungGesperrtAb().toString() : null);
             map.put("sperrGrund", com.example.stemplekarte.service.TarifPruefung.sperrGrund(shop));
+            // Konto loeschen beantragt: Tag der endgueltigen Loeschung, sonst null.
+            map.put("loeschungAm", shop.loeschungAm() != null ? shop.loeschungAm().toString() : null);
             return map;
         }).toList();
 
@@ -671,6 +678,8 @@ public class AdminController {
             bis = req.tage() == 0 ? null : jetzt.plus(java.time.Duration.ofDays(req.tage()));
         }
         shop.setTestBis(bis);
+        // Geschenkte Tage sind ein Gratis-Zeitraum: danach passt "Dein Gratis-Monat ist vorbei".
+        if (bis != null) shop.setGratisMonat(true);
         // Der Admin gibt Zeit oder markiert als bezahlt: eine Frist nach
         // fehlgeschlagener Abbuchung ist damit aufgehoben.
         shop.setZahlungGesperrtAb(null);
@@ -823,12 +832,12 @@ public class AdminController {
         String grund = s.sperreWegenAusfall() ? Shop.SPERRE_AUSFALL : Shop.SPERRE_PREIS;
         if (testLaeuft) {
             // Die Testphase regelt die Sperre; eine alte Frist darf sie nur nicht unterbieten.
-            if (s.getZahlungGesperrtAb() != null && s.getZahlungGesperrtAb().isBefore(frist)) {
+            if (s.getZahlungsFrist() != null && s.getZahlungsFrist().isBefore(frist)) {
                 s.setZahlungGesperrtAb(frist, grund);
             }
             return;
         }
-        if (s.getZahlungGesperrtAb() != null && s.getZahlungGesperrtAb().isAfter(frist)) frist = s.getZahlungGesperrtAb();
+        if (s.getZahlungsFrist() != null && s.getZahlungsFrist().isAfter(frist)) frist = s.getZahlungsFrist();
         s.setZahlungGesperrtAb(frist, grund);
         log.info("[ADMIN] Preis nicht mehr 0 Euro, ohne Abo: Frist bis {} laden={}", frist, s.getId());
     }
@@ -886,6 +895,17 @@ public class AdminController {
         ladenLoeschung.bilderLoeschen(e);
         log.info("Admin: Shop {} ({}) vollstaendig geloescht", e.name(), shopId);
         return ResponseEntity.ok(Map.of("message", "Shop " + e.name() + " geloescht"));
+    }
+
+    /**
+     * Konto loeschen zuruecknehmen (vor dem Loeschtag): Sperre und Datum weg.
+     * Das Abo bleibt gekuendigt - der Laden richtet die Zahlung auf der
+     * Website neu ein, oder der Admin setzt eine Testphase.
+     */
+    @PostMapping("/shops/{shopId}/loeschung-zuruecknehmen")
+    public Map<String, Object> loeschungZuruecknehmen(@PathVariable String shopId) {
+        kontoLoeschung.zuruecknehmen(shopId);
+        return Map.of("ok", true);
     }
 
     /** Hinweis ans Admin-Panel: der neue Laden hat keinen Gratis-Monat bekommen. */

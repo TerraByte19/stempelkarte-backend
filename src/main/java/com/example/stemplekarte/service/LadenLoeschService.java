@@ -107,6 +107,7 @@ public class LadenLoeschService {
 
     public boolean isAktiv() { return aktiv; }
     public int getFristTage() { return fristTage; }
+    public int getMaxProLauf() { return maxProLauf; }
 
     /** Taeglich 10:15 Uhr Berlin - tagsueber, damit die Mail nicht nachts kommt. */
     @Scheduled(cron = "0 15 10 * * *", zone = "Europe/Berlin")
@@ -220,11 +221,8 @@ public class LadenLoeschService {
      * Zeilensperre direkt vor dem Loeschen.
      */
     String schutzGrund(Shop shop, Instant jetzt) {
-        if (shop.isDemo()) return "Demo-Laden";
-        if (geschuetzt.contains(shop.getId())) return "geschuetzt (LOESCHUNG_GESCHUETZT)";
-        if (shop.getAdminOrdner() != null && ORDNER_INTERN.equals(shop.getAdminOrdner().strip().toLowerCase(Locale.ROOT))) {
-            return "Ordner Intern";
-        }
+        String fest = festerSchutz(shop);
+        if (fest != null) return fest;
         if (shop.hatLaufendesAbo()) return "Abo laeuft";
         if (shop.getStripeStatus() == null || !Shop.ABO_ENDE.contains(shop.getStripeStatus())) return "Abo nicht beendet";
         if (shop.getTestBis() != null) return "Gratismonat (Testphase gesetzt)";
@@ -241,6 +239,21 @@ public class LadenLoeschService {
             }
         }
         if (zahlungen.existsByShopIdAndCreatedAtAfter(shop.getId(), ende)) return "Zahlung nach Vertragsende";
+        return null;
+    }
+
+    /**
+     * Die festen Sicherungen: Demo-Laden, LOESCHUNG_GESCHUETZT, Ordner
+     * "Intern". Gelten fuer jedes automatische Loeschen, auch fuer "Konto
+     * loeschen" (KontoController lehnt den Antrag ab, LoeschAufraeumer
+     * loescht nie). Grund oder null.
+     */
+    public String festerSchutz(Shop shop) {
+        if (shop.isDemo()) return "Demo-Laden";
+        if (geschuetzt.contains(shop.getId())) return "geschuetzt (LOESCHUNG_GESCHUETZT)";
+        if (shop.getAdminOrdner() != null && ORDNER_INTERN.equals(shop.getAdminOrdner().strip().toLowerCase(Locale.ROOT))) {
+            return "Ordner Intern";
+        }
         return null;
     }
 

@@ -32,7 +32,8 @@ class DesignUrlAbwehrTest {
     private final CardService cardService = mock(CardService.class);
     private final StampDesignController controller = new StampDesignController(
             mock(ShopRepository.class), cardService,
-            mock(CloudinaryService.class), mock(GoogleWalletService.class));
+            mock(CloudinaryService.class), mock(GoogleWalletService.class),
+            mock(com.example.stemplekarte.wallet.KartenPaesseAuffrischer.class));
 
     private Authentication auth() {
         Shop shop = mock(Shop.class);
@@ -43,7 +44,7 @@ class DesignUrlAbwehrTest {
 
     private StampDesignController.DesignRequest mitStreifenbild(String url) {
         return new StampDesignController.DesignRequest(
-                "foto", null, null, null, null, null, null, null, url);
+                "foto", null, null, null, null, null, null, null, url, null);
     }
 
     @Test

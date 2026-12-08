@@ -111,6 +111,8 @@ class ZahlungTest {
             };
         }
 
+        /** Gesetzt: jedes DELETE scheitert damit (Kuendigung abgelehnt). */
+        StripeFehler deleteFehler = null;
         /** Idempotency-Keys, wie Stripe sie bekam; gleicher Schluessel = gleiche Antwort, nichts Neues. */
         final List<String> schluessel = new ArrayList<>();
         final Map<String, JsonNode> schonAusgefuehrt = new HashMap<>();
@@ -128,6 +130,7 @@ class ZahlungTest {
         @Override
         public JsonNode delete(String pfad) {
             aufrufe.add(new Aufruf("DELETE", pfad, Map.of()));
+            if (deleteFehler != null) throw deleteFehler;
             return node("{\"deleted\":true}");
         }
 
@@ -494,6 +497,118 @@ class ZahlungTest {
         assertThat(stripe.letzter("POST", "/v1/billing_portal/sessions").felder())
                 .containsEntry("customer", mit.getStripeCustomerId())
                 .containsEntry("return_url", "https://app.test.invalid/zahlung/fertig?ergebnis=portal");
+    }
+
+    /**
+     * Fehler 08.12.2026: Laden auf www.stampit-app.de angemeldet, Stripe schickte
+     * ihn auf die erste Adresse aus FRONTEND_URL zurueck - andere Domain, anderer
+     * localStorage, kein Login. Jetzt kommt er dorthin zurueck, wo er gestartet ist.
+     */
+    @Test
+    void checkout_kommtAufDieDomainZurueck_vonDerErKam() throws Exception {
+        Shop s = laden();
+        mockMvc.perform(post("/api/shop/zahlung/checkout")
+                        .header("Authorization", "Bearer " + jwt.generateToken(s.getId(), s.getEmail()))
+                        .header("Origin", "https://www.stampit-app.de")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"zahlweise\":\"MONAT\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value("https://checkout.stripe.test/sitzung"));
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("success_url", "https://www.stampit-app.de/zahlung/fertig?ergebnis=ok")
+                .containsEntry("cancel_url", "https://www.stampit-app.de/zahlung/fertig?ergebnis=abbruch");
+    }
+
+    @Test
+    void checkout_ohneBekannteHerkunft_ersteAdresseAusFrontendUrl() throws Exception {
+        Shop s = laden();
+        // Ohne Origin (kein Browser) und mit einer Origin, die CORS durchlaesst,
+        // die aber keine Rueckkehr-Adresse ist (Vorschau auf vercel.app).
+        for (String herkunft : new String[]{null, "https://vorschau.vercel.app"}) {
+            stripe.aufrufe.clear();
+            var anfrage = post("/api/shop/zahlung/checkout")
+                    .header("Authorization", "Bearer " + jwt.generateToken(s.getId(), s.getEmail()))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"zahlweise\":\"MONAT\"}");
+            if (herkunft != null) anfrage.header("Origin", herkunft);
+            mockMvc.perform(anfrage).andExpect(status().isOk());
+            assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                    .as(String.valueOf(herkunft))
+                    .containsEntry("success_url", "https://app.test.invalid/zahlung/fertig?ergebnis=ok");
+        }
+    }
+
+    @Test
+    void checkout_nurReferer_ohneOrigin_kommtAufDieseDomainZurueck() throws Exception {
+        Shop s = laden();
+        mockMvc.perform(post("/api/shop/zahlung/checkout")
+                        .header("Authorization", "Bearer " + jwt.generateToken(s.getId(), s.getEmail()))
+                        .header("Referer", "https://www.stampit-app.de/profil")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"zahlweise\":\"MONAT\"}"))
+                .andExpect(status().isOk());
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("success_url", "https://www.stampit-app.de/zahlung/fertig?ergebnis=ok");
+    }
+
+    @Test
+    void portal_unbekannteHerkunft_ersteAdresseAusFrontendUrl() throws Exception {
+        Shop mit = eingerichtet(nr("sub"), nr("cus"), "active");
+        mockMvc.perform(post("/api/shop/zahlung/portal")
+                        .header("Authorization", "Bearer " + jwt.generateToken(mit.getId(), mit.getEmail()))
+                        .header("Origin", "https://vorschau.vercel.app"))
+                .andExpect(status().isOk());
+        assertThat(stripe.letzter("POST", "/v1/billing_portal/sessions").felder())
+                .containsEntry("return_url", "https://app.test.invalid/zahlung/fertig?ergebnis=portal");
+    }
+
+    /**
+     * Die erste Adresse aus FRONTEND_URL bleibt, wie sie ist (Pfad, Schreibweise):
+     * die zweite Pruefung im Service darf sie nicht auf die reine Origin kuerzen.
+     */
+    @Test
+    void kanonischeAdresse_bleibtUnveraendert_auchMitPfad() {
+        ZahlungService mitPfad = new ZahlungService(stripe, buchung, shops, mail, hinweise, zahlungsmittel,
+                new ObjectMapper(), GEHEIM, "", "", "https://App.Test.Invalid/app/, https://zwei.test.invalid");
+        String basis = mitPfad.rueckkehrBasis("https://evil.test.invalid", null);
+        assertThat(basis).isEqualTo("https://App.Test.Invalid/app");
+
+        Shop s = laden();
+        mitPfad.checkout(s, Preis.Zahlweise.MONAT, basis);
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("success_url", "https://App.Test.Invalid/app/zahlung/fertig?ergebnis=ok");
+
+        Shop mit = eingerichtet(nr("sub"), nr("cus"), "active");
+        mitPfad.portal(mit, basis);
+        assertThat(stripe.letzter("POST", "/v1/billing_portal/sessions").felder())
+                .containsEntry("return_url", "https://App.Test.Invalid/app/zahlung/fertig?ergebnis=portal");
+    }
+
+    @Test
+    void portal_kommtAufDieDomainZurueck_vonDerErKam() throws Exception {
+        Shop mit = eingerichtet(nr("sub"), nr("cus"), "active");
+        mockMvc.perform(post("/api/shop/zahlung/portal")
+                        .header("Authorization", "Bearer " + jwt.generateToken(mit.getId(), mit.getEmail()))
+                        .header("Origin", "https://stampit-app.de"))
+                .andExpect(status().isOk());
+        assertThat(stripe.letzter("POST", "/v1/billing_portal/sessions").felder())
+                .containsEntry("return_url", "https://stampit-app.de/zahlung/fertig?ergebnis=portal");
+    }
+
+    @Test
+    void mails_nehmenWeiterDieErsteAdresseAusFrontendUrl() {
+        // Nur die Rueckkehr von Stripe folgt der Herkunft, der Knopf in den Mails nicht.
+        Shop s = laden();
+        zahlung.checkout(s, Preis.Zahlweise.MONAT, "https://www.stampit-app.de");
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions").felder())
+                .containsEntry("success_url", "https://www.stampit-app.de/zahlung/fertig?ergebnis=ok");
+        String kunde = frisch(s).getStripeCustomerId();
+        String aboId = abo(nr("sub"), kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        melde("checkout.session.completed", "{\"id\":\"cs_herkunft\",\"mode\":\"subscription\","
+                + "\"client_reference_id\":\"" + s.getId() + "\",\"customer\":\"" + kunde + "\","
+                + "\"subscription\":\"" + aboId + "\"}");
+        verify(mail).sendZahlungMail(eq(s.getEmail()), anyString(), anyBoolean(), any(), anyString(),
+                eq("https://app.test.invalid/dashboard"));
     }
 
     // ── Rechnungen ──────────────────────────────────────────────────────
@@ -3063,6 +3178,38 @@ class ZahlungTest {
                 .containsExactly(Map.entry("default_payment_method", "pm_neu"));
     }
 
+    /**
+     * Meldung in der neuen Form, unsere Anfragen in der alten API-Version
+     * (STRIPE_API_VERSION, Vorgabe 2024-06-20): die frisch geholte Rechnung
+     * hat payment_intent - expand[]=payments kennt diese Version nicht.
+     */
+    @Test
+    void neueFormDerMeldung_alteFormDerAnfrage_zahlungsvorgangAusDerFrischenRechnung() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        String rechnungId = nr("in");
+        String pi = nr("pi");
+        String meldung = "{\"id\":\"" + rechnungId + "\",\"status\":\"paid\","
+                + "\"parent\":{\"subscription_details\":{\"subscription\":\"" + aboId + "\"}},"
+                + "\"amount_paid\":4900,\"lines\":{\"data\":[{\"period\":{\"end\":"
+                + JETZT.plus(Duration.ofDays(30)).getEpochSecond() + "}}]}}";
+        stripe.antworten.put("/v1/invoices/" + rechnungId, stripe.node("{\"id\":\"" + rechnungId + "\","
+                + "\"status\":\"paid\",\"subscription\":\"" + aboId + "\",\"amount_paid\":4900,"
+                + "\"payment_intent\":\"" + pi + "\",\"lines\":{\"data\":[{\"period\":{\"end\":"
+                + JETZT.plus(Duration.ofDays(30)).getEpochSecond() + "}}]}}"));
+        bezahltMit(pi, "pm_neu", kunde, NEU, "mandate_v");
+        mandat("mandate_v", "active", "multi_use");
+        aboMitIban(aboId, kunde, "active", "pm_alt", ALT, null, true);
+
+        melde(nr("evt"), "invoice.paid", meldung, JETZT);
+
+        assertThat(frisch(s).getPaidUntil()).isNotNull();
+        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
+                .containsExactly(Map.entry("default_payment_method", "pm_neu"));
+        assertThat(stripe.aufrufe).noneMatch(a -> a.pfad().contains("expand[]=payments"));
+    }
+
     @Test
     void rechnungEinesErsetztenAbos_stelltAmNeuenNichtsUm() {
         String altesAbo = nr("sub");
@@ -3593,5 +3740,209 @@ class ZahlungTest {
         new RuecklastschriftGebuehr(stripe, shops, gebuehren, hinweise, 0, 0, "", "")
                 .rueckholung(stripe.node("{\"id\":\"" + nr("dp") + "\"}"), stripe.antworten.get("/v1/charges/" + ch));
         assertThat(posten()).isEmpty();
+    }
+
+    // ── Gebuehr bei Rechnungen in der neuen API-Form (ab 2025-03-31.basil) ──
+    // Test 08.12.2026 (SHOP-988C4EC6): Die Meldung kam ohne charge und
+    // payment_intent (stehen nur noch unter invoice.payments), die Gebuehr
+    // brach still ab.
+
+    /** Fehlgeschlagene Rechnung in der neuen Form: Abo unter parent, keine Abbuchung an der Rechnung. */
+    private String geplatzteRechnungNeueForm(String aboId, long betrag) {
+        String rechnungId = nr("in");
+        stripe.antworten.put("/v1/invoices/" + rechnungId, stripe.node("{\"id\":\"" + rechnungId + "\","
+                + "\"status\":\"open\",\"amount_due\":" + betrag + ",\"amount_paid\":0,"
+                + "\"parent\":{\"subscription_details\":{\"subscription\":\"" + aboId + "\"}},"
+                + "\"lines\":{\"data\":[{\"period\":{\"start\":1,\"end\":"
+                + JETZT.plus(Duration.ofDays(30)).getEpochSecond() + "}}]}}"));
+        return rechnungId;
+    }
+
+    /** invoice.payments der Rechnung (nur mit expand[]=payments), Eintraege als JSON. */
+    private void rechnungsZahlungen(String rechnungId, String... eintraege) {
+        stripe.antworten.put("/v1/invoices/" + rechnungId + "?expand[]=payments", stripe.node("{\"id\":\""
+                + rechnungId + "\",\"parent\":{},\"payments\":{\"data\":[" + String.join(",", eintraege) + "]}}"));
+    }
+
+    private static String rechnungsZahlung(String status, String intentId) {
+        return "{\"status\":\"" + status + "\",\"payment\":{\"type\":\"payment_intent\","
+                + "\"payment_intent\":\"" + intentId + "\"}}";
+    }
+
+    @Test
+    void gebuehr_neueFormDerRechnung_abbuchungUeberPayments_jeAbbuchungEinmal() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String ch = nr("ch");
+        String pi = nr("pi");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "failed");
+        zahlungsvorgang(pi, ch);
+        String rechnungId = geplatzteRechnungNeueForm(aboId, 4900);
+        // Eine frueher abgebrochene Zahlung steht mit in der Liste - die offene zaehlt.
+        String alt = nr("pi");
+        zahlungsvorgang(alt, nr("ch"));
+        rechnungsZahlungen(rechnungId, rechnungsZahlung("canceled", alt), rechnungsZahlung("open", pi));
+        String ereignis = nr("evt");
+        String text = stripe.antworten.get("/v1/invoices/" + rechnungId).toString();
+
+        melde(ereignis, "invoice.payment_failed", text, JETZT);
+
+        assertThat(posten()).hasSize(1);
+        assertThat(posten().get(0).felder()).containsEntry("customer", kunde)
+                .containsEntry("amount", "350")
+                .containsEntry("metadata[stampit_gebuehr]", "FEHL-" + ch);
+        assertThat(gebuehren.findById("FEHL-" + ch)).isPresent();
+        assertThat(frisch(s).getZahlungGesperrtAb()).isEqualTo(JETZT.plus(Duration.ofDays(7)));
+
+        // Doppelt zugestellt und unter neuer Meldung: keine zweite Gebuehr.
+        melde(ereignis, "invoice.payment_failed", text, JETZT);
+        melde(nr("evt"), "invoice.payment_failed", text, JETZT.plusSeconds(60));
+        assertThat(posten()).hasSize(1);
+        assertThat(gebuehren.findAll().stream().filter(g -> s.getId().equals(g.getShopId())).count()).isEqualTo(1);
+    }
+
+    /**
+     * Meldung in der neuen Form, unsere Anfragen aber mit der alten
+     * API-Version (STRIPE_API_VERSION, Vorgabe 2024-06-20): Die frisch
+     * geholte Rechnung hat charge wieder - expand[]=payments kennt diese
+     * Version nicht und darf gar nicht erst gefragt werden.
+     */
+    @Test
+    void gebuehr_neueFormDerMeldung_alteFormDerAnfrage_abbuchungAusDerFrischenRechnung() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "failed");
+        String rechnungId = geplatzteRechnungNeueForm(aboId, 4900);
+        String text = stripe.antworten.get("/v1/invoices/" + rechnungId).toString();
+        // So antwortet Stripe uns (alte Version): subscription und charge an der Rechnung.
+        stripe.antworten.put("/v1/invoices/" + rechnungId, stripe.node("{\"id\":\"" + rechnungId + "\","
+                + "\"subscription\":\"" + aboId + "\",\"amount_due\":4900,\"charge\":\"" + ch + "\"}"));
+
+        melde(nr("evt"), "invoice.payment_failed", text, JETZT);
+
+        assertThat(posten()).hasSize(1);
+        assertThat(posten().get(0).felder()).containsEntry("metadata[stampit_gebuehr]", "FEHL-" + ch);
+        assertThat(stripe.aufrufe).noneMatch(a -> a.pfad().contains("expand[]=payments"));
+    }
+
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void gebuehr_abbruch_stehtImLog(org.springframework.boot.test.system.CapturedOutput log) {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+
+        // Neue Form, aber keine Zahlung an der Rechnung (etwa kein Zahlungsmittel).
+        String ohne = geplatzteRechnungNeueForm(aboId, 4900);
+        rechnungsZahlungen(ohne);
+        meldeRechnung("invoice.payment_failed", ohne, JETZT);
+        assertThat(log.getOut()).contains("[GEBUEHR]").contains(ohne).contains("keine Abbuchung");
+
+        // Karte statt SEPA.
+        String karte = nr("ch");
+        abbuchungMitArt(karte, kunde, "card", "failed");
+        meldeRechnung("invoice.payment_failed", geplatzteRechnung(aboId, karte, 4900), JETZT);
+        assertThat(log.getOut()).contains("keine SEPA-Lastschrift").contains(karte);
+
+        // Abbuchung nicht geplatzt.
+        String laeuft = nr("ch");
+        abbuchungMitArt(laeuft, kunde, "sepa_debit", "pending");
+        meldeRechnung("invoice.payment_failed", geplatzteRechnung(aboId, laeuft, 4900), JETZT);
+        assertThat(log.getOut()).contains("nicht geplatzt").contains(laeuft);
+
+        // 0-Euro-Rechnung.
+        String gratis = geplatzteRechnung(aboId, null, 0);
+        meldeRechnung("invoice.payment_failed", gratis, JETZT);
+        assertThat(log.getOut()).contains("0-Euro-Rechnung").contains(gratis);
+
+        assertThat(posten()).isEmpty();
+    }
+
+    /**
+     * geldDa bei einer Meldung in der neuen Form, unsere Anfragen aber in der
+     * alten API-Version: die frisch geholte Rechnung hat charge wieder. Die
+     * zurueckgeholte Abbuchung haelt die Frist, expand[]=payments wird nie
+     * gefragt; eine neue, nicht angefochtene Zahlung hebt die Frist auf.
+     */
+    @Test
+    void geldDa_neueFormDerMeldung_alteFormDerAnfrage_rueckholungHaeltDieFrist() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = ausgefallen(aboId, kunde);
+        Instant frist = JETZT.plus(Duration.ofDays(7));
+
+        String a = nr("in");
+        String chA = nr("ch");
+        String meldungA = neueFormBezahlt(a, aboId);
+        rechnung(a, aboId, 4900, JETZT.plus(Duration.ofDays(30)), "paid");
+        rechnungsFeld(a, "charge", chA);
+        abbuchung(chA, kunde, true);
+        abo(aboId, kunde, s, "active", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        melde(nr("evt"), "invoice.paid", meldungA, JETZT.plus(Duration.ofMinutes(1)));
+        Shop danach = frisch(s);
+        assertThat(danach.getZahlungGesperrtAb()).isEqualTo(frist);
+        assertThat(danach.getZahlungSperrGrund()).isEqualTo(Shop.SPERRE_AUSFALL);
+
+        String b = nr("in");
+        String chB = nr("ch");
+        String meldungB = neueFormBezahlt(b, aboId);
+        rechnung(b, aboId, 4900, JETZT.plus(Duration.ofDays(60)), "paid");
+        rechnungsFeld(b, "charge", chB);
+        abbuchung(chB, kunde, false);
+        melde(nr("evt"), "invoice.paid", meldungB, JETZT.plus(Duration.ofDays(2)));
+        assertThat(frisch(s).getZahlungGesperrtAb()).isNull();
+        assertThat(stripe.aufrufe).noneMatch(x -> x.pfad().contains("expand[]=payments"));
+    }
+
+    /** invoice.paid in der neuen Form: Abo unter parent, keine Abbuchung an der Rechnung. */
+    private String neueFormBezahlt(String rechnungId, String aboId) {
+        return "{\"id\":\"" + rechnungId + "\",\"status\":\"paid\",\"amount_paid\":4900,"
+                + "\"parent\":{\"subscription_details\":{\"subscription\":\"" + aboId + "\"}}}";
+    }
+
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void gebuehr_neueForm_rechnungDauerhaftNichtLesbar_keineGebuehr_warnung(
+            org.springframework.boot.test.system.CapturedOutput log) {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+        String rechnungId = geplatzteRechnungNeueForm(aboId, 4900);
+        stripe.fehlerBeimGet.put("/v1/invoices/" + rechnungId,
+                new StripeFehler(403, "permission_denied", "eingeschraenkter Schluessel"));
+
+        // Direkt am Dienst: ueber die Meldung liefe schon die Buchung auf
+        // denselben Fehler (rechnungBezahlt), die Gebuehr kaeme gar nicht dran.
+        gebuehrMitSteuer("", "").fehlschlag(stripe.antworten.get("/v1/invoices/" + rechnungId));
+
+        assertThat(posten()).isEmpty();
+        assertThat(gespeichert(s, "GEBUEHR")).isFalse();
+        assertThat(log.getOut()).contains("WARN").contains("[GEBUEHR] /v1/invoices/" + rechnungId + " nicht lesbar")
+                .contains("lesbar=false");
+        assertThat(stripe.aufrufe).noneMatch(x -> x.pfad().contains("expand[]=payments"));
+    }
+
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void gebuehr_betragNull_istAus_nurInfo(org.springframework.boot.test.system.CapturedOutput log) {
+        String kunde = nr("cus");
+        eingerichtet(nr("sub"), kunde, "active");
+        String ch = nr("ch");
+        abbuchungMitArt(ch, kunde, "sepa_debit", "failed");
+        RuecklastschriftGebuehr aus = new RuecklastschriftGebuehr(stripe, shops, gebuehren, hinweise, 0, 0, "", "");
+        aus.fehlschlag(stripe.node("{\"id\":\"in_x\",\"amount_due\":4900,\"charge\":\"" + ch + "\"}"));
+        aus.rueckholung(stripe.node("{\"id\":\"" + nr("dp") + "\"}"), stripe.antworten.get("/v1/charges/" + ch));
+        assertThat(posten()).isEmpty();
+        assertThat(log.getOut()).contains("INFO").contains("[GEBUEHR] Gebuehr fuer geplatzte Lastschriften ist aus")
+                .contains("[GEBUEHR] Gebuehr fuer zurueckgeholte Lastschriften ist aus");
+        assertThat(log.getOut().lines().filter(z -> z.contains("ist aus (Betrag 0)")))
+                .allMatch(z -> z.contains(" INFO ")).hasSize(2);
     }
 }
