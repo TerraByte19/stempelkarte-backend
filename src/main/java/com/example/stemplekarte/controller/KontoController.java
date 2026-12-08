@@ -2,11 +2,13 @@ package com.example.stemplekarte.controller;
 
 import com.example.stemplekarte.security.JwtAuthFilter;
 import com.example.stemplekarte.security.JwtService;
+import com.example.stemplekarte.security.LoginAttemptService;
 import com.example.stemplekarte.service.KontoLoeschung;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -22,25 +24,42 @@ import java.util.Map;
  * Mitarbeiter-Geraete und Filialen bekommen dort schon 403. Der
  * Support-Token des Betreibers traegt ebenfalls ROLE_SHOP und wird hier
  * abgewiesen.
+ *
+ * Ausser dem Satz braucht es das Passwort des Kontos: wer ein entsperrtes
+ * Handy oder einen offenen Browser des Inhabers in der Hand hat, soll den
+ * Laden nicht mit zwei Tipps abschalten koennen. Fehlversuche zaehlen wie
+ * beim Login (LoginAttemptService), aber je Laden statt je IP: 10 falsche
+ * Passwoerter, dann 10 Minuten 429.
  */
 @Tag(name = "Konto", description = "Konto des Ladens löschen")
 @RestController
 @RequestMapping("/api/shop/konto")
 public class KontoController {
 
+    /** Falsches oder fehlendes Passwort: 400, nicht 401/403 (darauf meldet das Frontend ab). */
+    public static final String PASSWORT_FALSCH = "Das Passwort stimmt nicht.";
+    public static final String ZU_VIELE = "Zu viele falsche Passwörter. Bitte in einigen Minuten erneut versuchen.";
+
     private final KontoLoeschung loeschung;
     private final JwtService jwt;
+    private final PasswordEncoder passwoerter;
+    private final LoginAttemptService versuche;
 
-    public KontoController(KontoLoeschung loeschung, JwtService jwt) {
+    public KontoController(KontoLoeschung loeschung, JwtService jwt, PasswordEncoder passwoerter,
+                           LoginAttemptService versuche) {
         this.loeschung = loeschung;
         this.jwt = jwt;
+        this.passwoerter = passwoerter;
+        this.versuche = versuche;
     }
 
-    public record LoeschenRequest(String bestaetigung) {}
+    /** passwort: das Passwort des Kontos (Pflicht, seit es den Dialog mit Passwortfeld gibt). */
+    public record LoeschenRequest(String bestaetigung, String passwort) {}
 
     @Operation(summary = "Konto löschen",
-            description = "Nur der Inhaber. Body {\"bestaetigung\":\"LOESCHEN\"}. Sperrt sofort, kündigt das Abo, "
-                    + "löscht nach 30 Tagen endgültig. Antwort: loeschungAm.")
+            description = "Nur der Inhaber. Body {\"bestaetigung\":\"LOESCHEN\",\"passwort\":\"...\"}. "
+                    + "Falsches oder fehlendes Passwort: 400, nichts passiert; zu viele Fehlversuche: 429. "
+                    + "Sperrt sofort, kündigt das Abo, löscht nach 30 Tagen endgültig. Antwort: loeschungAm.")
     @PostMapping("/loeschen")
     public Map<String, String> loeschen(@RequestBody(required = false) LoeschenRequest req, Authentication auth,
                                         @RequestHeader(value = "Authorization", required = false) String kopf) {
@@ -50,7 +69,18 @@ public class KontoController {
         if (req == null || !"LOESCHEN".equals(req.bestaetigung())) {
             throw new IllegalArgumentException("Bitte bestätige die Löschung.");
         }
-        String shopId = ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).shop().getId();
-        return Map.of("loeschungAm", loeschung.beantragen(shopId, Instant.now()).toString());
+        var shop = ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).shop();
+        String schluessel = "konto-loeschen:" + shop.getId();
+        if (versuche.isBlocked(schluessel)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, ZU_VIELE);
+        }
+        String passwort = req.passwort();
+        if (passwort == null || passwort.isEmpty() || shop.getPasswordHash() == null
+                || !passwoerter.matches(passwort, shop.getPasswordHash())) {
+            versuche.loginFailed(schluessel);
+            throw new IllegalArgumentException(PASSWORT_FALSCH);
+        }
+        versuche.loginSucceeded(schluessel);
+        return Map.of("loeschungAm", loeschung.beantragen(shop.getId(), Instant.now()).toString());
     }
 }

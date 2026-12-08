@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -37,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Konto loeschen (Apple 5.1.1(v), Google Play): nur der Inhaber, nur mit
- * Bestaetigung. Wirkt sofort: Sperre LOESCHUNG, Stripe-Abo gekuendigt,
+ * Bestaetigung und dem Passwort des Kontos. Wirkt sofort: Sperre LOESCHUNG, Stripe-Abo gekuendigt,
  * Mail an Laden und Betreiber. Mitarbeiter-Geraete, Filial-Unterkonten und
  * der Support-Zugang des Betreibers bekommen 403 - ein Klick im falschen
  * Konto wuerde sonst einen ganzen Laden abschalten.
@@ -51,7 +52,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class KontoLoeschenTest {
 
-    private static final String JA = "{\"bestaetigung\":\"LOESCHEN\"}";
+    private static final String PASSWORT = "richtig-geheim-1";
+    private static final String JA = "{\"bestaetigung\":\"LOESCHEN\",\"passwort\":\"" + PASSWORT + "\"}";
 
     @TestConfiguration
     static class Konfig {
@@ -66,6 +68,7 @@ class KontoLoeschenTest {
     @Autowired private StaffTokenRepository zugaenge;
     @Autowired private JwtService jwt;
     @Autowired private ZahlungService zahlung;
+    @Autowired private PasswordEncoder passwoerter;
     @MockitoBean private EmailService mail;
 
     @BeforeEach
@@ -77,7 +80,8 @@ class KontoLoeschenTest {
     }
 
     private Shop laden() {
-        return shops.save(Shop.create("konto-" + UUID.randomUUID() + "@test.invalid", "hash", "Café Test", 3));
+        return shops.save(Shop.create("konto-" + UUID.randomUUID() + "@test.invalid",
+                passwoerter.encode(PASSWORT), "Café Test", 3));
     }
 
     private Shop mitAbo() {
@@ -201,5 +205,40 @@ class KontoLoeschenTest {
         mockMvc.perform(loeschen(JA).header("Authorization", inhaber(s))).andExpect(status().isOk());
         mockMvc.perform(get("/api/shop/me").header("Authorization", inhaber(s)))
                 .andExpect(jsonPath("$.loeschungAm").isNotEmpty());
+    }
+
+    @Test
+    void ohneOderMitFalschemPasswort_400_undNichtsPassiert() throws Exception {
+        Shop s = mitAbo();
+        String ohne = "{\"bestaetigung\":\"LOESCHEN\"}";
+        String leer = "{\"bestaetigung\":\"LOESCHEN\",\"passwort\":\"\"}";
+        String falsch = "{\"bestaetigung\":\"LOESCHEN\",\"passwort\":\"falsch\"}";
+        for (String body : new String[] { ohne, leer, falsch }) {
+            mockMvc.perform(loeschen(body).header("Authorization", inhaber(s)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value(com.example.stemplekarte.controller.KontoController.PASSWORT_FALSCH));
+        }
+        Shop f = frisch(s);
+        assertThat(f.getLoeschungBeantragtAm()).isNull();
+        assertThat(f.getStripeStatus()).isEqualTo("active");
+        assertThat(stripe.aufrufe).noneMatch(a -> a.methode().equals("DELETE"));
+        verify(mail, times(0)).sendLoeschungMail(anyString(), anyString(), anyString(), any());
+    }
+
+    /** Wie der Login: nach 10 Fehlversuchen 10 Minuten Pause, auch mit dem richtigen Passwort. */
+    @Test
+    void zuVieleFalschePasswoerter_429_auchDanachMitRichtigem() throws Exception {
+        Shop s = laden();
+        String falsch = "{\"bestaetigung\":\"LOESCHEN\",\"passwort\":\"falsch\"}";
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(loeschen(falsch).header("Authorization", inhaber(s))).andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(loeschen(JA).header("Authorization", inhaber(s)))
+                .andExpect(status().isTooManyRequests());
+        assertThat(frisch(s).getLoeschungBeantragtAm()).isNull();
+
+        // Ein anderer Laden ist davon nicht betroffen.
+        Shop anderer = laden();
+        mockMvc.perform(loeschen(JA).header("Authorization", inhaber(anderer))).andExpect(status().isOk());
     }
 }

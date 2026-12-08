@@ -18,7 +18,7 @@ Store"), einen stabileren Scanner und ein festes Icon auf dem Handy.
 | Umfang V1 | Login, alle Laden-Seiten ohne Preise/Zahlung, **nativer Scanner**, **Vibration** beim Stempeln |
 | Nicht in V1 | Push-Nachrichten, NFC-Tags beschreiben, Face ID |
 | Team in der App | **Ja**, Inhaber kann Mitarbeiter-Geräte anlegen und entfernen |
-| Konto löschen | **Nur der Inhaber**, Bestätigung durch Eintippen von „Ja, ich will löschen". Abo wird sofort gekündigt, Laden sofort gesperrt, **Daten nach 30 Tagen** endgültig gelöscht |
+| Konto löschen | **Nur der Inhaber**, Bestätigung durch Eintippen von „Ja, ich will löschen" **und das Passwort des Kontos** (Entscheid 2026-12-08). Abo wird sofort gekündigt, Laden sofort gesperrt, **Daten nach 30 Tagen** endgültig gelöscht |
 | Apple besteht auf Apple-Abo | Erst Widerspruch mit Erklärung (nur Betriebe), dann neu entscheiden |
 | App-Name | **Stampit Business** |
 | Öffentliche Adresse (Store) | c/o-Adresse Fellbach (Nachweis: Vertrag/Rechnung anschrift.net) |
@@ -31,7 +31,9 @@ Store"), einen stabileren Scanner und ein festes Icon auf dem Handy.
    „Live-Updates" (Capgo oder Capawesome) laden neue Web-Dateien ohne Store nach. Apple erlaubt das
    grundsätzlich, solange sich der Zweck der App nicht ändert (nicht geprüft für unseren Fall). Bis zur
    Entscheidung baut V1 ohne Live-Updates.
-2. **Google-Konto:** privat (12 Tester × 14 Tage) oder Firmenkonto mit D-U-N-S-Nummer.
+2. ~~**Google-Konto:** privat (12 Tester × 14 Tage) oder Firmenkonto mit D-U-N-S-Nummer.~~
+   **Entschieden 2026-12-08:** privates Entwicklerkonto, geschlossener Test mit 12 Testern
+   (14 Tage), danach Antrag auf Produktion.
 
 ## Apple-Regeln, die das Design bestimmen
 
@@ -105,9 +107,12 @@ versteht. Der Bauplan wählt den einfacheren Weg nach Prüfung von `ScannerSetup
    `https://localhost` (Android) zu. Sonst nichts an der Anmeldung (Token im Kopf, kein Cookie).
 2. **Konto löschen:**
    - Neuer Endpunkt `POST /api/shop/konto/loeschen`, nur mit **Inhaber**-Token (nicht mit
-     Mitarbeiter-Schlüssel, nicht als Filial-Unterkonto). Body `{"bestaetigung": "LOESCHEN"}`; das
-     Frontend schickt das erst, wenn der Satz „Ja, ich will löschen" (in der gewählten Sprache)
-     eingetippt ist.
+     Mitarbeiter-Schlüssel, nicht als Filial-Unterkonto). Body `{"bestaetigung": "LOESCHEN",
+     "passwort": "..."}`; das Frontend schickt das erst, wenn der Satz „Ja, ich will löschen" (in der
+     gewählten Sprache) eingetippt und das Passwort eingegeben ist. Falsches oder fehlendes Passwort:
+     400 „Das Passwort stimmt nicht.", nichts passiert. Nach 10 Fehlversuchen je Laden 10 Minuten 429
+     (wie beim Login, `LoginAttemptService`). Ausnahme zur Rückwärts-Regel: `passwort` ist Pflicht,
+     weil es noch keinen Client ohne das Feld gibt (Entscheid 2026-12-08).
    - Wirkung sofort: Feld `Shop.loeschungBeantragtAm` setzen, laufendes Stripe-Abo **sofort**
      kündigen (über den vorhandenen Stripe-Dienst), Laden sperren (eigener Sperrgrund `LOESCHUNG`
      neben `AUSFALL`/`ENDE`), Mail an den Laden („Konto wird am … gelöscht, bis dahin über Stampit
@@ -129,10 +134,12 @@ versteht. Der Bauplan wählt den einfacheren Weg nach Prüfung von `ScannerSetup
 ### 5. App-Projekt
 
 - Capacitor 8 im Frontend-Repo (`ios/`, `android/`, `capacitor.config.ts`). App-ID
-  `de.stampitapp.business` (Annahme, vor dem ersten Upload festlegen, später nicht änderbar).
+  `de.stampitapp.business` (von Adham bestätigt am 2026-12-08, später nicht änderbar).
 - App-Name „Stampit Business", Icon 1024 px aus dem Stampit-Logo, Startbildschirm in `#3C3489`.
 - Erlaubnis-Texte (Kamera, Standort, Fotos) in Deutsch, Englisch, Arabisch, Türkisch.
-- Sprachen der App folgen der bestehenden i18n. Die festen deutschen Texte im Scanner
+- Sprachen der App folgen der bestehenden i18n. **App-Modus (Entscheid 2026-12-08):** ohne von Hand
+  gewählte Sprache gilt die Sprache des Handys, wenn sie de/en/ar/tr ist, sonst Deutsch. Eine von
+  Hand gewählte Sprache gewinnt. Die Website bleibt wie sie ist. Die festen deutschen Texte im Scanner
   (`Scanner.jsx:680,684`) werden übersetzt.
 - Eigene Offline-Anzeige („Keine Verbindung", erneut versuchen) statt Browser-Fehler.
 - Anmeldung bleibt wie heute (Inhaber-Token 7 Tage, Mitarbeiter-Schlüssel ohne Ablauf).
@@ -153,7 +160,8 @@ versteht. Der Bauplan wählt den einfacheren Weg nach Prüfung von `ScannerSetup
   Standort-Pflicht dann gesperrt (wie heute).
 - Server nicht erreichbar: Offline-Anzeige, erneut versuchen.
 - Token abgelaufen: zurück zum Login (wie heute).
-- Löschen ohne korrekten Satz: Knopf bleibt grau; Backend lehnt ohne `bestaetigung` mit 400 ab;
+- Löschen ohne korrekten Satz oder ohne Passwort: Knopf bleibt grau; Backend lehnt ohne
+  `bestaetigung` oder mit falschem Passwort mit 400 ab (zu viele Fehlversuche: 429);
   Mitarbeiter/Filiale bekommen 403.
 
 ## Tests
@@ -185,8 +193,8 @@ Push und Deploy jeweils erst auf Adhams Ansage, Backend vor Frontend.
 - Bei Apple nachsehen: developer.apple.com → Account → Membership → „Entity type" (vermutlich
   Individual; dann steht dein Name als Verkäufer im Store).
 - App-Store-Connect-API-Schlüssel für Codemagic anlegen (Anleitung kommt beim Schritt).
-- Google-Konto: Art entscheiden, anlegen (25 USD einmalig).
-- 12 Android-Tester sammeln.
+- Google-Konto: privates Entwicklerkonto anlegen (25 USD einmalig, entschieden 2026-12-08).
+- 12 Android-Tester sammeln, geschlossenen Test 14 Tage laufen lassen, dann Produktion beantragen.
 - Nachweis für die c/o-Adresse (Vertrag oder Rechnung anschrift.net) bereitlegen.
 
 ## Nicht in diesem Projekt
