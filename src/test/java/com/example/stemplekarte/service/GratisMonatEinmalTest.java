@@ -191,6 +191,24 @@ class GratisMonatEinmalTest {
         assertThat(m.path("testVorbei").asBoolean()).isFalse();
     }
 
+    /** Wie /me: im Admin-Panel kein "Test vorbei" fuer einen Laden mit 0 Euro. */
+    @Test
+    void adminListe_sonderpreisNullEuro_keineTestphase() throws Exception {
+        String id = anlegen(email()).path("id").asText();
+        Shop s = shops.findById(id).orElseThrow();
+        s.setFesterPreisCent(0);
+        shops.save(s);
+        String antwort = mockMvc.perform(admin(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/admin/shops")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode zeile = null;
+        for (JsonNode z : json.readTree(antwort)) if (id.equals(z.path("id").asText())) zeile = z;
+        assertThat(zeile).isNotNull();
+        assertThat(zeile.path("testTage").isNumber()).isFalse();
+        assertThat(zeile.path("inSchonfrist").asBoolean()).isFalse();
+    }
+
     @Test
     void andereEmail_bekommtDenGratisMonat() throws Exception {
         loeschen(anlegen(email()).path("id").asText());
