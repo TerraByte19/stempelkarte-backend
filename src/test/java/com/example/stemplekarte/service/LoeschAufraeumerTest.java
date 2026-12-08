@@ -1,6 +1,7 @@
 package com.example.stemplekarte.service;
 
 import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.repository.ShopPaymentRepository;
 import com.example.stemplekarte.repository.ShopRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,19 +45,27 @@ class LoeschAufraeumerTest {
     private LadenLoeschung loeschung;
     private StripeApi stripe;
     private EmailService mail;
+    private ZahlungService zahlung;
     private LoeschAufraeumer dienst;
 
     @BeforeEach
     void aufbau() {
         repo = mock(ShopRepository.class);
         loeschung = mock(LadenLoeschung.class);
-        when(loeschung.loeschenWennFaellig(anyString(), any())).thenReturn(ERGEBNIS);
+        when(loeschung.loeschenWennFaellig(anyString(), any(), any())).thenReturn(ERGEBNIS);
         stripe = mock(StripeApi.class);
         when(stripe.bereit()).thenReturn(true);
         mail = mock(EmailService.class);
-        ZahlungService zahlung = new ZahlungService(stripe, mock(ZahlungBuchung.class), repo, mail, mock(BetreiberHinweisService.class),
+        zahlung = new ZahlungService(stripe, mock(ZahlungBuchung.class), repo, mail, mock(BetreiberHinweisService.class),
                 mock(ZahlungsmittelAbgleich.class), new ObjectMapper(), "", "", "", "https://app.test");
-        dienst = new LoeschAufraeumer(repo, loeschung, zahlung, mail, "betreiber@test.invalid");
+        dienst = aufraeumer(true, 3, "");
+    }
+
+    /** Sicherungen wie auf main: LOESCHUNG_AKTIV, LOESCHUNG_MAX_PRO_LAUF, LOESCHUNG_GESCHUETZT. */
+    private LoeschAufraeumer aufraeumer(boolean aktiv, int max, String geschuetzt) {
+        LadenLoeschService sicherung = new LadenLoeschService(repo, mock(ShopPaymentRepository.class), loeschung,
+                mail, mock(BetreiberHinweisService.class), aktiv, 30, max, geschuetzt, false, "https://app.test");
+        return new LoeschAufraeumer(repo, loeschung, zahlung, mail, sicherung, "betreiber@test.invalid");
     }
 
     private Shop laden(String id) {
@@ -80,7 +89,7 @@ class LoeschAufraeumerTest {
 
         assertThat(dienst.lauf(JETZT)).isEqualTo(1);
         verify(repo).findByLoeschungBeantragtAmBefore(GRENZE);
-        verify(loeschung).loeschenWennFaellig("A", GRENZE);
+        verify(loeschung).loeschenWennFaellig(eq("A"), eq(GRENZE), any());
         // Bilder bei Cloudinary erst nach der Loesch-Transaktion.
         verify(loeschung).bilderLoeschen(ERGEBNIS);
         verify(stripe, never()).delete(anyString());
@@ -96,10 +105,10 @@ class LoeschAufraeumerTest {
     void einFehler_haeltDieAnderenNichtAuf() {
         List<Shop> faellig = List.of(laden("KAPUTT"), laden("B"));
         when(repo.findByLoeschungBeantragtAmBefore(GRENZE)).thenReturn(faellig);
-        doThrow(new IllegalStateException("Fremdschluessel")).when(loeschung).loeschenWennFaellig("KAPUTT", GRENZE);
+        doThrow(new IllegalStateException("Fremdschluessel")).when(loeschung).loeschenWennFaellig(eq("KAPUTT"), eq(GRENZE), any());
 
         assertThat(dienst.lauf(JETZT)).isEqualTo(1);
-        verify(loeschung).loeschenWennFaellig("B", GRENZE);
+        verify(loeschung).loeschenWennFaellig(eq("B"), eq(GRENZE), any());
     }
 
     /** Waehrend des Laufs zurueckgenommen: LadenLoeschung sagt nein, nichts gezaehlt. */
@@ -107,7 +116,7 @@ class LoeschAufraeumerTest {
     void inzwischenZurueckgenommen_zaehltNicht() {
         List<Shop> faellig = List.of(laden("ZURUECK"));
         when(repo.findByLoeschungBeantragtAmBefore(GRENZE)).thenReturn(faellig);
-        when(loeschung.loeschenWennFaellig("ZURUECK", GRENZE)).thenReturn(null);
+        when(loeschung.loeschenWennFaellig(eq("ZURUECK"), eq(GRENZE), any())).thenReturn(null);
 
         assertThat(dienst.lauf(JETZT)).isZero();
     }
@@ -119,7 +128,7 @@ class LoeschAufraeumerTest {
 
         assertThat(dienst.lauf(JETZT)).isEqualTo(1);
         verify(stripe).delete("/v1/subscriptions/sub_rest");
-        verify(loeschung).loeschenWennFaellig(s.getId(), GRENZE);
+        verify(loeschung).loeschenWennFaellig(eq(s.getId()), eq(GRENZE), any());
         verify(mail, never()).sendBetreiberHinweis(anyString(), anyString(), anyString());
     }
 
@@ -131,11 +140,11 @@ class LoeschAufraeumerTest {
         when(stripe.delete(anyString())).thenThrow(new StripeFehler(500, "api_error", "kaputt"));
 
         assertThat(dienst.lauf(JETZT)).isEqualTo(1);
-        verify(loeschung, never()).loeschenWennFaellig(eq(s.getId()), any());
+        verify(loeschung, never()).loeschenWennFaellig(eq(s.getId()), any(), any());
         verify(loeschung, never()).loesche(anyString());
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), contains("Café Abo"), contains("sub_rest"));
         // Der naechste Laden kommt trotzdem dran.
-        verify(loeschung).loeschenWennFaellig("ANDERE", GRENZE);
+        verify(loeschung).loeschenWennFaellig(eq("ANDERE"), eq(GRENZE), any());
     }
 
     @Test
@@ -145,7 +154,7 @@ class LoeschAufraeumerTest {
         when(stripe.bereit()).thenReturn(false);
 
         assertThat(dienst.lauf(JETZT)).isZero();
-        verify(loeschung, never()).loeschenWennFaellig(anyString(), any());
+        verify(loeschung, never()).loeschenWennFaellig(anyString(), any(), any());
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
     }
 
@@ -157,8 +166,95 @@ class LoeschAufraeumerTest {
         when(stripe.delete(anyString())).thenThrow(new IllegalStateException("Netz weg"));
 
         assertThat(dienst.lauf(JETZT)).isZero();
-        verify(loeschung, never()).loeschenWennFaellig(anyString(), any());
+        verify(loeschung, never()).loeschenWennFaellig(anyString(), any(), any());
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
+    }
+
+    // ── Sicherungen wie beim Loeschen nach Vertragsende (LadenLoeschService) ──
+
+    /**
+     * LOESCHUNG_AKTIV aus: nur loggen. Kein Loeschen, kein Stripe-Aufruf,
+     * keine Mail - auch nicht, wenn das Abo noch laeuft.
+     */
+    @Test
+    void trockenlauf_loeschtNichts_keinStripe_keineMail() {
+        dienst = aufraeumer(false, 3, "");
+        List<Shop> faellig = List.of(mitAbo(), laden("A"));
+        when(repo.findByLoeschungBeantragtAmBefore(GRENZE)).thenReturn(faellig);
+
+        assertThat(dienst.lauf(JETZT)).isZero();
+        verify(loeschung, never()).loeschenWennFaellig(anyString(), any(), any());
+        verify(loeschung, never()).loesche(any(Shop.class));
+        verify(loeschung, never()).bilderLoeschen(any());
+        verify(stripe, never()).delete(anyString());
+        verify(mail, never()).sendBetreiberHinweis(anyString(), anyString(), anyString());
+    }
+
+    /** Demo-Laden, LOESCHUNG_GESCHUETZT und Ordner "Intern": nie geloescht, Stripe nie angefasst. */
+    @Test
+    void demo_geschuetzt_intern_nie() {
+        Shop demo = mitAbo();
+        demo.setDemo(true);
+        Shop intern = Shop.create("intern@test.invalid", "hash", "Intern", 3);
+        intern.setAdminOrdner(" INTERN ");
+        Shop geschuetzt = Shop.create("schutz@test.invalid", "hash", "Schutz", 3);
+        Shop normal = Shop.create("normal@test.invalid", "hash", "Normal", 3);
+        dienst = aufraeumer(true, 3, "ANDERER, " + geschuetzt.getId());
+        when(repo.findByLoeschungBeantragtAmBefore(GRENZE)).thenReturn(List.of(demo, intern, geschuetzt, normal));
+
+        assertThat(dienst.lauf(JETZT)).isEqualTo(1);
+        verify(loeschung).loeschenWennFaellig(eq(normal.getId()), eq(GRENZE), any());
+        for (Shop s : List.of(demo, intern, geschuetzt)) {
+            verify(loeschung, never()).loeschenWennFaellig(eq(s.getId()), any(), any());
+        }
+        verify(stripe, never()).delete(anyString());
+    }
+
+    /**
+     * Die Sicherung geht mit in die Loesch-Transaktion: verschiebt der Admin
+     * den Laden waehrend des Laufs nach "Intern", haelt die zweite Pruefung
+     * mit Zeilensperre an.
+     */
+    @Test
+    void sicherungGehtMitInDieLoeschTransaktion() {
+        Shop normal = Shop.create("normal@test.invalid", "hash", "Normal", 3);
+        when(repo.findByLoeschungBeantragtAmBefore(GRENZE)).thenReturn(List.of(normal));
+        dienst.lauf(JETZT);
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<java.util.function.Function<Shop, String>> schutz =
+                org.mockito.ArgumentCaptor.forClass(java.util.function.Function.class);
+        verify(loeschung).loeschenWennFaellig(eq(normal.getId()), eq(GRENZE), schutz.capture());
+        assertThat(schutz.getValue().apply(normal)).isNull();
+        normal.setAdminOrdner("Intern");
+        assertThat(schutz.getValue().apply(normal)).isNotNull();
+    }
+
+    /** Mehr faellige Laeden als LOESCHUNG_MAX_PRO_LAUF: nichts loeschen, Betreiber warnen. */
+    @Test
+    void notbremse_zuVieleFaellig_nichtsGeloescht() {
+        dienst = aufraeumer(true, 2, "");
+        List<Shop> faellig = List.of(laden("A"), laden("B"), mitAbo());
+        when(repo.findByLoeschungBeantragtAmBefore(GRENZE)).thenReturn(faellig);
+
+        assertThat(dienst.lauf(JETZT)).isZero();
+        verify(loeschung, never()).loeschenWennFaellig(anyString(), any(), any());
+        verify(stripe, never()).delete(anyString());
+        verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), contains("angehalten"),
+                contains("LOESCHUNG_MAX_PRO_LAUF"));
+    }
+
+    /** Geschuetzte Laeden zaehlen nicht zur Notbremse. */
+    @Test
+    void notbremse_zaehltNurLoeschbare() {
+        Shop demo = Shop.create("demo@test.invalid", "hash", "Demo", 3);
+        demo.setDemo(true);
+        dienst = aufraeumer(true, 1, "");
+        List<Shop> faellig = List.of(demo, laden("A"));
+        when(repo.findByLoeschungBeantragtAmBefore(GRENZE)).thenReturn(faellig);
+
+        assertThat(dienst.lauf(JETZT)).isEqualTo(1);
+        verify(loeschung).loeschenWennFaellig(eq("A"), eq(GRENZE), any());
     }
 
     /**

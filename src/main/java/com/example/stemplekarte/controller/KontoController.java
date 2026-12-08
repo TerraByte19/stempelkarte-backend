@@ -4,6 +4,7 @@ import com.example.stemplekarte.security.JwtAuthFilter;
 import com.example.stemplekarte.security.JwtService;
 import com.example.stemplekarte.security.LoginAttemptService;
 import com.example.stemplekarte.service.KontoLoeschung;
+import com.example.stemplekarte.service.LadenLoeschService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
@@ -30,27 +31,42 @@ import java.util.Map;
  * Laden nicht mit zwei Tipps abschalten koennen. Fehlversuche zaehlen wie
  * beim Login (LoginAttemptService), aber je Laden statt je IP: 10 falsche
  * Passwoerter, dann 10 Minuten 429.
+ *
+ * Demo-Laden, Laeden aus LOESCHUNG_GESCHUETZT und aus dem Admin-Ordner
+ * "Intern" loescht nie eine Automatik (LadenLoeschService.festerSchutz):
+ * schon der Antrag wird mit 400 und code KONTO_GESCHUETZT abgelehnt.
  */
 @Tag(name = "Konto", description = "Konto des Ladens löschen")
 @RestController
 @RequestMapping("/api/shop/konto")
 public class KontoController {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(KontoController.class);
+
     /** Falsches oder fehlendes Passwort: 400, nicht 401/403 (darauf meldet das Frontend ab). */
     public static final String PASSWORT_FALSCH = "Das Passwort stimmt nicht.";
     public static final String ZU_VIELE = "Zu viele falsche Passwörter. Bitte in einigen Minuten erneut versuchen.";
+    public static final String GESCHUETZT = "Dieses Konto ist geschützt und lässt sich nicht selbst löschen. "
+            + "Bitte wende dich an Stampit.";
+
+    /** Geschuetzter Laden: 400 mit code KONTO_GESCHUETZT (GlobalExceptionHandler). */
+    public static class Geschuetzt extends RuntimeException {
+        public Geschuetzt() { super(GESCHUETZT); }
+    }
 
     private final KontoLoeschung loeschung;
     private final JwtService jwt;
     private final PasswordEncoder passwoerter;
     private final LoginAttemptService versuche;
+    private final LadenLoeschService sicherung;
 
     public KontoController(KontoLoeschung loeschung, JwtService jwt, PasswordEncoder passwoerter,
-                           LoginAttemptService versuche) {
+                           LoginAttemptService versuche, LadenLoeschService sicherung) {
         this.loeschung = loeschung;
         this.jwt = jwt;
         this.passwoerter = passwoerter;
         this.versuche = versuche;
+        this.sicherung = sicherung;
     }
 
     /** passwort: das Passwort des Kontos (Pflicht, seit es den Dialog mit Passwortfeld gibt). */
@@ -70,6 +86,12 @@ public class KontoController {
             throw new IllegalArgumentException("Bitte bestätige die Löschung.");
         }
         var shop = ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).shop();
+        // Vor dem Passwort: kein Fehlversuch, und der Inhaber erfaehrt gleich, woran es liegt.
+        String schutz = sicherung.festerSchutz(shop);
+        if (schutz != null) {
+            log.info("Konto loeschen fuer Laden {} abgelehnt: {}", shop.getId(), schutz);
+            throw new Geschuetzt();
+        }
         String schluessel = "konto-loeschen:" + shop.getId();
         if (versuche.isBlocked(schluessel)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, ZU_VIELE);

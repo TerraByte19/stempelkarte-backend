@@ -169,14 +169,34 @@ class LadenLoeschungTest {
         jung.loeschungBeantragen(jetzt.minus(Duration.ofDays(29)));
         shops.save(jung);
 
-        assertThat(loeschung.loeschenWennFaellig(faellig.getId(), grenze)).isNotNull();
-        assertThat(loeschung.loeschenWennFaellig(zurueck.getId(), grenze)).isNull();
-        assertThat(loeschung.loeschenWennFaellig(jung.getId(), grenze)).isNull();
-        assertThat(loeschung.loeschenWennFaellig("gibt-es-nicht", grenze)).isNull();
+        assertThat(loeschung.loeschenWennFaellig(faellig.getId(), grenze, OHNE_SCHUTZ)).isNotNull();
+        assertThat(loeschung.loeschenWennFaellig(zurueck.getId(), grenze, OHNE_SCHUTZ)).isNull();
+        assertThat(loeschung.loeschenWennFaellig(jung.getId(), grenze, OHNE_SCHUTZ)).isNull();
+        assertThat(loeschung.loeschenWennFaellig("gibt-es-nicht", grenze, OHNE_SCHUTZ)).isNull();
 
         assertThat(shops.findById(faellig.getId())).isEmpty();
         assertThat(shops.findById(zurueck.getId())).isPresent();
         assertThat(shops.findById(jung.getId())).isPresent();
+    }
+
+    private static final java.util.function.Function<Shop, String> OHNE_SCHUTZ = s -> null;
+
+    /**
+     * Die Sicherung (Demo, LOESCHUNG_GESCHUETZT, Ordner "Intern") wird mit
+     * Zeilensperre auf dem frischen Stand geprueft: ein Grund = nicht loeschen.
+     */
+    @Test
+    void wennFaellig_geschuetzt_bleibt() {
+        Instant jetzt = Instant.parse("2026-12-01T10:00:00Z");
+        Instant grenze = jetzt.minus(Duration.ofDays(Shop.LOESCH_FRIST_TAGE));
+        Shop intern = shops.save(Shop.create("intern@laden.test", "hash", "Intern", 3));
+        intern.loeschungBeantragen(jetzt.minus(Duration.ofDays(31)));
+        intern.setAdminOrdner("Intern");
+        shops.save(intern);
+
+        assertThat(loeschung.loeschenWennFaellig(intern.getId(), grenze,
+                s -> "intern".equalsIgnoreCase(s.getAdminOrdner()) ? "Ordner Intern" : null)).isNull();
+        assertThat(shops.findById(intern.getId())).isPresent();
     }
 
     @Test

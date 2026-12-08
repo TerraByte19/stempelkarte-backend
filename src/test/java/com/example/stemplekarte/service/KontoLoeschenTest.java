@@ -47,7 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:kontoloeschentest;DB_CLOSE_DELAY=-1",
-        "stempelkarte.stripe.betreiber-mail=betreiber@test.invalid"
+        "stempelkarte.stripe.betreiber-mail=betreiber@test.invalid",
+        "stempelkarte.loeschung.geschuetzt=SHOP-KONTOSCHUTZ"
 })
 @AutoConfigureMockMvc
 class KontoLoeschenTest {
@@ -240,5 +241,49 @@ class KontoLoeschenTest {
         // Ein anderer Laden ist davon nicht betroffen.
         Shop anderer = laden();
         mockMvc.perform(loeschen(JA).header("Authorization", inhaber(anderer))).andExpect(status().isOk());
+    }
+    // ── Geschuetzte Laeden: Demo, LOESCHUNG_GESCHUETZT, Ordner "Intern" ──
+
+    /**
+     * Wie beim Loeschen nach Vertragsende: diese Laeden loescht nie eine
+     * Automatik. Schon der Antrag wird abgelehnt - 400 mit code, nicht 403
+     * (darauf meldet das Frontend ab). Keine Sperre, kein Stripe, keine Mail,
+     * kein Fehlversuch beim Passwort.
+     */
+    private void abgelehnt(Shop s) throws Exception {
+        mockMvc.perform(loeschen(JA).header("Authorization", inhaber(s)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("KONTO_GESCHUETZT"))
+                .andExpect(jsonPath("$.error").value(com.example.stemplekarte.controller.KontoController.GESCHUETZT));
+        Shop f = frisch(s);
+        assertThat(f.getLoeschungBeantragtAm()).isNull();
+        assertThat(f.getStripeStatus()).isEqualTo("active");
+        assertThat(stripe.aufrufe).noneMatch(a -> a.methode().equals("DELETE"));
+        verify(mail, times(0)).sendLoeschungMail(anyString(), anyString(), anyString(), any());
+        verify(mail, times(0)).sendBetreiberHinweis(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void demoLaden_400_nichtsPassiert() throws Exception {
+        Shop s = mitAbo();
+        s.setDemo(true);
+        abgelehnt(shops.save(s));
+    }
+
+    @Test
+    void ordnerIntern_400_nichtsPassiert() throws Exception {
+        Shop s = mitAbo();
+        s.setAdminOrdner("Intern");
+        abgelehnt(shops.save(s));
+    }
+
+    @Test
+    void geschuetzteListe_400_nichtsPassiert() throws Exception {
+        Shop s = Shop.create("schutz-" + UUID.randomUUID() + "@test.invalid",
+                passwoerter.encode(PASSWORT), "Café Schutz", 3);
+        org.springframework.test.util.ReflectionTestUtils.setField(s, "id", "SHOP-KONTOSCHUTZ");
+        s.setStripeCustomerId("cus_konto");
+        s.setStripeAbo("sub_schutz", "active", "MONAT", Instant.now().plus(Duration.ofDays(30)), false);
+        abgelehnt(shops.save(s));
     }
 }

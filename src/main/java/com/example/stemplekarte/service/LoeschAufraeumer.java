@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Konto loeschen, Teil 2: jede Nacht die Laeden endgueltig loeschen, deren
@@ -22,6 +24,13 @@ import java.time.Instant;
  * bis zur naechsten Nacht: ohne Laden kaeme jede weitere Abbuchung bei
  * niemandem mehr an, die Stripe-Meldungen faenden keinen Laden und
  * verschwaenden still.
+ *
+ * Sicherungen wie beim Loeschen nach Vertragsende (LadenLoeschService):
+ * LOESCHUNG_AKTIV aus = Trockenlauf, nur loggen (kein Loeschen, kein
+ * Stripe, keine Mail). Demo-Laden, LOESCHUNG_GESCHUETZT und Ordner "Intern"
+ * nie - vor der Auswahl und noch einmal mit Zeilensperre. Mehr loeschbare
+ * Laeden als LOESCHUNG_MAX_PRO_LAUF in einer Nacht: gar nichts loeschen,
+ * Betreiber warnen (Notbremse).
  */
 @Service
 public class LoeschAufraeumer {
@@ -32,15 +41,17 @@ public class LoeschAufraeumer {
     private final LadenLoeschung loeschung;
     private final ZahlungService zahlung;
     private final EmailService mail;
+    private final LadenLoeschService sicherung;
     private final String betreiberMail;
 
     public LoeschAufraeumer(ShopRepository shops, LadenLoeschung loeschung, ZahlungService zahlung,
-                            EmailService mail,
+                            EmailService mail, LadenLoeschService sicherung,
                             @Value("${stempelkarte.stripe.betreiber-mail:}") String betreiberMail) {
         this.shops = shops;
         this.loeschung = loeschung;
         this.zahlung = zahlung;
         this.mail = mail;
+        this.sicherung = sicherung;
         this.betreiberMail = betreiberMail == null ? "" : betreiberMail.strip();
     }
 
@@ -56,14 +67,49 @@ public class LoeschAufraeumer {
     /** Fuer Tests mit fester Zeit. Rueckgabe: Zahl der geloeschten Laeden. */
     int lauf(Instant jetzt) {
         Instant grenze = jetzt.minus(Duration.ofDays(Shop.LOESCH_FRIST_TAGE));
-        int geloescht = 0;
+        List<Shop> faellig = new ArrayList<>();
         for (Shop shop : shops.findByLoeschungBeantragtAmBefore(grenze)) {
+            String schutz = sicherung.festerSchutz(shop);
+            if (schutz != null) {
+                log.warn("[LOESCHUNG] Konto loeschen: Laden {} uebersprungen: {}", shop.getId(), schutz);
+                continue;
+            }
+            faellig.add(shop);
+        }
+        if (faellig.isEmpty()) return 0;
+
+        if (!sicherung.isAktiv()) {
+            // Wie LadenLoeschService: nur loggen, was geloescht wuerde.
+            for (Shop shop : faellig) {
+                log.info("[LOESCHUNG] Trockenlauf: wuerde Laden {} loeschen (Konto loeschen, Antrag {}), "
+                                + "{} Kundenkarten{}", shop.getId(), shop.getLoeschungBeantragtAm(),
+                        loeschung.kundenkarten(shop), shop.hatLaufendesAbo() ? ", Abo laeuft noch" : "");
+            }
+            log.info("[LOESCHUNG] Trockenlauf Konto loeschen fertig: {} Loeschung(en) waeren faellig", faellig.size());
+            return 0;
+        }
+
+        int max = sicherung.getMaxProLauf();
+        if (faellig.size() > max) {
+            // Notbremse wie LadenLoeschService: so viele auf einmal ist eher ein Fehler als Alltag.
+            log.error("[LOESCHUNG] Konto loeschen ANGEHALTEN: {} Laeden faellig, erlaubt sind {} je Lauf. "
+                    + "Nichts geloescht.", faellig.size(), max);
+            mail.sendBetreiberHinweis(betreiberMail, "Löschung angehalten (Konto löschen)",
+                    faellig.size() + " Läden mit dem Antrag \"Konto löschen\" sind zur Löschung fällig, erlaubt "
+                            + "sind " + max + " je Lauf. Es wurde nichts gelöscht. Bitte prüfen (Log [LOESCHUNG]) "
+                            + "und LOESCHUNG_MAX_PRO_LAUF anpassen, wenn das so stimmt.");
+            return 0;
+        }
+
+        int geloescht = 0;
+        for (Shop shop : faellig) {
             String id = shop.getId();
             try {
                 if (!aboIstBeendet(shop)) continue;
                 // Erneut pruefen in der Loesch-Transaktion: ein Zuruecknehmen
-                // waehrend des Laufs soll den Laden retten.
-                LadenLoeschung.Ergebnis e = loeschung.loeschenWennFaellig(id, grenze);
+                // oder ein Verschieben nach "Intern" waehrend des Laufs soll
+                // den Laden retten.
+                LadenLoeschung.Ergebnis e = loeschung.loeschenWennFaellig(id, grenze, sicherung::festerSchutz);
                 if (e != null) {
                     geloescht++;
                     // Bilder erst nach dem Commit (rollt der zurueck, bleiben sie).

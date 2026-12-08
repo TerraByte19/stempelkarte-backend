@@ -17,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Loescht einen Laden mit allem, was an ihm haengt. Ein Weg fuer alle
@@ -149,15 +150,24 @@ public class LadenLoeschung {
      * der Admin waehrend des Laufs (03:30) eine Loeschung zurueck, war der
      * Laden vorher trotzdem weg. Mit Zeilensperre wie zuruecknehmen, damit
      * beide nacheinander laufen und hier der frische Stand gilt.
+     * schutz: die festen Sicherungen (LadenLoeschService.festerSchutz) noch
+     * einmal auf dem frischen Stand - verschiebt der Admin den Laden waehrend
+     * des Laufs nach "Intern", bleibt er. Gibt schutz einen Grund, wird nicht
+     * geloescht.
      * Rueckgabe: das Ergebnis (Bilder danach mit bilderLoeschen), null = nicht
      * (mehr) faellig, nichts getan.
      */
     @Transactional
-    public Ergebnis loeschenWennFaellig(String shopId, Instant grenze) {
+    public Ergebnis loeschenWennFaellig(String shopId, Instant grenze, Function<Shop, String> schutz) {
         Shop shop = shops.ladeMitSperre(shopId).orElse(null);
         if (shop == null || shop.getLoeschungBeantragtAm() == null
                 || !shop.getLoeschungBeantragtAm().isBefore(grenze)) {
             log.info("[LOESCHUNG] Laden {} nicht mehr zur Loeschung faellig, bleibt", shopId);
+            return null;
+        }
+        String grund = schutz.apply(shop);
+        if (grund != null) {
+            log.warn("[LOESCHUNG] Laden {} doch nicht geloescht (Konto loeschen): {}", shopId, grund);
             return null;
         }
         return loesche(shop);
