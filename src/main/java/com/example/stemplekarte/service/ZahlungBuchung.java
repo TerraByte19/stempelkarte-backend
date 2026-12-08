@@ -323,14 +323,22 @@ public class ZahlungBuchung {
         return !charge.path("disputed").asBoolean(false) && !charge.path("refunded").asBoolean(false);
     }
 
-    /** Aus invoice.payments die erste mit diesem Status (sonst die erste); das Feld payment daraus. */
+    /**
+     * Aus invoice.payments eine mit diesem Status - bei mehreren die
+     * Standard-Zahlung (is_default), sonst die erste davon -, ohne solche
+     * die erste ueberhaupt; das Feld payment daraus.
+     */
     static JsonNode zahlungAusListe(JsonNode zahlungen, String status) {
         JsonNode erste = null;
+        JsonNode ersteMitStatus = null;
         for (JsonNode z : zahlungen.path("data")) {
             if (erste == null) erste = z;
-            if (status.equals(text(z.path("status")))) return z.path("payment");
+            if (!status.equals(text(z.path("status")))) continue;
+            if (z.path("is_default").asBoolean(false)) return z.path("payment");
+            if (ersteMitStatus == null) ersteMitStatus = z;
         }
-        return erste == null ? MissingNode.getInstance() : erste.path("payment");
+        JsonNode gewaehlt = ersteMitStatus != null ? ersteMitStatus : erste;
+        return gewaehlt == null ? MissingNode.getInstance() : gewaehlt.path("payment");
     }
 
     /**
@@ -359,8 +367,9 @@ public class ZahlungBuchung {
      *   <li>hat auch sie die neue Form, mit expand[]=payments nachfragen (die
      *       alte Version lehnte dieses expand ab, deshalb erst danach).</li>
      * </ol>
-     * Aus payments zaehlt die erste mit Status bevorzugt (paid fuer eine
-     * bezahlte, open fuer eine geplatzte Rechnung), sonst die erste.
+     * Aus payments zaehlt eine mit Status bevorzugt (paid fuer eine
+     * bezahlte, open fuer eine geplatzte Rechnung; bei mehreren die mit
+     * is_default), sonst die erste.
      *
      * @param holen Pfad -> Objekt frisch von Stripe; null = nicht lesbar
      */
@@ -371,7 +380,8 @@ public class ZahlungBuchung {
         // Alte Form ohne Kennung heisst wirklich: keine Abbuchung.
         if (direkt.gefunden() || !rechnung.has("parent")) return direkt;
         String rechnungId = text(rechnung.path("id"));
-        if (rechnungId == null || !rechnungId.matches("[A-Za-z0-9_]+")) return RechnungsZahlung.KEINE;
+        // Neue Form ohne brauchbare Kennung: ob es eine Zahlung gibt, ist offen.
+        if (rechnungId == null || !rechnungId.matches("[A-Za-z0-9_]+")) return RechnungsZahlung.UNLESBAR;
         JsonNode frisch = holen.apply("/v1/invoices/" + rechnungId);
         if (frisch == null) return RechnungsZahlung.UNLESBAR;
         RechnungsZahlung z = zahlungAn(frisch, bevorzugt);
