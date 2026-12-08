@@ -256,6 +256,13 @@ public class Shop {
     @Column(name = "test_mail_stufe")
     private Integer testMailStufe;
 
+    // Hatte der Laden einen Gratis-Zeitraum? true = Gratis-Monat bei der
+    // Anlage oder Tage vom Admin, false = ohne angelegt (E-Mail hatte schon
+    // einen, ShopService.anlegen). Null = vor diesem Feld angelegt, siehe
+    // hatteGratisMonat(). Nur fuer Texte ("Dein Gratis-Monat ist vorbei").
+    @Column(name = "gratis_monat")
+    private Boolean gratisMonat;
+
     // Selbst-Stempeln am Tablet (Rolle KIOSK): so viele Stunden ist eine
     // Karte nach einem Stempel gesperrt. Null = KIOSK_SPERRE_STANDARD.
     @Column(name = "kiosk_sperre_stunden")
@@ -812,6 +819,21 @@ public class Shop {
     public int getTestMailStufe() { return testMailStufe == null ? 0 : testMailStufe; }
 
     public void setTestMailStufe(int stufe) { this.testMailStufe = stufe; }
+
+    public void setGratisMonat(boolean gratis) { this.gratisMonat = gratis; }
+
+    /**
+     * Hatte der Laden einen Gratis-Zeitraum? Steuert nur Texte: ohne heisst
+     * es nicht "Dein Gratis-Monat ist vorbei", sondern neutral "Richte die
+     * Zahlung ein". Ohne Merker (Laeden von vor dem Feld): ohne Gratis-Monat
+     * angelegt hiess Testende = Anlage (ShopService.anlegen); alles andere
+     * hatte einen.
+     */
+    public boolean hatteGratisMonat() {
+        if (gratisMonat != null) return gratisMonat;
+        if (testBis == null || createdAt == null) return true;
+        return java.time.Duration.between(createdAt, testBis).abs().compareTo(java.time.Duration.ofMinutes(5)) > 0;
+    }
 
     /**
      * Angefangene Tage bis zum Ende: 1 = endet heute bzw. in weniger als

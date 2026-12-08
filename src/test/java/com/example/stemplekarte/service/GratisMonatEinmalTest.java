@@ -44,6 +44,7 @@ class GratisMonatEinmalTest {
     @Autowired private com.example.stemplekarte.repository.GratisMonatRepository merker;
     @Autowired private GratisMonatAufraeumen aufraeumen;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired private com.example.stemplekarte.security.JwtService jwt;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -63,6 +64,16 @@ class GratisMonatEinmalTest {
 
     private void loeschen(String shopId) throws Exception {
         mockMvc.perform(admin(delete("/api/admin/shops/" + shopId))).andExpect(status().isOk());
+    }
+
+    /** GET /api/shop/me als dieser Laden (Dashboard). */
+    private JsonNode me(String shopId) throws Exception {
+        Shop s = shops.findById(shopId).orElseThrow();
+        String antwort = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/shop/me").header("Authorization", "Bearer " + jwt.generateToken(s.getId(), s.getEmail())))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(antwort);
     }
 
     private static String email() {
@@ -120,6 +131,7 @@ class GratisMonatEinmalTest {
         String email = email();
         loeschen(anlegen(email).path("id").asText());
         String id = anlegen(email).path("id").asText();
+        assertThat(shops.findById(id).orElseThrow().hatteGratisMonat()).isFalse();
 
         mockMvc.perform(admin(post("/api/admin/shops/" + id + "/test"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"tage\":30}"))
@@ -128,6 +140,55 @@ class GratisMonatEinmalTest {
         assertThat(s.testTageUebrig(Instant.now())).isEqualTo(30);
         assertThat(TarifPruefung.inSchonfrist(s, Instant.now())).isFalse();
         assertThat(s.getTestMailStufe()).isZero();
+        // Vom Admin geschenkte Tage sind ein Gratis-Zeitraum: danach passt "Gratis-Monat vorbei".
+        assertThat(s.hatteGratisMonat()).isTrue();
+        assertThat(me(id).path("gratisMonat").asBoolean(false)).isTrue();
+    }
+
+    // ── Dashboard: hatte der Laden einen Gratis-Monat? ──────────────────
+
+    @Test
+    void me_mitGratisMonat_meldetIhn() throws Exception {
+        String id = anlegen(email()).path("id").asText();
+        assertThat(shops.findById(id).orElseThrow().hatteGratisMonat()).isTrue();
+        JsonNode m = me(id);
+        assertThat(m.path("gratisMonat").isBoolean()).isTrue();
+        assertThat(m.path("gratisMonat").asBoolean()).isTrue();
+        assertThat(m.path("testTage").asInt()).isEqualTo(30);
+    }
+
+    /**
+     * Fehler: ein Laden ohne Gratis-Monat sah "Dein Gratis-Monat ist vorbei".
+     * Das Dashboard braucht dafuer die Angabe, ob es einen gab.
+     */
+    @Test
+    void me_ohneGratisMonat_meldetFalse() throws Exception {
+        String email = email();
+        loeschen(anlegen(email).path("id").asText());
+        String id = anlegen(email).path("id").asText();
+        assertThat(shops.findById(id).orElseThrow().hatteGratisMonat()).isFalse();
+        JsonNode m = me(id);
+        assertThat(m.path("gratisMonat").isBoolean()).isTrue();
+        assertThat(m.path("gratisMonat").asBoolean()).isFalse();
+        // Die Schonfrist laeuft wie bisher: Testphase vorbei, noch nicht gesperrt.
+        assertThat(m.path("testTage").asInt()).isZero();
+        assertThat(m.path("testVorbei").asBoolean()).isFalse();
+    }
+
+    /**
+     * Sonderpreis 0 Euro: dauerhaft frei, nie gesperrt. Ein Hinweis zur
+     * Testphase ("noch X Tage gratis", "Gratis-Monat vorbei, ab morgen
+     * gesperrt") waere falsch - das Dashboard bekommt keine Testphase.
+     */
+    @Test
+    void me_sonderpreisNullEuro_keineTestphase() throws Exception {
+        String id = anlegen(email()).path("id").asText();
+        Shop s = shops.findById(id).orElseThrow();
+        s.setFesterPreisCent(0);
+        shops.save(s);
+        JsonNode m = me(id);
+        assertThat(m.path("testTage").isNumber()).isFalse();
+        assertThat(m.path("testVorbei").asBoolean()).isFalse();
     }
 
     @Test

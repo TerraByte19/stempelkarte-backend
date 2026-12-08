@@ -624,6 +624,8 @@ public class AdminController {
             bis = req.tage() == 0 ? null : jetzt.plus(java.time.Duration.ofDays(req.tage()));
         }
         shop.setTestBis(bis);
+        // Geschenkte Tage sind ein Gratis-Zeitraum: danach passt "Dein Gratis-Monat ist vorbei".
+        if (bis != null) shop.setGratisMonat(true);
         // Der Admin gibt Zeit oder markiert als bezahlt: eine Frist nach
         // fehlgeschlagener Abbuchung ist damit aufgehoben.
         shop.setZahlungGesperrtAb(null);

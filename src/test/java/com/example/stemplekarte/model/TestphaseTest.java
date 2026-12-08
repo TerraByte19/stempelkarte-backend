@@ -29,4 +29,38 @@ class TestphaseTest {
         assertThat(s.testTageUebrig(jetzt.plus(Duration.ofDays(30)))).isZero();
         assertThat(s.testTageUebrig(jetzt.plus(Duration.ofDays(60)))).isZero();
     }
+
+    // ── Hatte der Laden einen Gratis-Monat? ─────────────────────────────
+
+    @Test
+    void gratisMonat_ohneMerker_bestandsladenGiltAlsMitGratisMonat() {
+        Shop s = Shop.create("a@b.de", "hash", "Laden", 3);
+        assertThat(s.hatteGratisMonat()).isTrue();
+        s.setTestBis(jetzt.plus(Duration.ofDays(Shop.TEST_TAGE)));
+        assertThat(s.hatteGratisMonat()).isTrue();
+    }
+
+    /**
+     * Vor dem Merker angelegt, aber ohne Gratis-Monat (E-Mail hatte schon
+     * einen): ShopService.anlegen setzte das Testende auf die Anlage.
+     */
+    @Test
+    void gratisMonat_ohneMerker_testendeGleichAnlage_keinGratisMonat() {
+        Shop s = Shop.create("a@b.de", "hash", "Laden", 3);
+        s.setTestBis(s.getCreatedAt().plusMillis(3));
+        assertThat(s.hatteGratisMonat()).isFalse();
+    }
+
+    @Test
+    void gratisMonat_gemerkt_giltVorDerHerleitung() {
+        Shop ohne = Shop.create("a@b.de", "hash", "Laden", 3);
+        ohne.setTestBis(jetzt.plus(Duration.ofDays(Shop.TEST_TAGE)));
+        ohne.setGratisMonat(false);
+        assertThat(ohne.hatteGratisMonat()).isFalse();
+
+        Shop mit = Shop.create("c@d.de", "hash", "Laden", 3);
+        mit.setTestBis(mit.getCreatedAt());
+        mit.setGratisMonat(true);
+        assertThat(mit.hatteGratisMonat()).isTrue();
+    }
 }
