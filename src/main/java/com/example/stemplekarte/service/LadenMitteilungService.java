@@ -33,7 +33,7 @@ public class LadenMitteilungService {
     /**
      * @param art    WARTUNG oder INFO, leer = INFO
      * @param von    null = sofort
-     * @param bis    Pflicht, nach von und nicht schon vorbei
+     * @param bis    Pflicht, nach von (falls angegeben) und nicht schon vorbei
      * @param shopId leer = an alle Laeden
      */
     @Transactional
@@ -47,7 +47,10 @@ public class LadenMitteilungService {
         Instant jetzt = Instant.now();
         Instant beginn = von != null ? von : jetzt;
         if (bis == null) throw new IllegalArgumentException("Bitte angeben, bis wann die Mitteilung sichtbar ist.");
-        if (!bis.isAfter(beginn)) throw new IllegalArgumentException("„Sichtbar bis“ muss nach „sichtbar von“ liegen.");
+        // Reihenfolge nur pruefen, wenn "von" wirklich eingegeben wurde - bei
+        // leerem "von" (= sofort) waere die Meldung unverstaendlich; dann
+        // greift unten die Vergangenheits-Pruefung.
+        if (von != null && !bis.isAfter(von)) throw new IllegalArgumentException("„Sichtbar bis“ muss nach „sichtbar von“ liegen.");
         if (!bis.isAfter(jetzt)) throw new IllegalArgumentException("„Sichtbar bis“ liegt schon in der Vergangenheit.");
 
         String id = shopId == null || shopId.isBlank() ? null : shopId.strip();
