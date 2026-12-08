@@ -42,6 +42,11 @@ public final class TarifPruefung {
         public TestVorbei(String text) { super(text); }
     }
 
+    /** Gesperrt nach der Schonfrist, aber der Laden hatte keinen Gratis-Monat (Shop.hatteGratisMonat). */
+    public static final String OHNE_GRATIS_SPERR_TEXT =
+            "Scanner und Nachrichten sind gesperrt. Richte die Zahlung für Stampit ein oder melde dich bei uns, "
+                    + "dann geht es sofort weiter.";
+
     /** Gesperrt, weil eine Abbuchung offen ist oder das Abo beendet wurde. */
     public static final String ZAHLUNG_OFFEN_TEXT =
             "Die Zahlung für Stampit ist offen. Bitte prüfe sie unter „Dein Preis“, dann geht es sofort weiter.";
@@ -115,7 +120,8 @@ public final class TarifPruefung {
     public static String sperrText(Shop shop) {
         String grund = sperrGrund(shop);
         if (GRUND_LOESCHUNG.equals(grund)) return LOESCHUNG_TEXT;
-        return GRUND_ZAHLUNG.equals(grund) ? ZAHLUNG_OFFEN_TEXT : TEST_VORBEI_TEXT;
+        if (GRUND_ZAHLUNG.equals(grund)) return ZAHLUNG_OFFEN_TEXT;
+        return shop.hatteGratisMonat() ? TEST_VORBEI_TEXT : OHNE_GRATIS_SPERR_TEXT;
     }
 
     /** Nach der Schonfrist ist nichts erlaubt (die Laeufer ueberspringen den Laden). */

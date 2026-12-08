@@ -179,7 +179,8 @@ public class AdminController {
             map.put("preisArt", preis.art().name());
             map.put("festerPreisCent", shop.getFesterPreisCent());
             map.put("testBis", shop.getTestBis() != null ? shop.getTestBis().toString() : null);
-            map.put("testTage", shop.testTageUebrig(java.time.Instant.now()));
+            // Sonderpreis 0 Euro: nie gesperrt, keine Testphase zeigen (wie /api/shop/me).
+            map.put("testTage", shop.isKostenlos() ? null : shop.testTageUebrig(java.time.Instant.now()));
             map.put("inSchonfrist", com.example.stemplekarte.service.TarifPruefung.inSchonfrist(shop, java.time.Instant.now()));
             map.put("schonfristTage", shop.schonfristTageUebrig(java.time.Instant.now()));
             map.put("demo", shop.isDemo());
@@ -624,6 +625,8 @@ public class AdminController {
             bis = req.tage() == 0 ? null : jetzt.plus(java.time.Duration.ofDays(req.tage()));
         }
         shop.setTestBis(bis);
+        // Geschenkte Tage sind ein Gratis-Zeitraum: danach passt "Dein Gratis-Monat ist vorbei".
+        if (bis != null) shop.setGratisMonat(true);
         // Der Admin gibt Zeit oder markiert als bezahlt: eine Frist nach
         // fehlgeschlagener Abbuchung ist damit aufgehoben.
         shop.setZahlungGesperrtAb(null);

@@ -280,13 +280,16 @@ public class EmailService {
         String datum = f.format(bis);
         String sperrDatum = f.format(bis.plus(java.time.Duration.ofDays(Shop.SCHONFRIST_TAGE)));
         String hallo = "Hallo " + esc(shop.getName()) + ",<br><br>";
+        // Ohne Gratis-Monat (E-Mail hatte schon einen): kein Wort davon, sonst gleich.
+        boolean gratis = shop.hatteGratisMonat();
         String preis = preisText == null || preisText.isBlank()
                 ? "Wir melden uns mit einem Angebot für deinen Laden."
-                : "Danach kostet Stampit <b>" + esc(preisText) + "</b> netto zzgl. 19 % MwSt., alle Funktionen inklusive.";
+                : (gratis ? "Danach kostet Stampit <b>" : "Stampit kostet <b>")
+                        + esc(preisText) + "</b> netto zzgl. 19 % MwSt., alle Funktionen inklusive.";
         String bleibt = "<b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b> ";
         String melden = zahlungMoeglich
-                ? "Richte jetzt in der App unter „Dein Preis“ deine Zahlung ein, dann läuft alles ohne Pause weiter. "
-                        + "Abgebucht wird erst, wenn der Gratis-Monat vorbei ist."
+                ? "Richte jetzt in der App unter „Dein Preis“ deine Zahlung ein, dann läuft alles ohne Pause weiter."
+                        + (gratis ? " Abgebucht wird erst, wenn der Gratis-Monat vorbei ist." : "")
                 : "Melde dich bei uns, dann läuft alles ohne Pause weiter.";
         String weiter = zahlungMoeglich
                 ? "Richte in der App unter „Dein Preis“ deine Zahlung ein, dann geht es sofort weiter."
@@ -306,9 +309,11 @@ public class EmailService {
                 text = hallo + "dein Gratis-Monat endet am <b>" + datum + "</b>. " + preis + "<br><br>" + melden;
             }
             case VORBEI -> {
-                betreff = "Dein Gratis-Monat ist vorbei – Stampit";
-                ueberschrift = "Dein Gratis-Monat ist vorbei";
-                text = hallo + "dein Gratis-Monat ist seit dem " + datum + " vorbei. "
+                // Ohne Gratis-Monat: Betreff passend zum Weg im Text (Zahlung einrichten oder melden).
+                ueberschrift = gratis ? "Dein Gratis-Monat ist vorbei"
+                        : zahlungMoeglich ? "Richte jetzt die Zahlung ein" : "So geht es mit Stampit weiter";
+                betreff = ueberschrift + " – Stampit";
+                text = hallo + (gratis ? "dein Gratis-Monat ist seit dem " + datum + " vorbei. " : "")
                         + "Bis zum <b>" + sperrDatum + "</b> läuft noch alles weiter. "
                         + "Danach sind Scanner und Nachrichten gesperrt.<br><br>"
                         + preis + "<br><br>" + bleibt + melden;
@@ -316,7 +321,7 @@ public class EmailService {
             default -> {
                 betreff = "Scanner und Nachrichten sind gesperrt – Stampit";
                 ueberschrift = "Scanner und Nachrichten sind gesperrt";
-                text = hallo + "dein Gratis-Monat ist seit dem " + datum + " vorbei. "
+                text = hallo + (gratis ? "dein Gratis-Monat ist seit dem " + datum + " vorbei. " : "")
                         + "Scanner und Nachrichten sind jetzt gesperrt.<br><br>"
                         + bleibt + weiter;
             }

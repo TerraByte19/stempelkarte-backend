@@ -155,4 +155,57 @@ class TestphaseMailTextTest {
     void zahlungMail_ohneAdresse_gehtNichtRaus() {
         assertThat(mailer.sendZahlungMail(" ", "Laden", EmailService.ZahlungMail.FEHLGESCHLAGEN, "", "x")).isFalse();
     }
+
+    // ── Laden ohne Gratis-Monat (E-Mail hatte schon einen) ──────────────
+
+    private String ohneGratisMonat(EmailService.TestMail art, boolean zahlungMoeglich) throws Exception {
+        bereit();
+        Shop shop = Shop.create("laden@test.de", "hash", "Laden", 3);
+        shop.setGratisMonat(false);
+        assertThat(mailer.sendTestphaseMail(shop, ENDE, art, "49 € im Monat",
+                "https://app.test/dashboard", zahlungMoeglich)).isTrue();
+        var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(fang.capture());
+        String betreff = fang.getValue().getSubject();
+        return betreff + " | " + fang.getValue().getContent();
+    }
+
+    /** Fehler: "dein Gratis-Monat ist seit dem ... vorbei" an einen Laden, der nie einen hatte. */
+    @Test
+    void gesperrtMail_ohneGratisMonat_sprichtNichtVomGratisMonat() throws Exception {
+        String h = ohneGratisMonat(EmailService.TestMail.GESPERRT, true);
+        assertThat(h).doesNotContainIgnoringCase("gratis");
+        assertThat(h).contains("Scanner und Nachrichten sind jetzt gesperrt")
+                .contains("bleiben vollständig erhalten")
+                .contains("Zahlung einrichten");
+    }
+
+    @Test
+    void vorbeiMail_ohneGratisMonat_nenntSperrdatumOhneGratisMonat() throws Exception {
+        String h = ohneGratisMonat(EmailService.TestMail.VORBEI, true);
+        assertThat(h).doesNotContainIgnoringCase("gratis");
+        assertThat(h).contains("Bis zum <b>06.12.2026</b>")
+                .contains("<b>49 € im Monat</b> netto zzgl. 19 % MwSt.")
+                .contains("Richte jetzt in der App unter „Dein Preis“ deine Zahlung ein");
+    }
+
+    /** Review: Kann der Laden nicht selbst zahlen, sagt der Text "Melde dich" - der Betreff darf nicht "Zahlung einrichten" sagen. */
+    @Test
+    void vorbeiMail_ohneGratisMonat_ohneSelbstZahlen_betreffNeutral() throws Exception {
+        String h = ohneGratisMonat(EmailService.TestMail.VORBEI, false);
+        assertThat(h).doesNotContainIgnoringCase("gratis")
+                .doesNotContain("Richte jetzt die Zahlung ein")
+                .contains("So geht es mit Stampit weiter – Stampit | ")
+                .contains("Melde dich bei uns");
+    }
+
+    @Test
+    void gesperrtMail_mitGratisMonat_wieBisher() throws Exception {
+        bereit();
+        Shop shop = Shop.create("laden@test.de", "hash", "Laden", 3);
+        shop.setGratisMonat(true);
+        assertThat(mailer.sendTestphaseMail(shop, ENDE, EmailService.TestMail.GESPERRT, "49 € im Monat",
+                "https://app.test/dashboard", true)).isTrue();
+        assertThat(gesendet()).contains("dein Gratis-Monat ist seit dem 29.11.2026 vorbei");
+    }
 }
