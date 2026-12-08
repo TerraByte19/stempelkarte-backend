@@ -140,4 +140,32 @@ class LoeschungSperreTest {
                 .isInstanceOf(TarifPruefung.TestVorbei.class)
                 .hasMessage(TarifPruefung.LOESCHUNG_TEXT);
     }
+
+    /** Sonderpreis 0 Euro hebt sonst jede Sperre auf (schonfristBis), die Loeschsperre aber nicht. */
+    @Test
+    void nullEuroLaden_mitLoeschAntrag_istGesperrt() {
+        Shop s = laden();
+        s.setFesterPreisCent(0);
+        assertThat(TarifPruefung.testVorbei(s, JETZT)).isFalse();
+
+        s.loeschungBeantragen(JETZT);
+        assertThat(s.schonfristBis()).isEqualTo(JETZT);
+        assertThat(TarifPruefung.testVorbei(s, JETZT)).isTrue();
+        assertThat(TarifPruefung.sperrGrund(s)).isEqualTo(TarifPruefung.GRUND_LOESCHUNG);
+    }
+
+    @Test
+    void adminSetztNullEuroWaehrendDerLoeschung_bleibtGesperrt() {
+        Shop s = laden();
+        s.loeschungBeantragen(JETZT);
+        s.setFesterPreisCent(0);
+
+        assertThat(TarifPruefung.testVorbei(s, JETZT.plus(Duration.ofDays(1)))).isTrue();
+        assertThat(TarifPruefung.sperrGrund(s)).isEqualTo(TarifPruefung.GRUND_LOESCHUNG);
+
+        // Nach dem Zuruecknehmen gilt der Sonderpreis wieder: frei.
+        s.loeschungZuruecknehmen();
+        assertThat(s.schonfristBis()).isNull();
+        assertThat(TarifPruefung.testVorbei(s, JETZT.plus(Duration.ofDays(1)))).isFalse();
+    }
 }

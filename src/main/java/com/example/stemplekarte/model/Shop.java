@@ -830,6 +830,11 @@ public class Shop {
      * nachdem, was frueher kommt. Null = weder Testphase noch Zahlungsfrist.
      */
     public Instant schonfristBis() {
+        // Konto loeschen beantragt: die Loeschsperre gilt immer, auch bei
+        // Sonderpreis 0 Euro (sonst stempelte ein Gratis-Laden nach dem
+        // Antrag noch 30 Tage weiter) und auch, wenn der Admin den Preis
+        // waehrend der Loeschung auf 0 setzt.
+        if (loeschungBeantragtAm != null) return zahlungGesperrtAb;
         // Sonderpreis 0 Euro: der Laden ist dauerhaft frei, weder Testphase
         // noch Zahlung sperren ihn (Inhaber 04.12.2026). Was Stripe danach
         // noch meldet (Abo beendet), aendert daran nichts.
