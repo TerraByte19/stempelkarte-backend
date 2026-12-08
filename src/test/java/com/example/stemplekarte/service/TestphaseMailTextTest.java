@@ -189,6 +189,16 @@ class TestphaseMailTextTest {
                 .contains("Richte jetzt in der App unter „Dein Preis“ deine Zahlung ein");
     }
 
+    /** Review: Kann der Laden nicht selbst zahlen, sagt der Text "Melde dich" - der Betreff darf nicht "Zahlung einrichten" sagen. */
+    @Test
+    void vorbeiMail_ohneGratisMonat_ohneSelbstZahlen_betreffNeutral() throws Exception {
+        String h = ohneGratisMonat(EmailService.TestMail.VORBEI, false);
+        assertThat(h).doesNotContainIgnoringCase("gratis")
+                .doesNotContain("Richte jetzt die Zahlung ein")
+                .contains("So geht es mit Stampit weiter – Stampit | ")
+                .contains("Melde dich bei uns");
+    }
+
     @Test
     void gesperrtMail_mitGratisMonat_wieBisher() throws Exception {
         bereit();

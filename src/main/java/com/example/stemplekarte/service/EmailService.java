@@ -309,9 +309,10 @@ public class EmailService {
                 text = hallo + "dein Gratis-Monat endet am <b>" + datum + "</b>. " + preis + "<br><br>" + melden;
             }
             case VORBEI -> {
-                betreff = gratis ? "Dein Gratis-Monat ist vorbei – Stampit"
-                        : "Richte jetzt die Zahlung ein – Stampit";
-                ueberschrift = gratis ? "Dein Gratis-Monat ist vorbei" : "Richte jetzt die Zahlung ein";
+                // Ohne Gratis-Monat: Betreff passend zum Weg im Text (Zahlung einrichten oder melden).
+                ueberschrift = gratis ? "Dein Gratis-Monat ist vorbei"
+                        : zahlungMoeglich ? "Richte jetzt die Zahlung ein" : "So geht es mit Stampit weiter";
+                betreff = ueberschrift + " – Stampit";
                 text = hallo + (gratis ? "dein Gratis-Monat ist seit dem " + datum + " vorbei. " : "")
                         + "Bis zum <b>" + sperrDatum + "</b> läuft noch alles weiter. "
                         + "Danach sind Scanner und Nachrichten gesperrt.<br><br>"
