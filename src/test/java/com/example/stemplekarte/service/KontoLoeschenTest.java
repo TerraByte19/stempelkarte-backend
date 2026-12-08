@@ -277,6 +277,30 @@ class KontoLoeschenTest {
         abgelehnt(shops.save(s));
     }
 
+    /**
+     * Geschuetzt geht vor dem Passwort: auch mit falschem Passwort kommt
+     * KONTO_GESCHUETZT, und die Versuche zaehlen nicht - nach 11 Anlaeufen
+     * kein 429. Ohne Schutz klappt danach das richtige Passwort sofort.
+     */
+    @Test
+    void geschuetzt_falschesPasswort_keinFehlversuch_kein429() throws Exception {
+        Shop s = mitAbo();
+        s.setAdminOrdner("Intern");
+        s = shops.save(s);
+        String falsch = "{\"bestaetigung\":\"LOESCHEN\",\"passwort\":\"falsch\"}";
+        for (int i = 0; i < 11; i++) {
+            mockMvc.perform(loeschen(falsch).header("Authorization", inhaber(s)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("KONTO_GESCHUETZT"));
+        }
+        assertThat(frisch(s).getLoeschungBeantragtAm()).isNull();
+
+        Shop f = frisch(s);
+        f.setAdminOrdner(null);
+        shops.save(f);
+        mockMvc.perform(loeschen(JA).header("Authorization", inhaber(f))).andExpect(status().isOk());
+    }
+
     @Test
     void geschuetzteListe_400_nichtsPassiert() throws Exception {
         Shop s = Shop.create("schutz-" + UUID.randomUUID() + "@test.invalid",
