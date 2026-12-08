@@ -37,6 +37,8 @@ class LoeschAufraeumerTest {
 
     private static final Instant JETZT = Instant.parse("2026-12-31T02:30:00Z");
     private static final Instant GRENZE = JETZT.minus(Duration.ofDays(Shop.LOESCH_FRIST_TAGE));
+    private static final LadenLoeschung.Ergebnis ERGEBNIS =
+            new LadenLoeschung.Ergebnis("A", "Laden", 0, 0, 0, 0, List.of());
 
     private ShopRepository repo;
     private LadenLoeschung loeschung;
@@ -48,12 +50,12 @@ class LoeschAufraeumerTest {
     void aufbau() {
         repo = mock(ShopRepository.class);
         loeschung = mock(LadenLoeschung.class);
-        when(loeschung.loeschenWennFaellig(anyString(), any())).thenReturn(true);
+        when(loeschung.loeschenWennFaellig(anyString(), any())).thenReturn(ERGEBNIS);
         stripe = mock(StripeApi.class);
         when(stripe.bereit()).thenReturn(true);
         mail = mock(EmailService.class);
-        ZahlungService zahlung = new ZahlungService(stripe, mock(ZahlungBuchung.class), repo, mail,
-                new ObjectMapper(), "", "", "", "", "https://app.test");
+        ZahlungService zahlung = new ZahlungService(stripe, mock(ZahlungBuchung.class), repo, mail, mock(BetreiberHinweisService.class),
+                mock(ZahlungsmittelAbgleich.class), new ObjectMapper(), "", "", "", "https://app.test");
         dienst = new LoeschAufraeumer(repo, loeschung, zahlung, mail, "betreiber@test.invalid");
     }
 
@@ -79,6 +81,8 @@ class LoeschAufraeumerTest {
         assertThat(dienst.lauf(JETZT)).isEqualTo(1);
         verify(repo).findByLoeschungBeantragtAmBefore(GRENZE);
         verify(loeschung).loeschenWennFaellig("A", GRENZE);
+        // Bilder bei Cloudinary erst nach der Loesch-Transaktion.
+        verify(loeschung).bilderLoeschen(ERGEBNIS);
         verify(stripe, never()).delete(anyString());
     }
 
@@ -103,7 +107,7 @@ class LoeschAufraeumerTest {
     void inzwischenZurueckgenommen_zaehltNicht() {
         List<Shop> faellig = List.of(laden("ZURUECK"));
         when(repo.findByLoeschungBeantragtAmBefore(GRENZE)).thenReturn(faellig);
-        when(loeschung.loeschenWennFaellig("ZURUECK", GRENZE)).thenReturn(false);
+        when(loeschung.loeschenWennFaellig("ZURUECK", GRENZE)).thenReturn(null);
 
         assertThat(dienst.lauf(JETZT)).isZero();
     }
@@ -128,7 +132,7 @@ class LoeschAufraeumerTest {
 
         assertThat(dienst.lauf(JETZT)).isEqualTo(1);
         verify(loeschung, never()).loeschenWennFaellig(eq(s.getId()), any());
-        verify(loeschung, never()).loeschen(anyString());
+        verify(loeschung, never()).loesche(anyString());
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), contains("Café Abo"), contains("sub_rest"));
         // Der naechste Laden kommt trotzdem dran.
         verify(loeschung).loeschenWennFaellig("ANDERE", GRENZE);

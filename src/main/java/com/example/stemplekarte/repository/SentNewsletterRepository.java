@@ -17,4 +17,8 @@ public interface SentNewsletterRepository extends JpaRepository<SentNewsletter, 
     // Beim Loeschen eines Ladens (AdminController#deleteShop): der Verlauf
     // haengt per Fremdschluessel am Shop.
     void deleteByShop(Shop shop);
+
+    // Loeschen eines Ladens (LadenLoeschung): Bilder bei Cloudinary.
+    @org.springframework.data.jpa.repository.Query("select u from SentNewsletter n join n.imageUrls u where n.shop = :shop")
+    java.util.List<String> bildUrlsVonLaden(@org.springframework.data.repository.query.Param("shop") Shop shop);
 }

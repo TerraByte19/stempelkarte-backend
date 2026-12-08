@@ -17,6 +17,8 @@ public interface PointsBookingRepository extends JpaRepository<PointsBooking, St
     List<PointsBooking> findByShopIdAndCreatedAtAfterOrderByCreatedAtAsc(
             String shopId, Instant after);
 
-    // Beim Loeschen eines Ladens (LadenLoeschung). Nur shop_id als Text, kein Fremdschluessel.
-    void deleteByShopId(String shopId);
+    // Loeschen eines Ladens (LadenLoeschung): in einem Rutsch, ohne jede Zeile zu laden.
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from PointsBooking x where x.shopId = :shopId")
+    int loescheVonLaden(@org.springframework.data.repository.query.Param("shopId") String shopId);
 }

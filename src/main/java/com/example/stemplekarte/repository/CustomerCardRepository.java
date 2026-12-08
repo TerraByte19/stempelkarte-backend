@@ -6,7 +6,9 @@ import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Shop;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -103,6 +105,43 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
             + "order by cc.createdAt")
     List<CustomerCard> findKampagnenBasis(Shop shop);
 
+    // CSV-Export (KundenExportService): ALLE Kundenkarten des Ladens, auch
+    // auf ausgeschalteten Karten, aelteste zuerst. Als Stream von
+    // Projektionen mit fetchSize: Postgres schickt die Zeilen dann in
+    // Paketen (nur innerhalb einer Transaktion - der Aufrufer muss eine
+    // offen halten und den Stream schliessen), statt alle auf einmal in den
+    // Heap zu laden.
+    String EXPORT_FELDER = "c.name, c.email, c.emailConfirmed, cc.phone, cc.birthday, cd.name, cd.type, cd.active, "
+            + "cc.stamps, cc.pointsX100, cc.paketRest, cc.totalRewards, cc.createdAt, cc.lastVisitAt, "
+            + "cc.marketingConsent, cc.consentAt, c.language";
+    String EXPORT_VON = " from CustomerCard cc join cc.customer c join cc.card cd "
+            + "where cd.shop.id = :shopId order by cc.createdAt, cc.id";
+
+    @org.springframework.data.jpa.repository.QueryHints(@jakarta.persistence.QueryHint(
+            name = org.hibernate.jpa.HibernateHints.HINT_FETCH_SIZE, value = "500"))
+    @Query("select new com.example.stemplekarte.repository.KundenExportZeile(" + EXPORT_FELDER + ")" + EXPORT_VON)
+    java.util.stream.Stream<KundenExportZeile> streamExport(String shopId);
+
+    // Wie oben, fuer Ketten zusaetzlich die Filiale des ERSTEN Scans dieser
+    // Kundenkarte - dieselbe Regel wie "Neue Kunden je Filiale" in der
+    // Ketten-Statistik (ScanLogRepository.neueKundenJeFiliale). Der erste
+    // Zeitpunkt steht extra dabei, weil ortId null zweierlei heisst: nie
+    // gescannt oder am Hauptstandort. Index idx_scanlog_kunde traegt beide
+    // Unterabfragen. Mehrere Scans mit demselben ersten Zeitpunkt: min ueber
+    // coalesce(ortId, '') - der Hauptstandort ('') gewinnt, sonst die
+    // kleinste Ort-ID, also immer dasselbe Ergebnis.
+    @org.springframework.data.jpa.repository.QueryHints(@jakarta.persistence.QueryHint(
+            name = org.hibernate.jpa.HibernateHints.HINT_FETCH_SIZE, value = "500"))
+    @Query("select new com.example.stemplekarte.repository.KundenExportZeile(" + EXPORT_FELDER + ", "
+            + "(select min(e.scannedAt) from ScanLog e "
+            + "   where e.shopId = :shopId and e.customerId = c.id and e.cardId = cd.id), "
+            + "(select min(coalesce(s.ortId, '')) from ScanLog s "
+            + "   where s.shopId = :shopId and s.customerId = c.id and s.cardId = cd.id "
+            + "   and s.scannedAt = (select min(e2.scannedAt) from ScanLog e2 "
+            + "       where e2.shopId = :shopId and e2.customerId = c.id and e2.cardId = cd.id)))"
+            + EXPORT_VON)
+    java.util.stream.Stream<KundenExportZeile> streamExportKette(String shopId);
+
     // Willkommensgeschenk einloesen. Gesperrt, damit zwei Kassen, die
     // dieselbe Karte im selben Moment scannen, nicht beide den Gratis-Artikel
     // freigeben: die zweite wartet und sieht danach "schon eingeloest".
@@ -138,4 +177,36 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     @Query(value = "select id from customer_cards where customer_id = :customerId and card_id = :cardId for update",
             nativeQuery = true)
     Optional<String> sperrePerKundeUndKarte(String customerId, String cardId);
+
+    // Stilles Wallet-Update (wallet.StillesUpdateService): NUR updatedAt
+    // anheben, damit passesUpdatedSince die Karte liefert und der Pass-Cache
+    // neu baut. Wie CustomerCard#passAuffrischen, aber als eine UPDATE-Zeile:
+    // laden + speichern koennte einen Stempel ueberschreiben, der zwischen
+    // beiden am Tresen gebucht wurde. Stempel, Punkte und alle Nachrichten-
+    // Merker (kampagneAm = Tageslimit) bleiben unberuehrt; lastVisitAt wird
+    // bei alten Zeilen festgehalten, sonst saehe der neue updatedAt wie ein
+    // Besuch aus. Rueckgabe 0 = Karte unbekannt oder schon neuer.
+    @Modifying
+    @Transactional
+    @Query("update CustomerCard cc set cc.lastVisitAt = coalesce(cc.lastVisitAt, cc.updatedAt), "
+            + "cc.updatedAt = :jetzt where cc.id = :id and cc.updatedAt < :jetzt")
+    int passStillAuffrischen(String id, java.time.Instant jetzt);
+
+    // Dasselbe fuer ALLE Kundenkarten einer Karte in einer Zeile
+    // (KartenPaesseAuffrischer, Wallet-Name geaendert). Laeuft synchron im
+    // Request: geht der Server vor dem verzoegerten Push neu an, ist
+    // updatedAt trotzdem schon oben, und der naechste Abgleich des iPhones
+    // (z. B. nach dem naechsten Stempel) bringt den neuen Namen mit.
+    @Modifying
+    @Transactional
+    @Query("update CustomerCard cc set cc.lastVisitAt = coalesce(cc.lastVisitAt, cc.updatedAt), "
+            + "cc.updatedAt = :jetzt where cc.card.id = :cardId and cc.updatedAt < :jetzt")
+    int passStillAuffrischenFuerKarte(String cardId, java.time.Instant jetzt);
+
+    // Loeschen eines Ladens (LadenLoeschung): wer hatte hier eine Karte?
+    @org.springframework.data.jpa.repository.Query("select distinct cc.customer.id from CustomerCard cc where cc.card.shop = :shop")
+    List<String> kundenIdsVonLaden(@org.springframework.data.repository.query.Param("shop") Shop shop);
+
+    // Hat der Kunde noch Karten (bei anderen Laeden)?
+    long countByCustomer_Id(String customerId);
 }

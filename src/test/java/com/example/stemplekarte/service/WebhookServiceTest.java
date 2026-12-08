@@ -30,7 +30,9 @@ import static org.mockito.Mockito.when;
  * Webhooks: Ereignis landet signiert in der Ausgangstabelle, der Laeufer
  * stellt zu, wiederholt mit wachsendem Abstand und gibt nach fuenf
  * Versuchen auf. Einrichten nur mit https und Freischaltung, Geheimnis
- * einmal sichtbar.
+ * einmal sichtbar. Gesperrter Laden: nichts Neues wird gesammelt,
+ * nichts zugestellt (lief frueher trotz Sperre weiter); was vor der Sperre
+ * entstand, wird zurueckgestellt und geht nach dem Bezahlen raus.
  */
 class WebhookServiceTest {
 
@@ -225,6 +227,100 @@ class WebhookServiceTest {
         ArgumentCaptor<WebhookEreignis> c = ArgumentCaptor.forClass(WebhookEreignis.class);
         verify(repo).save(c.capture());
         assertThat(c.getValue().getTyp()).isEqualTo("test");
+    }
+
+    // ── Gesperrter Laden: Webhooks pausieren ───────────────────────────
+
+    private void sperren() {
+        shop.setZahlungGesperrtAb(Instant.now().minus(Duration.ofHours(1)));
+    }
+
+    @Test
+    void gesperrt_meldeSammeltNichts() {
+        sperren();
+        dienst.melde(shop, "stamp.added", Map.of());
+        verify(repo, never()).save(any());
+    }
+
+    private void faellig(WebhookEreignis e) {
+        when(repo.findTop50ByStatusAndNaechsterVersuchLessThanEqualOrderByNaechsterVersuchAsc(eq("OFFEN"), any()))
+                .thenReturn(List.of(e));
+    }
+
+    /**
+     * Erlaubter Stempel kurz vor Fristende: nicht senden, solange gesperrt,
+     * aber auch nicht wegwerfen - nach dem Bezahlen geht er raus.
+     */
+    @Test
+    void vorDerSperreEntstanden_wirdZurueckgestellt_undNachDemBezahlenGesendet() {
+        WebhookEreignis e = melden();
+        faellig(e);
+        Instant erstellt = e.getErstelltAm();
+        shop.setZahlungGesperrtAb(erstellt.plusSeconds(5));
+        Instant spaeter = erstellt.plus(Duration.ofHours(2));
+
+        assertThat(dienst.lauf(spaeter)).isZero();
+        assertThat(gesendet).isEmpty();
+        assertThat(e.getStatus()).isEqualTo(WebhookEreignis.OFFEN);
+        assertThat(e.getVersuche()).isZero();
+        // In die Zukunft geschoben: faellt aus der Abfrage der faelligen 50.
+        assertThat(e.getNaechsterVersuch()).isEqualTo(spaeter.plus(WebhookService.SPERR_PAUSE));
+
+        shop.setZahlungGesperrtAb(null);   // bezahlt
+        assertThat(dienst.lauf(e.getNaechsterVersuch())).isEqualTo(1);
+        assertThat(e.getStatus()).isEqualTo(WebhookEreignis.GESENDET);
+    }
+
+    /** In der Wiederholung (bis ca. 15 h): Versuche und letzte Antwort bleiben, wie sie waren. */
+    @Test
+    void inDerWiederholung_gesperrt_zaehltKeinenVersuch() {
+        WebhookEreignis e = melden();
+        faellig(e);
+        antwortStatus = 500;
+        Instant erstellt = e.getErstelltAm();
+        dienst.lauf(erstellt.plusSeconds(1));
+        assertThat(e.getVersuche()).isEqualTo(1);
+
+        shop.setZahlungGesperrtAb(erstellt.plusSeconds(30));
+        Instant spaeter = erstellt.plus(Duration.ofHours(1));
+        dienst.lauf(spaeter);
+        assertThat(gesendet).hasSize(1);   // nur der erste Versuch
+        assertThat(e.getVersuche()).isEqualTo(1);
+        assertThat(e.getAntwort()).isEqualTo("HTTP 500");
+        assertThat(e.getStatus()).isEqualTo(WebhookEreignis.OFFEN);
+        assertThat(e.getNaechsterVersuch()).isEqualTo(spaeter.plus(WebhookService.SPERR_PAUSE));
+    }
+
+    /** Frist rueckwirkend gesetzt: das Ereignis entstand schon in der Sperre - verwerfen. */
+    @Test
+    void waehrendDerSperreEntstanden_wirdVerworfen() {
+        WebhookEreignis e = melden();
+        faellig(e);
+        shop.setZahlungGesperrtAb(e.getErstelltAm().minusSeconds(60));
+
+        assertThat(dienst.lauf(e.getErstelltAm().plusSeconds(10))).isZero();
+        assertThat(gesendet).isEmpty();
+        assertThat(e.getStatus()).isEqualTo(WebhookEreignis.FEHLER);
+        assertThat(e.getAntwort()).isEqualTo("Laden gesperrt, nicht gesendet");
+    }
+
+    /** Nie bezahlt: zurueckgestellte Ereignisse verfallen nach SPERR_HALTEN_MAX. */
+    @Test
+    void zuLangeGesperrt_verfaellt() {
+        WebhookEreignis e = melden();
+        faellig(e);
+        shop.setZahlungGesperrtAb(e.getErstelltAm().plusSeconds(5));
+
+        dienst.lauf(e.getErstelltAm().plus(WebhookService.SPERR_HALTEN_MAX).plus(Duration.ofHours(1)));
+        assertThat(gesendet).isEmpty();
+        assertThat(e.getStatus()).isEqualTo(WebhookEreignis.FEHLER);
+    }
+
+    @Test
+    void gesperrt_testEreignis_meldetDieSperre() {
+        sperren();
+        assertThatThrownBy(() -> dienst.teste(shop.getId())).isInstanceOf(TarifPruefung.TestVorbei.class);
+        verify(repo, never()).save(any());
     }
 
     @Test

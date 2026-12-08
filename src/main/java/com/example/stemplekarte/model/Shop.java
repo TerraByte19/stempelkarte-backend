@@ -310,6 +310,15 @@ public class Shop {
     @Column(name = "stripe_kuendigung")
     private Boolean stripeKuendigung;
 
+    // Rabatt auf dem Abo bei Stripe (Promo-Code, im Stripe-Dashboard angelegt,
+    // vom Laden auf der Bezahlseite eingegeben). Kennung und Text, wie der
+    // Laden ihn eingetippt hat. Null = kein Rabatt. Nur zur Anzeige im Admin.
+    @Column(name = "stripe_promo_id", length = 64)
+    private String stripePromoId;
+
+    @Column(name = "stripe_promo_code", length = 100)
+    private String stripePromoCode;
+
     // Ab hier sind Scanner und Nachrichten gesperrt, weil eine Abbuchung
     // fehlgeschlagen ist oder das Abo beendet wurde. Null = keine Frist.
     @Column(name = "zahlung_gesperrt_ab")
@@ -318,7 +327,9 @@ public class Shop {
     // Warum zahlungGesperrtAb gesetzt ist: AUSFALL (Lastschrift geplatzt
     // oder zurueckgeholt) oder ENDE (Abo beendet). Eine Sperre wegen Ausfall
     // faellt erst mit einer bezahlten Rechnung, nicht schon mit einem neuen
-    // Abo. Null = Stand von vor diesem Feld, verhaelt sich wie ENDE.
+    // Abo. PREIS: Frist nach Anheben des Preises von 0 Euro (sperrt wie ENDE,
+    // ist aber keine Kuendigung, also kein Vertragsende). Null = Stand von vor
+    // diesem Feld, verhaelt sich wie ENDE.
     @Column(name = "zahlung_sperr_grund", length = 12)
     private String zahlungSperrGrund;
 
@@ -344,12 +355,36 @@ public class Shop {
     // und beim Zuruecknehmen gilt die Frist nach Abo-Ende. Null = nein.
     @Column(name = "vor_loeschung_abo_lief")
     private Boolean vorLoeschungAboLief;
+    // Vertragsende (service.LadenLoeschService): ab hier laufen die Tage bis
+    // zur Loeschung der Laden-Daten. Nie von Hand gesetzt, sondern aus dem
+    // Stand abgeleitet (vertragEndeAbgleichen). Null = Vertrag laeuft oder
+    // das Ende ist nicht eindeutig - dann wird nichts geloescht.
+    @Column(name = "vertrag_ende_am")
+    private Instant vertragEndeAm;
+
+    // Wann die Mail "deine Daten werden geloescht" an den Laden ging. Null =
+    // noch keine. Faellt weg, sobald sich das Vertragsende aendert.
+    @Column(name = "loesch_mail_am")
+    private Instant loeschMailAm;
 
     @Column(name = "webhook_url", length = 500)
     private String webhookUrl;
 
     @Column(name = "webhook_secret", length = 64)
     private String webhookSecret;
+
+    // AGB-Zustimmung (service.AgbService): welche Fassung der Inhaber
+    // akzeptiert hat, wann und mit welchem Login (E-Mail des Inhaber-Kontos
+    // zum Zeitpunkt der Zustimmung). Alles null = noch nie zugestimmt.
+    // Nur ein Nachweis: nichts im Backend sperrt, wenn das fehlt.
+    @Column(name = "agb_version", length = 40)
+    private String agbVersion;
+
+    @Column(name = "agb_akzeptiert_am")
+    private Instant agbAkzeptiertAm;
+
+    @Column(name = "agb_akzeptiert_von", length = 255)
+    private String agbAkzeptiertVon;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -771,6 +806,7 @@ public class Shop {
         // Neues Ende = neue Erinnerungen (z. B. nach einer Verlaengerung).
         this.testMailStufe = null;
         this.updatedAt = Instant.now();
+        vertragEndeAbgleichen();
     }
 
     public int getTestMailStufe() { return testMailStufe == null ? 0 : testMailStufe; }
@@ -794,6 +830,10 @@ public class Shop {
      * nachdem, was frueher kommt. Null = weder Testphase noch Zahlungsfrist.
      */
     public Instant schonfristBis() {
+        // Sonderpreis 0 Euro: der Laden ist dauerhaft frei, weder Testphase
+        // noch Zahlung sperren ihn (Inhaber 04.12.2026). Was Stripe danach
+        // noch meldet (Abo beendet), aendert daran nichts.
+        if (isKostenlos()) return null;
         // Wird schon abgebucht (Abo active), sperrt eine vom Admin gesetzte Testphase nichts mehr.
         Instant test = testBis == null || "active".equals(stripeStatus)
                 ? null : testBis.plus(java.time.Duration.ofDays(SCHONFRIST_TAGE));
@@ -850,6 +890,17 @@ public class Shop {
         this.stripePeriodeBis = periodeBis;
         this.stripeKuendigung = kuendigung ? Boolean.TRUE : null;
         this.updatedAt = Instant.now();
+        vertragEndeAbgleichen();
+    }
+
+    public String getStripePromoId() { return stripePromoId; }
+    public String getStripePromoCode() { return stripePromoCode; }
+
+    /** Rabatt auf dem Abo, wie Stripe ihn meldet (ZahlungBuchung). Null, null = keiner. */
+    public void setStripePromo(String id, String code) {
+        this.stripePromoId = id;
+        this.stripePromoCode = code;
+        this.updatedAt = Instant.now();
     }
 
     /** Das Abo laeuft bei Stripe (auch mit offener Abbuchung). */
@@ -862,6 +913,12 @@ public class Shop {
     public static final String SPERRE_ENDE = "ENDE";
     public static final String SPERRE_LOESCHUNG = "LOESCHUNG";
     public static final int LOESCH_FRIST_TAGE = 30;
+    /**
+     * Frist, nachdem der Admin den Preis von 0 Euro wieder angehoben hat und
+     * kein Abo laeuft (AdminController.nachNullEuro). Sperrt wie ENDE, ist
+     * aber keine Kuendigung: ergibt kein Vertragsende.
+     */
+    public static final String SPERRE_PREIS = "PREIS";
 
     /** Was gerade sperrt, auch die Loeschsperre. Fuer Scanner, Anzeige, TarifPruefung. */
     public Instant getZahlungGesperrtAb() { return zahlungGesperrtAb; }
@@ -898,9 +955,10 @@ public class Shop {
         this.zahlungGesperrtAb = ab;
         if (ab == null) this.zahlungSperrGrund = null;
         this.updatedAt = Instant.now();
+        vertragEndeAbgleichen();
     }
 
-    /** Frist mit Grund (SPERRE_AUSFALL, SPERRE_ENDE). Waehrend einer Loeschung wie oben. */
+    /** Frist mit Grund (SPERRE_AUSFALL, SPERRE_ENDE, SPERRE_PREIS). Waehrend einer Loeschung wie oben. */
     public void setZahlungGesperrtAb(Instant ab, String grund) {
         if (loeschungBeantragtAm != null) {
             this.vorLoeschungGesperrtAb = ab;
@@ -912,6 +970,7 @@ public class Shop {
         this.zahlungGesperrtAb = ab;
         this.zahlungSperrGrund = ab == null ? null : grund;
         this.updatedAt = Instant.now();
+        vertragEndeAbgleichen();
     }
 
     // Frist aufgehoben (Ueberweisung gebucht, Testphase gesetzt, Rechnung
@@ -939,6 +998,10 @@ public class Shop {
         this.zahlungGesperrtAb = jetzt;
         this.zahlungSperrGrund = SPERRE_LOESCHUNG;
         this.updatedAt = Instant.now();
+        // Unter LOESCHUNG gibt es kein Vertragsende (Grund ist nicht ENDE):
+        // die Loeschung nach Vertragsende (LadenLoeschService) wartet, es
+        // loescht LoeschAufraeumer nach LOESCH_FRIST_TAGE.
+        vertragEndeAbgleichen();
     }
 
     /**
@@ -959,6 +1022,8 @@ public class Shop {
         this.vorLoeschungSperrGrund = null;
         this.vorLoeschungAboLief = null;
         this.updatedAt = Instant.now();
+        // Alte Frist mit Grund ENDE wieder da: Vertragsende gilt wieder.
+        vertragEndeAbgleichen();
     }
 
     /** Tag der endgueltigen Loeschung, null = keine beantragt. */
@@ -966,6 +1031,57 @@ public class Shop {
         return loeschungBeantragtAm == null ? null
                 : loeschungBeantragtAm.plus(java.time.Duration.ofDays(LOESCH_FRIST_TAGE));
     }
+
+    // ── Vertragsende (Loeschung 30 Tage danach) ────────────────────────
+
+    /** Status bei Stripe, mit dem das Abo vorbei ist. */
+    public static final java.util.Set<String> ABO_ENDE = java.util.Set.of("canceled", "incomplete_expired");
+
+    /**
+     * Das Vertragsende, wie es aus dem Stand folgt. Nur EIN Fall zaehlt:
+     * das Abo bei Stripe ist beendet (gekuendigt zum Periodenende) und die
+     * Sperre steht mit Grund ENDE - dann ist ihr Datum der Tag nach dem
+     * bezahlten Zeitraum, 0 Uhr Berlin (ZahlungBuchung.endeBezahlt, AGB
+     * § 12 Abs. 4). Alles andere ist kein eindeutiges Vertragsende:
+     * <ul>
+     *   <li>Gratismonat laeuft oder ist ohne Zahlung abgelaufen (testBis
+     *       gesetzt): AGB § 12 Abs. 7 "ab wann" ist offen.</li>
+     *   <li>Sperre wegen Ausfall (Lastschrift geplatzt/zurueckgeholt): Geld
+     *       fehlt, das ist eine Mahnsache, kein Vertragsende.</li>
+     *   <li>Sperre ohne Grund (Stand von vor dem Feld): unklar.</li>
+     *   <li>Admin-Sperre (active=false): zaehlt nicht, die ist umkehrbar.</li>
+     *   <li>Sonderpreis 0 Euro (isKostenlos): der Laden zahlt nichts und
+     *       bleibt, auch wenn bei Stripe ein altes Abo endet.</li>
+     * </ul>
+     * Zahlt der Laden wieder (neues Abo, Zahlung von Hand, Admin hebt die
+     * Sperre auf), faellt das Vertragsende weg.
+     */
+    public Instant vertragEndeAusStand() {
+        if (stripeStatus == null || !ABO_ENDE.contains(stripeStatus)) return null;
+        // Sonderpreis 0 Euro: dauerhaft frei, ein beendetes Abo ist kein Vertragsende.
+        if (isKostenlos()) return null;
+        if (testBis != null) return null;
+        if (zahlungGesperrtAb == null || !SPERRE_ENDE.equals(zahlungSperrGrund)) return null;
+        return zahlungGesperrtAb;
+    }
+
+    /**
+     * Schreibt vertragEndeAm nach dem Stand. Aendert sich das Datum, faellt
+     * auch der Mail-Vermerk weg (neues Datum = neue Mail). true = geaendert.
+     */
+    public boolean vertragEndeAbgleichen() {
+        Instant neu = vertragEndeAusStand();
+        if (java.util.Objects.equals(neu, vertragEndeAm)) return false;
+        this.vertragEndeAm = neu;
+        this.loeschMailAm = null;
+        return true;
+    }
+
+    public Instant getVertragEndeAm() { return vertragEndeAm; }
+    public Instant getLoeschMailAm() { return loeschMailAm; }
+
+    /** Die Mail vor der Loeschung ist raus (LadenLoeschService). */
+    public void setLoeschMailAm(Instant am) { this.loeschMailAm = am; }
 
     /**
      * Gesperrt, weil Geld fehlt: faellt erst mit einer bezahlten Rechnung ueber
@@ -996,6 +1112,11 @@ public class Shop {
 
     public Integer getFesterPreisCent() { return festerPreisCent; }
 
+    /** Fester Preis 0 Euro: nichts zu zahlen, nie gesperrt (schonfristBis). */
+    public boolean isKostenlos() {
+        return festerPreisCent != null && festerPreisCent == 0;
+    }
+
     /** Vom Admin. Null = Rechnung gilt wieder. */
     public void setFesterPreisCent(Integer cent) {
         if (cent != null && (cent < 0 || cent > FESTER_PREIS_MAX_CENT)) {
@@ -1003,6 +1124,7 @@ public class Shop {
         }
         this.festerPreisCent = cent;
         this.updatedAt = Instant.now();
+        vertragEndeAbgleichen();
     }
 
     // ── Tarif ───────────────────────────────────────────────────────────
@@ -1091,5 +1213,24 @@ public class Shop {
     public void setExcludeSundayFromStats(boolean enabled) {
         this.excludeSundayFromStats = enabled;
         this.updatedAt = Instant.now();
+    }
+
+    // ── AGB-Zustimmung ──────────────────────────────────────────────────
+
+    public String getAgbVersion() { return agbVersion; }
+    public Instant getAgbAkzeptiertAm() { return agbAkzeptiertAm; }
+    public String getAgbAkzeptiertVon() { return agbAkzeptiertVon; }
+
+    /** Hat der Laden genau diese Fassung akzeptiert? Leere Fassung = nein. */
+    public boolean hatAgbAkzeptiert(String version) {
+        return version != null && !version.isBlank() && version.equals(agbVersion);
+    }
+
+    /** Ueberschreibt eine aeltere Zustimmung: es zaehlt nur die letzte. */
+    public void agbAkzeptieren(String version, String login, Instant wann) {
+        this.agbVersion = version;
+        this.agbAkzeptiertAm = wann;
+        this.agbAkzeptiertVon = login;
+        this.updatedAt = wann;
     }
 }

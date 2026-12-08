@@ -220,6 +220,24 @@ class FilialGeraeteUndKorrekturTest {
         verify(logRepo, never()).save(any());
     }
 
+    /**
+     * Gesperrte Kette (Zahlung offen): die Filiale setzte ueber
+     * PUT /api/filiale/korrektur/{id} weiter Stempel, weil nur der Controller
+     * des Inhabers die Sperre kannte. Jetzt prueft KundenService selbst.
+     */
+    @Test
+    void korrigieren_beiGesperrterKette_402OhneAenderungUndProtokoll() {
+        CustomerCard cc = kundenkarte(card, 4);
+        FilialZugang zugang = FilialZugang.create(kette, "backbaron-nord", "HASH", nord.getId());
+        kette.setZahlungGesperrtAb(java.time.Instant.now().minusSeconds(3600));
+
+        assertThatThrownBy(() -> korrektur.korrigieren(kette, zugang, cc.getId(), 9))
+                .isInstanceOf(TarifPruefung.TestVorbei.class);
+        assertThat(cc.getStamps()).isEqualTo(4);
+        verify(logRepo, never()).save(any());
+        verify(ccRepo, never()).save(any());
+    }
+
     @Test
     void karteEinesAnderenLadens_gibtEsNicht() {
         Shop fremd = Shop.create("f@laden.de", "hash", "Fremd", 3);

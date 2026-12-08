@@ -1,11 +1,10 @@
 package com.example.stemplekarte.service;
 
 import com.example.stemplekarte.model.Card;
-import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.CustomerCard;
-import com.example.stemplekarte.model.Kampagne;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.*;
+import com.example.stemplekarte.wallet.CloudinaryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,96 +12,135 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 
 /**
- * Loescht einen Laden mit allem, was daran haengt. Frueher im
- * AdminController (DELETE /api/admin/shops/{id}); hier, damit auch
- * LoeschAufraeumer (Konto loeschen, nach 30 Tagen) dieselbe Reihenfolge nutzt.
+ * Loescht einen Laden mit allem, was an ihm haengt. Ein Weg fuer alle
+ * Ausloeser: "Laden loeschen" im Admin-Panel, die Loeschung 30 Tage nach
+ * Vertragsende (LadenLoeschService) und "Konto loeschen" durch den Inhaber
+ * 30 Tage nach dem Antrag (LoeschAufraeumer, loeschenWennFaellig).
  *
- * Bleibt bewusst: ShopPayment (Zahlungsbelege, Aufbewahrungspflicht) und
- * AdminZugriff (Protokoll der Support-Zugriffe).
+ * <p>Geloescht werden: Karten, Kundenkarten, Apple-Registrierungen,
+ * Praemien, Scanner-Zugaenge, Filial-Logins, Orte, NFC-Karten, Newsletter-
+ * und Kampagnen-Verlauf, Rueckmeldungen, Auto-Nachrichten, Automationen,
+ * API-Schluessel, Webhook-Ausgang, Korrektur-Protokoll, Scan-Protokoll,
+ * Punkte-Buchungen, Geo-Vorfaelle, Scanner-Messungen, die Stimme fuer die
+ * Startseite, an diesen Laden gerichtete Mitteilungen des Betreibers, und
+ * Kunden, die danach bei keinem Laden mehr eine Karte haben. Nach der
+ * Transaktion die Bilder bei Cloudinary (bilderLoeschen).
+ *
+ * <p>Geschrieben wird der Gratis-Monat-Merker (ShopService.gratisMonatMerken,
+ * HMAC der E-Mail): wer den Laden neu anlegt, bekommt keinen zweiten.
+ *
+ * <p>Bewusst NICHT geloescht:
+ * <ul>
+ *   <li>Zahlungen (shop_payments) und weitergegebene Ruecklastschrift-
+ *       Gebuehren (stripe_gebuehren): Buchungsbelege, Aufbewahrungspflicht
+ *       (§ 147 AO, § 257 HGB). Enthalten nur Laden-ID, Betrag und die
+ *       Kennung bei Stripe, keine Daten der Endkunden. Ausserdem braucht
+ *       RuecklastschriftGebuehr den Eintrag, damit eine Gebuehr nicht doppelt
+ *       berechnet wird, falls Stripe spaeter noch etwas meldet.</li>
+ *   <li>Gratis-Monat-Merker (gratis_monate): wird hier gerade geschrieben,
+ *       raeumt GratisMonatAufraeumen nach der Aufbewahrungsfrist ab.</li>
+ *   <li>Mitteilungen an alle Laeden (shopId null).</li>
+ *   <li>Betreiber-Hinweise und das Protokoll der Admin-Zugriffe (nur
+ *       Laden-ID und Ladenname).</li>
+ * </ul>
  */
 @Service
 public class LadenLoeschung {
 
     private static final Logger log = LoggerFactory.getLogger(LadenLoeschung.class);
 
-    private final ShopRepository shopRepo;
-    private final CardRepository cardRepo;
-    private final CustomerCardRepository customerCardRepo;
-    private final CustomerRepository customerRepo;
-    private final StaffTokenRepository staffTokenRepo;
-    private final AppleDeviceRepository appleDeviceRepo;
+    /** Was geloescht wurde. bilder: URLs fuer bilderLoeschen, nach dem Commit. */
+    public record Ergebnis(String shopId, String name, int karten, int kundenkarten, int kunden,
+                           int scans, List<String> bilder) {}
+
+    private final ShopRepository shops;
+    private final CardRepository cards;
+    private final CustomerCardRepository customerCards;
+    private final CustomerRepository customers;
+    private final AppleDeviceRepository appleDevices;
+    private final RewardRepository rewards;
+    private final StaffTokenRepository staffTokens;
     private final SentNewsletterRepository sentNewsletters;
     private final KampagneRepository kampagnen;
     private final KampagneEmpfaengerRepository kampagneEmpfaenger;
-    private final RewardRepository rewards;
     private final ShopOrtRepository shopOrte;
-    private final RueckmeldungRepository rueckmeldungen;
-    private final AutoNachrichtRepository autoNachrichten;
-    private final ApiKeyRepository apiKeys;
-    private final WebhookEreignisRepository webhookEreignisse;
-    private final AutomationRepository automationen;
     private final FilialZugangRepository filialZugaenge;
     private final KorrekturLogRepository korrekturLogs;
-    private final StimmeRepository stimmen;
+    private final RueckmeldungRepository rueckmeldungen;
+    private final AutoNachrichtRepository autoNachrichten;
+    private final AutomationRepository automationen;
+    private final ApiKeyRepository apiKeys;
+    private final WebhookEreignisRepository webhookEreignisse;
     private final ScanLogRepository scanLogs;
-    private final PointsBookingRepository buchungen;
+    private final PointsBookingRepository punkteBuchungen;
     private final GeoVorfallRepository geoVorfaelle;
-    private final ScannerMessungRepository messungen;
+    private final ScannerMessungRepository scannerMessungen;
+    private final StimmeRepository stimmen;
+    private final LadenMitteilungRepository mitteilungen;
 
-    // NFC-Karten der Filialen: optional wie im AdminController.
+    // Optional, damit Tests ohne diese Teile bauen koennen.
     @Autowired(required = false)
     private NfcTagRepository nfcTags;
+    @Autowired(required = false)
+    private CloudinaryService cloudinary;
+    // Gratis-Monat-Merker schreiben. Optional nur fuer Tests ohne ShopService.
+    @Autowired(required = false)
+    private ShopService shopService;
 
-    public LadenLoeschung(ShopRepository shopRepo, CardRepository cardRepo,
-                          CustomerCardRepository customerCardRepo, CustomerRepository customerRepo,
-                          StaffTokenRepository staffTokenRepo, AppleDeviceRepository appleDeviceRepo,
+    public LadenLoeschung(ShopRepository shops, CardRepository cards, CustomerCardRepository customerCards,
+                          CustomerRepository customers, AppleDeviceRepository appleDevices,
+                          RewardRepository rewards, StaffTokenRepository staffTokens,
                           SentNewsletterRepository sentNewsletters, KampagneRepository kampagnen,
-                          KampagneEmpfaengerRepository kampagneEmpfaenger, RewardRepository rewards,
-                          ShopOrtRepository shopOrte, RueckmeldungRepository rueckmeldungen,
-                          AutoNachrichtRepository autoNachrichten, ApiKeyRepository apiKeys,
-                          WebhookEreignisRepository webhookEreignisse, AutomationRepository automationen,
+                          KampagneEmpfaengerRepository kampagneEmpfaenger, ShopOrtRepository shopOrte,
                           FilialZugangRepository filialZugaenge, KorrekturLogRepository korrekturLogs,
-                          StimmeRepository stimmen, ScanLogRepository scanLogs,
-                          PointsBookingRepository buchungen, GeoVorfallRepository geoVorfaelle,
-                          ScannerMessungRepository messungen) {
-        this.shopRepo = shopRepo;
-        this.cardRepo = cardRepo;
-        this.customerCardRepo = customerCardRepo;
-        this.customerRepo = customerRepo;
-        this.staffTokenRepo = staffTokenRepo;
-        this.appleDeviceRepo = appleDeviceRepo;
+                          RueckmeldungRepository rueckmeldungen, AutoNachrichtRepository autoNachrichten,
+                          AutomationRepository automationen, ApiKeyRepository apiKeys,
+                          WebhookEreignisRepository webhookEreignisse, ScanLogRepository scanLogs,
+                          PointsBookingRepository punkteBuchungen, GeoVorfallRepository geoVorfaelle,
+                          ScannerMessungRepository scannerMessungen, StimmeRepository stimmen,
+                          LadenMitteilungRepository mitteilungen) {
+        this.shops = shops;
+        this.cards = cards;
+        this.customerCards = customerCards;
+        this.customers = customers;
+        this.appleDevices = appleDevices;
+        this.rewards = rewards;
+        this.staffTokens = staffTokens;
         this.sentNewsletters = sentNewsletters;
         this.kampagnen = kampagnen;
         this.kampagneEmpfaenger = kampagneEmpfaenger;
-        this.rewards = rewards;
         this.shopOrte = shopOrte;
-        this.rueckmeldungen = rueckmeldungen;
-        this.autoNachrichten = autoNachrichten;
-        this.apiKeys = apiKeys;
-        this.webhookEreignisse = webhookEreignisse;
-        this.automationen = automationen;
         this.filialZugaenge = filialZugaenge;
         this.korrekturLogs = korrekturLogs;
-        this.stimmen = stimmen;
+        this.rueckmeldungen = rueckmeldungen;
+        this.autoNachrichten = autoNachrichten;
+        this.automationen = automationen;
+        this.apiKeys = apiKeys;
+        this.webhookEreignisse = webhookEreignisse;
         this.scanLogs = scanLogs;
-        this.buchungen = buchungen;
+        this.punkteBuchungen = punkteBuchungen;
         this.geoVorfaelle = geoVorfaelle;
-        this.messungen = messungen;
+        this.scannerMessungen = scannerMessungen;
+        this.stimmen = stimmen;
+        this.mitteilungen = mitteilungen;
     }
 
-    /** Loescht den Laden. Rueckgabe: sein Name (fuer Meldung und Protokoll). */
+    void nfcTags(NfcTagRepository r) { this.nfcTags = r; }
+    void cloudinary(CloudinaryService c) { this.cloudinary = c; }
+    void shopService(ShopService s) { this.shopService = s; }
+
+    /** Laden nach ID loeschen (Admin-Panel). */
     @Transactional
-    public String loeschen(String shopId) {
-        Shop shop = shopRepo.findById(shopId)
-                .orElseThrow(() -> new NoSuchElementException("Laden nicht gefunden: " + shopId));
-        allesLoeschen(shop);
-        return shop.getName();
+    public Ergebnis loesche(String shopId) {
+        Shop shop = shops.findById(shopId).orElseThrow(() -> new NoSuchElementException("Shop nicht gefunden"));
+        return loesche(shop);
     }
 
     /**
@@ -111,73 +149,170 @@ public class LadenLoeschung {
      * der Admin waehrend des Laufs (03:30) eine Loeschung zurueck, war der
      * Laden vorher trotzdem weg. Mit Zeilensperre wie zuruecknehmen, damit
      * beide nacheinander laufen und hier der frische Stand gilt.
-     * Rueckgabe: true = geloescht, false = nicht (mehr) faellig, nichts getan.
+     * Rueckgabe: das Ergebnis (Bilder danach mit bilderLoeschen), null = nicht
+     * (mehr) faellig, nichts getan.
      */
     @Transactional
-    public boolean loeschenWennFaellig(String shopId, Instant grenze) {
-        Shop shop = shopRepo.ladeMitSperre(shopId).orElse(null);
+    public Ergebnis loeschenWennFaellig(String shopId, Instant grenze) {
+        Shop shop = shops.ladeMitSperre(shopId).orElse(null);
         if (shop == null || shop.getLoeschungBeantragtAm() == null
                 || !shop.getLoeschungBeantragtAm().isBefore(grenze)) {
-            log.info("Laden {} nicht mehr zur Loeschung faellig, bleibt", shopId);
-            return false;
+            log.info("[LOESCHUNG] Laden {} nicht mehr zur Loeschung faellig, bleibt", shopId);
+            return null;
         }
-        allesLoeschen(shop);
-        return true;
+        return loesche(shop);
     }
 
-    private void allesLoeschen(Shop shop) {
+    /**
+     * Loescht den Laden. Laeuft in der Transaktion des Aufrufers (der
+     * LadenLoeschService haelt dort die Zeilensperre und prueft vorher).
+     */
+    @Transactional
+    public Ergebnis loesche(Shop shop) {
         String shopId = shop.getId();
-        // Kunden merken: wer danach bei keinem Laden mehr eine Karte hat,
-        // wird mitgeloescht (sonst bleiben Name und Mail ohne Zweck liegen).
-        Map<String, Customer> kunden = new LinkedHashMap<>();
-        List<Card> allCards = cardRepo.findByShop(shop);
-        for (Card card : allCards) {
-            List<CustomerCard> customerCards = customerCardRepo.findByCard(card);
-            for (CustomerCard cc : customerCards) {
-                appleDeviceRepo.deleteBySerialNumber(cc.getId());
-                kunden.put(cc.getCustomer().getId(), cc.getCustomer());
+        List<Card> alleKarten = cards.findByShop(shop);
+        List<String> bilder = new ArrayList<>(bilderVon(shop, alleKarten));
+        // Newsletter-Bilder (nur die mit Laden-ID im Namen, siehe bilderVon).
+        for (String url : sentNewsletters.bildUrlsVonLaden(shop)) {
+            if (gehoertZu(url, shop, alleKarten)) bilder.add(url);
+        }
+        List<String> kundenIds = customerCards.kundenIdsVonLaden(shop);
+
+        int kundenkarten = 0;
+        for (Card card : alleKarten) {
+            List<CustomerCard> ccs = customerCards.findByCard(card);
+            for (CustomerCard cc : ccs) {
+                // serialNumber der Apple-Registrierung == CustomerCard-ID
+                appleDevices.deleteBySerialNumber(cc.getId());
             }
-            customerCardRepo.deleteAll(customerCards);
+            kundenkarten += ccs.size();
+            customerCards.deleteAll(ccs);
             // Praemien-Katalog haengt per Fremdschluessel an der Karte.
             rewards.deleteByCard(card);
         }
-        cardRepo.deleteAll(allCards);
+        cards.deleteAll(alleKarten);
 
-        staffTokenRepo.deleteAll(staffTokenRepo.findByShop(shop));
-
-        // Newsletter-Verlauf und Kampagnen haengen per Fremdschluessel am
-        // Shop. Ohne das brach das Loeschen bei jedem Laden ab, der je einen
-        // Newsletter verschickt hatte.
+        staffTokens.deleteAll(staffTokens.findByShop(shop));
+        // Newsletter-Verlauf und Kampagnen haengen per Fremdschluessel am Shop.
         sentNewsletters.deleteByShop(shop);
-        for (Kampagne k : kampagnen.findByShop(shop)) {
+        for (com.example.stemplekarte.model.Kampagne k : kampagnen.findByShop(shop)) {
             kampagneEmpfaenger.deleteByKampagneId(k.getId());
         }
         kampagnen.deleteByShop(shop);
         shopOrte.deleteByShop(shop);
         // Logins der Filialen (Tarif Kette) haengen am Laden.
         filialZugaenge.deleteByShop(shop);
-        korrekturLogs.deleteByShopId(shop.getId());
-        if (nfcTags != null) nfcTags.deleteByShopId(shop.getId());
+        korrekturLogs.deleteByShopId(shopId);
+        if (nfcTags != null) nfcTags.deleteByShopId(shopId);
         rueckmeldungen.deleteByShop(shop);
         autoNachrichten.deleteByShop(shop);
         automationen.deleteByShop(shop);
         apiKeys.deleteByShop(shop);
-        webhookEreignisse.deleteByShopId(shop.getId());
-
-        // Neu (Konto loeschen): Stimme haengt per Fremdschluessel am Laden,
-        // der Rest nur ueber shop_id, enthaelt aber Kunden-IDs und Orte.
+        webhookEreignisse.deleteByShopId(shopId);
+        // Protokolle mit Kunden-IDs, ohne Fremdschluessel - blieben sonst liegen.
+        int scans = scanLogs.loescheVonLaden(shopId);
+        punkteBuchungen.loescheVonLaden(shopId);
+        geoVorfaelle.loescheVonLaden(shopId);
+        scannerMessungen.loescheVonLaden(shopId);
+        // Stimme fuer die Startseite: Fremdschluessel auf den Laden.
         stimmen.findByShop(shop).ifPresent(stimmen::delete);
-        scanLogs.deleteByShopId(shop.getId());
-        buchungen.deleteByShopId(shop.getId());
-        geoVorfaelle.deleteByShopId(shop.getId());
-        messungen.deleteByShopId(shop.getId());
+        // Mitteilungen des Betreibers an genau diesen Laden (an alle bleiben).
+        int mitteilungenWeg = mitteilungen.loescheVonLaden(shopId);
 
-        customerCardRepo.flush();
-        for (Customer c : kunden.values()) {
-            if (customerCardRepo.findByCustomer(c).isEmpty()) customerRepo.delete(c);
+        // Kunden, die nur hier eine Karte hatten. Wer noch bei einem anderen
+        // Laden eine Karte hat, bleibt.
+        customerCards.flush();
+        int kunden = 0;
+        for (String kundeId : kundenIds) {
+            if (customerCards.countByCustomer_Id(kundeId) == 0) {
+                customers.deleteById(kundeId);
+                kunden++;
+            }
         }
 
-        shopRepo.delete(shop);
-        log.info("Laden {} ({}) vollstaendig geloescht", shop.getName(), shopId);
+        // Die E-Mail merken: ein neu angelegter Laden mit ihr bekommt keinen
+        // zweiten Gratis-Monat. Ohne ShopService (nur in Tests) laut im Log.
+        if (shopService != null) {
+            shopService.gratisMonatMerken(shop);
+        } else {
+            log.warn("[LOESCHUNG] Laden {}: ohne ShopService, Gratis-Monat-Merker nicht geschrieben", shopId);
+        }
+
+        shops.delete(shop);
+        shops.flush();
+        log.info("[LOESCHUNG] Laden {} geloescht: karten={} kundenkarten={} kunden={} scans={} mitteilungen={} bilder={}",
+                shopId, alleKarten.size(), kundenkarten, kunden, scans, mitteilungenWeg, bilder.size());
+        return new Ergebnis(shopId, shop.getName(), alleKarten.size(), kundenkarten, kunden, scans, List.copyOf(bilder));
+    }
+
+    /** Kundenkarten des Ladens - fuer Trockenlauf und Bericht. */
+    @Transactional(readOnly = true)
+    public int kundenkarten(Shop shop) {
+        return customerCards.countByCard_Shop(shop);
+    }
+
+    /**
+     * Bilder bei Cloudinary loeschen. Erst NACH der Transaktion aufrufen: rollt
+     * die zurueck, sollen die Bilder noch da sein. Wirft nie. Gibt die Zahl
+     * der geloeschten zurueck.
+     */
+    public int bilderLoeschen(Ergebnis e) {
+        if (cloudinary == null || e == null) return 0;
+        int ok = 0;
+        for (String url : e.bilder()) {
+            if (cloudinary.loesche(url)) ok++;
+        }
+        if (ok < e.bilder().size()) {
+            log.warn("[LOESCHUNG] Laden {}: {} von {} Bildern bei Cloudinary nicht geloescht",
+                    e.shopId(), e.bilder().size() - ok, e.bilder().size());
+        }
+        return ok;
+    }
+
+    /**
+     * Bilder des Ladens und seiner Karten. Nur Bilder, deren Name die
+     * Laden-ID oder die ID einer seiner Karten enthaelt (so legt Stampit sie
+     * an): ein Bild, das woanders herkommt und vielleicht auch ein anderer
+     * Laden nutzt, wird nie geloescht.
+     */
+    static Set<String> bilderVon(Shop shop, List<Card> karten) {
+        Set<String> alle = new LinkedHashSet<>();
+        alle.add(shop.getLogoUrl());
+        alle.add(shop.getHeroImageUrl());
+        alle.add(shop.getLogoOriginalUrl());
+        alle.add(shop.getHeroOriginalUrl());
+        alle.add(shop.getStampIconUrl());
+        alle.add(shop.getStampIconOriginalUrl());
+        for (Card c : karten) {
+            alle.add(c.getLogoUrl());
+            alle.add(c.getHeroImageUrl());
+            alle.add(c.getLogoOriginalUrl());
+            alle.add(c.getHeroOriginalUrl());
+            alle.add(c.getStripImageUrl());
+            alle.add(c.getStripOriginalUrl());
+            alle.add(c.getStampIconUrl());
+            alle.add(c.getStampIconOriginalUrl());
+            alle.add(c.getWelcomeImageUrl());
+            alle.addAll(c.getStampIconListe());
+        }
+        Set<String> out = new LinkedHashSet<>();
+        for (String url : alle) {
+            if (gehoertZu(url, shop, karten)) out.add(url);
+        }
+        return out;
+    }
+
+    private static boolean gehoertZu(String url, Shop shop, List<Card> karten) {
+        if (url == null || url.isBlank()) return false;
+        String datei = url.substring(url.lastIndexOf('/') + 1);
+        if (enthaeltId(datei, shop.getId())) return true;
+        for (Card c : karten) {
+            if (enthaeltId(datei, c.getId())) return true;
+        }
+        return false;
+    }
+
+    private static boolean enthaeltId(String datei, String id) {
+        return id != null && id.length() >= 6 && datei.contains(id);
     }
 }

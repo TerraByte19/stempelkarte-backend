@@ -113,14 +113,42 @@ class TestphaseMailTextTest {
                 .contains("bleiben vollständig erhalten");
     }
 
+    /**
+     * Frueher: "Bitte prüfe deine IBAN". Der Laden aenderte die IBAN dann
+     * extra im Kundenportal, obwohl es reicht, die offene Rechnung mit der
+     * richtigen IBAN zu zahlen - die gilt seit ZahlungsmittelAbgleich auch
+     * fuer die naechsten Abbuchungen.
+     */
     @Test
-    void betreiberHinweis_gehtOhneAdresseAnDenAbsender() throws Exception {
+    void zahlungFehlgeschlagen_sagtWieManNachzahlt_undDassDieNeueIbanBleibt() throws Exception {
         bereit();
-        assertThat(mailer.sendBetreiberHinweis("", "Abbuchung fehlgeschlagen: Laden", "Text <b>")).isTrue();
+        assertThat(mailer.sendZahlungMail("laden@test.de", "Laden",
+                EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/dashboard")).isTrue();
+        String h = gesendet();
+        assertThat(h).contains("Bitte zahle die offene Rechnung")
+                .contains("„Jetzt zahlen“")
+                .contains("gilt dann auch für alle weiteren Abbuchungen")
+                .doesNotContain("prüfe deine IBAN")
+                .doesNotContain("—");
+    }
+
+    @Test
+    void betreiberHinweis_gehtAnDieBetreiberAdresse() throws Exception {
+        bereit();
+        assertThat(mailer.sendBetreiberHinweis("chef@test.de", "Abbuchung fehlgeschlagen: Laden", "Text <b>")).isTrue();
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
-        assertThat(fang.getValue().getAllRecipients()[0].toString()).isEqualTo("info@stampit-app.de");
+        assertThat(fang.getValue().getAllRecipients()[0].toString()).isEqualTo("chef@test.de");
         assertThat((String) fang.getValue().getContent()).contains("Text &lt;b&gt;");
+    }
+
+    /** Frueher ging der Hinweis ohne Adresse an MAIL_FROM - die liest keiner. Er steht jetzt im Admin-Panel. */
+    @Test
+    void betreiberHinweis_ohneAdresse_keinRueckfallAufDenAbsender() throws Exception {
+        bereit();
+        assertThat(mailer.sendBetreiberHinweis("", "Abbuchung fehlgeschlagen: Laden", "Text")).isFalse();
+        assertThat(mailer.sendBetreiberHinweis(null, "Abbuchung fehlgeschlagen: Laden", "Text")).isFalse();
+        verify(sender, org.mockito.Mockito.never()).send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
     }
 
     @Test

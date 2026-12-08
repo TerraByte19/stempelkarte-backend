@@ -132,4 +132,43 @@ public class CloudinaryService {
             throw new RuntimeException("Bild-Upload fehlgeschlagen: " + e.getMessage(), e);
         }
     }
+
+    // Nur Bilder, die Stampit selbst hochgeladen hat: .../upload/[...]/v123/stampit/<ordner>/<name>.<endung>
+    private static final java.util.regex.Pattern EIGENES_BILD = java.util.regex.Pattern.compile(
+            "^https://res\\.cloudinary\\.com/[^/]+/image/upload/(?:.*/)?v\\d+/(stampit/[A-Za-z0-9_\\-/]+)\\.[A-Za-z0-9]+$");
+
+    /**
+     * public_id eines von Stampit hochgeladenen Bildes, sonst null (fremde
+     * Adresse, anderer Ordner, kaputt). Nur was hier erkannt wird, darf
+     * geloescht werden.
+     */
+    static String publicIdAus(String url) {
+        if (url == null || url.isBlank()) return null;
+        java.util.regex.Matcher m = EIGENES_BILD.matcher(url.strip());
+        if (!m.matches()) return null;
+        String id = m.group(1);
+        return id.contains("//") ? null : id;
+    }
+
+    /**
+     * Loescht ein Bild bei Cloudinary (Loeschung eines Ladens). Wirft nie:
+     * false = nicht geloescht (fremde Adresse, Fehler) - dann bleibt das Bild
+     * liegen und wird geloggt, die Loeschung der Daten laeuft trotzdem.
+     */
+    public boolean loesche(String url) {
+        String publicId = publicIdAus(url);
+        if (publicId == null) return false;
+        try {
+            Map<?, ?> r = cloudinary.uploader().destroy(publicId, ObjectUtils.asMap(
+                    "resource_type", "image", "invalidate", true));
+            Object ergebnis = r == null ? null : r.get("result");
+            // "not found" = schon weg, zaehlt als erledigt.
+            boolean ok = "ok".equals(ergebnis) || "not found".equals(ergebnis);
+            if (!ok) log.warn("Cloudinary: Bild {} nicht geloescht: {}", publicId, ergebnis);
+            return ok;
+        } catch (Exception e) {
+            log.warn("Cloudinary: Bild {} nicht geloescht: {}", publicId, e.getMessage());
+            return false;
+        }
+    }
 }

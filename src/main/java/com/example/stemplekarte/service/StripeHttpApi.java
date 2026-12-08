@@ -68,6 +68,17 @@ public class StripeHttpApi implements StripeApi {
     }
 
     @Override
+    public JsonNode post(String pfad, Map<String, String> felder, String idempotenz) {
+        if (idempotenz == null || idempotenz.isBlank()) return post(pfad, felder);
+        String body = formular(felder);
+        return rufe(() -> http.post().uri(pfad)
+                .header("Idempotency-Key", idempotenz)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .body(body)
+                .retrieve().body(JsonNode.class));
+    }
+
+    @Override
     public JsonNode delete(String pfad) {
         return rufe(() -> http.delete().uri(pfad).retrieve().body(JsonNode.class));
     }

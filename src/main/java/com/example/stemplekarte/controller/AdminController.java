@@ -3,11 +3,9 @@ package com.example.stemplekarte.controller;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Shop;
-import com.example.stemplekarte.repository.AppleDeviceRepository;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.CustomerCardRepository;
 import com.example.stemplekarte.repository.ShopRepository;
-import com.example.stemplekarte.repository.StaffTokenRepository;
 import com.example.stemplekarte.security.JwtService;
 import com.example.stemplekarte.service.ShopService;
 import com.example.stemplekarte.service.StatsService;
@@ -38,39 +36,24 @@ public class AdminController {
     private final ShopRepository shopRepo;
     private final CardRepository cardRepo;
     private final CustomerCardRepository customerCardRepo;
-    private final StaffTokenRepository staffTokenRepo;
-    private final AppleDeviceRepository appleDeviceRepo;
     private final JwtService jwtService;
     private final ShopService shopService;
     private final StatsService statsService;
     private final PasswordEncoder passwordEncoder;
     private final com.example.stemplekarte.repository.GeoVorfallRepository geoVorfaelle;
     private final com.example.stemplekarte.repository.KontaktanfrageRepository kontaktanfragen;
-    private final com.example.stemplekarte.repository.KampagneRepository kampagnen;
-    private final com.example.stemplekarte.repository.KampagneEmpfaengerRepository kampagneEmpfaenger;
-    private final com.example.stemplekarte.repository.SentNewsletterRepository sentNewsletters;
-    private final com.example.stemplekarte.repository.RewardRepository rewards;
-    private final com.example.stemplekarte.repository.ShopOrtRepository shopOrte;
-    private final com.example.stemplekarte.repository.RueckmeldungRepository rueckmeldungen;
-    private final com.example.stemplekarte.repository.AutoNachrichtRepository autoNachrichten;
-    private final com.example.stemplekarte.repository.ApiKeyRepository apiKeys;
-    private final com.example.stemplekarte.repository.WebhookEreignisRepository webhookEreignisse;
-    private final com.example.stemplekarte.repository.AutomationRepository automationen;
-    private final com.example.stemplekarte.repository.FilialZugangRepository filialZugaenge;
-    private final com.example.stemplekarte.repository.KorrekturLogRepository korrekturLogs;
-    // NFC-Karten der Filialen. Optional, damit bestehende Tests den Controller weiter bauen koennen.
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.example.stemplekarte.repository.NfcTagRepository nfcTags;
-    // Zahlung ueber Stripe. Optional aus demselben Grund.
+    // Loeschen eines Ladens (auch nach Vertragsende, LadenLoeschService).
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.example.stemplekarte.service.LadenLoeschung ladenLoeschung;
+    // Zahlung ueber Stripe. Optional, damit Tests den Controller ohne Stripe bauen koennen.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.ZahlungService zahlung;
-    // Loeschen eines Ladens (auch fuer LoeschAufraeumer). Optional wie oben,
-    // damit Tests, die den Controller von Hand bauen, weiter laufen.
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.example.stemplekarte.service.LadenLoeschung ladenLoeschung;
-    // Konto loeschen zuruecknehmen (Admin-Knopf). Optional wie oben.
+    // Konto loeschen zuruecknehmen (Admin-Knopf). Optional, damit Tests, die
+    // den Controller von Hand bauen, weiter laufen.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.KontoLoeschung kontoLoeschung;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.support.TransactionTemplate tx;
 
     @Value("${stempelkarte.admin-secret:admin-geheim-nur-lokal}")
     private String adminSecret;
@@ -83,44 +66,16 @@ public class AdminController {
                            ShopRepository shopRepo,
                            CardRepository cardRepo,
                            CustomerCardRepository customerCardRepo,
-                           StaffTokenRepository staffTokenRepo,
-                           AppleDeviceRepository appleDeviceRepo,
                            JwtService jwtService,
                            ShopService shopService,
                            StatsService statsService,
                            PasswordEncoder passwordEncoder,
                            com.example.stemplekarte.repository.GeoVorfallRepository geoVorfaelle,
-                           com.example.stemplekarte.repository.KontaktanfrageRepository kontaktanfragen,
-                           com.example.stemplekarte.repository.KampagneRepository kampagnen,
-                           com.example.stemplekarte.repository.KampagneEmpfaengerRepository kampagneEmpfaenger,
-                           com.example.stemplekarte.repository.SentNewsletterRepository sentNewsletters,
-                           com.example.stemplekarte.repository.RewardRepository rewards,
-                           com.example.stemplekarte.repository.ShopOrtRepository shopOrte,
-                           com.example.stemplekarte.repository.RueckmeldungRepository rueckmeldungen,
-                           com.example.stemplekarte.repository.AutoNachrichtRepository autoNachrichten,
-                           com.example.stemplekarte.repository.ApiKeyRepository apiKeys,
-                           com.example.stemplekarte.repository.WebhookEreignisRepository webhookEreignisse,
-                           com.example.stemplekarte.repository.AutomationRepository automationen,
-                           com.example.stemplekarte.repository.FilialZugangRepository filialZugaenge,
-                           com.example.stemplekarte.repository.KorrekturLogRepository korrekturLogs) {
-        this.korrekturLogs = korrekturLogs;
-        this.automationen = automationen;
-        this.filialZugaenge = filialZugaenge;
-        this.shopOrte = shopOrte;
-        this.rueckmeldungen = rueckmeldungen;
-        this.autoNachrichten = autoNachrichten;
-        this.apiKeys = apiKeys;
-        this.webhookEreignisse = webhookEreignisse;
-        this.kampagnen = kampagnen;
-        this.kampagneEmpfaenger = kampagneEmpfaenger;
-        this.sentNewsletters = sentNewsletters;
-        this.rewards = rewards;
+                           com.example.stemplekarte.repository.KontaktanfrageRepository kontaktanfragen) {
         this.googleWalletSetup = googleWalletSetup;
         this.shopRepo = shopRepo;
         this.cardRepo = cardRepo;
         this.customerCardRepo = customerCardRepo;
-        this.staffTokenRepo = staffTokenRepo;
-        this.appleDeviceRepo = appleDeviceRepo;
         this.jwtService = jwtService;
         this.shopService = shopService;
         this.statsService = statsService;
@@ -238,6 +193,8 @@ public class AdminController {
             map.put("stripeCustomerId", shop.getStripeCustomerId());
             map.put("naechsteAbbuchung", shop.getStripePeriodeBis() != null ? shop.getStripePeriodeBis().toString() : null);
             map.put("zahlungGekuendigt", shop.isStripeKuendigung());
+            // Promo-Code aus dem Stripe-Dashboard, den der Laden eingegeben hat.
+            map.put("promoCode", shop.getStripePromoCode());
             map.put("zahlungGesperrtAb", shop.getZahlungGesperrtAb() != null ? shop.getZahlungGesperrtAb().toString() : null);
             map.put("sperrGrund", com.example.stemplekarte.service.TarifPruefung.sperrGrund(shop));
             // Konto loeschen beantragt: Tag der endgueltigen Loeschung, sonst null.
@@ -683,7 +640,14 @@ public class AdminController {
 
     /**
      * Fester Monatspreis in Cent (netto) fuer diesen Laden; cent = null heisst:
-     * die Rechnung gilt wieder (49 Euro, Filialen extra).
+     * die Rechnung gilt wieder (49 Euro, Filialen extra). Der Preis gilt
+     * dauerhaft.
+     *
+     * Zahlt der Laden per Stripe, wird das laufende Abo zuerst umgestellt
+     * (ohne anteilige Verrechnung, ab der naechsten Abbuchung). Lehnt Stripe
+     * ab, bleibt der alte Preis auch hier stehen - sonst wuerde der Laden
+     * etwas anderes zahlen, als das Admin-Panel zeigt. Erlaubt sind 0 oder
+     * ab 1 Euro. Nochmals speichern gleicht das Abo auch bei gleichem Preis ab.
      */
     @PostMapping("/shops/{shopId}/preis")
     public ResponseEntity<Map<String, Object>> setPreis(@PathVariable String shopId, @RequestBody PreisRequest req) {
@@ -691,12 +655,57 @@ public class AdminController {
         if (shop == null) {
             return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
         }
+        Integer cent = req.cent();
+        Integer vorher = shop.getFesterPreisCent();
+        // Nur 0 oder ab 1 Euro: Centbetraege darunter waeren bei Stripe 0 oder Unsinn.
+        if (cent != null && cent > 0 && cent < 100) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Erlaubt sind 0 oder 1 bis 1000 Euro"));
+        }
         try {
-            shop.setFesterPreisCent(req.cent());
+            // shop ist ohne offene Sitzung geladen (open-in-view aus): nur ein Arbeitsstand.
+            shop.setFesterPreisCent(cent);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
-        shopRepo.save(shop);
+        String hinweis = null;
+        if (zahlung != null) {
+            // Auch bei gleichem Preis: so laesst sich ein Fehlstand bei Stripe durch
+            // nochmaliges Speichern heilen. Ohne laufendes Abo fragt das Stripe nicht.
+            try {
+                hinweis = zahlung.festpreisNachziehen(shop, vorher);
+            } catch (com.example.stemplekarte.service.StripeFehler e) {
+                log.warn("[ADMIN] Preis nicht geaendert, Stripe-Fehler: laden={} festCent={} status={} code={} fehler={}",
+                        shop.getId(), cent, e.getStatus(), e.getCode(), e.getMessage());
+                // Keine Antwort (Zeitueberschreitung) oder Stripe-Stoerung: ob die
+                // Aenderung dort angekommen ist, weiss niemand.
+                boolean unklar = "nicht_erreichbar".equals(e.getCode()) || e.getStatus() >= 500;
+                return ResponseEntity.status(502).body(Map.of("error", unklar
+                        ? "Stripe nicht erreichbar, Stand unklar, bitte erneut speichern."
+                        : "Stripe hat die Änderung nicht angenommen, der Preis bleibt wie bisher. "
+                                + "Bitte später nochmal versuchen. (" + e.getMessage() + ")"));
+            }
+        }
+        // Frisch und gesperrt laden, nur den Preis setzen: was sich waehrend des
+        // Aufrufs bei Stripe am Laden geaendert hat (etwa ein Webhook), bleibt.
+        Shop gespeichert = festerPreisSpeichern(shopId, cent);
+        if (gespeichert == null) {
+            return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
+        }
+        shop = gespeichert;
+        if (zahlung == null && shop.isKostenlos()) {
+            hinweis = com.example.stemplekarte.service.ZahlungService.KOSTENLOS_HINWEIS;
+        }
+        // Vorher 0 Euro, jetzt wieder etwas zu zahlen, und kein Abo laeuft:
+        // der Laden richtet die Zahlung neu ein (Frist aus festerPreisSpeichern).
+        // Das Datum ist das, ab dem wirklich gesperrt wird (schonfristBis: Testphase und Frist zusammen).
+        if (vorher != null && vorher == 0 && !shop.isKostenlos() && !shop.hatLaufendesAbo()
+                && shop.schonfristBis() != null) {
+            String neu = "Der Laden hat kein laufendes Abo. Er richtet die Zahlung unter „Dein Preis“ neu ein, "
+                    + "sonst ist er ab dem " + java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
+                    .withZone(java.time.ZoneId.of("Europe/Berlin")).format(shop.schonfristBis())
+                    + " gesperrt.";
+            hinweis = hinweis == null ? neu : hinweis + " " + neu;
+        }
         log.info("[ADMIN] Preis laden={} festCent={}", shop.getId(), req.cent());
         com.example.stemplekarte.service.Preis.Ergebnis preis = com.example.stemplekarte.service.Preis.fuer(shop);
         Map<String, Object> out = new HashMap<>();
@@ -704,7 +713,77 @@ public class AdminController {
         out.put("festerPreisCent", shop.getFesterPreisCent());
         out.put("preisCent", preis.cent());
         out.put("preisArt", preis.art().name());
+        if (hinweis != null) out.put("stripeHinweis", hinweis);
         return ResponseEntity.ok(out);
+    }
+
+    /**
+     * Setzt nur festerPreisCent am frisch gesperrt geladenen Laden. Null = Laden weg.
+     * Ging der Preis von 0 Euro wieder hoch, siehe nachNullEuro.
+     */
+    private Shop festerPreisSpeichern(String shopId, Integer cent) {
+        if (tx == null) {
+            Shop s = shopRepo.findById(shopId).orElse(null);
+            if (s == null) return null;
+            nachNullEuro(s, cent);
+            s.setFesterPreisCent(cent);
+            return shopRepo.save(s);
+        }
+        return tx.execute(status -> {
+            Shop s = shopRepo.ladeMitSperre(shopId).orElse(null);
+            if (s == null) return null;
+            nachNullEuro(s, cent);
+            s.setFesterPreisCent(cent);
+            return shopRepo.save(s);
+        });
+    }
+
+    /**
+     * Der Preis war 0 Euro (dauerhaft frei) und ist jetzt wieder hoeher. Laeuft
+     * kein Abo, wird keines angelegt: der Laden richtet die Zahlung unter
+     * "Dein Preis" neu ein. Damit das nicht ewig offen bleibt, laeuft ab jetzt
+     * dieselbe Frist wie nach einem beendeten Abo: 7 Tage, oder bis zum Ende
+     * eines schon bezahlten Zeitraums, wenn der spaeter liegt. Laeuft die
+     * Testphase noch, regelt sie das.
+     *
+     * <p>Nie sofort gesperrt (Review-Fund): waehrend der 0-Euro-Zeit sperrt
+     * nichts, Altes bleibt aber stehen - eine abgelaufene Testphase (etwa
+     * ein Abo im Testmonat, auf 0 Euro gesetzt; testBis faellt erst bei
+     * active) oder eine Frist, die ein Webhook in der Zeit gesetzt hat und
+     * die inzwischen abgelaufen ist. schonfristBis nimmt das Frueheste - der
+     * Laden waere im selben Moment gesperrt. Deshalb: abgelaufene Testphase
+     * weg, Frist nie vor der neuen. Eine Frist wegen Ausfall behaelt ihren
+     * Grund (faellt weiter nur mit Geld), bekommt aber auch die 7 Tage.
+     */
+    static void nachNullEuro(Shop s, Integer neuCent) {
+        if (!s.isKostenlos() || (neuCent != null && neuCent == 0)) return;
+        java.time.Instant jetzt = java.time.Instant.now();
+        boolean testLaeuft = s.getTestBis() != null && s.getTestBis().isAfter(jetzt);
+        // Auch bei laufendem Abo (Review-Fund): ist es noch incomplete und
+        // laeuft danach ab (incomplete_expired), setzt ZahlungBuchung wegen
+        // des stehengebliebenen testBis keine Frist - die abgelaufene
+        // Testphase sperrte dann sofort.
+        if (s.getTestBis() != null && !testLaeuft) s.setTestBis(null);
+        if (s.hatLaufendesAbo()) return;
+        java.time.Instant frist = jetzt.plus(java.time.Duration.ofDays(com.example.stemplekarte.service.ZahlungBuchung.FRIST_TAGE));
+        if (s.getPaidUntil() != null) {
+            java.time.Instant bezahlt = s.getPaidUntil().plusDays(1)
+                    .atStartOfDay(java.time.ZoneId.of("Europe/Berlin")).toInstant();
+            if (bezahlt.isAfter(frist)) frist = bezahlt;
+        }
+        // Eigener Grund PREIS (nicht ENDE): eine Preisaenderung durch den Admin
+        // ist keine Kuendigung und ergibt kein Vertragsende (keine Loeschung).
+        String grund = s.sperreWegenAusfall() ? Shop.SPERRE_AUSFALL : Shop.SPERRE_PREIS;
+        if (testLaeuft) {
+            // Die Testphase regelt die Sperre; eine alte Frist darf sie nur nicht unterbieten.
+            if (s.getZahlungsFrist() != null && s.getZahlungsFrist().isBefore(frist)) {
+                s.setZahlungGesperrtAb(frist, grund);
+            }
+            return;
+        }
+        if (s.getZahlungsFrist() != null && s.getZahlungsFrist().isAfter(frist)) frist = s.getZahlungsFrist();
+        s.setZahlungGesperrtAb(frist, grund);
+        log.info("[ADMIN] Preis nicht mehr 0 Euro, ohne Abo: Frist bis {} laden={}", frist, s.getId());
     }
 
     public record DemoRequest(boolean demo) {}
@@ -745,13 +824,21 @@ public class AdminController {
     }
 
     /**
-     * Loescht einen Shop komplett (LadenLoeschung). Unbekannter Shop: 404.
+     * Löscht einen Shop komplett (service.LadenLoeschung - derselbe Weg wie
+     * die Loeschung nach Vertragsende). Bilder bei Cloudinary erst nach dem
+     * Commit.
      */
     @DeleteMapping("/shops/{shopId}")
     public ResponseEntity<Map<String, String>> deleteShop(@PathVariable String shopId) {
-        String name = ladenLoeschung.loeschen(shopId);
-        log.info("Admin: Shop {} ({}) geloescht", name, shopId);
-        return ResponseEntity.ok(Map.of("message", "Shop " + name + " geloescht"));
+        com.example.stemplekarte.service.LadenLoeschung.Ergebnis e;
+        try {
+            e = ladenLoeschung.loesche(shopId);
+        } catch (java.util.NoSuchElementException ex) {
+            throw new RuntimeException("Shop nicht gefunden");
+        }
+        ladenLoeschung.bilderLoeschen(e);
+        log.info("Admin: Shop {} ({}) vollstaendig geloescht", e.name(), shopId);
+        return ResponseEntity.ok(Map.of("message", "Shop " + e.name() + " geloescht"));
     }
 
     /**
@@ -765,6 +852,11 @@ public class AdminController {
         return Map.of("ok", true);
     }
 
+    /** Hinweis ans Admin-Panel: der neue Laden hat keinen Gratis-Monat bekommen. */
+    public static final String OHNE_GRATIS_MONAT = "Diese E-Mail hatte schon einen Gratis-Monat. Der Laden startet "
+            + "ohne Testmonat: 7 Tage Schonfrist, dann gesperrt, bis er die Zahlung unter „Dein Preis“ einrichtet. "
+            + "Ausnahme: unter „Testphase“ Tage eintragen.";
+
     public record CreateShopRequest(String email, String password, String name, int maxTokens,
                                     String language) {}
 
@@ -777,7 +869,8 @@ public class AdminController {
             // die Kundenseiten und Mails dieses Ladens (i18n.Texts).
             String language = com.example.stemplekarte.i18n.Texts.norm(req.language());
 
-            Shop shop = shopService.register(req.email(), req.password(), req.name(), maxTokens);
+            ShopService.Anlage anlage = shopService.anlegen(req.email(), req.password(), req.name(), maxTokens);
+            Shop shop = anlage.shop();
             shop.setLanguage(language);
             shopRepo.save(shop);
 
@@ -787,6 +880,8 @@ public class AdminController {
             result.put("email", shop.getEmail());
             result.put("maxTokens", shop.getMaxTokens());
             result.put("language", shop.getLanguageOrDefault());
+            result.put("gratisMonat", anlage.gratisMonat());
+            if (!anlage.gratisMonat()) result.put("hinweis", OHNE_GRATIS_MONAT);
             return ResponseEntity.ok(result);
         } catch (Exception e) {
             return ResponseEntity.status(400).body(Map.of("error", String.valueOf(e.getMessage())));

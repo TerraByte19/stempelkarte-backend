@@ -156,14 +156,20 @@ public class PassTemplateGenerator {
         Path templatePath = Paths.get(passDir);
         Files.createDirectories(templatePath);
 
+        // Name neben dem Logo: eigener Wallet-Name der Karte, sonst der
+        // Ladenname. Derselbe Wert wie logoText im ApplePassService - das
+        // Vorlagen-Verzeichnis liegt je Kundenkarte, zwei Karten eines
+        // Ladens teilen sich also kein gezeichnetes Logo.
+        String logoName = card.walletNameOderLaden();
+
         Files.writeString(templatePath.resolve("pass.json"),
-                generatePassJson(shop.getName(), card.getName(), bgColor, fgColor, labelColor));
+                generatePassJson(shop.getName(), card.getName(), logoName, bgColor, fgColor, labelColor));
 
         Color namensFarbe = eigeneNamensFarbe(shop);
         if (namensFarbe != null) {
-            generateLogoMitName(logoUrl, shop.getName(), namensFarbe, templatePath);
+            generateLogoMitName(logoUrl, logoName, namensFarbe, templatePath);
         } else {
-            generateLogoImages(logoUrl, shop.getName(), bgColor, templatePath);
+            generateLogoImages(logoUrl, logoName, bgColor, templatePath);
         }
         generateIconImages(logoUrl, bgColor, templatePath);
 
@@ -188,7 +194,7 @@ public class PassTemplateGenerator {
 
     // ── pass.json ─────────────────────────────────────────────────────────────
 
-    private String generatePassJson(String orgName, String cardName,
+    private String generatePassJson(String orgName, String cardName, String logoText,
                                     String bgColor, String fgColor, String labelColor) {
         return """
                 {
@@ -208,7 +214,7 @@ public class PassTemplateGenerator {
                 teamIdentifier,
                 orgName,
                 cardName,
-                orgName,
+                logoText,
                 hexToRgb(fgColor != null ? fgColor : "#FFFFFF"),
                 hexToRgb(bgColor != null ? bgColor : "#3C3489"),
                 hexToRgb(labelColor != null ? labelColor : "#FAC875")
@@ -481,45 +487,185 @@ public class PassTemplateGenerator {
         }
     }
 
+    // ── Schrift fuer den gezeichneten Namen ──────────────────────────────
+    // Fest mitgeliefert (resources/fonts, Lizenz daneben). Font.SANS_SERIF
+    // ist je Rechner eine andere Schrift: lokal unter Windows Arial, auf
+    // Render (Linux, eclipse-temurin) DejaVu Sans - deutlich breiter. Die
+    // Tests liefen deshalb gruen, waehrend auf dem Server "BackBaron Witten…"
+    // im Pass stand. DejaVu Sans Bold, weil Render sie vermutlich schon
+    // nutzt: Laeden mit Namensfarbe sehen dort aus wie bisher.
+    static final String SCHRIFT_DATEI = "/fonts/DejaVuSans-Bold.ttf";
+    private static final Font NAMENS_SCHRIFT = ladeNamensSchrift();
+
+    private static Font ladeNamensSchrift() {
+        try (InputStream in = PassTemplateGenerator.class.getResourceAsStream(SCHRIFT_DATEI)) {
+            if (in == null) throw new IOException("fehlt im Classpath: " + SCHRIFT_DATEI);
+            return Font.createFont(Font.TRUETYPE_FONT, in);
+        } catch (Exception e) {
+            log.warn("[WALLET] SCHRIFT-FALLBACK {} nicht ladbar ({}) -> SansSerif", SCHRIFT_DATEI, e.toString());
+            return null;
+        }
+    }
+
+    /** true, wenn die mitgelieferte Schrift geladen ist (sonst SansSerif). */
+    static boolean eigeneSchriftGeladen() {
+        return NAMENS_SCHRIFT != null;
+    }
+
+    /** Fette Schrift fuer den Namen in Pixel-Groesse. Die Datei ist schon fett - nicht noch einmal BOLD. */
+    static Font namensSchrift(int groesse) {
+        return NAMENS_SCHRIFT != null
+                ? NAMENS_SCHRIFT.deriveFont(Font.PLAIN, (float) groesse)
+                : new Font(Font.SANS_SERIF, Font.BOLD, groesse);
+    }
+
+    /**
+     * Wie Logo und Name in maxW x h aufgeteilt werden. zeilen: eine oder
+     * zwei Zeilen; endet die letzte auf "…", wurde gekuerzt.
+     */
+    record Aufteilung(int logoW, int logoH, int abstand, Font font, FontMetrics fm,
+                      java.util.List<String> zeilen) {
+        /** Der gezeichnete Name in einer Zeile (zwei Zeilen mit Leerzeichen verbunden). */
+        String text() { return String.join(" ", zeilen); }
+        int textBreite() {
+            int w = 0;
+            for (String z : zeilen) w = Math.max(w, fm.stringWidth(z));
+            return w;
+        }
+    }
+
+    /** Anteile der Breite, die das Logo bei langen Namen noch bekommt (Stufe 2 und 3). */
+    private static final double[] LOGO_ANTEILE_LANG = {0.45, 0.35, 0.25, 0.20, 0.15};
+
+    /** Stufe 3 (eine Zeile, kleine Schrift): das Logo bleibt bei mindestens 30 %. */
+    private static final double[] LOGO_ANTEILE_EINZEILIG = {0.45, 0.35, 0.30};
+
+    /**
+     * Teilt die Flaeche zwischen Logo und Name auf.
+     *
+     * Stufe 1 ist die alte Regel und bleibt fuer alles, was damit passt,
+     * unveraendert: eine Zeile, Logo bis 45 % der Breite, Schrift von 0,36 h
+     * bis 0,26 h. Mit eigenem Kartennamen (Kette: "BackBaron Wittenau", bis
+     * 20 Zeichen) reichte das nicht, der Name endete auf "…".
+     *
+     * Stufe 2: zwei Zeilen, geteilt am Leerzeichen, das die laengere Zeile
+     * am kuerzesten macht. Schrift 0,30 h bis 0,22 h, das Logo gibt nach und
+     * nach Breite ab (bis 15 %). Zwei Zeilen lesen sich besser als eine
+     * winzige.
+     * Stufe 3: eine Zeile mit kleinerer Schrift (bis 0,18 h), fuer Namen ohne
+     * Leerzeichen. Das Logo behaelt hier mindestens 30 %.
+     * Stufe 4: kuerzen - genau wie die alte Regel (Logo 45 %, Schrift 0,26 h,
+     * "…"). Wird der Name ohnehin gekuerzt, bringt ein kleineres Logo nichts;
+     * bestehende Laeden mit langem Namen sehen so aus wie vorher.
+     */
+    static Aufteilung aufteilen(BufferedImage logo, String name, int maxW, int h) {
+        BufferedImage mess = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D mg = mess.createGraphics();
+        try {
+            int gross = (int) Math.round(h * 0.36);
+            int minAlt = (int) Math.round(h * 0.26);
+            int zweiGross = (int) Math.round(h * 0.30);
+            int zweiMin = (int) Math.round(h * 0.22);
+            int einsMin = (int) Math.round(h * 0.18);
+            int abstandAlt = logo != null ? (int) Math.round(h * 0.16) : 0;
+            int abstandEng = logo != null ? (int) Math.round(h * 0.10) : 0;
+
+            // Stufe 1: wie bisher.
+            for (int gr = gross; gr >= minAlt; gr--) {
+                Aufteilung a = einzeilig(mg, logo, name, maxW, h, 0.45, abstandAlt, gr);
+                if (a != null) return a;
+            }
+            // Stufe 2: zwei Zeilen.
+            for (double anteil : LOGO_ANTEILE_LANG) {
+                for (int gr = zweiGross; gr >= zweiMin; gr--) {
+                    Aufteilung a = zweizeilig(mg, logo, name, maxW, h, anteil, abstandEng, gr);
+                    if (a != null) return a;
+                }
+            }
+            // Stufe 3: eine Zeile, kleinere Schrift, Logo nicht unter 30 %.
+            for (double anteil : LOGO_ANTEILE_EINZEILIG) {
+                for (int gr = minAlt; gr >= einsMin; gr--) {
+                    Aufteilung a = einzeilig(mg, logo, name, maxW, h, anteil, abstandEng, gr);
+                    if (a != null) return a;
+                }
+            }
+            // Stufe 4: passt gar nicht - alte Regel, Name kuerzen.
+            int[] lg = logoGroesse(logo, maxW, h, 0.45);
+            int platz = Math.max(1, maxW - lg[0] - abstandAlt);
+            Font font = namensSchrift(minAlt);
+            FontMetrics fm = mg.getFontMetrics(font);
+            String text = name;
+            while (fm.stringWidth(text) > platz && text.length() > 1) {
+                text = text.substring(0, text.length() - 2).stripTrailing() + "…";
+            }
+            return new Aufteilung(lg[0], lg[1], abstandAlt, font, fm, java.util.List.of(text));
+        } finally {
+            mg.dispose();
+        }
+    }
+
+    private static Aufteilung einzeilig(Graphics2D mg, BufferedImage logo, String name, int maxW, int h,
+                                        double anteil, int abstand, int groesse) {
+        int[] lg = logoGroesse(logo, maxW, h, anteil);
+        int platz = Math.max(1, maxW - lg[0] - abstand);
+        Font font = namensSchrift(groesse);
+        FontMetrics fm = mg.getFontMetrics(font);
+        if (fm.stringWidth(name) > platz) return null;
+        return new Aufteilung(lg[0], lg[1], abstand, font, fm, java.util.List.of(name));
+    }
+
+    private static Aufteilung zweizeilig(Graphics2D mg, BufferedImage logo, String name, int maxW, int h,
+                                         double anteil, int abstand, int groesse) {
+        Font font = namensSchrift(groesse);
+        FontMetrics fm = mg.getFontMetrics(font);
+        // Beide Zeilen muessen in die Hoehe passen.
+        if (2 * (fm.getAscent() + fm.getDescent()) > h) return null;
+        String[] beste = null;
+        int besteBreite = Integer.MAX_VALUE;
+        for (int i = name.indexOf(' '); i > 0; i = name.indexOf(' ', i + 1)) {
+            String oben = name.substring(0, i).strip();
+            String unten = name.substring(i + 1).strip();
+            if (oben.isEmpty() || unten.isEmpty()) continue;
+            int breite = Math.max(fm.stringWidth(oben), fm.stringWidth(unten));
+            if (breite < besteBreite) {
+                besteBreite = breite;
+                beste = new String[] {oben, unten};
+            }
+        }
+        if (beste == null) return null;
+        int[] lg = logoGroesse(logo, maxW, h, anteil);
+        int platz = Math.max(1, maxW - lg[0] - abstand);
+        if (besteBreite > platz) return null;
+        return new Aufteilung(lg[0], lg[1], abstand, font, fm, java.util.List.of(beste[0], beste[1]));
+    }
+
+    /** Logo-Breite und -Hoehe: hoechstens h hoch und anteil * maxW breit. Ohne Logo 0 x 0. */
+    private static int[] logoGroesse(BufferedImage logo, int maxW, int h, double anteil) {
+        if (logo == null) return new int[] {0, 0};
+        double f = Math.min((double) h / logo.getHeight(), maxW * anteil / logo.getWidth());
+        return new int[] {
+                Math.max(1, (int) Math.round(logo.getWidth() * f)),
+                Math.max(1, (int) Math.round(logo.getHeight() * f))};
+    }
+
     /**
      * Logo und Ladenname nebeneinander in einem Bild, der Name in der eigenen
      * Farbe. Apple faerbt logoText immer in der Textfarbe der Karte - eine
      * eigene Farbe fuer den Namen geht nur, wenn er im Bild steckt.
      *
      * Hoechstens maxW x h (Apple: 160 x 50 pt). Schrift so gross wie Apples
-     * eigener logoText; reicht der Platz nicht, wird sie kleiner und zuletzt
-     * der Name gekuerzt. Das Bild ist nur so breit wie sein Inhalt, damit
-     * die Kopffelder rechts daneben ihren Platz behalten.
+     * eigener logoText; reicht der Platz nicht, siehe {@link #aufteilen}. Das
+     * Bild ist nur so breit wie sein Inhalt, damit die Kopffelder rechts
+     * daneben ihren Platz behalten.
      */
     static BufferedImage logoMitName(BufferedImage logo, String name, Color farbe, int maxW, int h) {
-        int logoW = 0;
-        int logoH = 0;
-        if (logo != null) {
-            double f = Math.min((double) h / logo.getHeight(), maxW * 0.45 / logo.getWidth());
-            logoW = Math.max(1, (int) Math.round(logo.getWidth() * f));
-            logoH = Math.max(1, (int) Math.round(logo.getHeight() * f));
-        }
-        int abstand = logo != null ? (int) Math.round(h * 0.16) : 0;
-        int platz = Math.max(1, maxW - logoW - abstand);
+        Aufteilung a = aufteilen(logo, name, maxW, h);
+        int logoW = a.logoW();
+        int logoH = a.logoH();
+        int abstand = a.abstand();
+        FontMetrics fm = a.fm();
 
-        BufferedImage mess = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D mg = mess.createGraphics();
-        int groesse = (int) Math.round(h * 0.36);
-        int minGroesse = (int) Math.round(h * 0.26);
-        Font font = new Font(Font.SANS_SERIF, Font.BOLD, groesse);
-        FontMetrics fm = mg.getFontMetrics(font);
-        while (fm.stringWidth(name) > platz && groesse > minGroesse) {
-            font = new Font(Font.SANS_SERIF, Font.BOLD, --groesse);
-            fm = mg.getFontMetrics(font);
-        }
-        String text = name;
-        while (fm.stringWidth(text) > platz && text.length() > 1) {
-            text = text.substring(0, text.length() - 2).stripTrailing() + "…";
-        }
-        mg.dispose();
-
-        int textW = fm.stringWidth(text);
-        int w = Math.min(maxW, logoW + abstand + textW + 2);
+        int w = Math.min(maxW, logoW + abstand + a.textBreite() + 2);
         BufferedImage img = new BufferedImage(Math.max(1, w), h, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -528,9 +674,17 @@ public class PassTemplateGenerator {
         if (logo != null) {
             g.drawImage(halbiereBisPasst(logo, logoW, logoH), 0, (h - logoH) / 2, logoW, logoH, null);
         }
-        g.setFont(font);
+        g.setFont(a.font());
         g.setColor(farbe);
-        g.drawString(text, logoW + abstand, (h + fm.getAscent() - fm.getDescent()) / 2);
+        if (a.zeilen().size() == 1) {
+            g.drawString(a.zeilen().get(0), logoW + abstand, (h + fm.getAscent() - fm.getDescent()) / 2);
+        } else {
+            // Zwei Zeilen als Block senkrecht mittig.
+            int zeile = fm.getAscent() + fm.getDescent();
+            int oben = (h - 2 * zeile) / 2;
+            g.drawString(a.zeilen().get(0), logoW + abstand, oben + fm.getAscent());
+            g.drawString(a.zeilen().get(1), logoW + abstand, oben + zeile + fm.getAscent());
+        }
         g.dispose();
         return img;
     }
@@ -830,14 +984,44 @@ public class PassTemplateGenerator {
         g.setColor(new Color(0, 0, 0, 0));
         g.fillRect(0, 0, width, height);
         g.setColor(Color.WHITE);
-        g.setFont(new Font("Arial", Font.BOLD, height / 2));
+        TextLogo t = textLogoAufteilen(text, width, height);
+        g.setFont(t.font());
         FontMetrics fm = g.getFontMetrics();
-        String displayText = text.length() > 15 ? text.substring(0, 13) + ".." : text;
-        int x = (width - fm.stringWidth(displayText)) / 2;
+        int x = (width - fm.stringWidth(t.text())) / 2;
         int y = (height + fm.getAscent() - fm.getDescent()) / 2;
-        g.drawString(displayText, Math.max(0, x), y);
+        g.drawString(t.text(), Math.max(0, x), y);
         g.dispose();
         ImageIO.write(img, "PNG", Paths.get(outputPath).toFile());
+    }
+
+    record TextLogo(Font font, String text) {}
+
+    /**
+     * Schrift und Text fuer das Text-Logo (kein Logo-Bild, keine Namensfarbe).
+     * Vorher: Schrift immer h/2, gekuerzt nur nach Zeichenzahl (ab 16 auf
+     * 13 + ".."). Breite Namen liefen rechts aus dem Bild - seit dem
+     * Kartennamen (bis 20 Zeichen) haeufiger. Jetzt: wie bisher, wenn es
+     * passt; sonst Schrift kleiner bis 0,22 h, erst darunter "…".
+     */
+    static TextLogo textLogoAufteilen(String text, int width, int height) {
+        BufferedImage mess = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D mg = mess.createGraphics();
+        try {
+            int min = (int) Math.round(height * 0.22);
+            for (int gr = height / 2; gr >= min; gr--) {
+                Font font = namensSchrift(gr);
+                if (mg.getFontMetrics(font).stringWidth(text) <= width) return new TextLogo(font, text);
+            }
+            Font font = namensSchrift(min);
+            FontMetrics fm = mg.getFontMetrics(font);
+            String kurz = text;
+            while (fm.stringWidth(kurz) > width && kurz.length() > 1) {
+                kurz = kurz.substring(0, kurz.length() - 2).stripTrailing() + "…";
+            }
+            return new TextLogo(font, kurz);
+        } finally {
+            mg.dispose();
+        }
     }
 
     private void createColorIcon(String bgColor, int size, String outputPath) throws IOException {

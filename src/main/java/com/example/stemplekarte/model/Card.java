@@ -214,6 +214,16 @@ public class Card {
     @Column(name = "nfc_token", length = 64, unique = true)
     private String nfcToken;
 
+    // ── Name neben dem Logo im Apple-Pass ─────────────────────────────────
+    // Kette: jede Filialkarte kann oben ihren eigenen Namen tragen
+    // ("BackBaron Wittenau"). Null = Ladenname wie bisher. Google zeigt den
+    // Kartennamen ohnehin schon als programName und bleibt unberuehrt.
+    // 20 statt 30: oben neben Logo und Kopffeld ist wenig Platz, laengere
+    // Namen wuerden gekuerzt. "BackBaron Wittenau" (18) passt.
+    public static final int WALLET_NAME_MAX = 20;
+    @Column(name = "wallet_name", length = WALLET_NAME_MAX)
+    private String walletName;
+
     protected Card() {}
 
     public static Card create(Shop shop, String name, String description,
@@ -515,6 +525,53 @@ public class Card {
     public void setStripOriginalUrl(String v) { this.stripOriginalUrl = v; }
     public void setStampIconOriginalUrl(String v) { this.stampIconOriginalUrl = v; }
 
+    /**
+     * Name neben dem Logo im Apple-Pass setzen. Bereinigt wie
+     * {@link #sauberWalletName}; leer = null = Ladenname.
+     *
+     * @return true, wenn sich der Wert geaendert hat (dann Paesse auffrischen)
+     * @throws IllegalArgumentException wenn laenger als {@link #WALLET_NAME_MAX}
+     */
+    public boolean updateWalletName(String roh) {
+        String neu = sauberWalletName(roh);
+        if (java.util.Objects.equals(neu, this.walletName)) return false;
+        this.walletName = neu;
+        return true;
+    }
+
+    /**
+     * Prueft und bereinigt einen Wallet-Namen, ohne etwas zu setzen. Leer = null.
+     *
+     * @throws IllegalArgumentException wenn laenger als {@link #WALLET_NAME_MAX}
+     */
+    public static String sauberWalletName(String roh) {
+        if (roh == null) return null;
+        // Format-Zeichen (Null-Breiten-Leerzeichen, BOM, Richtungsmarken)
+        // fallen ersatzlos weg - sie stehen oft mitten im Wort, ein
+        // Leerzeichen wuerde es zerreissen. Steuer- und alle Trennzeichen
+        // (auch geschuetztes Leerzeichen) werden zu einem normalen
+        // Leerzeichen. trim() kannte nur ASCII-Leerraum: ein Name aus lauter
+        // NBSP/ZWSP blieb stehen und zeigte im Pass eine leere Zeile statt
+        // des Ladennamens.
+        String neu = roh.replaceAll("\\p{Cf}", "")
+                .replaceAll("[\\p{Cc}\\p{Z}]", " ")
+                .replaceAll(" {2,}", " ")
+                .strip();
+        if (neu.isEmpty()) return null;
+        if (neu.length() > WALLET_NAME_MAX) {
+            throw new IllegalArgumentException(
+                    "Der Name auf dem iPhone darf höchstens " + WALLET_NAME_MAX + " Zeichen haben");
+        }
+        return neu;
+    }
+
+    public String getWalletName() { return walletName; }
+
+    /** Was im Apple-Pass neben dem Logo steht: eigener Kartenname, sonst der Ladenname. */
+    public String walletNameOderLaden() {
+        return walletName != null && !walletName.isBlank() ? walletName : shop.getName();
+    }
+
     public String getId() { return id; }
     public Shop getShop() { return shop; }
     public String getName() { return name; }
@@ -564,5 +621,15 @@ public class Card {
     public String neuerNfcToken() {
         this.nfcToken = UUID.randomUUID().toString().replace("-", "");
         return this.nfcToken;
+    }
+
+    /**
+     * Schaltet den einen NFC-Link der Karte ab. Fuer Ketten: dort stempeln
+     * die NFC-Karten der Filialen, und ein alter Einzel-Link wuerde weiter
+     * als Hauptstandort zaehlen, ohne dass er in der Filial-Verwaltung
+     * auftaucht. Danach findet {@code /t/<alter Token>} nichts mehr.
+     */
+    public void nfcTokenAbschalten() {
+        this.nfcToken = null;
     }
 }

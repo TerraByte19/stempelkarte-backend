@@ -124,6 +124,8 @@ public class PaketService {
     /** Kundenliste: Karte per ID. Fremde Karten gelten als nicht vorhanden. */
     @Transactional
     public CustomerCard aufladen(Shop shop, String customerCardId) {
+        // Gesperrt wie am Scanner. Der Scanner-Weg oben prueft im ScanController.
+        TarifPruefung.pruefeTestphase(shop);
         CustomerCard cc = customerCardRepo.findById(customerCardId)
                 .filter(c -> c.getCard().getShop().getId().equals(shop.getId()))
                 .orElseThrow(() -> new NoSuchElementException("Kundenkarte nicht gefunden"));

@@ -929,13 +929,39 @@ public class LandingController {
                     .body(mitKontrast(html, bgColor, card.getShop().getNameColor()));
 
         } catch (Exception e) {
-            return ResponseEntity.ok("""
-                    <html><body style="font-family:sans-serif;padding:40px;text-align:center">
-                    <h2>Karte nicht gefunden</h2>
-                    <p>%s</p>
-                    </body></html>
-                    """.formatted(escapeHtml(e.getMessage())));
+            return karteNichtGefunden(langParam, e);
         }
+    }
+
+    /**
+     * Unbekannte Karte (oder unbekannter Kunde) auf der Kundenadresse:
+     * dieselbe Hinweisseite wie beim NFC-Tippen, Sprache aus ?lang=, sonst
+     * Deutsch - den Kunden kennt hier niemand. Die Fehlermeldung bleibt im
+     * Log; frueher stand sie roh auf der Seite (samt IDs).
+     *
+     * 404 statt 200: Suchmaschinen und Link-Vorschauen sollen die Seite nicht
+     * als Inhalt fuehren. Nichts im Frontend fragt diese Seiten ab - die
+     * Anmeldeseite prueft eine gemerkte Karte ueber /karte-neu/vorhanden.
+     * Unerwartete Fehler (kein NoSuchElementException) kommen als 500 und
+     * mit Stacktrace ins Log, damit sie nicht als "nicht gefunden" untergehen.
+     */
+    static ResponseEntity<String> karteNichtGefunden(String langParam, Exception e) {
+        boolean unbekannt = e instanceof java.util.NoSuchElementException;
+        if (unbekannt) {
+            log.info("Kundenseite: {}", e.getMessage());
+        } else {
+            log.error("Kundenseite: unerwarteter Fehler", e);
+        }
+        String lang = Texts.gewaehlt(langParam) != null ? Texts.gewaehlt(langParam) : Texts.STANDARD;
+        // Bei 500 nicht "Karte gibt es nicht" sagen: sonst meldet sich ein Kunde mit
+        // gueltiger Karte neu an und es entstehen doppelte Karten.
+        String html = unbekannt
+                ? HinweisSeite.html(lang, t(lang, "card.not_found"), t(lang, "card.not_found_text"), null, false, "")
+                : HinweisSeite.html(lang, t(lang, "signup.err_generic"), t(lang, "card.server_error_text"), null, false, "");
+        return ResponseEntity.status(unbekannt ? 404 : 500)
+                .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "no-store")
+                .contentType(MediaType.TEXT_HTML)
+                .body(html);
     }
 
     // Neue Landing-Page für Kunden ohne ID
@@ -1279,7 +1305,7 @@ public class LandingController {
 
             return ResponseEntity.ok(mitKontrast(html, bgColor, card.getShop().getNameColor()));
         } catch (Exception e) {
-            return ResponseEntity.ok("<html><body style='font-family:sans-serif;padding:40px;text-align:center'><h2>Karte nicht gefunden</h2></body></html>");
+            return karteNichtGefunden(langParam, e);
         }
     }
 

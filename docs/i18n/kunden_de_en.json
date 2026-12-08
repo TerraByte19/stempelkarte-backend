@@ -814,5 +814,117 @@
  "signup.text_gift_schnell": {
   "de": "Hol dir die Karte in die Wallet. Zeig sie an der Kasse, und das Geschenk gehört dir. Danach sammelst du Stempel.",
   "en": "Get the card into your wallet. Show it at the till and the gift is yours. After that you collect stamps."
+ },
+ "nfc.off_title": {
+  "de": "NFC ist abgeschaltet",
+  "en": "NFC is switched off"
+ },
+ "nfc.off_text": {
+  "de": "Bitte den QR-Code benutzen.",
+  "en": "Please use the QR code."
+ },
+ "nfc.unknown_title": {
+  "de": "Karte unbekannt",
+  "en": "Unknown card"
+ },
+ "nfc.unknown_text": {
+  "de": "Diese NFC-Karte gehört zu keinem Laden.",
+  "en": "This NFC card doesn't belong to any shop."
+ },
+ "nfc.not_here_title": {
+  "de": "Geht hier nicht",
+  "en": "Not possible here"
+ },
+ "nfc.points_text": {
+  "de": "Punktekarten brauchen den Betrag - bitte QR scannen.",
+  "en": "Points cards need the amount - please scan the QR code."
+ },
+ "nfc.show_card_text": {
+  "de": "Bitte zeig deine Karte zum Scannen.",
+  "en": "Please show your card so it can be scanned."
+ },
+ "nfc.inactive_title": {
+  "de": "Karte nicht aktiv",
+  "en": "Card not active"
+ },
+ "nfc.shop_paused_text": {
+  "de": "Dieser Laden stempelt gerade nicht.",
+  "en": "This shop isn't giving stamps right now."
+ },
+ "nfc.blocked_title": {
+  "de": "Stempeln gesperrt",
+  "en": "Stamping blocked"
+ },
+ "nfc.no_location_text": {
+  "de": "Scannen gesperrt: Für diesen Laden ist noch kein Standort hinterlegt. Der Inhaber kann ihn im Profil festlegen.",
+  "en": "Scanning blocked: no location has been set for this shop yet. The owner can set it in the profile."
+ },
+ "nfc.tag_blocked_title": {
+  "de": "NFC-Karte gesperrt",
+  "en": "NFC card blocked"
+ },
+ "nfc.wrong_branch_title": {
+  "de": "Gilt hier nicht",
+  "en": "Not valid here"
+ },
+ "nfc.wrong_branch_text": {
+  "de": "Diese Karte gilt in dieser Filiale nicht.",
+  "en": "This card isn't valid at this branch."
+ },
+ "nfc.branch_off_text": {
+  "de": "Diese Filiale stempelt gerade nicht.",
+  "en": "This branch isn't giving stamps right now."
+ },
+ "nfc.cooldown_title": {
+  "de": "Schon gestempelt",
+  "en": "Already stamped"
+ },
+ "nfc.cooldown_text": {
+  "de": "Du hast deinen Stempel schon bekommen. Der nächste geht beim nächsten Besuch.",
+  "en": "You've already got your stamp. The next one comes on your next visit."
+ },
+ "nfc.full_title": {
+  "de": "Karte voll!",
+  "en": "Card full!"
+ },
+ "nfc.full_text": {
+  "de": "{0} wartet auf dich.",
+  "en": "{0} is waiting for you."
+ },
+ "nfc.stamped_title": {
+  "de": "Stempel erhalten",
+  "en": "Stamp received"
+ },
+ "nfc.stamped_text": {
+  "de": "Du hast jetzt {0} von {1} Stempeln. Steht schon in deiner Wallet.",
+  "en": "You now have {0} of {1} stamps. It's already in your wallet."
+ },
+ "nfc.redeemed_title": {
+  "de": "Prämie eingelöst",
+  "en": "Reward redeemed"
+ },
+ "nfc.redeemed_text": {
+  "de": "{0} - bitte dem Personal zeigen.",
+  "en": "{0} - please show this to the staff."
+ },
+ "nfc.unknown_customer_title": {
+  "de": "Wir erkennen dich nicht",
+  "en": "We don't recognise you"
+ },
+ "nfc.unknown_customer_text": {
+  "de": "Öffne deine Karte in der Wallet und zeig den QR-Code an der Kasse. Im privaten Tab funktioniert NFC nicht.",
+  "en": "Open your card in your wallet and show the QR code at the till. NFC doesn't work in a private tab."
+ },
+ "nfc.no_card_title": {
+  "de": "Noch keine Karte",
+  "en": "No card yet"
+ },
+ "nfc.no_card_text": {
+  "de": "Leg kurz deine Treuekarte an, dann zählt jedes Antippen.",
+  "en": "Quickly create your loyalty card, then every tap counts."
+ },
+ "nfc.create_button": {
+  "de": "Karte anlegen",
+  "en": "Create card"
  }
 }

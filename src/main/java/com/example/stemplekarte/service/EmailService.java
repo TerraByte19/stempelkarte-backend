@@ -371,7 +371,11 @@ public class EmailService {
                 betreff = "Die Abbuchung für Stampit hat nicht geklappt";
                 ueberschrift = "Die Abbuchung hat nicht geklappt";
                 text = hallo + "wir konnten den Betrag für Stampit nicht von deinem Konto abbuchen. "
-                        + "Bitte prüfe deine IBAN in der App unter „Dein Preis“."
+                        // Mit der IBAN, mit der der Laden nachzahlt, bucht Stripe auch
+                        // kuenftig ab (ZahlungsmittelAbgleich) - kein extra Aendern noetig.
+                        + "Bitte zahle die offene Rechnung: in der App unter „Dein Preis“ auf „Zahlung prüfen“ "
+                        + "und dann auf „Jetzt zahlen“. Stimmt deine IBAN nicht, gib dabei einfach die richtige ein. "
+                        + "Sie gilt dann auch für alle weiteren Abbuchungen."
                         + (datum.isBlank() ? "" : "<br><br>Bis zum <b>" + esc(datum) + "</b> läuft noch alles weiter. "
                         + "Danach sind Scanner und Nachrichten gesperrt.")
                         + "<br><br><b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b>";
@@ -393,18 +397,51 @@ public class EmailService {
         return send(an, "Stampit", null, betreff, html);
     }
 
+    // ── 6. Loeschung nach Vertragsende (LadenLoeschService) ──────────────
+
+    /**
+     * Eine Woche vor der Loeschung: an den Laden, mit dem Datum und wie er
+     * seine Kundendaten vorher bekommt. vertragEnde und loeschDatum als
+     * TT.MM.JJJJ. exportInApp: der CSV-Export ist in der App (sonst: "melde
+     * dich", AGB § 12 Abs. 8). Nicht @Async: der Laeufer merkt sich nur eine
+     * Mail, die wirklich rausging.
+     */
+    public boolean sendLoeschHinweisMail(Shop shop, String vertragEnde, String loeschDatum, int fristTage,
+                                         String dashboardUrl, boolean exportInApp) {
+        if (shop == null || shop.getEmail() == null || shop.getEmail().isBlank()) return false;
+        String betreff = "Deine Daten bei Stampit werden am " + loeschDatum + " gelöscht";
+        String ueberschrift = "Deine Daten werden bald gelöscht";
+        String export = exportInApp
+                ? "Möchtest du die Daten deiner Kunden behalten, lade sie vorher herunter: "
+                        + "in der App unter „Kunden“ mit „Kundendaten exportieren (CSV)“. "
+                        + "Das geht bis zur Löschung, auch wenn Scanner und Nachrichten gesperrt sind."
+                : "Möchtest du die Daten deiner Kunden behalten, melde dich bis dahin bei uns. "
+                        + "Wir stellen sie dir dann bereit.";
+        String text = "Hallo " + esc(shop.getName()) + ",<br><br>"
+                + "dein Vertrag mit Stampit ist seit dem " + esc(vertragEnde) + " beendet. "
+                + fristTage + " Tage nach Vertragsende löschen wir alle Daten deines Ladens: "
+                + "Karten, Kunden, Stempel und Bilder. Die Wallet-Karten deiner Kunden werden dann ungültig.<br><br>"
+                + "<b>Die Löschung ist am " + esc(loeschDatum) + ".</b> Sie lässt sich nicht rückgängig machen.<br><br>"
+                + export + "<br><br>"
+                + "Möchtest du Stampit weiter nutzen, richte in der App unter „Dein Preis“ die Zahlung wieder ein. "
+                + "Dann wird nichts gelöscht.";
+        String html = seite(Texts.STANDARD, null, ueberschrift,
+                textBlock(ueberschrift, text) + knopfBlock("Zum Dashboard", dashboardUrl, STAMPIT_FARBE), null);
+        return send(shop.getEmail(), "Stampit", null, betreff, html);
+    }
+
     /**
      * Kurzer Hinweis an den Betreiber (fehlgeschlagene Abbuchung, beendetes
-     * Abo). an leer = die Absender-Adresse MAIL_FROM.
+     * Abo). Nur ueber BetreiberHinweisService, der ihn auch speichert.
+     * an leer = keine Mail (kein Rueckfall auf MAIL_FROM, die liest keiner).
      */
     public boolean sendBetreiberHinweis(String an, String betreff, String text) {
-        String ziel = an == null || an.isBlank() ? from : an;
-        if (ziel == null || ziel.isBlank()) {
-            log.warn("Betreiber-Hinweis ohne Empfänger: '{}'", betreff);
+        if (an == null || an.isBlank()) {
+            log.info("Betreiber-Hinweis ohne Empfänger, nur im Admin-Panel: '{}'", betreff);
             return false;
         }
         String html = seite(Texts.STANDARD, null, betreff, textBlock(betreff, esc(text)), null);
-        return send(ziel, "Stampit", null, betreff, html);
+        return send(an.strip(), "Stampit", null, betreff, html);
     }
 
     /** Was beim Antrag "Konto loeschen" mit dem Stripe-Abo geschah. */

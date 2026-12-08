@@ -10,7 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -62,15 +61,35 @@ public class ApnsPushService {
 
     private final WalletDiagnose diagnose;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public ApnsPushService(AppProperties props, AppleDeviceRepository deviceRepo,
                            WalletDiagnose diagnose) {
+        this(props, deviceRepo, diagnose, HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_2)
+                .connectTimeout(Duration.ofSeconds(10))
+                .build());
+    }
+
+    /** Fuer Tests: eigener HttpClient statt der echten Verbindung zu Apple. */
+    ApnsPushService(AppProperties props, AppleDeviceRepository deviceRepo,
+                    WalletDiagnose diagnose, HttpClient httpClient) {
         this.props = props;
         this.deviceRepo = deviceRepo;
         this.diagnose = diagnose;
-        this.httpClient = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_2)
-                .connectTimeout(Duration.ofSeconds(10))
-                .build();
+        this.httpClient = httpClient;
+    }
+
+    /**
+     * Was ein Push an alle Geraete einer Karte ergeben hat.
+     * unregistered = Registrierungen, die wegen 410/Unregistered/BadDeviceToken
+     * geloescht wurden (zaehlen NICHT zusaetzlich als fehler).
+     */
+    public record PushErgebnis(int geraete, int gesendet, int fehler, int unregistered) {
+        public static final PushErgebnis KEIN_GERAET = new PushErgebnis(0, 0, 0, 0);
+    }
+
+    public boolean aktiv() {
+        return props.apns() != null && props.apns().enabled();
     }
 
     @Async
@@ -104,35 +123,74 @@ public class ApnsPushService {
         }
     }
 
-    @Transactional
     public void pushOnce(String serialNumber) {
+        pushAnGeraete(serialNumber, false);
+    }
+
+    /**
+     * APNs-Schluessel nicht lesbar oder Provider-Token nicht baubar. Nur im
+     * leisen Modus (Massenlauf) geworfen: dort soll der Lauf beim ersten Mal
+     * stehen bleiben, statt fuer jede Karte denselben Stacktrace zu loggen.
+     */
+    public static class SchluesselFehler extends RuntimeException {
+        SchluesselFehler(Throwable ursache) {
+            super("APNs-Schluessel/Provider-Token fehlerhaft: " + ursache.getMessage(), ursache);
+        }
+    }
+
+    /** Baut (oder holt) den Provider-Token einmal - wirft SchluesselFehler, wenn das nicht geht. */
+    public void pruefeSchluessel() {
+        try {
+            getProviderToken();
+        } catch (Exception e) {
+            throw new SchluesselFehler(e);
+        }
+    }
+
+    /**
+     * Ein Push mit leerem Payload an jedes registrierte Geraet der Karte.
+     * Kein sichtbarer Text: was das iPhone anzeigt, steht allein im Pass
+     * (changeMessage), und der aendert sich durch den Push nicht.
+     *
+     * Bewusst OHNE @Transactional: eine Transaktion hielte die DB-Verbindung
+     * vom Lesen der Geraete bis zum Commit - also ueber alle HTTP-Aufrufe an
+     * Apple hinweg. Lesen und Loeschen laufen je in ihrer eigenen kurzen
+     * Transaktion des Repositories.
+     *
+     * @param leise true = keine Info-Zeilen je Geraet (Massenlauf), nur
+     *              Fehler und tote Tokens landen im Log. Ein Schluesselfehler
+     *              wird dann als SchluesselFehler geworfen statt geloggt.
+     */
+    public PushErgebnis pushAnGeraete(String serialNumber, boolean leise) {
         List<AppleDeviceRegistration> devices = deviceRepo.findBySerialNumber(serialNumber);
         if (devices.isEmpty()) {
+            if (leise) return PushErgebnis.KEIN_GERAET;
             // Frueher DEBUG -> unsichtbar. Genau dieser Fall ist der Verdacht
             // bei "Stempel im System, aber nicht auf dem iPhone": das Geraet hat
             // sich nie unter /wallet/v1/devices/... angemeldet, der Push kann
             // also gar nicht ankommen.
             log.warn("[WALLET] PUSH-ABBRUCH serial={} grund=KEIN_GERAET_REGISTRIERT "
                     + "(iPhone hat sich nie bei /wallet/v1/devices/... gemeldet)", serialNumber);
-            return;
+            return PushErgebnis.KEIN_GERAET;
         }
-        log.info("[WALLET] PUSH-GERAETE serial={} anzahl={}", serialNumber, devices.size());
+        if (!leise) log.info("[WALLET] PUSH-GERAETE serial={} anzahl={}", serialNumber, devices.size());
 
         String jwt;
         try {
             jwt = getProviderToken();
         } catch (Exception e) {
+            if (leise) throw new SchluesselFehler(e);
             log.error("[WALLET] PUSH-ABBRUCH serial={} grund=JWT_FEHLER keyPath={} keyIdGesetzt={} teamIdGesetzt={}",
                     serialNumber, props.apns().authKeyPath(),
                     props.apns().keyId() != null && !props.apns().keyId().isBlank(),
                     props.apns().teamId() != null && !props.apns().teamId().isBlank(), e);
-            return;
+            return new PushErgebnis(devices.size(), 0, devices.size(), 0);
         }
 
         String host = props.apns().useSandbox()
                 ? "https://api.sandbox.push.apple.com"
                 : "https://api.push.apple.com";
-        log.info("[WALLET] PUSH-KONFIG serial={} host={} topic={} sandbox={}",
+        if (!leise) log.info("[WALLET] PUSH-KONFIG serial={} host={} topic={} sandbox={}",
                 serialNumber, host, props.apple().passTypeIdentifier(), props.apns().useSandbox());
 
         // apns-expiration: APNs haelt den Push bis zu 1h vor und stellt erneut zu,
@@ -142,6 +200,7 @@ public class ApnsPushService {
         // zu einem zusammengefasst (max 64 Byte - CC-... ist kurz genug).
         String collapseId = serialNumber.length() > 64 ? serialNumber.substring(0, 64) : serialNumber;
 
+        int gesendet = 0, fehler = 0, unregistered = 0;
         for (AppleDeviceRegistration device : devices) {
             try {
                 String body = mapper.writeValueAsString(Map.of("aps", Map.of()));
@@ -153,6 +212,9 @@ public class ApnsPushService {
                         .header("apns-priority", "5")
                         .header("apns-expiration", expiration)
                         .header("apns-collapse-id", collapseId)
+                        // Ohne Zeitlimit haengt ein stockender Aufruf den Thread
+                        // (im Massenlauf den ganzen Lauf) unbegrenzt auf.
+                        .timeout(Duration.ofSeconds(15))
                         .POST(HttpRequest.BodyPublishers.ofString(body))
                         .build();
 
@@ -169,8 +231,9 @@ public class ApnsPushService {
                     // verwirft der Wallet-Dienst den Push trotzdem still. Ob das
                     // iPhone wirklich reagiert hat, zeigt erst die spaetere
                     // PASS-ABRUF-Zeile zur selben serial.
+                    gesendet++;
                     int heute = diagnose.pushGezaehlt(serialNumber);
-                    log.info("[WALLET] PUSH-OK serial={} device={} apnsId={} dauerMs={} pushesHeute={}",
+                    if (!leise) log.info("[WALLET] PUSH-OK serial={} device={} apnsId={} dauerMs={} pushesHeute={}",
                             serialNumber, device8, apnsId, dauerMs, heute);
                     if (heute > 3) {
                         log.warn("[WALLET] PUSH-LIMIT-VERDACHT serial={} pushesHeute={} -> Apple erlaubt nur "
@@ -185,16 +248,21 @@ public class ApnsPushService {
                             || resp.body().contains("BadDeviceToken")
                             || resp.body().contains("Unregistered")) {
                         deviceRepo.deleteByPushToken(device.getPushToken());
+                        unregistered++;
                         log.warn("[WALLET] PUSH-TOKEN-TOT serial={} device={} -> Registrierung geloescht, "
                                 + "Karte bekommt ohne erneutes Hinzufuegen NIE wieder ein Update",
                                 serialNumber, device8);
+                    } else {
+                        fehler++;
                     }
                 }
             } catch (Exception e) {
+                fehler++;
                 log.error("[WALLET] PUSH-EXCEPTION serial={} device={}",
                         serialNumber, device.getDeviceLibraryIdentifier().substring(0, 8), e);
             }
         }
+        return new PushErgebnis(devices.size(), gesendet, fehler, unregistered);
     }
 
     private String buildProviderToken() throws Exception {

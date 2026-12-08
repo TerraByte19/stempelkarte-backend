@@ -36,8 +36,8 @@ class ZahlungKuendigungTest {
         api = mock(StripeApi.class);
         when(api.bereit()).thenReturn(true);
         shops = mock(ShopRepository.class);
-        zahlung = new ZahlungService(api, mock(ZahlungBuchung.class), shops, mock(EmailService.class),
-                new ObjectMapper(), "", "", "", "", "https://app.test");
+        zahlung = new ZahlungService(api, mock(ZahlungBuchung.class), shops, mock(EmailService.class), mock(BetreiberHinweisService.class),
+                mock(ZahlungsmittelAbgleich.class), new ObjectMapper(), "", "", "", "https://app.test");
         shop = Shop.create("k@test.invalid", "hash", "Laden", 3);
         shop.setStripeAbo("sub_1", "active", "MONAT", Instant.now().plus(Duration.ofDays(30)), false);
     }

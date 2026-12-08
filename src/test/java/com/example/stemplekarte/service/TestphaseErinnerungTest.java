@@ -42,6 +42,15 @@ class TestphaseErinnerungTest {
         when(mail.sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(true);
     }
 
+    /** Sonderpreis 0 Euro: nichts zu zahlen, keine Sperre - also auch keine Erinnerung. */
+    @Test
+    void sonderpreisNull_keineMail() {
+        shop.setFesterPreisCent(0);
+        shop.setTestBis(MITTAG.minus(Duration.ofDays(10)));
+        assertThat(dienst.lauf(MITTAG)).isZero();
+        verify(mail, never()).sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean());
+    }
+
     @Test
     void frueh_nochKeineMail() {
         shop.setTestBis(MITTAG.plus(Duration.ofDays(9)));

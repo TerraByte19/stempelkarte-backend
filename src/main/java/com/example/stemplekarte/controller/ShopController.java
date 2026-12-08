@@ -45,6 +45,9 @@ public class ShopController {
     // Zahlung ueber Stripe. Optional, damit bestehende Tests den Controller weiter bauen koennen.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.ZahlungService zahlung;
+    // AGB-Zustimmung. Optional wie zahlung: fehlt der Dienst (Tests), steht "agb" nicht in /me.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.AgbService agb;
     private final CloudinaryService cloudinaryService;
     private final EmailService emailService;
     private final SentNewsletterRepository sentNewsletterRepo;
@@ -106,7 +109,9 @@ public class ShopController {
             // 10er-Karte: Einheit der Besuche ("Kurse"); rewardThreshold = Paketgroesse.
             String paketEinheit,
             // Alle eigenen Stempel-Bilder in Reihenfolge; stampIconUrl ist das erste.
-            java.util.List<String> stampIconUrls
+            java.util.List<String> stampIconUrls,
+            // Name neben dem Logo im Apple-Pass; "" = Ladenname.
+            String walletName
     ) {
         static CardResponse from(Card c) {
             return new CardResponse(
@@ -122,7 +127,8 @@ public class ShopController {
                     c.getPointsPerEuroX100(),
                     c.isPoints() ? c.getPointsRounding().name() : null,
                     c.isPackage() ? c.getPaketEinheit() : null,
-                    c.getStampIconListe()
+                    c.getStampIconListe(),
+                    c.getWalletName() != null ? c.getWalletName() : ""
             );
         }
     }
@@ -244,6 +250,8 @@ public class ShopController {
         map.put("schonfristTage", shop.schonfristTageUebrig(java.time.Instant.now()));
         // Konto loeschen beantragt: Tag der endgueltigen Loeschung (Profil, Dashboard). Sonst null.
         map.put("loeschungAm", shop.loeschungAm() != null ? shop.loeschungAm().toString() : null);
+        // AGB: zustimmungNoetig = Dialog zeigen. Sperrt nichts.
+        if (agb != null) map.put("agb", agb.stand(shop));
         return map;
     }
 
@@ -647,11 +655,21 @@ public class ShopController {
 
     public record NfcResponse(String url, String token) {}
 
-    @Operation(summary = "NFC-Adresse der Karte holen (legt beim ersten Mal den Schluessel an)")
+    static final String NFC_KETTE =
+            "Im Tarif Kette bekommt jede Filiale eigene NFC-Karten (unter „NFC-Karten der Filialen“).";
+
+    @Operation(summary = "NFC-Adresse der Karte holen (legt beim ersten Mal den Schluessel an, im Tarif Kette nie)")
     @GetMapping("/cards/{cardId}/nfc")
     public NfcResponse nfcUrl(@PathVariable String cardId, Authentication auth) {
-        Card card = cardService.getByIdAndShop(cardId, currentShop(auth));
+        Shop shop = currentShop(auth);
+        Card card = cardService.getByIdAndShop(cardId, shop);
         if (card.getNfcToken() == null) {
+            // Kette: kein stiller Einzel-Link. Er zaehlte als Hauptstandort,
+            // stuende in keiner Filial-Verwaltung und liesse sich nach dem
+            // Abschalten durch blosses Neuladen einer alten Seite wiederbeleben.
+            if (com.example.stemplekarte.service.OrteService.kette(shop)) {
+                throw new IllegalArgumentException(NFC_KETTE);
+            }
             card.neuerNfcToken();
             cardService.save(card);
         }
@@ -663,7 +681,13 @@ public class ShopController {
                     + "Die neue Adresse muss auf einen Tag geschrieben werden.")
     @PostMapping("/cards/{cardId}/nfc/neu")
     public NfcResponse nfcNeu(@PathVariable String cardId, Authentication auth) {
-        Card card = cardService.getByIdAndShop(cardId, currentShop(auth));
+        Shop shop = currentShop(auth);
+        Card card = cardService.getByIdAndShop(cardId, shop);
+        // Kette: auch kein neuer Einzel-Link auf Knopfdruck - aus demselben
+        // Grund wie oben. Verlorene NFC-Karten sperrt die Kette je Filiale.
+        if (com.example.stemplekarte.service.OrteService.kette(shop)) {
+            throw new IllegalArgumentException(NFC_KETTE);
+        }
         String token = card.neuerNfcToken();
         cardService.save(card);
         return new NfcResponse(com.example.stemplekarte.config.KundenLink.nfc(baseUrl, token), token);

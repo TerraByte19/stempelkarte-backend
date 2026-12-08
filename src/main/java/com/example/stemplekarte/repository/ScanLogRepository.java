@@ -102,6 +102,8 @@ public interface ScanLogRepository extends JpaRepository<ScanLog, String> {
     List<Object[]> besucheJeFiliale(@Param("shopId") String shopId,
                                     @Param("customerId") String customerId, @Param("cardId") String cardId);
 
-    // Beim Loeschen eines Ladens (LadenLoeschung). Nur shop_id als Text, kein Fremdschluessel.
-    void deleteByShopId(String shopId);
+    // Loeschen eines Ladens (LadenLoeschung): in einem Rutsch, ohne jede Zeile zu laden.
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from ScanLog x where x.shopId = :shopId")
+    int loescheVonLaden(@org.springframework.data.repository.query.Param("shopId") String shopId);
 }

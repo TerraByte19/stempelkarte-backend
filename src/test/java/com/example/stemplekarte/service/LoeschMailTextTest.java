@@ -1,8 +1,7 @@
 package com.example.stemplekarte.service;
 
-import com.example.stemplekarte.service.EmailService.AboBeiLoeschung;
+import com.example.stemplekarte.model.Shop;
 import jakarta.mail.internet.MimeMessage;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -13,71 +12,41 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Mail nach "Konto loeschen": nennt den Loeschtag, sagt, dass es bis dahin
- * rueckgaengig geht, und maskiert den Ladennamen (HTML in der Mail).
- *
- * Der Satz zum Abo stimmt mit dem, was bei Stripe geschah. Frueher stand
- * "Dein Abo ist gekündigt, es wird nichts mehr abgebucht" in jeder Mail,
- * auch wenn Stripe die Kuendigung abgelehnt hatte und weiter abbuchte.
- */
+/** Mail eine Woche vor der Loeschung: Daten, Export-Weg, wie man sie abwendet. */
 class LoeschMailTextTest {
 
-    private static final String GEKUENDIGT_SATZ = "Dein Abo ist gekündigt, es wird nichts mehr abgebucht";
+    private final JavaMailSender sender = mock(JavaMailSender.class);
+    private final EmailService mailer = new EmailService(sender);
 
-    private JavaMailSender sender;
-    private EmailService mailer;
-
-    @BeforeEach
-    void aufbau() {
-        sender = mock(JavaMailSender.class);
-        mailer = new EmailService(sender);
+    private String[] mail(boolean exportInApp) throws Exception {
         when(sender.createMimeMessage()).thenReturn(new JavaMailSenderImpl().createMimeMessage());
         ReflectionTestUtils.setField(mailer, "enabled", true);
         ReflectionTestUtils.setField(mailer, "from", "info@stampit-app.de");
         ReflectionTestUtils.setField(mailer, "dailyLimit", 300);
-    }
-
-    private String text(AboBeiLoeschung abo) throws Exception {
-        assertThat(mailer.sendLoeschungMail("laden@test.invalid", "Café <Nord>", "31.12.2026", abo)).isTrue();
+        Shop shop = Shop.create("laden@test.de", "hash", "Café <Test>", 3);
+        assertThat(mailer.sendLoeschHinweisMail(shop, "01.02.2027", "03.03.2027", 30,
+                "https://app.test/dashboard", exportInApp)).isTrue();
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
-        return (String) fang.getValue().getContent();
+        return new String[]{fang.getValue().getSubject(), (String) fang.getValue().getContent()};
     }
 
     @Test
-    void nenntDatumUndWegZurueck() throws Exception {
-        String h = text(AboBeiLoeschung.GEKUENDIGT);
-        assertThat(h).contains("<b>31.12.2026</b>");
-        assertThat(h).contains("rückgängig");
-        assertThat(h).contains("Café &lt;Nord&gt;");
-        assertThat(h).doesNotContain("Café <Nord>");
+    void mitExport_nenntDatenUndDenWegInDerApp() throws Exception {
+        String[] m = mail(true);
+        assertThat(m[0]).isEqualTo("Deine Daten bei Stampit werden am 03.03.2027 gelöscht");
+        assertThat(m[1]).contains("seit dem 01.02.2027 beendet");
+        assertThat(m[1]).contains("30 Tage nach Vertragsende");
+        assertThat(m[1]).contains("<b>Die Löschung ist am 03.03.2027.</b>");
+        assertThat(m[1]).contains("„Kundendaten exportieren (CSV)“");
+        assertThat(m[1]).contains("Dann wird nichts gelöscht.");
+        assertThat(m[1]).contains("Café &lt;Test&gt;");
     }
 
     @Test
-    void aboGekuendigt_sagtDas() throws Exception {
-        assertThat(text(AboBeiLoeschung.GEKUENDIGT)).contains(GEKUENDIGT_SATZ);
-    }
-
-    @Test
-    void keinAbo_keinSatzZumAbo() throws Exception {
-        String h = text(AboBeiLoeschung.KEINS);
-        assertThat(h).doesNotContain(GEKUENDIGT_SATZ);
-        assertThat(h).doesNotContain("Abo");
-        assertThat(h).contains("<b>31.12.2026</b>");
-    }
-
-    @Test
-    void kuendigungFehlgeschlagen_versprichtNichtsFalsches() throws Exception {
-        String h = text(AboBeiLoeschung.FEHLGESCHLAGEN);
-        assertThat(h).doesNotContain(GEKUENDIGT_SATZ);
-        assertThat(h).doesNotContain("nichts mehr abgebucht");
-        assertThat(h).contains("von Hand um die Kündigung");
-        assertThat(h).doesNotContain("—");
-    }
-
-    @Test
-    void ohneEmpfaenger_nichts() {
-        assertThat(mailer.sendLoeschungMail(" ", "Laden", "31.12.2026", AboBeiLoeschung.KEINS)).isFalse();
+    void ohneExport_meldeDich() throws Exception {
+        String[] m = mail(false);
+        assertThat(m[1]).contains("melde dich bis dahin bei uns");
+        assertThat(m[1]).doesNotContain("CSV");
     }
 }

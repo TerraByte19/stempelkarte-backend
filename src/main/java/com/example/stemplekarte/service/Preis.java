@@ -78,9 +78,17 @@ public final class Preis {
         }
     }
 
-    /** Betrag im Monat bei dieser Zahlweise, in Cent, auf ganze Euro abgerundet. */
+    /**
+     * Betrag im Monat bei dieser Zahlweise, in Cent. Monatlich gilt der
+     * Preis, wie er ist (ein fester Preis von 39,50 EUR bleibt 39,50 EUR);
+     * jaehrlich und alle zwei Jahre wird auf ganze Euro abgerundet - ausser
+     * das gaebe 0 (fester Preis knapp ueber 1 EUR), dann centgenau.
+     */
     public static int monatsCent(int listenCent, Zahlweise z) {
-        return listenCent * z.bezahlt / z.monate / 100 * 100;
+        if (z == Zahlweise.MONAT) return listenCent;
+        int genau = listenCent * z.bezahlt / z.monate;
+        int rund = genau / 100 * 100;
+        return rund > 0 ? rund : genau;
     }
 
     /** Was fuer den ganzen Zeitraum abgebucht wird, in Cent. */

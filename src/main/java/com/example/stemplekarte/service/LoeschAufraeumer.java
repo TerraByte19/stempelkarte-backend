@@ -63,7 +63,12 @@ public class LoeschAufraeumer {
                 if (!aboIstBeendet(shop)) continue;
                 // Erneut pruefen in der Loesch-Transaktion: ein Zuruecknehmen
                 // waehrend des Laufs soll den Laden retten.
-                if (loeschung.loeschenWennFaellig(id, grenze)) geloescht++;
+                LadenLoeschung.Ergebnis e = loeschung.loeschenWennFaellig(id, grenze);
+                if (e != null) {
+                    geloescht++;
+                    // Bilder erst nach dem Commit (rollt der zurueck, bleiben sie).
+                    loeschung.bilderLoeschen(e);
+                }
             } catch (Exception e) {
                 log.error("Laden {} nicht geloescht: {}", id, e.toString(), e);
             }

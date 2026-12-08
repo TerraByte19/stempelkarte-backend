@@ -240,6 +240,10 @@ public class KundenService {
      */
     @Transactional
     public CustomerCard korrigiereStempel(Shop shop, String customerCardId, int neu) {
+        // Sperre hier im Dienst, nicht im Controller: auch die Filial-
+        // Korrektur (FilialKorrekturService) kommt hier durch und stempelte
+        // bei gesperrter Kette sonst weiter.
+        TarifPruefung.pruefeTestphase(shop);
         CustomerCard cc = customerCardRepo.findById(customerCardId)
                 .filter(c -> c.getCard().getShop().getId().equals(shop.getId()))
                 .orElseThrow(() -> new NoSuchElementException("Kundenkarte nicht gefunden"));
@@ -275,6 +279,7 @@ public class KundenService {
      */
     @Transactional
     public CustomerCard korrigierePaket(Shop shop, String customerCardId, int neu) {
+        TarifPruefung.pruefeTestphase(shop);
         CustomerCard cc = customerCardRepo.findById(customerCardId)
                 .filter(c -> c.getCard().getShop().getId().equals(shop.getId()))
                 .orElseThrow(() -> new NoSuchElementException("Kundenkarte nicht gefunden"));

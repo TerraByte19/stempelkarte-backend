@@ -95,6 +95,8 @@ public class TestphaseErinnerungService {
             // Pruefung oben greift nicht mehr. Ohne diese Zeile bekaeme der Laden
             // weiter "Testphase endet" / "jetzt zahlen".
             if (shop.getLoeschungBeantragtAm() != null) continue;
+            // Sonderpreis 0 Euro: es gibt nichts zu zahlen und keine Sperre.
+            if (shop.isKostenlos()) continue;
             Integer tage = shop.testTageUebrig(jetzt);
             if (tage == null) continue;
             int ziel;

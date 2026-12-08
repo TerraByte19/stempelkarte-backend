@@ -99,6 +99,7 @@ public final class TarifPruefung {
      * roter Hinweis in der App.
      */
     public static boolean inSchonfrist(Shop shop, Instant jetzt) {
+        if (shop.isKostenlos()) return false;
         if (testVorbei(shop, jetzt)) return false;
         if (shop.getZahlungGesperrtAb() != null) return true;
         Instant ende = shop.getTestBis();
@@ -107,9 +108,14 @@ public final class TarifPruefung {
 
     public static void pruefeTestphase(Shop shop) {
         if (!testVorbei(shop, Instant.now())) return;
+        throw new TestVorbei(sperrText(shop));
+    }
+
+    /** Text zur Sperre passend zum Grund (Loeschung, Zahlung offen oder Testphase vorbei). */
+    public static String sperrText(Shop shop) {
         String grund = sperrGrund(shop);
-        if (GRUND_LOESCHUNG.equals(grund)) throw new TestVorbei(LOESCHUNG_TEXT);
-        throw GRUND_ZAHLUNG.equals(grund) ? new TestVorbei(ZAHLUNG_OFFEN_TEXT) : new TestVorbei();
+        if (GRUND_LOESCHUNG.equals(grund)) return LOESCHUNG_TEXT;
+        return GRUND_ZAHLUNG.equals(grund) ? ZAHLUNG_OFFEN_TEXT : TEST_VORBEI_TEXT;
     }
 
     /** Nach der Schonfrist ist nichts erlaubt (die Laeufer ueberspringen den Laden). */
@@ -168,13 +174,19 @@ public final class TarifPruefung {
                 shop.isStripeKuendigung(), sperrGrund(shop), zahlweisen(preis, shop));
     }
 
-    /** Leer, wenn es keinen Listenpreis gibt (fester Preis, auf Anfrage). */
+    /**
+     * Leer, wenn es nichts zu zahlen gibt (auf Anfrage, fester Preis 0 Euro).
+     * Beim festen Preis wird er wie der Listenpreis abgerundet, ohne Filialen
+     * (er deckt alles ab) - genau wie auf der Bezahlseite (ZahlungService).
+     */
     static java.util.List<ZahlweisePreis> zahlweisen(Preis.Ergebnis preis, Shop shop) {
-        if (preis.art() != Preis.Art.NORMAL && preis.art() != Preis.Art.FILIALEN) return java.util.List.of();
-        int weitere = preis.art() == Preis.Art.FILIALEN ? Math.max(0, shop.getMaxOrte()) : 0;
+        if (preis.art() == Preis.Art.ANFRAGE) return java.util.List.of();
+        if (preis.art() == Preis.Art.FEST && (preis.cent() == null || preis.cent() <= 0)) return java.util.List.of();
+        int grund = ZahlungService.grundCent(shop);
+        int weitere = ZahlungService.weitereFilialen(shop);
         java.util.List<ZahlweisePreis> out = new java.util.ArrayList<>();
         for (Preis.Zahlweise z : Preis.Zahlweise.values()) {
-            int monat = Preis.monatsCent(Preis.GRUND_CENT, z) + weitere * Preis.monatsCent(Preis.FILIALE_CENT, z);
+            int monat = Preis.monatsCent(grund, z) + weitere * Preis.monatsCent(Preis.FILIALE_CENT, z);
             out.add(new ZahlweisePreis(z.name(), z.monate(), monat, monat * z.monate()));
         }
         return out;

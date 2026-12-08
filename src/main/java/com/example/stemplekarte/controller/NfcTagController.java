@@ -112,6 +112,35 @@ public class NfcTagController {
         return eintrag(tags.save(NfcTag.create(shop.getId(), card.getId(), ortId, label)), shop);
     }
 
+    /**
+     * Gibt es noch den alten Einzel-Link ({@code /t/<card.nfcToken>}) aus der Zeit
+     * vor der Kette? Er stempelt weiter und zaehlt als Hauptstandort, taucht
+     * aber in der Liste oben nicht auf. Nur Ja/Nein, der Link selbst bleibt
+     * draussen: er soll ja nicht neu auf einen Aufkleber wandern.
+     */
+    public record EinzelLink(boolean vorhanden) {}
+
+    @Operation(summary = "Gibt es noch den alten Einzel-Link dieser Stempelkarte? (nur Tarif Kette)",
+            description = "Legt KEINEN Schluessel an - anders als GET /api/shop/cards/{cardId}/nfc.")
+    @GetMapping("/einzel-link")
+    public EinzelLink einzelLink(@PathVariable String cardId, Authentication auth) {
+        Card card = stempelkarte(cardId, currentShop(auth));
+        return new EinzelLink(card.getNfcToken() != null);
+    }
+
+    @Operation(summary = "Alten Einzel-Link abschalten (nur Tarif Kette)",
+            description = "Danach antwortet /t/<alter Token> wie bei einem unbekannten Link. "
+                    + "Die NFC-Karten der Filialen bleiben unberuehrt. Ohne Einzel-Link: nichts zu tun.")
+    @DeleteMapping("/einzel-link")
+    public EinzelLink einzelLinkAbschalten(@PathVariable String cardId, Authentication auth) {
+        Card card = stempelkarte(cardId, currentShop(auth));
+        if (card.getNfcToken() != null) {
+            card.nfcTokenAbschalten();
+            cardService.save(card);
+        }
+        return new EinzelLink(false);
+    }
+
     @Operation(summary = "NFC-Karte sperren oder wieder freigeben",
             description = "Gesperrt stempelt sie nicht mehr - etwa wenn ihr Link die Runde macht.")
     @PutMapping("/{id}/sperre")

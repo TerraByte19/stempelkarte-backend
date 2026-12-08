@@ -7,4 +7,7 @@ import java.util.Optional;
 
 public interface ShopPaymentRepository extends JpaRepository<ShopPayment, String> {
     Optional<ShopPayment> findByReference(String reference);
+
+    // Loeschung nach Vertragsende: ist nach dem Ende noch Geld gekommen?
+    boolean existsByShopIdAndCreatedAtAfter(String shopId, java.time.Instant nach);
 }

@@ -38,7 +38,8 @@ stempelkarte:
   # bekommen nur die Laeden aus STRIPE_TEST_SHOPS (Laden-IDs, mit Komma) den
   # Knopf. STRIPE_TAX_RATE: Kennung eines Steuersatzes bei Stripe (txr_...),
   # leer = keine Mehrwertsteuer auf der Rechnung. BETREIBER_MAIL: wohin
-  # Hinweise gehen (fehlgeschlagene Abbuchung), leer = MAIL_FROM.
+  # Hinweise zusaetzlich per Mail gehen (fehlgeschlagene Abbuchung), leer =
+  # keine Mail. Gespeichert und im Admin-Panel sichtbar sind sie immer.
   stripe:
     secret-key: ${STRIPE_SECRET_KEY:}
     webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
@@ -46,10 +47,48 @@ stempelkarte:
     tax-rate: ${STRIPE_TAX_RATE:}
     test-shops: ${STRIPE_TEST_SHOPS:}
     betreiber-mail: ${BETREIBER_MAIL:}
+    # Ruecklastschrift-Gebuehr an den Laden weitergeben (RuecklastschriftGebuehr),
+    # Cent, 0 = aus. Steuer: leer = ohne USt (eigener 0-%-Satz bei Stripe),
+    # sonst Kennung eines Stripe-Steuersatzes (z. B. derselbe wie STRIPE_TAX_RATE).
+    gebuehr:
+      fehlschlag-cent: ${STRIPE_GEBUEHR_FEHLSCHLAG_CENT:350}
+      rueckholung-cent: ${STRIPE_GEBUEHR_RUECKHOLUNG_CENT:1500}
+      tax-rate: ${STRIPE_GEBUEHR_TAX_RATE:}
+  # Geheimer Schluessel fuer den Gratis-Monat-Merker (HMAC der E-Mail, ShopService).
+  # Einmal setzen, nie aendern. Leer = reiner SHA-256, Warnung im Log.
+  gratis-monat-schluessel: ${GRATIS_MONAT_SCHLUESSEL:}
+  # So viele Tage nach dem letzten Ereignis wird ein Merker geloescht (GratisMonatAufraeumen).
+  gratis-monat-aufbewahrung-tage: ${GRATIS_MONAT_AUFBEWAHRUNG_TAGE:730}
+  # AGB-Zustimmung (service.AgbService). AGB_PFLICHT: Schalter, Standard aus.
+  # Erst einschalten, wenn der Anwalt die AGB geprueft hat. AGB_VERSION:
+  # Kennung der geltenden Fassung, z.B. 2027-01-15. Die Pflicht greift nur
+  # mit BEIDEN. Neue Fassung = neue Kennung, dann stimmen alle Laeden neu zu.
+  # Gesperrt wird nie etwas, das Dashboard zeigt nur den Dialog.
+  agb:
+    pflicht: ${AGB_PFLICHT:false}
+    version: ${AGB_VERSION:}
+  # ── Loeschung 30 Tage nach Vertragsende (service.LadenLoeschService) ──
+  # LOESCHUNG_AKTIV=false (Standard): nur Trockenlauf, loggt [LOESCHUNG],
+  # schickt keine Mail und loescht nichts. true = Mail 7 Tage vorher, dann
+  # loeschen. Mehr als LOESCHUNG_MAX_PRO_LAUF faellige Laeden in einem Lauf =
+  # Notbremse, nichts wird geloescht. LOESCHUNG_GESCHUETZT: Laden-IDs mit
+  # Komma, die nie geloescht werden. LOESCHUNG_EXPORT_IN_APP: die Mail
+  # verweist auf den CSV-Export in der App (Standard, Export ist live);
+  # false = "melde dich, wir stellen die Daten bereit".
+  loeschung:
+    aktiv: ${LOESCHUNG_AKTIV:false}
+    frist-tage: ${LOESCHUNG_FRIST_TAGE:30}
+    max-pro-lauf: ${LOESCHUNG_MAX_PRO_LAUF:3}
+    geschuetzt: ${LOESCHUNG_GESCHUETZT:}
+    export-in-app: ${LOESCHUNG_EXPORT_IN_APP:true}
   upload-path: ${UPLOAD_PATH:./uploads}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   # Adresse, die Kunden sehen (QR, Aufkleber, Mails). Leer = base-url. Siehe config.KundenLink.
   kunden-url: ${APP_KUNDEN_URL:}
+  # Hosts, die der Wallet-Host-Zaehler (wallet.WalletHostZaehler) immer einzeln
+  # fuehrt - fuer den Domain-Umzug die neue Domain eintragen (Komma-Liste).
+  # onrender.com und der Host aus base-url sind immer dabei.
+  wallet-hosts: ${WALLET_HOSTS:}
 
   # ── E-Mail-Einstellungen ─────────────────────────────────────────────
   # enabled=false: Mails werden nur geloggt (sicher für Dev/vor Brevo-Setup)

@@ -23,6 +23,24 @@ class ZahlweiseTest {
     }
 
     @Test
+    void festerPreisMitCent_monatlichGenau_sonstAufGanzeEuro() {
+        assertThat(Preis.monatsCent(3950, Preis.Zahlweise.MONAT)).isEqualTo(3950);
+        assertThat(Preis.monatsCent(3950, Preis.Zahlweise.JAHR)).isEqualTo(3600);
+        assertThat(Preis.monatsCent(3950, Preis.Zahlweise.ZWEI_JAHRE)).isEqualTo(3400);
+        assertThat(Preis.zeitraumCent(3950, Preis.Zahlweise.MONAT)).isEqualTo(3950);
+        assertThat(Preis.zeitraumCent(3950, Preis.Zahlweise.JAHR)).isEqualTo(43_200);
+        assertThat(Preis.zeitraumCent(3950, Preis.Zahlweise.ZWEI_JAHRE)).isEqualTo(81_600);
+    }
+
+    @Test
+    void kleinsterPreis_einEuro_wirdNie0() {
+        assertThat(Preis.monatsCent(100, Preis.Zahlweise.MONAT)).isEqualTo(100);
+        assertThat(Preis.monatsCent(100, Preis.Zahlweise.JAHR)).isEqualTo(91);
+        assertThat(Preis.monatsCent(100, Preis.Zahlweise.ZWEI_JAHRE)).isEqualTo(87);
+        assertThat(Preis.monatsCent(0, Preis.Zahlweise.JAHR)).isZero();
+    }
+
+    @Test
     void abgebucht_wird_der_ganze_zeitraum() {
         assertThat(Preis.zeitraumCent(Preis.GRUND_CENT, Preis.Zahlweise.MONAT)).isEqualTo(4900);
         assertThat(Preis.zeitraumCent(Preis.GRUND_CENT, Preis.Zahlweise.JAHR)).isEqualTo(52_800);
@@ -56,10 +74,21 @@ class ZahlweiseTest {
     }
 
     @Test
-    void stand_ohneListenpreis_hatKeineZahlweisen() {
+    void stand_festerPreis_alleDreiZahlweisen_ohneFilialen() {
         Shop fest = Shop.create("z3@test.invalid", "hash", "Laden", 3);
-        fest.setFesterPreisCent(3000);
-        assertThat(TarifPruefung.stand(fest, 0, 0).zahlweisen()).isEmpty();
+        fest.setFesterPreisCent(3900);
+        fest.setMaxOrte(1); // der feste Preis deckt die Filiale ab
+        var liste = TarifPruefung.stand(fest, 0, 0).zahlweisen();
+        assertThat(liste).extracting(TarifPruefung.ZahlweisePreis::id).containsExactly("MONAT", "JAHR", "ZWEI_JAHRE");
+        assertThat(liste).extracting(TarifPruefung.ZahlweisePreis::monatCent).containsExactly(3900, 3500, 3400);
+        assertThat(liste).extracting(TarifPruefung.ZahlweisePreis::zeitraumCent).containsExactly(3900, 42_000, 81_600);
+    }
+
+    @Test
+    void stand_ohneZuZahlendenPreis_hatKeineZahlweisen() {
+        Shop gratis = Shop.create("z5@test.invalid", "hash", "Laden", 3);
+        gratis.setFesterPreisCent(0);
+        assertThat(TarifPruefung.stand(gratis, 0, 0).zahlweisen()).isEmpty();
 
         Shop anfrage = Shop.create("z4@test.invalid", "hash", "Laden", 3);
         anfrage.setMaxOrte(2);
