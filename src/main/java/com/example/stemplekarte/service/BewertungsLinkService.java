@@ -35,9 +35,8 @@ import java.util.regex.Pattern;
  * plus QR-Code zurueck. Kostenlos, ohne Login - und darunter steht Stampit.
  *
  * Schutz der Google-Kosten: Ergebnisse 24 h im Speicher, Drossel je IP,
- * dazu ein fester Deckel je Tag fuer alle zusammen - die IP kommt aus
- * X-Forwarded-For und laesst sich vom Aufrufer faelschen, der Tagesdeckel
- * nicht. Hoechstens fuenf Treffer, nur die drei Felder id/Name/Adresse. Ohne
+ * dazu ein fester Deckel je Tag fuer alle zusammen - wer viele IPs hat,
+ * kommt an der Drossel vorbei, am Tagesdeckel nicht. Hoechstens fuenf Treffer, nur die drei Felder id/Name/Adresse. Ohne
  * GOOGLE_PLACES_API_KEY ist das Tool aus; die Seite bietet dann nur die
  * Eingabe einer Place-ID von Hand an.
  */

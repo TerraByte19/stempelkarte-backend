@@ -60,8 +60,8 @@ public final class LadenNameMail {
     private static final Pattern AT = Pattern.compile("[@\\uFF20\\uFE6B]");
     // Telefonnummer: ab 7 Ziffern mit hoechstens 3 Trennzeichen dazwischen.
     // Handys machen daraus einen Anruf-Link ("Konto gesperrt, ruf 030 1234567 an").
-    // Kurze Zahlen bleiben: "24/7", "seit 1998", "Taxi 19410".
-    private static final Pattern TELEFON = Pattern.compile("[+(]*\\p{Nd}(?:[^\\p{L}\\p{Nd}]{0,3}\\p{Nd}){6,}");
+    // Ein Komma trennt ("Hauptstr. 12, 10115 Berlin"). Kurze Zahlen bleiben: "24/7", "seit 1998", "Taxi 19410".
+    private static final Pattern TELEFON = Pattern.compile("[+(]*\\p{Nd}(?:[^\\p{L}\\p{Nd},]{0,3}\\p{Nd}){6,}");
     private static final Pattern LEER = Pattern.compile("\\s+");
 
     private LadenNameMail() {}

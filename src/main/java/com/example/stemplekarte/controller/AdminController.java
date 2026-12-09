@@ -87,7 +87,8 @@ public class AdminController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<Map<String, String>> login(
+    // synchronized: gleichzeitige Anfragen sollen nicht an der Sperre vorbeikommen.
+    public synchronized ResponseEntity<Map<String, String>> login(
             @RequestBody Map<String, String> body,
             HttpServletRequest http) {
 

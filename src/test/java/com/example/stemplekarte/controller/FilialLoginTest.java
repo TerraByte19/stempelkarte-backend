@@ -33,6 +33,7 @@ class FilialLoginTest {
         shopService = mock(ShopService.class);
         filialService = mock(FilialZugangService.class);
         versuche = mock(LoginAttemptService.class);
+        when(versuche.versuchBeginnen(any(), any())).thenReturn(true);
         controller = new AuthController(shopService, versuche, filialService);
         kette = Shop.create("z@kette.de", "HASH", "BackBaron", 3);
         kette.setTarif(Tarif.KETTE);
@@ -68,7 +69,7 @@ class FilialLoginTest {
         assertThat(r.rolle()).isEqualTo("FILIALE");
         assertThat(r.ortId()).isEqualTo("HAUPT");
         assertThat(r.ortLabel()).isEqualTo(FilialenService.HAUPT_LABEL);
-        verify(versuche).loginSucceeded(any());
+        verify(versuche).versuchErfolgreich(any(), eq("backbaron-mitte"));
         verify(shopService, never()).login(anyString(), anyString());
     }
 
@@ -79,7 +80,8 @@ class FilialLoginTest {
         assertThatThrownBy(() -> controller.login(
                 new AuthController.LoginRequest("backbaron-mitte", "falsch"), new MockHttpServletRequest()))
                 .isInstanceOf(IllegalArgumentException.class);
-        verify(versuche).loginFailed(any());
+        verify(versuche).versuchBeginnen(any(), eq("backbaron-mitte"));
+        verify(versuche, never()).versuchErfolgreich(any(), any());
     }
 
     @Test

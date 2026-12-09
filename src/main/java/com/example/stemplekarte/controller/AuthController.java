@@ -69,23 +69,17 @@ public class AuthController {
     public AuthResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest request) {
         String ip = ClientIp.von(request);
 
-        // Brute-Force-Schutz: gesperrte IPs sofort abweisen
-        if (loginAttemptService.isBlocked(ip)) {
+        // Brute-Force-Schutz: zaehlt den Versuch, zu viele sofort abweisen
+        if (!loginAttemptService.versuchBeginnen(ip, req.email())) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Zu viele fehlgeschlagene Login-Versuche. Bitte in einigen Minuten erneut versuchen.");
         }
 
-        try {
-            AuthResponse antwort = req.email().contains("@")
-                    ? ladenLogin(req)
-                    : filialLogin(req);
-            loginAttemptService.loginSucceeded(ip); // Zähler zurücksetzen
-            return antwort;
-        } catch (Exception e) {
-            // Fehlversuch zählen, dann den ursprünglichen Fehler weiterreichen
-            loginAttemptService.loginFailed(ip);
-            throw e;
-        }
+        AuthResponse antwort = req.email().contains("@")
+                ? ladenLogin(req)
+                : filialLogin(req);
+        loginAttemptService.versuchErfolgreich(ip, req.email());
+        return antwort;
     }
 
     private AuthResponse ladenLogin(LoginRequest req) {

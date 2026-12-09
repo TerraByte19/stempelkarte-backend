@@ -14,6 +14,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * - Nach MAX_ATTEMPTS Fehlversuchen → IP für BLOCK_MS gesperrt.
  * - Ein erfolgreicher Login setzt den Zähler für die IP zurück.
+ *   (Gilt so nur noch fuer "Konto loeschen". Der Login selbst nutzt
+ *   versuchBeginnen/versuchErfolgreich weiter unten.)
  * - Der Zähler liegt im Arbeitsspeicher; bei Server-Neustart (Render-Deploy)
  *   wird er zurückgesetzt (unkritisch).
  */
@@ -71,5 +73,75 @@ public class LoginAttemptService {
     /** Nach einem erfolgreichen Login aufrufen — setzt den Zähler zurück. */
     public void loginSucceeded(String ip) {
         byIp.remove(ip);
+    }
+
+    // ── Login (AuthController) ──────────────────────────────────────────
+
+    static final int MAX_JE_KONTO = 10;
+    static final int MAX_JE_IP = 30;
+    static final long FENSTER_MS = 10 * 60_000L;
+    private static final int AUFRAEUMEN_AB = 5000;
+
+    private record Fenster(int anzahl, long beginn) {}
+
+    private final Map<String, Fenster> logins = new java.util.HashMap<>();
+
+    /**
+     * Login-Versuch anmelden, VOR der Passwort-Pruefung. false = gesperrt.
+     *
+     * <p>Zwei Grenzen je 10 Minuten: je IP und Konto, und je IP ueber alle
+     * Konten. Vorher gab es nur einen Zaehler je IP, und jeder erfolgreiche
+     * Login loeschte ihn: wer selbst ein Konto hat, meldete sich nach neun
+     * geratenen Passwoertern kurz dort an und riet weiter.
+     *
+     * <p>Gezaehlt wird sofort, nicht erst nach dem Fehler: sonst kaemen viele
+     * gleichzeitige Anfragen alle an der Sperre vorbei.
+     *
+     * <p>Bewusst keine Grenze je Konto ueber alle IPs - damit koennte jeder
+     * einen fremden Laden aussperren.
+     */
+    public boolean versuchBeginnen(String ip, String konto) {
+        return versuchBeginnen(ip, konto, System.currentTimeMillis());
+    }
+
+    synchronized boolean versuchBeginnen(String ip, String konto, long jetzt) {
+        if (logins.size() > AUFRAEUMEN_AB) {
+            logins.values().removeIf(f -> jetzt - f.beginn() >= FENSTER_MS);
+        }
+        String k = kontoSchluessel(ip, konto);
+        String i = ipSchluessel(ip);
+        if (anzahl(k, jetzt) >= MAX_JE_KONTO || anzahl(i, jetzt) >= MAX_JE_IP) return false;
+        zaehle(k, MAX_JE_KONTO, ip, jetzt);
+        zaehle(i, MAX_JE_IP, ip, jetzt);
+        return true;
+    }
+
+    /** Passwort stimmte: Zaehler dieses Kontos weg, bei der IP nur dieser eine Versuch. */
+    public synchronized void versuchErfolgreich(String ip, String konto) {
+        logins.remove(kontoSchluessel(ip, konto));
+        logins.computeIfPresent(ipSchluessel(ip),
+                (key, f) -> f.anzahl() <= 1 ? null : new Fenster(f.anzahl() - 1, f.beginn()));
+    }
+
+    private int anzahl(String schluessel, long jetzt) {
+        Fenster f = logins.get(schluessel);
+        return f == null || jetzt - f.beginn() >= FENSTER_MS ? 0 : f.anzahl();
+    }
+
+    private void zaehle(String schluessel, int max, String ip, long jetzt) {
+        int n = anzahl(schluessel, jetzt) + 1;
+        logins.put(schluessel, new Fenster(n, n == 1 ? jetzt : logins.get(schluessel).beginn()));
+        if (n == max) {
+            log.warn("Login-Brute-Force-Schutz: IP {} hat {} Versuche in {} Min verbraucht",
+                    ip, max, FENSTER_MS / 60_000);
+        }
+    }
+
+    private static String ipSchluessel(String ip) {
+        return "ip|" + ip;
+    }
+
+    private static String kontoSchluessel(String ip, String konto) {
+        return "konto|" + ip + "|" + (konto == null ? "" : konto.strip().toLowerCase(java.util.Locale.ROOT));
     }
 }

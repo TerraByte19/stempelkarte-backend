@@ -95,7 +95,8 @@ class LadenNameMailTest {
         assertThat(LadenNameMail.sicher("Ruf \uFF10\uFF13\uFF10\uFF11\uFF12\uFF13\uFF14\uFF15 an")).isEqualTo("Ruf an");
         assertThat(LadenNameMail.sicher("\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667")).isEqualTo("Stampit");
         // Kurze Zahlen gehoeren zum Namen.
-        for (String name : new String[]{"Taxi 19410", "Café 1898", "Döner 24/7", "Bar 54 74 90"}) {
+        for (String name : new String[]{"Taxi 19410", "Café 1898", "Döner 24/7", "Bar 54 74 90",
+                "Hauptstr. 12, 10115 Berlin"}) {
             assertThat(LadenNameMail.sicher(name)).as(name).isEqualTo(name);
         }
     }
