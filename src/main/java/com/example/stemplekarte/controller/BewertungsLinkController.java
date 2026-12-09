@@ -1,5 +1,7 @@
 package com.example.stemplekarte.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
+import com.example.stemplekarte.security.ClientIp;
 import com.example.stemplekarte.service.BewertungsLinkService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -7,7 +9,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,8 +32,8 @@ public class BewertungsLinkController {
             description = "q = Name und Ort. aktiv=false, wenn kein Google-Schluessel eingetragen ist; dann nur Place-ID von Hand.")
     @GetMapping
     public BewertungsLinkService.Ergebnis suche(@RequestParam(required = false) String q,
-                                                @RequestHeader(value = "X-Forwarded-For", required = false) String forwarded) {
-        return dienst.suche(q, clientKey(forwarded), Instant.now());
+                                                HttpServletRequest http) {
+        return dienst.suche(q, ClientIp.von(http), Instant.now());
     }
 
     @Operation(summary = "Link fuer eine Place-ID", description = "Fuer den Weg ohne Suche: Place-ID eingeben, Link zurueck.")
@@ -48,10 +49,5 @@ public class BewertungsLinkController {
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePublic())
                 .header("Content-Disposition", "inline; filename=\"google-bewertung-qr.png\"")
                 .body(BewertungsLinkService.qrPng(placeId));
-    }
-
-    private static String clientKey(String forwarded) {
-        if (forwarded == null || forwarded.isBlank()) return "unbekannt";
-        return forwarded.split(",")[0].trim();
     }
 }

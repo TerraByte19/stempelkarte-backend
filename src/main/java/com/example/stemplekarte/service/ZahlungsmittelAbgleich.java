@@ -189,11 +189,13 @@ public class ZahlungsmittelAbgleich {
     }
 
     private void melden(String shopId, String rechnungId, String grund) {
-        String name = shops.findById(shopId).map(Shop::getName).orElse(shopId);
+        Shop shop = shops.findById(shopId).orElse(null);
+        String name = shop == null ? shopId : shop.getName();
+        String mailName = shop == null ? shopId : LadenNameMail.fuer(shop);
         log.warn("[ZAHLUNG] IBAN der Nachzahlung nicht uebernommen: laden={} rechnung={} grund={}",
                 shopId, rechnungId, grund);
-        hinweise.melden("ZAHLUNGSMITTEL", shopId, name, "Neue IBAN nicht übernommen: " + name,
-                name + " (" + shopId + ") hat die Rechnung " + rechnungId + " mit einer anderen IBAN bezahlt. "
+        hinweise.melden("ZAHLUNGSMITTEL", shopId, name, "Neue IBAN nicht übernommen: " + mailName,
+                mailName + " (" + shopId + ") hat die Rechnung " + rechnungId + " mit einer anderen IBAN bezahlt. "
                         + "Am Abo bleibt aber die bisherige IBAN, weil " + grund + ". Die nächste Abbuchung "
                         + "läuft also über die bisherige IBAN. Bitte in Stripe prüfen und den Laden bitten, "
                         + "die IBAN unter „Zahlung verwalten“ zu ändern.");

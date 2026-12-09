@@ -1,5 +1,7 @@
 package com.example.stemplekarte.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
+import com.example.stemplekarte.security.ClientIp;
 import com.example.stemplekarte.model.Terminanfrage;
 import com.example.stemplekarte.repository.TerminanfrageRepository;
 import com.example.stemplekarte.service.Drossel;
@@ -13,7 +15,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
@@ -59,18 +60,18 @@ public class TerminController {
                     + "email oder phone Pflicht. website = Honigtopf, bleibt leer.")
     @PostMapping("/api/public/termin")
     public ResponseEntity<Void> anfragen(@RequestBody TerminRequest req,
-                                         @RequestHeader(value = "X-Forwarded-For", required = false) String forwarded) {
-        return anfragen(req, forwarded, Instant.now());
+                                         HttpServletRequest http) {
+        return anfragen(req, ClientIp.von(http), Instant.now());
     }
 
-    ResponseEntity<Void> anfragen(TerminRequest req, String forwarded, Instant jetzt) {
+    ResponseEntity<Void> anfragen(TerminRequest req, String ip, Instant jetzt) {
         // Honigtopf: nur Bots fuellen das Feld. 200, damit der Bot nichts merkt.
         if (req.website() != null && !req.website().isBlank()) {
             log.info("Terminanfrage verworfen (Honigtopf)");
             return ResponseEntity.ok().build();
         }
         Terminanfrage t = pruefen(req, jetzt);
-        drossel.pruefe(clientKey(forwarded), jetzt);
+        drossel.pruefe(ip, jetzt);
         repo.save(t);
         log.info("Terminanfrage {} von {} ({}) fuer {} {}", t.getId(), t.getLaden(), t.getArt(), t.getWunschAm(), t.getWunschZeit());
         return ResponseEntity.ok().build();
@@ -188,10 +189,5 @@ public class TerminController {
     private static boolean siehtAusWieMail(String s) {
         int at = s.indexOf('@');
         return at > 0 && at < s.length() - 1 && s.indexOf('.', at) > at + 1 && !s.contains(" ");
-    }
-
-    private static String clientKey(String forwarded) {
-        if (forwarded == null || forwarded.isBlank()) return "unbekannt";
-        return forwarded.split(",")[0].trim();
     }
 }

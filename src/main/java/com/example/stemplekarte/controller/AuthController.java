@@ -1,5 +1,6 @@
 package com.example.stemplekarte.controller;
 
+import com.example.stemplekarte.security.ClientIp;
 import com.example.stemplekarte.model.FilialZugang;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.security.LoginAttemptService;
@@ -66,7 +67,7 @@ public class AuthController {
     @Operation(summary = "Shop einloggen")
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest request) {
-        String ip = clientIp(request);
+        String ip = ClientIp.von(request);
 
         // Brute-Force-Schutz: gesperrte IPs sofort abweisen
         if (loginAttemptService.isBlocked(ip)) {
@@ -99,18 +100,5 @@ public class AuthController {
         String ortId = z.getOrtId() != null ? z.getOrtId() : FilialenService.HAUPT;
         return new AuthResponse(a.token(), z.getShop().getId(), z.getShop().getName(),
                 "FILIALE", ortId, a.ortLabel());
-    }
-
-    /**
-     * Ermittelt die echte Client-IP. Hinter Render/Proxies steht die echte
-     * IP im X-Forwarded-For Header (erste Adresse der Liste).
-     */
-    private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
-        }
-        return request.getRemoteAddr();
     }
 }

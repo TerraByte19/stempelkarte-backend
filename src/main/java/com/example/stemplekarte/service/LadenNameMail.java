@@ -19,7 +19,8 @@ import java.util.regex.Pattern;
  * Schema (https://, mailto:), "www.", das @ und jeder Punkt, auf den kein
  * Leerzeichen folgt (evil.example wird zu "evil example"). Normale Namen
  * ("Café No. 5", "Isırık Döner", arabische Namen) bleiben unveraendert: dort
- * folgt auf einen Punkt ein Leerzeichen oder das Ende. Dazu eine
+ * folgt auf einen Punkt ein Leerzeichen oder das Ende. Auch Telefonnummern
+ * fallen weg, Handys machen sie antippbar. Dazu eine
  * Laengengrenze, damit kein ganzer Satz in den Betreff passt.
  *
  * Gilt NUR fuer selbst angemeldete Laeden ({@link #fuer(Shop)}). Die vom Admin
@@ -57,6 +58,10 @@ public final class LadenNameMail {
     // aber auch "No.1" - bei selbst angemeldeten Laeden lieber ein Leerzeichen zu viel.
     private static final Pattern PUNKT_OHNE_LEER = Pattern.compile("\\.(?!\\s|$)");
     private static final Pattern AT = Pattern.compile("[@\\uFF20\\uFE6B]");
+    // Telefonnummer: ab 7 Ziffern mit hoechstens 3 Trennzeichen dazwischen.
+    // Handys machen daraus einen Anruf-Link ("Konto gesperrt, ruf 030 1234567 an").
+    // Kurze Zahlen bleiben: "24/7", "seit 1998", "Taxi 19410".
+    private static final Pattern TELEFON = Pattern.compile("[+(]*\\p{Nd}(?:[^\\p{L}\\p{Nd}]{0,3}\\p{Nd}){6,}");
     private static final Pattern LEER = Pattern.compile("\\s+");
 
     private LadenNameMail() {}
@@ -91,6 +96,8 @@ public final class LadenNameMail {
         n = WWW.matcher(n).replaceAll(" ");
         n = PUNKT_OHNE_LEER.matcher(n).replaceAll(" ");
         n = AT.matcher(n).replaceAll(" ");
+        n = LEER.matcher(n).replaceAll(" ");
+        n = TELEFON.matcher(n).replaceAll(" ");
         n = LEER.matcher(n).replaceAll(" ").strip();
         if (n.isEmpty()) return ERSATZ;
         if (n.codePointCount(0, n.length()) > MAX) {

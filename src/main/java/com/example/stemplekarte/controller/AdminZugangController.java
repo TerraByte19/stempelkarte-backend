@@ -1,5 +1,7 @@
 package com.example.stemplekarte.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
+import com.example.stemplekarte.security.ClientIp;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.service.AdminZugangService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -8,7 +10,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -37,8 +38,8 @@ public class AdminZugangController {
 
     @PostMapping("/shops/{shopId}/zugang")
     public Map<String, Object> zugang(@PathVariable String shopId,
-                                      @RequestHeader(value = "X-Forwarded-For", required = false) String forwardedFor) {
-        AdminZugangService.Zugang z = dienst.oeffnen(shopId, ip(forwardedFor));
+                                      HttpServletRequest http) {
+        AdminZugangService.Zugang z = dienst.oeffnen(shopId, ClientIp.von(http));
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("token", z.token());
         m.put("shopId", z.shopId());
@@ -52,9 +53,9 @@ public class AdminZugangController {
     @PostMapping("/shops/{shopId}/email")
     public Map<String, Object> email(@PathVariable String shopId,
                                      @RequestBody EmailRequest req,
-                                     @RequestHeader(value = "X-Forwarded-For", required = false) String forwardedFor) {
+                                     HttpServletRequest http) {
         try {
-            Shop shop = dienst.emailAendern(shopId, req == null ? null : req.email(), ip(forwardedFor));
+            Shop shop = dienst.emailAendern(shopId, req == null ? null : req.email(), ClientIp.von(http));
             return Map.of("id", shop.getId(), "email", shop.getEmail());
         } catch (DataIntegrityViolationException e) {
             // Zwei Aenderungen auf dieselbe Adresse im selben Moment: die
@@ -75,11 +76,5 @@ public class AdminZugangController {
             m.put("zeitpunkt", z.getZeitpunkt().toString());
             return m;
         }).toList();
-    }
-
-    /** Hinter Render steht die echte Adresse vorn in X-Forwarded-For. */
-    private static String ip(String forwardedFor) {
-        if (forwardedFor == null || forwardedFor.isBlank()) return null;
-        return forwardedFor.split(",")[0].trim();
     }
 }

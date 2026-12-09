@@ -184,8 +184,8 @@ public class RuecklastschriftGebuehr {
             log.error("[GEBUEHR] Stripe lehnt die Gebuehr ab: laden={} anlass={} status={} code={} fehler={}",
                     shop.getId(), schluessel, e.getStatus(), e.getCode(), e.getMessage());
             hinweise.melden("GEBUEHR", shop.getId(), shop.getName(),
-                    "Gebühr nicht weitergegeben: " + shop.getName(),
-                    "Für die " + anlass + " bei " + shop.getName() + " (" + shop.getId() + ") ließ sich die Gebühr von "
+                    "Gebühr nicht weitergegeben: " + LadenNameMail.fuer(shop),
+                    "Für die " + anlass + " bei " + LadenNameMail.fuer(shop) + " (" + shop.getId() + ") ließ sich die Gebühr von "
                             + Preis.euro(cent) + " nicht bei Stripe eintragen (" + e.getMessage() + "). "
                             + "Bitte in Stripe von Hand als Rechnungsposten anlegen.");
             return;
@@ -200,8 +200,8 @@ public class RuecklastschriftGebuehr {
         }
         log.info("[GEBUEHR] weitergegeben: laden={} anlass={} cent={} posten={}", shop.getId(), schluessel, cent, posten);
         hinweise.melden("GEBUEHR", shop.getId(), shop.getName(),
-                "Gebühr " + Preis.euro(cent) + " weitergegeben: " + shop.getName(),
-                "Für die " + anlass + " bei " + shop.getName() + " (" + shop.getId() + ") steht eine Gebühr von "
+                "Gebühr " + Preis.euro(cent) + " weitergegeben: " + LadenNameMail.fuer(shop),
+                "Für die " + anlass + " bei " + LadenNameMail.fuer(shop) + " (" + shop.getId() + ") steht eine Gebühr von "
                         + Preis.euro(cent) + " auf der nächsten Stripe-Rechnung des Ladens (" + steuerText() + "). "
                         + "Erlassen: in Stripe beim Kunden den offenen Rechnungsposten löschen.");
     }

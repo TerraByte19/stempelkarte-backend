@@ -76,8 +76,8 @@ public class KontoLoeschung {
                 abo == null ? EmailService.AboBeiLoeschung.KEINS
                         : gekuendigt ? EmailService.AboBeiLoeschung.GEKUENDIGT
                         : EmailService.AboBeiLoeschung.FEHLGESCHLAGEN);
-        mail.sendBetreiberHinweis(betreiberMail, "Laden löscht sein Konto: " + shop.getName(),
-                "Laden " + shop.getName() + " (" + shop.getId() + ", " + shop.getEmail() + ") hat "
+        mail.sendBetreiberHinweis(betreiberMail, "Laden löscht sein Konto: " + LadenNameMail.fuer(shop),
+                "Laden " + LadenNameMail.fuer(shop) + " (" + shop.getId() + ", " + shop.getEmail() + ") hat "
                         + "\"Konto löschen\" bestätigt. Endgültig gelöscht wird am " + datum + ". "
                         + (gekuendigt ? "Abo ist gekündigt."
                         : "ACHTUNG: Abo " + abo + " konnte nicht gekündigt werden. Bitte in Stripe von Hand kündigen."));

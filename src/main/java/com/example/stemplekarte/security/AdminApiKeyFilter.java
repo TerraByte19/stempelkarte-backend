@@ -99,7 +99,7 @@ public class AdminApiKeyFilter extends OncePerRequestFilter {
 
         boolean fehlt = gegeben == null || gegeben.isBlank();
         log.warn("[ABO] Zugriff abgelehnt: API-Schlüssel {} - {} {} ip={}",
-                fehlt ? "fehlt" : "falsch", req.getMethod(), sauber(req.getRequestURI()), ip(req));
+                fehlt ? "fehlt" : "falsch", req.getMethod(), sauber(req.getRequestURI()), sauber(ClientIp.von(req)));
         resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
@@ -118,12 +118,6 @@ public class AdminApiKeyFilter extends OncePerRequestFilter {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    private static String ip(HttpServletRequest req) {
-        String xff = req.getHeader("X-Forwarded-For");
-        String ip = (xff != null && !xff.isBlank()) ? xff.split(",")[0].trim() : req.getRemoteAddr();
-        return sauber(ip);
     }
 
     /** Fuers Log: keine Zeilenumbrueche, nicht endlos lang. */

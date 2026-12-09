@@ -1,5 +1,7 @@
 package com.example.stemplekarte.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
+import com.example.stemplekarte.security.ClientIp;
 import com.example.stemplekarte.model.Kontaktanfrage;
 import com.example.stemplekarte.repository.KontaktanfrageRepository;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -8,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -49,7 +50,7 @@ public class PublicContactController {
 
     @PostMapping("/contact")
     public ResponseEntity<Void> contact(@RequestBody ContactRequest req,
-                                        @RequestHeader(value = "X-Forwarded-For", required = false) String forwarded) {
+                                        HttpServletRequest http) {
         // Honigtopf: nur Bots fuellen dieses Feld. Antwort ist 200, damit der
         // Bot nicht merkt, dass er erkannt wurde, und es nicht anders versucht.
         if (req.website() != null && !req.website().isBlank()) {
@@ -69,7 +70,7 @@ public class PublicContactController {
             return ResponseEntity.badRequest().build();
         }
 
-        if (!reserveSlot(clientKey(forwarded))) {
+        if (!reserveSlot(ClientIp.von(http))) {
             return ResponseEntity.status(429).build();
         }
 
@@ -98,11 +99,6 @@ public class PublicContactController {
         }
         lastRequest.put(key, now);
         return true;
-    }
-
-    private static String clientKey(String forwarded) {
-        if (forwarded == null || forwarded.isBlank()) return "unbekannt";
-        return forwarded.split(",")[0].trim();
     }
 
     private static boolean isBlank(String s) {

@@ -1,5 +1,6 @@
 package com.example.stemplekarte.controller;
 
+import com.example.stemplekarte.security.ClientIp;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.Reward;
@@ -135,7 +136,7 @@ public class LandingController {
             throw new IllegalArgumentException("Anmeldung mit Google ist nicht eingerichtet");
         }
         // Offener Endpunkt mit einer Anfrage an Google dahinter: je Adresse begrenzen.
-        googleAnmeldung.drossel(clientIp(http), java.time.Instant.now());
+        googleAnmeldung.drossel(ClientIp.von(http), java.time.Instant.now());
         com.example.stemplekarte.model.Shop shop = cardService.getById(req.cardId()).getShop();
         Zusatz z = zusatz(shop, req.birthday(), req.phone(), seitenSprache(req.language()));
         com.example.stemplekarte.service.GoogleAnmeldung.Profil p = googleAnmeldung.pruefe(req.credential());
@@ -165,7 +166,7 @@ public class LandingController {
         if (req == null || req.cardId() == null || req.cardId().isBlank()) {
             throw new IllegalArgumentException("cardId fehlt");
         }
-        DIREKT_DROSSEL.pruefe(clientIp(http), java.time.Instant.now());
+        DIREKT_DROSSEL.pruefe(ClientIp.von(http), java.time.Instant.now());
         CustomerCard cc = customerService.registerOhneMail(req.cardId(), Texts.gewaehlt(req.language()));
         String customerId = cc.getCustomer().getId();
         log.info("[DIREKT] Anmeldung ohne E-Mail karte={} kunde={}", req.cardId(), customerId);
@@ -183,14 +184,6 @@ public class LandingController {
         return Map.of("vorhanden", customerService.hatKarte(customerId, cardId));
     }
 
-    /** Adresse des Aufrufers; hinter Render steht sie im X-Forwarded-For. */
-    private static String clientIp(jakarta.servlet.http.HttpServletRequest http) {
-        String forwarded = http != null ? http.getHeader("X-Forwarded-For") : null;
-        return (forwarded != null && !forwarded.isBlank())
-                ? forwarded.split(",")[0].trim()
-                : (http != null ? http.getRemoteAddr() : null);
-    }
-
     public record AppleRegisterRequest(String credential, String name, String cardId, boolean marketingConsent,
                                        String birthday, String phone, String language) {}
 
@@ -205,7 +198,7 @@ public class LandingController {
         if (appleAnmeldung == null || !appleAnmeldung.aktiv()) {
             throw new IllegalArgumentException("Anmeldung mit Apple ist nicht eingerichtet");
         }
-        appleAnmeldung.drossel(clientIp(http), java.time.Instant.now());
+        appleAnmeldung.drossel(ClientIp.von(http), java.time.Instant.now());
         com.example.stemplekarte.model.Shop shop = cardService.getById(req.cardId()).getShop();
         Zusatz z = zusatz(shop, req.birthday(), req.phone(), seitenSprache(req.language()));
         com.example.stemplekarte.service.AppleAnmeldung.Profil p = appleAnmeldung.pruefe(req.credential(), req.name());

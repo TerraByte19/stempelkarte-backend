@@ -171,8 +171,8 @@ public class LoeschAufraeumer {
         }
         log.error("Laden {} NICHT geloescht: Abo {} laeuft noch und liess sich wieder nicht kuendigen. "
                 + "Naechster Versuch in der naechsten Nacht.", shop.getId(), abo);
-        mail.sendBetreiberHinweis(betreiberMail, "Löschung verschoben, Abo läuft noch: " + shop.getName(),
-                "Laden " + shop.getName() + " (" + shop.getId() + ", " + shop.getEmail() + ") sollte heute "
+        mail.sendBetreiberHinweis(betreiberMail, "Löschung verschoben, Abo läuft noch: " + LadenNameMail.fuer(shop),
+                "Laden " + LadenNameMail.fuer(shop) + " (" + shop.getId() + ", " + shop.getEmail() + ") sollte heute "
                         + "endgültig gelöscht werden. ACHTUNG: Abo " + abo + " läuft bei Stripe noch und "
                         + "konnte wieder nicht gekündigt werden. Bitte in Stripe von Hand kündigen. "
                         + "Der Laden bleibt bis dahin stehen, die nächtliche Aufgabe versucht es jede Nacht neu.");

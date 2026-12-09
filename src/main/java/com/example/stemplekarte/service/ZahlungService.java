@@ -569,8 +569,8 @@ public class ZahlungService {
                 case ANGEPASST -> log.info("[ZAHLUNG] Neues Abo hatte einen alten Preis, umgestellt: laden={} grundCent={} "
                         + "weitere={}", shop.getId(), grundCent(shop), weitereFilialen(shop));
                 case ANFRAGE -> hinweise.melden("PREIS_ABGLEICH", shop.getId(), shop.getName(),
-                        "Abo mit altem Preis: " + shop.getName(),
-                        "Bei " + shop.getName() + " (" + shop.getId() + ") wurde ein Abo eingerichtet, der Preis ist "
+                        "Abo mit altem Preis: " + LadenNameMail.fuer(shop),
+                        "Bei " + LadenNameMail.fuer(shop) + " (" + shop.getId() + ") wurde ein Abo eingerichtet, der Preis ist "
                                 + "inzwischen aber auf Anfrage. Bitte das Abo in Stripe von Hand anpassen.");
                 case NICHTS, UNVOLLSTAENDIG -> { }
             }
@@ -582,8 +582,8 @@ public class ZahlungService {
             }
             log.warn("[ZAHLUNG] Preis des neuen Abos nicht abgeglichen: laden={} fehler={}", shop.getId(), e.getMessage());
             hinweise.melden("PREIS_ABGLEICH", shop.getId(), shop.getName(),
-                    "Abo-Preis nicht abgeglichen: " + shop.getName(),
-                    "Bei " + shop.getName() + " (" + shop.getId() + ") wurde ein Abo eingerichtet. Ob sein Preis "
+                    "Abo-Preis nicht abgeglichen: " + LadenNameMail.fuer(shop),
+                    "Bei " + LadenNameMail.fuer(shop) + " (" + shop.getId() + ") wurde ein Abo eingerichtet. Ob sein Preis "
                             + "zum aktuellen Preis passt, ließ sich bei Stripe nicht prüfen (" + e.getMessage()
                             + "). Bitte das Abo in Stripe ansehen.");
         } catch (RuntimeException e) {
@@ -791,8 +791,8 @@ public class ZahlungService {
                     if (n.gesperrtAb() == null) {
                         hinweis(n, (n.art() == ZahlungBuchung.Art.BEENDET ? "Abo beendet: "
                                         : n.art() == ZahlungBuchung.Art.ZURUECKGEHOLT ? "Lastschrift zurückgeholt: "
-                                        : "Abbuchung fehlgeschlagen: ") + n.name(),
-                                "Bei " + n.name() + " (" + n.shopId() + ") meldet Stripe: " + switch (n.art()) {
+                                        : "Abbuchung fehlgeschlagen: ") + mailName(n),
+                                "Bei " + mailName(n) + " (" + n.shopId() + ") meldet Stripe: " + switch (n.art()) {
                                     case BEENDET -> "Das Abo ist beendet.";
                                     case ZURUECKGEHOLT -> "Eine Lastschrift wurde bei der Bank zurückgeholt.";
                                     default -> "Eine Abbuchung ist fehlgeschlagen.";
@@ -812,22 +812,27 @@ public class ZahlungService {
             case EINGERICHTET -> { }
             // Erst der Hinweis (wirft nie), dann die Mail an den Laden.
             case FEHLGESCHLAGEN -> {
-                hinweis(n, "Abbuchung fehlgeschlagen: " + n.name(),
-                        "Bei " + n.name() + " (" + n.shopId() + ") ist eine Abbuchung fehlgeschlagen. "
+                hinweis(n, "Abbuchung fehlgeschlagen: " + mailName(n),
+                        "Bei " + mailName(n) + " (" + n.shopId() + ") ist eine Abbuchung fehlgeschlagen. "
                                 + "Der Laden hat eine Mail bekommen. Gesperrt wird am " + frist + ".");
                 mail.sendZahlungMail(n.email(), n.name(), n.selbstAngemeldet(), EmailService.ZahlungMail.FEHLGESCHLAGEN, frist, dashboardUrl);
             }
             case ZURUECKGEHOLT -> {
-                hinweis(n, "Lastschrift zurückgeholt: " + n.name(),
-                        n.name() + " (" + n.shopId() + ") hat eine Lastschrift bei der Bank zurückgeholt. "
+                hinweis(n, "Lastschrift zurückgeholt: " + mailName(n),
+                        mailName(n) + " (" + n.shopId() + ") hat eine Lastschrift bei der Bank zurückgeholt. "
                                 + "Gesperrt wird am " + frist + ". Bitte in Stripe prüfen: zahlt der Laden "
                                 + "im nächsten Monat wieder, wird die Frist automatisch gelöscht.");
                 mail.sendZahlungMail(n.email(), n.name(), n.selbstAngemeldet(), EmailService.ZahlungMail.ZURUECKGEHOLT, frist, dashboardUrl);
             }
-            case BEENDET -> hinweis(n, "Abo beendet: " + n.name(),
-                    "Das Abo von " + n.name() + " (" + n.shopId() + ") ist bei Stripe beendet. "
+            case BEENDET -> hinweis(n, "Abo beendet: " + mailName(n),
+                    "Das Abo von " + mailName(n) + " (" + n.shopId() + ") ist bei Stripe beendet. "
                             + "Gesperrt wird am " + frist + ".");
         }
+    }
+
+    /** Selbst angemeldete Laeden waehlen ihren Namen frei: auch in der Mail an uns kein Link, keine Nummer. */
+    private static String mailName(ZahlungBuchung.Nachricht n) {
+        return LadenNameMail.fuer(n.name(), n.selbstAngemeldet());
     }
 
     private void hinweis(ZahlungBuchung.Nachricht n, String betreff, String text) {

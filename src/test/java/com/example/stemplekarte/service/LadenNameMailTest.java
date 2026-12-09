@@ -53,7 +53,7 @@ class LadenNameMailTest {
         assertThat(LadenNameMail.sicher("www.evil.de")).isEqualTo("evil de");
         assertThat(LadenNameMail.sicher("support@evil.example")).isEqualTo("support evil example");
         assertThat(LadenNameMail.sicher("mailto:a@b.de")).isEqualTo("a b de");
-        assertThat(LadenNameMail.sicher("tel:+49301234")).isEqualTo("+49301234");
+        assertThat(LadenNameMail.sicher("tel:+4930")).isEqualTo("+4930");
     }
 
     @Test
@@ -82,6 +82,22 @@ class LadenNameMailTest {
         assertThat(LadenNameMail.sicher("Laden evil.example.")).isEqualTo("Laden evil example.");
         // Mit Leerzeichen dazwischen verlinkt kein Client etwas: darf so bleiben.
         assertThat(LadenNameMail.sicher("e v i l . e x a m p l e")).isEqualTo("e v i l . e x a m p l e");
+    }
+
+    /** Handys machen aus einer Nummer einen Anruf-Link: "Konto gesperrt, ruf ... an". */
+    @Test
+    void telefonnummernFallenWeg() {
+        assertThat(LadenNameMail.sicher("Konto gesperrt 030 1234567")).isEqualTo("Konto gesperrt");
+        assertThat(LadenNameMail.sicher("Ruf +49 (0)30 / 123-45-67 an")).isEqualTo("Ruf an");
+        assertThat(LadenNameMail.sicher("Ruf 0.3.0.1.2.3.4.5 an")).isEqualTo("Ruf an");
+        assertThat(LadenNameMail.sicher("Ruf 030    1234567 an")).isEqualTo("Ruf an");
+        assertThat(LadenNameMail.sicher("Ruf 0\u200C3\u200D0\u20601234567 an")).isEqualTo("Ruf an");
+        assertThat(LadenNameMail.sicher("Ruf \uFF10\uFF13\uFF10\uFF11\uFF12\uFF13\uFF14\uFF15 an")).isEqualTo("Ruf an");
+        assertThat(LadenNameMail.sicher("\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667")).isEqualTo("Stampit");
+        // Kurze Zahlen gehoeren zum Namen.
+        for (String name : new String[]{"Taxi 19410", "Café 1898", "Döner 24/7", "Bar 54 74 90"}) {
+            assertThat(LadenNameMail.sicher(name)).as(name).isEqualTo(name);
+        }
     }
 
     @Test

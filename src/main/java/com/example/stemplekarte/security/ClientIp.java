@@ -7,7 +7,10 @@ import jakarta.servlet.http.HttpServletRequest;
  *
  * <p>Vorher nahmen die Controller die ERSTE Adresse aus X-Forwarded-For. Die
  * schreibt aber der Aufrufer selbst: wer bei jeder Anfrage eine andere
- * erfundene IP vorne hineinsetzt, lief an jeder IP-Drossel vorbei.
+ * erfundene IP vorne hineinsetzt, lief an jeder IP-Drossel vorbei - auch an
+ * der Login-Sperre gegen Passwort-Raten (Laden und Admin). In Produktion am
+ * 10.12.2026 nachgestellt: die erfundene Adresse stand im Log.
+ * Deshalb hier die einzige Stelle, die X-Forwarded-For liest.
  *
  * <p>Produktion: Cloudflare vor Render (Antworten tragen Server: cloudflare
  * und CF-RAY). Cloudflare setzt CF-Connecting-IP auf die echte Adresse und
@@ -32,7 +35,9 @@ public final class ClientIp {
     /** Laenger ist keine IP (IPv6 mit Zone hat hoechstens ~45 Zeichen). */
     private static final int MAX_LAENGE = 64;
 
+    /** Null nur ohne Anfrage (Tests). */
     public static String von(HttpServletRequest request) {
+        if (request == null) return null;
         String cf = sauber(request.getHeader("CF-Connecting-IP"));
         if (cf != null) return cf;
         String forwarded = request.getHeader("X-Forwarded-For");

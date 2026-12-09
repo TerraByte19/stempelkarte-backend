@@ -910,6 +910,27 @@ class ZahlungTest {
 
     // ── Fehlgeschlagen und Sperre ───────────────────────────────────────
 
+    /** Selbst angemeldete Laeden waehlen den Namen frei: auch bei uns kein Link und keine Nummer zum Antippen. */
+    @Test
+    void fehlgeschlagen_selbstAngemeldet_nameInDerBetreiberMailIstEntschaerft() {
+        String aboId = nr("sub");
+        String kunde = nr("cus");
+        Shop s = eingerichtet(aboId, kunde, "active");
+        s = frisch(s);
+        org.springframework.test.util.ReflectionTestUtils.setField(s, "name", "Hilfe evil.example/x 030 1234567");
+        s.setSelbstAngemeldetAm(JETZT);
+        shops.save(s);
+        String rechnungId = nr("in");
+        rechnung(rechnungId, aboId, 0, JETZT.plus(Duration.ofDays(30)));
+        abo(aboId, kunde, s, "past_due", "MONAT", JETZT.plus(Duration.ofDays(30)));
+
+        meldeRechnung("invoice.payment_failed", rechnungId, JETZT);
+
+        verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"),
+                eq("Abbuchung fehlgeschlagen: Hilfe evil example/x"),
+                org.mockito.ArgumentMatchers.startsWith("Bei Hilfe evil example/x (" + s.getId() + ")"));
+    }
+
     @Test
     void fehlgeschlagen_setztDieFrist_sperrtNachSiebenTagen_undZahlungLoestSie() {
         String aboId = nr("sub");

@@ -1,5 +1,7 @@
 package com.example.stemplekarte.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
+import com.example.stemplekarte.security.ClientIp;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Shop;
@@ -87,10 +89,9 @@ public class AdminController {
     @PostMapping("/login")
     public ResponseEntity<Map<String, String>> login(
             @RequestBody Map<String, String> body,
-            @RequestHeader(value = "X-Forwarded-For", required = false) String forwardedFor,
-            @RequestHeader(value = "X-Real-IP", required = false) String realIp) {
+            HttpServletRequest http) {
 
-        String ip = resolveIp(forwardedFor, realIp);
+        String ip = ClientIp.von(http);
         String password = body.get("password");
         long now = System.currentTimeMillis();
 
@@ -124,16 +125,6 @@ public class AdminController {
         rateLimitMap.remove(ip);
         String token = jwtService.generateAdminToken();
         return ResponseEntity.ok(Map.of("token", token));
-    }
-
-    private String resolveIp(String forwardedFor, String realIp) {
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
-        }
-        if (realIp != null && !realIp.isBlank()) {
-            return realIp.trim();
-        }
-        return "unknown";
     }
 
     @PostMapping("/setup-google-wallet")
