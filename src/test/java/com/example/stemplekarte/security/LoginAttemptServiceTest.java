@@ -92,6 +92,7 @@ class LoginAttemptServiceTest {
         assertThat(geraten).isEqualTo(LoginAttemptService.MAX_JE_KONTO);
         // Andere Schreibweise ist dasselbe Konto.
         assertThat(s.versuchBeginnen("9.9.9.9", " Opfer@X.de ", T0)).isFalse();
+        assertThat(s.versuchBeginnen("9.9.9.9", "opfer@x.de\u0001", T0)).isFalse();
     }
 
     @Test

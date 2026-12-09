@@ -141,7 +141,8 @@ public class LoginAttemptService {
         return "ip|" + ip;
     }
 
+    /** trim wie ShopService.login: sonst waere "a@x.de" plus Steuerzeichen ein neuer Zaehler fuers selbe Konto. */
     private static String kontoSchluessel(String ip, String konto) {
-        return "konto|" + ip + "|" + (konto == null ? "" : konto.strip().toLowerCase(java.util.Locale.ROOT));
+        return "konto|" + ip + "|" + (konto == null ? "" : konto.trim().toLowerCase(java.util.Locale.ROOT));
     }
 }
