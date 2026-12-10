@@ -142,7 +142,7 @@ public class CloudinaryService {
      * Adresse, anderer Ordner, kaputt). Nur was hier erkannt wird, darf
      * geloescht werden.
      */
-    static String publicIdAus(String url) {
+    public static String publicIdAus(String url) {
         if (url == null || url.isBlank()) return null;
         java.util.regex.Matcher m = EIGENES_BILD.matcher(url.strip());
         if (!m.matches()) return null;
@@ -151,13 +151,23 @@ public class CloudinaryService {
     }
 
     /**
-     * Loescht ein Bild bei Cloudinary (Loeschung eines Ladens). Wirft nie:
+     * Loescht ein Bild bei Cloudinary (Laden geloescht, Original ersetzt). Wirft nie:
      * false = nicht geloescht (fremde Adresse, Fehler) - dann bleibt das Bild
      * liegen und wird geloggt, die Loeschung der Daten laeuft trotzdem.
      */
     public boolean loesche(String url) {
-        String publicId = publicIdAus(url);
-        if (publicId == null) return false;
+        return loescheDatei(publicIdAus(url));
+    }
+
+    /** Wie {@link #loesche}, mit der Kennung bei Cloudinary (stampit/ordner/name) statt der Adresse. */
+    public boolean loescheDatei(String publicId) {
+        if (publicId == null || !publicId.startsWith("stampit/")) return false;
+        // Ohne Schluessel (lokal, Tests) gar nicht erst anfragen.
+        if (cloudinary.config != null
+                && (cloudinary.config.apiSecret == null || cloudinary.config.apiSecret.isBlank())) {
+            log.warn("Cloudinary: Bild {} nicht geloescht: kein Schluessel", publicId);
+            return false;
+        }
         try {
             Map<?, ?> r = cloudinary.uploader().destroy(publicId, ObjectUtils.asMap(
                     "resource_type", "image", "invalidate", true));

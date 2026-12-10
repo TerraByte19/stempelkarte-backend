@@ -39,6 +39,15 @@ public class StampDesignController {
         this.paesseAuffrischer = paesseAuffrischer;
     }
 
+    // Optional, damit Tests den Controller ohne diesen Teil bauen koennen.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.OriginalBilder originalBilder;
+
+    /** Nach dem Speichern: das vorige Original loeschen, wenn es keiner mehr braucht. */
+    private void altesOriginalWeg(Shop shop, String frueher) {
+        if (originalBilder != null) originalBilder.aufraeumen(shop, frueher);
+    }
+
     private Shop currentShop(Authentication auth) {
         return ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).shop();
     }
@@ -168,10 +177,12 @@ public class StampDesignController {
         card.setLogoUrl(url);
         Map<String, String> out = new HashMap<>();
         out.put("logoUrl", url);
-        String orig = original(req, card.getLogoOriginalUrl(), "logo-orig-" + card.getId());
+        String origAlt = card.getLogoOriginalUrl();
+        String orig = original(req, origAlt, "logo-orig-" + card.getId());
         card.setLogoOriginalUrl(orig);
         out.put("logoOriginalUrl", orig != null ? orig : "");
         cardService.save(card);
+        altesOriginalWeg(shop, origAlt);
         googleWalletService.refreshClassForCard(card);
         return out;
     }
@@ -188,10 +199,12 @@ public class StampDesignController {
         card.setHeroImageUrl(url);
         Map<String, String> out = new HashMap<>();
         out.put("heroImageUrl", url);
-        String orig = original(req, card.getHeroOriginalUrl(), "hero-orig-" + card.getId());
+        String origAlt = card.getHeroOriginalUrl();
+        String orig = original(req, origAlt, "hero-orig-" + card.getId());
         card.setHeroOriginalUrl(orig);
         out.put("heroOriginalUrl", orig != null ? orig : "");
         cardService.save(card);
+        altesOriginalWeg(shop, origAlt);
         googleWalletService.refreshClassForCard(card);
         return out;
     }
@@ -208,10 +221,12 @@ public class StampDesignController {
         card.setStripImageUrl(url);
         Map<String, String> out = new HashMap<>();
         out.put("stripImageUrl", url);
-        String orig = original(req, card.getStripOriginalUrl(), "strip-orig-" + card.getId());
+        String origAlt = card.getStripOriginalUrl();
+        String orig = original(req, origAlt, "strip-orig-" + card.getId());
         card.setStripOriginalUrl(orig);
         out.put("stripOriginalUrl", orig != null ? orig : "");
         cardService.save(card);
+        altesOriginalWeg(shop, origAlt);
         // Nur der Apple-Streifen, Google zeigt weiter das Banner.
         return out;
     }
@@ -244,10 +259,12 @@ public class StampDesignController {
         card.setStampIconUrl(url);
         Map<String, String> out = new HashMap<>();
         out.put("stampIconUrl", url);
-        String orig = original(req, card.getStampIconOriginalUrl(), "stamp-orig-" + card.getId());
+        String origAlt = card.getStampIconOriginalUrl();
+        String orig = original(req, origAlt, "stamp-orig-" + card.getId());
         card.setStampIconOriginalUrl(orig);
         out.put("stampIconOriginalUrl", orig != null ? orig : "");
         cardService.save(card);
+        altesOriginalWeg(shop, origAlt);
         // Stempel-Icon betrifft nur Apple-Strip, kein Google-Class-Refresh nötig
         return out;
     }
@@ -273,8 +290,10 @@ public class StampDesignController {
                 "stamp-" + card.getId() + "-" + System.currentTimeMillis(),
                 CloudinaryService.ImageType.STAMP);
         liste.add(url);
+        String origAlt = card.getStampIconOriginalUrl();
         card.setStampIconListe(liste);
         cardService.save(card);
+        altesOriginalWeg(shop, origAlt);
         // Wie beim einzelnen Stempel-Bild: nur Apple-Streifen, Google unberuehrt.
         return stempelBilder(card);
     }
@@ -302,8 +321,11 @@ public class StampDesignController {
                         "Unbekanntes oder doppeltes Stempel-Bild");
             }
         }
+        // Wechselt das erste Bild, verwirft die Karte das Original dazu.
+        String origAlt = card.getStampIconOriginalUrl();
         card.setStampIconListe(req.urls());
         cardService.save(card);
+        altesOriginalWeg(shop, origAlt);
         return stempelBilder(card);
     }
 
@@ -349,10 +371,12 @@ public class StampDesignController {
         shop.setStampIconUrl(url);
         Map<String, String> out = new HashMap<>();
         out.put("stampIconUrl", url);
-        String orig = original(req, shop.getStampIconOriginalUrl(), "stamp-orig-" + shop.getId());
+        String origAlt = shop.getStampIconOriginalUrl();
+        String orig = original(req, origAlt, "stamp-orig-" + shop.getId());
         shop.setStampIconOriginalUrl(orig);
         out.put("stampIconOriginalUrl", orig != null ? orig : "");
         shopRepo.save(shop);
+        altesOriginalWeg(shop, origAlt);
         return out;
     }
 

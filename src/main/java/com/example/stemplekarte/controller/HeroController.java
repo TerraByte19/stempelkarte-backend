@@ -24,6 +24,15 @@ public class HeroController {
         this.cloudinary = cloudinary;
     }
 
+    // Optional, damit Tests den Controller ohne diesen Teil bauen koennen.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.OriginalBilder originalBilder;
+
+    /** Nach dem Speichern: das vorige Original loeschen, wenn es keiner mehr braucht. */
+    private void altesOriginalWeg(Shop shop, String frueher) {
+        if (originalBilder != null) originalBilder.aufraeumen(shop, frueher);
+    }
+
     public record HeroUploadRequest(String base64, String extension, String originalBase64,
                                     String originalUrl) {}
 
@@ -38,11 +47,13 @@ public class HeroController {
 
         Map<String, String> out = new HashMap<>();
         out.put("heroImageUrl", url);
+        String origAlt = shop.getHeroOriginalUrl();
         String orig = BildOriginal.zumNeuenBild(cloudinary, req.originalBase64(), req.originalUrl(),
-                shop.getHeroOriginalUrl(), "hero-orig-" + shop.getId());
+                origAlt, "hero-orig-" + shop.getId());
         shop.setHeroOriginalUrl(orig);
         out.put("heroOriginalUrl", orig != null ? orig : "");
         shopRepo.save(shop);
+        altesOriginalWeg(shop, origAlt);
         return out;
     }
 }
