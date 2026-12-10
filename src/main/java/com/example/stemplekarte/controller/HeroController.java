@@ -24,7 +24,8 @@ public class HeroController {
         this.cloudinary = cloudinary;
     }
 
-    public record HeroUploadRequest(String base64, String extension, String originalBase64) {}
+    public record HeroUploadRequest(String base64, String extension, String originalBase64,
+                                    String originalUrl) {}
 
     @PostMapping("/hero")
     public Map<String, String> uploadHero(@RequestBody HeroUploadRequest req,
@@ -37,12 +38,10 @@ public class HeroController {
 
         Map<String, String> out = new HashMap<>();
         out.put("heroImageUrl", url);
-        if (req.originalBase64() != null && !req.originalBase64().isBlank()) {
-            String orig = cloudinary.upload(req.originalBase64(), "hero-orig-" + shop.getId(),
-                    CloudinaryService.ImageType.ORIGINAL);
-            shop.setHeroOriginalUrl(orig);
-            out.put("heroOriginalUrl", orig);
-        }
+        String orig = BildOriginal.zumNeuenBild(cloudinary, req.originalBase64(), req.originalUrl(),
+                shop.getHeroOriginalUrl(), "hero-orig-" + shop.getId());
+        shop.setHeroOriginalUrl(orig);
+        out.put("heroOriginalUrl", orig != null ? orig : "");
         shopRepo.save(shop);
         return out;
     }

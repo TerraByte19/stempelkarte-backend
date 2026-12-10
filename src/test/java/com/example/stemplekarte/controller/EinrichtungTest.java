@@ -216,6 +216,27 @@ class EinrichtungTest {
         assertThat(aktiveKarten(s)).isEmpty();
     }
 
+    /** Laden-Logo ohne Original (Foto zu gross): die Karte behaelt kein aelteres. */
+    @Test
+    void ohneOriginalAmLadenFaelltAuchDasDerKarteWeg() throws Exception {
+        Shop s = laden(true);
+        s.update(null, "https://res.cloudinary.com/demo/logo1.png", null, null, null);
+        s.setLogoOriginalUrl("https://res.cloudinary.com/demo/original1.png");
+        shops.save(s);
+        karte(s, "{\"branche\":\"CAFE\",\"logoUebernehmen\":true}").andExpect(status().isOk());
+        assertThat(aktiveKarten(s).get(0).getLogoOriginalUrl()).isEqualTo("https://res.cloudinary.com/demo/original1.png");
+
+        s = shops.findById(s.getId()).orElseThrow();
+        s.update(null, "https://res.cloudinary.com/demo/logo2.png", null, null, null);
+        s.setLogoOriginalUrl(null);
+        shops.save(s);
+        karte(s, "{\"logoUebernehmen\":true}").andExpect(status().isOk());
+
+        Card karte = aktiveKarten(s).get(0);
+        assertThat(karte.getLogoUrl()).isEqualTo("https://res.cloudinary.com/demo/logo2.png");
+        assertThat(karte.getLogoOriginalUrl()).isNull();
+    }
+
     @Test
     void logoDesLadensKommtAufDieKarte() throws Exception {
         Shop s = laden(true);
