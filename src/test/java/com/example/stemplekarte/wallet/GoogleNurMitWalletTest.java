@@ -229,6 +229,14 @@ class GoogleNurMitWalletTest {
     }
 
     @Test
+    void knopf_karteGeradeGeloescht_nichtsAnGoogle() {
+        when(repo.findById(cc.getId())).thenReturn(Optional.empty());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> google.generateSaveUrl(cc))
+                .isInstanceOf(java.util.NoSuchElementException.class);
+        assertThat(aufrufe).isEmpty();
+    }
+
+    @Test
     void knopf_vorhandenesObjektWirdAufgefrischt() {
         hasUsers = false;
         google.generateSaveUrl(cc);

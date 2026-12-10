@@ -218,6 +218,20 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     int googleGeholt(@org.springframework.data.repository.query.Param("id") String id,
                      @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
 
+    // Einmal-Lauf GoogleNamenLauf: Karten von vor dem Google-Merker, die noch
+    // nicht dran waren, der Reihe nach ab der zuletzt behandelten.
+    @Query("select cc.id from CustomerCard cc where cc.googleGeholt is null and cc.googleAltlastAm is null "
+            + "and cc.id > :nach order by cc.id")
+    List<String> googleAltlasten(@org.springframework.data.repository.query.Param("nach") String nach,
+                                 org.springframework.data.domain.Pageable seite);
+
+    // 0 = der Kunde hat inzwischen "Zu Google Wallet" gedrueckt (oder die Karte ist weg).
+    @Modifying
+    @Transactional
+    @Query("update CustomerCard cc set cc.googleAltlastAm = :jetzt where cc.id = :id and cc.googleGeholt is null")
+    int googleAltlastErledigt(@org.springframework.data.repository.query.Param("id") String id,
+                              @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
+
     // Wie passStillAuffrischen, fuer ALLE Kundenkarten einer Karte in einer Zeile
     // (KartenPaesseAuffrischer, Wallet-Name geaendert). Laeuft synchron im
     // Request: geht der Server vor dem verzoegerten Push neu an, ist

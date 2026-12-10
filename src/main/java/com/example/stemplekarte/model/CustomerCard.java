@@ -171,6 +171,11 @@ public class CustomerCard {
     @Column(name = "google_geholt_am", updatable = false)
     private Instant googleGeholtAm;
 
+    // Einmal-Lauf wallet.GoogleNamenLauf: diese Karte ist durch. Nur dafuer da,
+    // dass der Lauf nach einem Neustart weitermacht, wo er aufgehoert hat.
+    @Column(name = "google_altlast_am", updatable = false)
+    private Instant googleAltlastAm;
+
     protected CustomerCard() {}
 
     public static CustomerCard create(Customer customer, Card card) {
@@ -190,6 +195,7 @@ public class CustomerCard {
     /** null = unbekannt (Karte von vor dieser Spalte), siehe Feld. */
     public Boolean getGoogleGeholt() { return googleGeholt; }
     public Instant getGoogleGeholtAm() { return googleGeholtAm; }
+    public Instant getGoogleAltlastAm() { return googleAltlastAm; }
 
     public void addStamp() {
         this.stamps++;

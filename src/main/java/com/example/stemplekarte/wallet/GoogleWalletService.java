@@ -123,11 +123,119 @@ public class GoogleWalletService {
     }
 
     /**
-     * Kundenkarte geloescht oder Karte vom Laden deaktiviert (WalletEntwertung):
-     * das Objekt bei Google auf EXPIRED setzen. Google Wallet schiebt die
-     * Karte dann zu den abgelaufenen Karten. Nur der Zustand wird gepatcht
-     * (so Googles eigenes Beispiel zum Ablaufen lassen) - die Kundenkarte
-     * gibt es beim Loeschen schon nicht mehr, nur ihre ID.
+     * Was leereGeloeschtes getan hat. FEHLER = nur dieses Objekt,
+     * NICHT_ERREICHBAR = Google insgesamt (Netz, Anmeldung, zu viele Anfragen).
+     */
+    public enum Leerung { GELEERT, NICHTS_ZU_TUN, FEHLER, NICHT_ERREICHBAR }
+
+    private static boolean nichtErreichbar(int status) {
+        return status == 401 || status == 403 || status == 429 || status >= 500;
+    }
+
+    /**
+     * Kundenkarte geloescht: bei Google bleibt nur eine abgelaufene Huelle.
+     *
+     * update statt patch: "any fields not included in the request will be
+     * cleared" (Google-Doku, Updates). Pflicht sind nur id, classId und state.
+     * So verschwindet alles vom Kunden - Name, Kontonummer, Stand, QR-Code,
+     * der Link mit der Kunden-ID, Texte und Nachrichten -, auch ein Feld, das
+     * ein frueherer Stand geschrieben hat und das hier niemand mehr kennt.
+     *
+     * Legt nie etwas an (404 = es gibt keins). Wirft nur, wenn takt abbricht.
+     * Loggt keine IDs: die Karte ist geloescht.
+     *
+     * @param takt vor jeder Anfrage aufgerufen (GoogleTakt)
+     */
+    public Leerung leereGeloeschtes(String customerCardId, Runnable takt) {
+        if (!istBereit()) return Leerung.NICHT_ERREICHBAR;
+        String objectId = objectIdFor(customerCardId);
+        takt.run();
+        try {
+            LoyaltyObject da = walletClient.loyaltyobject().get(objectId).execute();
+            if (istLeer(da) && "EXPIRED".equalsIgnoreCase(da.getState())) return Leerung.NICHTS_ZU_TUN;
+            takt.run();
+            LoyaltyObject danach = walletClient.loyaltyobject().update(objectId, new LoyaltyObject()
+                    .setId(objectId).setClassId(da.getClassId()).setState("EXPIRED")).execute();
+            if (!istLeer(danach)) {
+                log.warn("Google Wallet: geloeschte Karte nicht leer, Google hat Felder behalten");
+                return Leerung.FEHLER;
+            }
+            return Leerung.GELEERT;
+        } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
+            if (e.getStatusCode() == 404) return Leerung.NICHTS_ZU_TUN;
+            log.warn("Google Wallet: geloeschte Karte nicht geleert ({})", e.getStatusCode());
+            return nichtErreichbar(e.getStatusCode()) ? Leerung.NICHT_ERREICHBAR : Leerung.FEHLER;
+        } catch (java.io.IOException e) {
+            log.warn("Google Wallet: geloeschte Karte nicht geleert: {}", e.getClass().getSimpleName());
+            return Leerung.NICHT_ERREICHBAR;
+        }
+    }
+
+    /** Steht im Objekt nichts mehr vom Kunden? Leere Huellen (Feld da, Inhalt weg) zaehlen als leer. */
+    private static boolean istLeer(LoyaltyObject o) {
+        return leer(o.getAccountName()) && leer(o.getAccountId())
+                && (o.getBarcode() == null || leer(o.getBarcode().getValue()))
+                && leer(o.getLoyaltyPoints()) && leer(o.getSecondaryLoyaltyPoints())
+                && (o.getLinksModuleData() == null || leer(o.getLinksModuleData().getUris()))
+                && leer(o.getTextModulesData()) && leer(o.getMessages());
+    }
+
+    private static boolean leer(LoyaltyPoints p) {
+        return p == null || p.getBalance() == null || leer(p.getBalance().getString());
+    }
+
+    private static boolean leer(List<?> liste) {
+        return liste == null || liste.isEmpty();
+    }
+
+    private static boolean leer(String s) {
+        return s == null || s.isBlank();
+    }
+
+    /** Was leereNamenOhneNutzer vorgefunden oder getan hat. */
+    public enum NamenErgebnis { GELEERT, GELEERT_JETZT_MIT_NUTZER, OHNE_NAME, MIT_NUTZER, OHNE_ANGABE, KEIN_OBJEKT,
+        FEHLER, NICHT_ERREICHBAR }
+
+    /**
+     * Altobjekt ohne Nutzer: nur den Namen loeschen (GoogleNamenLauf). Nur bei
+     * ausdruecklichem hasUsers = false; legt nie etwas an. Patch mit null
+     * loescht ein Feld ("To delete a field, specify the field and set it to
+     * null", Java-Client: Data.NULL_STRING). Loggt keine IDs.
+     */
+    public NamenErgebnis leereNamenOhneNutzer(String customerCardId, Runnable takt) {
+        if (!istBereit()) return NamenErgebnis.NICHT_ERREICHBAR;
+        String objectId = objectIdFor(customerCardId);
+        takt.run();
+        try {
+            LoyaltyObject da = walletClient.loyaltyobject().get(objectId).execute();
+            if (da.getHasUsers() == null) return NamenErgebnis.OHNE_ANGABE;
+            if (da.getHasUsers()) return NamenErgebnis.MIT_NUTZER;
+            if (leer(da.getAccountName())) return NamenErgebnis.OHNE_NAME;
+            takt.run();
+            LoyaltyObject danach = walletClient.loyaltyobject()
+                    .patch(objectId, new LoyaltyObject().setAccountName(Data.NULL_STRING)).execute();
+            if (!leer(danach.getAccountName())) {
+                log.warn("Google Wallet: Name im Altobjekt nicht geleert, Google hat ihn behalten");
+                return NamenErgebnis.FEHLER;
+            }
+            return Boolean.TRUE.equals(danach.getHasUsers())
+                    ? NamenErgebnis.GELEERT_JETZT_MIT_NUTZER : NamenErgebnis.GELEERT;
+        } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
+            if (e.getStatusCode() == 404) return NamenErgebnis.KEIN_OBJEKT;
+            log.warn("Google Wallet: Name im Altobjekt nicht geleert ({})", e.getStatusCode());
+            return nichtErreichbar(e.getStatusCode()) ? NamenErgebnis.NICHT_ERREICHBAR : NamenErgebnis.FEHLER;
+        } catch (java.io.IOException e) {
+            log.warn("Google Wallet: Name im Altobjekt nicht geleert: {}", e.getClass().getSimpleName());
+            return NamenErgebnis.NICHT_ERREICHBAR;
+        }
+    }
+
+    /**
+     * Karte vom Laden deaktiviert (WalletEntwertung): das Objekt bei Google auf
+     * EXPIRED setzen. Google Wallet schiebt die Karte dann zu den abgelaufenen
+     * Karten. Nur der Zustand wird gepatcht (so Googles eigenes Beispiel zum
+     * Ablaufen lassen), die Kundenkarte gibt es ja noch. Ist sie geloescht:
+     * {@link #leereGeloeschtes}.
      *
      * Bestmoeglich: 404 ist der Normalfall (Kunde hatte die Karte nie in
      * Google Wallet), alles andere wird geloggt. Wirft nie.
@@ -179,7 +287,7 @@ public class GoogleWalletService {
      * Liegt die Karte in einem Google Wallet? Nur dann bekommt Google neue
      * Daten. Frueher wurde fuer jeden Kunden ein Objekt angelegt, auch fuer
      * iPhones; diese Altobjekte lassen sich nicht loeschen (Google kennt kein
-     * delete) und bekommen hier nur nichts Neues mehr.
+     * delete) und bekommen hier nur nichts Neues mehr (Namen: GoogleNamenLauf).
      *
      * hasUsers setzt Google selbst ("Indicates if the object has users",
      * Referenz loyaltyobject). Nur ein ausdrueckliches false zaehlt: fehlt das
@@ -220,7 +328,9 @@ public class GoogleWalletService {
         // wird, steht entweder schon im geladenen Stand oder sieht den Merker
         // und schickt sein Update selbst.
         customerCardRepo.googleGeholt(karte.getId(), java.time.Instant.now());
-        CustomerCard cc = customerCardRepo.findById(karte.getId()).orElse(karte);
+        // Gerade geloescht: nichts mehr zu Google schicken.
+        CustomerCard cc = customerCardRepo.findById(karte.getId())
+                .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden"));
 
         Shop shop = cc.getCard().getShop();
         String classId = classIdFor(shop);
