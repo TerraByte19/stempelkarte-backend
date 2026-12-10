@@ -157,7 +157,7 @@ public final class Texts {
         m.put("page.deleted_title", "Daten gelöscht");
         m.put("page.deleted_text", "Alle deine Karten, dein Name und deine E-Mail-Adresse wurden gelöscht.");
         m.put("page.invalid_title", "Link ungültig");
-        m.put("page.delete_invalid_text", "Dieser Lösch-Link ist ungültig oder wurde bereits verwendet.");
+        m.put("page.delete_invalid_text", "Dieser Link wurde schon benutzt oder durch einen neueren ersetzt. Hast du gerade auf Löschen gedrückt, ist das erledigt. Jetzt wurde nichts weiter gelöscht.");
         m.put("page.unsub_title", "Abgemeldet");
         m.put("page.unsub_text", "Du erhältst keine Angebote mehr von {0}. Deine Stempelkarte funktioniert ganz normal weiter.");
         m.put("page.unsub_invalid_text", "Dieser Abmelde-Link ist ungültig.");
@@ -345,6 +345,11 @@ public final class Texts {
         m.put("mail.nz_export_app", "Möchtest du die Daten deiner Kunden behalten, lade sie vorher herunter: in der App unter „Kunden“ mit „Kundendaten exportieren (CSV)“. Das geht auch, während dein Laden gesperrt ist.");
         m.put("mail.nz_export_melden", "Möchtest du die Daten deiner Kunden behalten, melde dich vorher bei uns. Wir stellen sie dir bereit.");
         m.put("mail.nz_button", "Zum Dashboard");
+        m.put("mail.delete_valid", "Der Link gilt 7 Tage und nur einmal.");
+        m.put("page.delete_invalid_title", "Link nicht mehr gültig");
+        m.put("page.delete_expired_title", "Link abgelaufen");
+        m.put("page.delete_expired_text", "Dieser Link war 7 Tage gültig. Es wurde nichts gelöscht.");
+        m.put("page.delete_new_link", "Einen neuen Link bekommst du jederzeit: Öffne eine E-Mail des Ladens und tippe ganz unten auf „{0}“.");
         return Map.copyOf(m);
     }
 
@@ -414,7 +419,7 @@ public final class Texts {
         m.put("page.deleted_title", "Data deleted");
         m.put("page.deleted_text", "All your cards, your name and your email address have been deleted.");
         m.put("page.invalid_title", "Invalid link");
-        m.put("page.delete_invalid_text", "This deletion link is invalid or has already been used.");
+        m.put("page.delete_invalid_text", "This link has already been used or replaced by a newer one. If you just pressed delete, that is done. Nothing else was deleted now.");
         m.put("page.unsub_title", "Unsubscribed");
         m.put("page.unsub_text", "You will no longer receive offers from {0}. Your stamp card keeps working as usual.");
         m.put("page.unsub_invalid_text", "This unsubscribe link is invalid.");
@@ -602,6 +607,11 @@ public final class Texts {
         m.put("mail.nz_export_app", "If you want to keep your customers' data, download it before then: in the app under “Customers” with “Export customer data (CSV)”. This also works while your shop is locked.");
         m.put("mail.nz_export_melden", "If you want to keep your customers' data, contact us before then. We will provide it.");
         m.put("mail.nz_button", "Go to dashboard");
+        m.put("mail.delete_valid", "The link works for 7 days and only once.");
+        m.put("page.delete_invalid_title", "Link no longer valid");
+        m.put("page.delete_expired_title", "Link expired");
+        m.put("page.delete_expired_text", "This link was valid for 7 days. Nothing was deleted.");
+        m.put("page.delete_new_link", "You can get a new link at any time: open an email from the shop and tap “{0}” at the very bottom.");
         return Map.copyOf(m);
     }
 
@@ -671,7 +681,7 @@ public final class Texts {
         m.put("page.deleted_title", "تم حذف البيانات");
         m.put("page.deleted_text", "تم حذف جميع بطاقاتك واسمك وعنوان بريدك الإلكتروني.");
         m.put("page.invalid_title", "رابط غير صالح");
-        m.put("page.delete_invalid_text", "رابط الحذف هذا غير صالح أو تم استخدامه من قبل.");
+        m.put("page.delete_invalid_text", "تم استخدام هذا الرابط من قبل أو استُبدل برابط أحدث. إذا ضغطت للتو على زر الحذف، فقد تم ذلك. لم يُحذف شيء آخر الآن.");
         m.put("page.unsub_title", "تم إلغاء الاشتراك");
         m.put("page.unsub_text", "لن تصلك عروض من {0} بعد الآن. ستبقى بطاقة الأختام تعمل كالمعتاد.");
         m.put("page.unsub_invalid_text", "رابط إلغاء الاشتراك هذا غير صالح.");
@@ -859,6 +869,11 @@ public final class Texts {
         m.put("mail.nz_export_app", "إذا أردت الاحتفاظ ببيانات عملائك، فنزّلها قبل ذلك: في التطبيق ضمن «العملاء» عبر «تصدير بيانات العملاء (CSV)». يعمل ذلك أيضًا أثناء قفل متجرك.");
         m.put("mail.nz_export_melden", "إذا أردت الاحتفاظ ببيانات عملائك، فتواصل معنا قبل ذلك وسنوفرها لك.");
         m.put("mail.nz_button", "إلى لوحة التحكم");
+        m.put("mail.delete_valid", "الرابط صالح لمدة 7 أيام ولمرة واحدة فقط.");
+        m.put("page.delete_invalid_title", "الرابط لم يعد صالحًا");
+        m.put("page.delete_expired_title", "انتهت صلاحية الرابط");
+        m.put("page.delete_expired_text", "كان هذا الرابط صالحًا لمدة 7 أيام. لم يُحذف شيء.");
+        m.put("page.delete_new_link", "يمكنك الحصول على رابط جديد في أي وقت: افتح رسالة بريد إلكتروني من المتجر واضغط في أسفلها على «{0}».");
         return Map.copyOf(m);
     }
 
@@ -928,7 +943,7 @@ public final class Texts {
         m.put("page.deleted_title", "Veriler silindi");
         m.put("page.deleted_text", "Tüm kartların, adın ve e-posta adresin silindi.");
         m.put("page.invalid_title", "Geçersiz bağlantı");
-        m.put("page.delete_invalid_text", "Bu silme bağlantısı geçersiz ya da daha önce kullanılmış.");
+        m.put("page.delete_invalid_text", "Bu bağlantı daha önce kullanılmış ya da yenisiyle değiştirilmiş. Az önce sil düğmesine bastıysan işlem tamam. Şimdi başka bir şey silinmedi.");
         m.put("page.unsub_title", "Abonelikten çıkıldı");
         m.put("page.unsub_text", "{0} artık sana kampanya göndermeyecek. Damga kartın her zamanki gibi çalışmaya devam ediyor.");
         m.put("page.unsub_invalid_text", "Bu abonelikten çıkma bağlantısı geçersiz.");
@@ -1116,6 +1131,11 @@ public final class Texts {
         m.put("mail.nz_export_app", "Müşterilerinin verilerini saklamak istiyorsan önceden indir: uygulamada “Müşteriler” bölümünde “Müşteri verilerini dışa aktar (CSV)” ile. İşletmen kilitliyken de çalışır.");
         m.put("mail.nz_export_melden", "Müşterilerinin verilerini saklamak istiyorsan önceden bize yaz. Sana sağlarız.");
         m.put("mail.nz_button", "Panele git");
+        m.put("mail.delete_valid", "Bağlantı 7 gün ve yalnızca bir kez geçerlidir.");
+        m.put("page.delete_invalid_title", "Bağlantı artık geçerli değil");
+        m.put("page.delete_expired_title", "Bağlantının süresi doldu");
+        m.put("page.delete_expired_text", "Bu bağlantı 7 gün geçerliydi. Hiçbir şey silinmedi.");
+        m.put("page.delete_new_link", "İstediğin zaman yeni bir bağlantı alabilirsin: işletmeden gelen bir e-postayı aç ve en alttaki “{0}” yazısına dokun.");
         return Map.copyOf(m);
     }
 }

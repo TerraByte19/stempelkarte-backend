@@ -13,4 +13,10 @@ public interface CustomerRepository extends JpaRepository<Customer, String> {
 
     // Für den endgültigen Lösch-Link (Schritt 2)
     Optional<Customer> findByDeleteToken(String deleteToken);
+
+    // Wie oben, mit Zeilensperre zum Einloesen: beim Doppeltipp wartet der
+    // zweite Aufruf und findet den Link dann nicht mehr.
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select c from Customer c where c.deleteToken = :token")
+    Optional<Customer> ladeMitSperreZumLoeschLink(@org.springframework.data.repository.query.Param("token") String token);
 }

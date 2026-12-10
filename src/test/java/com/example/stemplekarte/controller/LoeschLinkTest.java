@@ -230,7 +230,7 @@ class LoeschLinkTest {
         html(knopf(token, "alle", null));
         assertThat(customers.existsById(kunde.getId())).isFalse();
         assertThat(customerCards.findByCustomer_Id(kunde.getId())).isEmpty();
-        assertThat(html(get("/mail/delete-confirm").param("token", token))).contains("Link ungültig");
+        assertThat(html(get("/mail/delete-confirm").param("token", token))).contains("Link nicht mehr gültig");
     }
 
     /** Unklare oder fremde Angaben loeschen nichts, sie zeigen wieder die Auswahl. */
@@ -244,7 +244,125 @@ class LoeschLinkTest {
             assertThat(html(anfrage)).contains("Was sollen wir löschen?");
         }
         assertThat(customerCards.findByCustomer(kunde)).hasSize(1);
-        assertThat(html(knopf("falsch", "alle", null))).contains("Link ungültig");
+        assertThat(html(knopf("falsch", "alle", null))).contains("Link nicht mehr gültig");
+    }
+
+    // ── Link gilt einmal und 7 Tage ──────────────────────────────────────
+
+    private void angelegtAm(java.time.Instant am) {
+        kunde = customers.findById(kunde.getId()).orElseThrow();
+        org.springframework.test.util.ReflectionTestUtils.setField(kunde, "deleteTokenAm", am);
+        kunde = customers.save(kunde);
+    }
+
+    private static java.time.Instant vor(long tage, long minuten) {
+        return java.time.Instant.now().minus(java.time.Duration.ofDays(tage)).minus(java.time.Duration.ofMinutes(minuten));
+    }
+
+    /** Doppeltipp, Neuladen oder die alte Mail Wochen spaeter: nichts Zweites wird geloescht. */
+    @Test
+    void zweimalBenutzt_zweitesMalLoeschtNichts_auchNichtNeueKarten() throws Exception {
+        hat(cafeStempel);
+        hat(friseurKarte);
+        String token = token();
+        html(knopf(token, "laden", cafe.getId()));
+        Customer danach = customers.findById(kunde.getId()).orElseThrow();
+        assertThat(danach.getDeleteToken()).isNull();
+
+        hat(cafeStempel);   // kommt erst danach wieder dazu
+        for (var anfrage : new MockHttpServletRequestBuilder[]{
+                knopf(token, "laden", cafe.getId()), knopf(token, "laden", friseur.getId()), knopf(token, "alle", null),
+                get("/mail/delete-confirm").param("token", token)}) {
+            assertThat(html(anfrage)).contains("Link nicht mehr gültig")
+                    .contains("Hast du gerade auf Löschen gedrückt, ist das erledigt.")
+                    .contains("„Ich möchte meine Karte und meine Daten löschen“")
+                    .doesNotContain("<form");
+        }
+        assertThat(customerCards.findByCustomer(kunde)).hasSize(2);
+    }
+
+    @Test
+    void gleichzeitigerDoppeltipp_nurEinerLoescht_keinFehler() throws Exception {
+        hat(cafeStempel);
+        hat(friseurKarte);
+        String token = token();
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<String> tipp = () -> {
+                start.await();
+                return html(knopf(token, "laden", cafe.getId()));
+            };
+            var a = pool.submit(tipp);
+            var b = pool.submit(tipp);
+            start.countDown();
+            assertThat(java.util.List.of(a.get(), b.get()))
+                    .filteredOn(s -> s.contains("sind gelöscht.")).hasSize(1);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(customerCards.findByCustomer(kunde)).hasSize(1);
+    }
+
+    @Test
+    void abgelaufen_zeigtUndLoeschtNichts_kurzVorherGiltErNoch() throws Exception {
+        hat(cafeStempel);
+        String token = token();
+        angelegtAm(vor(7, 1));
+        for (var anfrage : new MockHttpServletRequestBuilder[]{
+                get("/mail/delete-confirm").param("token", token), knopf(token, "alle", null),
+                knopf(token, "laden", cafe.getId())}) {
+            assertThat(html(anfrage)).contains("Link abgelaufen").contains("Es wurde nichts gelöscht.")
+                    .contains("Einen neuen Link bekommst du jederzeit").doesNotContain("<form");
+        }
+        assertThat(dienst.loeschLinkEinloesen(token, null)).isEmpty();
+        assertThat(customerCards.findByCustomer(kunde)).hasSize(1);
+
+        angelegtAm(vor(6, 23 * 60));
+        html(knopf(token, "alle", null));
+        assertThat(customers.existsById(kunde.getId())).isFalse();
+    }
+
+    /** Schon verschickte Links haben keinen Zeitpunkt: gueltig, bis sie einmal benutzt sind. */
+    @Test
+    void alterLinkOhneZeitpunkt_giltEinmal() throws Exception {
+        hat(cafeStempel);
+        hat(friseurKarte);
+        String token = token();
+        angelegtAm(null);
+        assertThat(html(get("/mail/delete-confirm").param("token", token))).contains("Was sollen wir löschen?");
+        assertThat(html(knopf(token, "laden", cafe.getId()))).contains("sind gelöscht.");
+        assertThat(html(knopf(token, "alle", null))).contains("Link nicht mehr gültig");
+        assertThat(customers.existsById(kunde.getId())).isTrue();
+    }
+
+    @Test
+    void nichtsGeloescht_linkBleibtGueltig() throws Exception {
+        hat(cafeStempel);
+        String token = token();
+        assertThat(dienst.loeschLinkEinloesen(token, friseur.getId()))
+                .contains(CustomerService.LadenLoeschErgebnis.NICHTS);
+        html(knopf(token, "laden", friseur.getId()));
+        html(get("/mail/delete-confirm").param("token", token));
+        assertThat(html(knopf(token, "laden", cafe.getId()))).contains("wurden gelöscht");
+    }
+
+    /** Nach dem Loeschen ist der Kunde nicht mehr zu finden, seine Sprache steht im Link und im Knopf. */
+    @ParameterizedTest
+    @ValueSource(strings = {"de", "en", "ar", "tr"})
+    void benutzterLink_inDerSpracheDesKunden(String sprache) throws Exception {
+        kunde.setLanguage(sprache);
+        hat(cafeStempel);
+        String token = token();
+        assertThat(html(get("/mail/delete-confirm").param("token", token)))
+                .contains("name=\"l\" value=\"" + sprache + "\"");
+        html(knopf(token, "alle", null));
+        assertThat(html(knopf(token, "alle", null).param("l", sprache)))
+                .contains("lang=\"" + sprache + "\"")
+                .contains(com.example.stemplekarte.i18n.Texts.t(sprache, "page.delete_invalid_text"))
+                .contains(com.example.stemplekarte.i18n.Texts.t(sprache, "mail.footer_delete"))
+                .doesNotContain("{0}");
+        assertThat(html(get("/mail/delete-confirm").param("token", "x").param("l", "<script>"))).contains("lang=\"de\"");
     }
 
     // ── Geloeschte Karte kommt nicht von selbst wieder ───────────────────

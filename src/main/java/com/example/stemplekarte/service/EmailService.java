@@ -148,6 +148,8 @@ public class EmailService {
         String deleteConfirmUrl = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/delete-confirm?token=" + customer.getDeleteToken()
                 + (shopId == null ? "" : "&s=" + shopId);
         String lang = Texts.sprache(customer, null);
+        // Ist der Link benutzt, fuehrt er zu keinem Kunden mehr: die Seite dann trotzdem in seiner Sprache.
+        deleteConfirmUrl += "&l=" + lang;
 
         String html = seite(
                 lang, null,
@@ -157,6 +159,7 @@ public class EmailService {
                         + knopfBlock(Texts.t(lang, "mail.delete_button"), deleteConfirmUrl, "#c0392b")
                         + textBlock(null,
                         "<span style=\"font-size:13px;color:#8a8a95\">"
+                                + Texts.t(lang, "mail.delete_valid") + " "
                                 + Texts.t(lang, "mail.delete_ignore") + "</span>"),
                 null
         );

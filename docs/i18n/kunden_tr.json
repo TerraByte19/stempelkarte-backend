@@ -63,7 +63,7 @@
  "page.deleted_title": "Veriler silindi",
  "page.deleted_text": "Tüm kartların, adın ve e-posta adresin silindi.",
  "page.invalid_title": "Geçersiz bağlantı",
- "page.delete_invalid_text": "Bu silme bağlantısı geçersiz ya da daha önce kullanılmış.",
+ "page.delete_invalid_text": "Bu bağlantı daha önce kullanılmış ya da yenisiyle değiştirilmiş. Az önce sil düğmesine bastıysan işlem tamam. Şimdi başka bir şey silinmedi.",
  "page.unsub_title": "Abonelikten çıkıldı",
  "page.unsub_text": "{0} artık sana kampanya göndermeyecek. Damga kartın her zamanki gibi çalışmaya devam ediyor.",
  "page.unsub_invalid_text": "Bu abonelikten çıkma bağlantısı geçersiz.",
@@ -250,5 +250,10 @@
  "mail.nz_pay": "Stampit'i kullanmaya devam etmek istiyorsan o tarihten önce uygulamada “Fiyatın” bölümünden öde veya bize yaz. O zaman hiçbir şey silinmez.",
  "mail.nz_export_app": "Müşterilerinin verilerini saklamak istiyorsan önceden indir: uygulamada “Müşteriler” bölümünde “Müşteri verilerini dışa aktar (CSV)” ile. İşletmen kilitliyken de çalışır.",
  "mail.nz_export_melden": "Müşterilerinin verilerini saklamak istiyorsan önceden bize yaz. Sana sağlarız.",
- "mail.nz_button": "Panele git"
+ "mail.nz_button": "Panele git",
+ "mail.delete_valid": "Bağlantı 7 gün ve yalnızca bir kez geçerlidir.",
+ "page.delete_invalid_title": "Bağlantı artık geçerli değil",
+ "page.delete_expired_title": "Bağlantının süresi doldu",
+ "page.delete_expired_text": "Bu bağlantı 7 gün geçerliydi. Hiçbir şey silinmedi.",
+ "page.delete_new_link": "İstediğin zaman yeni bir bağlantı alabilirsin: işletmeden gelen bir e-postayı aç ve en alttaki “{0}” yazısına dokun."
 }

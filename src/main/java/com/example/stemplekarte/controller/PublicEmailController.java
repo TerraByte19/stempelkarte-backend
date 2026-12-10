@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.net.URI;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -104,33 +105,45 @@ public class PublicEmailController {
      * Mit bekanntem Laden: ein Knopf fuer diesen Laden, einer fuer alle. Alte
      * Links nennen keinen Laden: dann steht jeder Laden des Kunden einzeln da.
      * Geraten wird nicht.
+     *
+     * Der Link gilt 7 Tage und loescht nur einmal (Customer.loeschLinkVerbraucht).
+     * l = Sprache: nach dem Loeschen ist der Kunde nicht mehr zu finden, die
+     * Seite soll ihn trotzdem in seiner Sprache ansprechen.
      */
     @GetMapping("/delete-confirm")
     public ResponseEntity<String> deleteConfirm(@RequestParam String token,
-                                                @RequestParam(value = "s", required = false) String shopId) {
+                                                @RequestParam(value = "s", required = false) String shopId,
+                                                @RequestParam(value = "l", required = false) String sprache) {
         return customerRepository.findByDeleteToken(token)
-                .map(c -> auswahl(c, token, shopId))
-                .orElseGet(this::loeschLinkUngueltig);
+                .map(c -> c.loeschLinkAbgelaufen(Instant.now()) ? loeschLinkAbgelaufen(c) : auswahl(c, token, shopId))
+                .orElseGet(() -> loeschLinkUngueltig(sprache));
     }
 
     /** umfang: "laden" (dann mit s) oder "alle". Alles andere loescht nichts und zeigt wieder die Auswahl. */
     @PostMapping("/delete-confirm")
     public ResponseEntity<String> deleteAusgewaehltes(@RequestParam String token,
                                                       @RequestParam(value = "umfang", required = false) String umfang,
-                                                      @RequestParam(value = "s", required = false) String shopId) {
+                                                      @RequestParam(value = "s", required = false) String shopId,
+                                                      @RequestParam(value = "l", required = false) String sprache) {
         Customer c = customerRepository.findByDeleteToken(token).orElse(null);
-        if (c == null) return loeschLinkUngueltig();
+        if (c == null) return loeschLinkUngueltig(sprache);
+        if (c.loeschLinkAbgelaufen(Instant.now())) return loeschLinkAbgelaufen(c);
         String lang = Texts.sprache(c, null);
 
+        // Geloescht wird erst nach einer zweiten Pruefung mit Zeilensperre
+        // (loeschLinkEinloesen): beim Doppeltipp kommt nur einer durch.
         if ("alle".equals(umfang)) {
-            customerService.deleteCustomerData(c.getId());
-            return allesGeloescht(lang);
+            return customerService.loeschLinkEinloesen(token, null).isPresent()
+                    ? allesGeloescht(lang) : loeschLinkUngueltig(lang);
         }
         if ("laden".equals(umfang)) {
             Shop laden = laeden(c).stream().filter(l -> l.getId().equals(shopId)).findFirst().orElse(null);
             if (laden != null) {
-                CustomerService.LadenLoeschErgebnis ergebnis = customerService.karteBeiLadenLoeschen(c.getId(), shopId);
+                CustomerService.LadenLoeschErgebnis ergebnis =
+                        customerService.loeschLinkEinloesen(token, shopId).orElse(null);
+                if (ergebnis == null) return loeschLinkUngueltig(lang);
                 if (ergebnis == CustomerService.LadenLoeschErgebnis.ALLES) return allesGeloescht(lang);
+                if (ergebnis == CustomerService.LadenLoeschErgebnis.NICHTS) return auswahl(c, token, null);
                 return page(lang, "🗑️", Texts.t(lang, "page.deleted_shop_title"),
                         Texts.t(lang, "page.deleted_shop_text", name(laden)));
             }
@@ -142,9 +155,25 @@ public class PublicEmailController {
         return page(lang, "🗑️", Texts.t(lang, "page.deleted_title"), Texts.t(lang, "page.deleted_text"));
     }
 
-    private ResponseEntity<String> loeschLinkUngueltig() {
-        return page(Texts.STANDARD, "⚠️", Texts.t(Texts.STANDARD, "page.invalid_title"),
-                Texts.t(Texts.STANDARD, "page.delete_invalid_text"));
+    /**
+     * Link schon benutzt, ersetzt oder nie echt. Hier landet auch, wer doppelt
+     * getippt oder nach dem Loeschen neu geladen hat - deshalb kein Fehlerton.
+     */
+    private ResponseEntity<String> loeschLinkUngueltig(String sprache) {
+        String lang = Texts.norm(sprache);
+        return page(lang, "ℹ️", Texts.t(lang, "page.delete_invalid_title"),
+                Texts.t(lang, "page.delete_invalid_text") + neuerLink(lang));
+    }
+
+    private ResponseEntity<String> loeschLinkAbgelaufen(Customer c) {
+        String lang = Texts.sprache(c, null);
+        return page(lang, "ℹ️", Texts.t(lang, "page.delete_expired_title"),
+                Texts.t(lang, "page.delete_expired_text") + neuerLink(lang));
+    }
+
+    /** Der Link steht unten in jeder Mail eines Ladens an den Kunden (delete-request). */
+    private String neuerLink(String lang) {
+        return "<br><br>" + Texts.t(lang, "page.delete_new_link", Texts.t(lang, "mail.footer_delete"));
     }
 
     private ResponseEntity<String> auswahl(Customer c, String token, String shopId) {
@@ -159,16 +188,16 @@ public class PublicEmailController {
             String text = Texts.t(lang, "page.delete_shop_text", name(laden))
                     + (OrteService.kette(laden) ? " " + Texts.t(lang, "page.delete_shop_chain") : "")
                     + " " + Texts.t(lang, einziger ? "page.delete_shop_last" : "page.delete_shop_others");
-            html.append(loeschKnopf(token, "laden", laden.getId(), text,
+            html.append(loeschKnopf(token, lang, "laden", laden.getId(), text,
                     Texts.t(lang, "page.delete_shop_button", name(laden))));
         }
         if (alle.isEmpty()) {
-            html.append(loeschKnopf(token, "alle", null, Texts.t(lang, "page.delete_person_text"),
+            html.append(loeschKnopf(token, lang, "alle", null, Texts.t(lang, "page.delete_person_text"),
                     Texts.t(lang, "page.delete_person_button")));
         } else if (!einziger) {
             // Bei nur einem Laden waere der zweite Knopf dasselbe wie der erste.
             String namen = alle.stream().map(this::name).collect(Collectors.joining(", "));
-            html.append(loeschKnopf(token, "alle", null, Texts.t(lang, "page.delete_all_text", namen),
+            html.append(loeschKnopf(token, lang, "alle", null, Texts.t(lang, "page.delete_all_text", namen),
                     Texts.t(lang, "page.delete_all_button")));
         }
         return page(lang, "🗑️", Texts.t(lang, "page.delete_choice_title"),
@@ -192,10 +221,11 @@ public class PublicEmailController {
         return "<bdi>" + esc(laden.getName()) + "</bdi>";
     }
 
-    private String loeschKnopf(String token, String umfang, String shopId, String text, String knopf) {
+    private String loeschKnopf(String token, String lang, String umfang, String shopId, String text, String knopf) {
         return "<form method=\"post\" action=\"/mail/delete-confirm\" style=\"margin:24px 0 0;padding-top:20px;"
                 + "border-top:1px solid #eee\">"
                 + "<input type=\"hidden\" name=\"token\" value=\"" + attr(token) + "\">"
+                + "<input type=\"hidden\" name=\"l\" value=\"" + lang + "\">"
                 + "<input type=\"hidden\" name=\"umfang\" value=\"" + umfang + "\">"
                 + (shopId == null ? "" : "<input type=\"hidden\" name=\"s\" value=\"" + attr(shopId) + "\">")
                 + "<p style=\"font-size:14px;color:#444;line-height:1.5;margin:0 0 12px\">" + text + "</p>"

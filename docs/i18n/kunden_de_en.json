@@ -256,8 +256,8 @@
   "en": "Invalid link"
  },
  "page.delete_invalid_text": {
-  "de": "Dieser Lösch-Link ist ungültig oder wurde bereits verwendet.",
-  "en": "This deletion link is invalid or has already been used."
+  "de": "Dieser Link wurde schon benutzt oder durch einen neueren ersetzt. Hast du gerade auf Löschen gedrückt, ist das erledigt. Jetzt wurde nichts weiter gelöscht.",
+  "en": "This link has already been used or replaced by a newer one. If you just pressed delete, that is done. Nothing else was deleted now."
  },
  "page.unsub_title": {
   "de": "Abgemeldet",
@@ -1006,5 +1006,25 @@
  "mail.nz_button": {
   "de": "Zum Dashboard",
   "en": "Go to dashboard"
+ },
+ "mail.delete_valid": {
+  "de": "Der Link gilt 7 Tage und nur einmal.",
+  "en": "The link works for 7 days and only once."
+ },
+ "page.delete_invalid_title": {
+  "de": "Link nicht mehr gültig",
+  "en": "Link no longer valid"
+ },
+ "page.delete_expired_title": {
+  "de": "Link abgelaufen",
+  "en": "Link expired"
+ },
+ "page.delete_expired_text": {
+  "de": "Dieser Link war 7 Tage gültig. Es wurde nichts gelöscht.",
+  "en": "This link was valid for 7 days. Nothing was deleted."
+ },
+ "page.delete_new_link": {
+  "de": "Einen neuen Link bekommst du jederzeit: Öffne eine E-Mail des Ladens und tippe ganz unten auf „{0}“.",
+  "en": "You can get a new link at any time: open an email from the shop and tap “{0}” at the very bottom."
  }
 }

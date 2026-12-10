@@ -310,6 +310,22 @@ public class CustomerService {
         log.info("DSGVO-Loeschung: Kunde {} mit {} Karte(n) entfernt", customerId, cards.size());
     }
 
+    /**
+     * Loesch-Link aus der Mail einloesen, in einer Transaktion: pruefen,
+     * loeschen, Link verbrauchen. shopId null = alles bei allen Laeden.
+     * Leer = der Link gilt nicht (mehr). NICHTS laesst ihn gueltig.
+     */
+    @Transactional
+    public java.util.Optional<LadenLoeschErgebnis> loeschLinkEinloesen(String token, String shopId) {
+        Customer customer = customerRepo.ladeMitSperreZumLoeschLink(token).orElse(null);
+        if (customer == null || customer.loeschLinkAbgelaufen(java.time.Instant.now())) return java.util.Optional.empty();
+        if (shopId == null) {
+            deleteCustomerData(customer.getId());
+            return java.util.Optional.of(LadenLoeschErgebnis.ALLES);
+        }
+        return java.util.Optional.of(karteBeiLadenLoeschen(customer.getId(), shopId));
+    }
+
     /** Was karteBeiLadenLoeschen getan hat. */
     public enum LadenLoeschErgebnis {
         /** Kein Kunde oder keine Karte bei diesem Laden: nichts geloescht. */
@@ -342,6 +358,9 @@ public class CustomerService {
         }
 
         kartenLoeschen(hier);
+        // Mit der Person verschwand der Link frueher von selbst, hier bleibt sie.
+        customer.loeschLinkVerbraucht();
+        customerRepo.save(customer);
         // Die Person gibt es weiter: ohne das liesse sich jeder Besuch bei
         // diesem Laden noch ihr zuordnen. Bei der vollen Loeschung zeigt die
         // ID ins Leere, dort ist es nicht noetig.
