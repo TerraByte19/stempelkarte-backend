@@ -19,6 +19,10 @@ import java.util.UUID;
  *
  * <p>Seit 25.10.2026 ist jeder Vorfall ein abgelehnter Scan (GeoPruefung.sperre).
  * Gestempelt wurde dabei nichts, deshalb fehlen Karte und Kunde.
+ *
+ * <p>Seit 10.12.2026 kommt nichts Neues mehr dazu. Die Tabelle bleibt nur,
+ * bis GeoVorfallLoeschService die alten Eintraege geloescht hat. Die Art
+ * braucht GeoPruefung weiter fuer die Meldung an das Personal.
  */
 @Entity
 @Table(name = "geo_vorfall")

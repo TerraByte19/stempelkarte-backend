@@ -1,27 +1,22 @@
 package com.example.stemplekarte.service;
 
-import com.example.stemplekarte.model.GeoVorfall;
 import com.example.stemplekarte.model.Shop;
-import com.example.stemplekarte.repository.GeoVorfallRepository;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Ohne Ort oder ausserhalb des Ladens wird nicht gestempelt. Vorher lief
  * der Scan durch, wenn man die Ortsabfrage im Browser wegklickte.
  */
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class GeoSperreTest {
 
     private static final double LAT = 52.5163, LON = 13.3777;
 
-    private final GeoVorfallRepository repo = mock(GeoVorfallRepository.class);
-    private final GeoPruefung pruefung = new GeoPruefung(repo);
+    private final GeoPruefung pruefung = new GeoPruefung();
 
     private Shop laden() {
         Shop shop = mock(Shop.class);
@@ -34,20 +29,17 @@ class GeoSperreTest {
     @Test
     void imLadenDarfDurch() {
         assertThat(pruefung.sperre(laden(), "Kasse 1", LAT + 0.0005, LON)).isNull();
-        verify(repo, never()).save(any());
     }
 
     @Test
     void ohneOrtWirdGesperrt() {
         assertThat(pruefung.sperre(laden(), "Kasse 1", null, null)).contains("keinen Standort");
-        verify(repo).save(any(GeoVorfall.class));
     }
 
     @Test
     void weitWegWirdGesperrt() {
         // Berliner Dom, gut 1,5 km vom Tor.
         assertThat(pruefung.sperre(laden(), "Kasse 1", 52.5190, 13.4010)).contains("vom Laden entfernt");
-        verify(repo).save(any(GeoVorfall.class));
     }
 
     /** Vom Admin befreit: weder ohne Ort noch weit weg wird gesperrt. */
@@ -57,7 +49,6 @@ class GeoSperreTest {
         when(shop.isGeoBefreit()).thenReturn(true);
         assertThat(pruefung.sperre(shop, "Kasse 1", null, null)).isNull();
         assertThat(pruefung.sperre(shop, "Kasse 1", 52.5190, 13.4010)).isNull();
-        verify(repo, never()).save(any());
     }
 
     @Test
@@ -68,9 +59,16 @@ class GeoSperreTest {
         assertThat(StandortPflicht.darfScannen(shop, java.time.Instant.now())).isTrue();
     }
 
+    /** Seit 10.12.2026 wird ein abgelehnter Scan nicht gespeichert, auch nicht im Log. */
     @Test
-    void protokollFehlerHebtSperreNichtAuf() {
-        when(repo.save(any())).thenThrow(new RuntimeException("DB weg"));
-        assertThat(pruefung.sperre(laden(), "Kasse 1", null, null)).isNotNull();
+    void abgelehnterScan_hinterlaesstWederOrtNochKasse(
+            org.springframework.boot.test.system.CapturedOutput log) {
+        String text = pruefung.sperre(laden(), "Kasse Erika", 52.5190, 13.4010);
+        // Meldung unveraendert, mit Entfernung.
+        assertThat(text).isEqualTo("Scan abgelehnt: Das Gerät ist rund "
+                + GeoPruefung.distanzMeter(LAT, LON, 52.5190, 13.4010) + " m vom Laden entfernt. "
+                + "Gescannt werden kann nur im Laden.");
+        assertThat(log.getAll()).contains("[GEO] GESPERRT laden=SHOP-1")
+                .doesNotContain("Erika").doesNotContain("52.519").doesNotContain("13.401");
     }
 }

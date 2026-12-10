@@ -4,10 +4,8 @@ import com.example.stemplekarte.config.AppProperties;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.CustomerCard;
-import com.example.stemplekarte.model.GeoVorfall;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.model.ShopOrt;
-import com.example.stemplekarte.repository.GeoVorfallRepository;
 import com.example.stemplekarte.repository.ShopOrtRepository;
 import com.example.stemplekarte.service.GeoPruefung;
 import com.example.stemplekarte.service.RewardService;
@@ -18,10 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -56,7 +51,7 @@ class MehrereOrteTest {
         // Hauptort + nur der erste weitere.
         assertThat(dienst.sperrbildschirmOrte(shop, card, karte(shop, card))).hasSize(2);
         // Der zweite (Muenchen) zaehlt beim Scannen nicht mehr.
-        GeoPruefung pruefung = new GeoPruefung(mock(GeoVorfallRepository.class), repo);
+        GeoPruefung pruefung = new GeoPruefung(repo);
         assertThat(pruefung.sperre(shop, "Kasse 1", 48.1371, 11.5751)).contains("Scan abgelehnt");
 
         when(shop.getMaxOrte()).thenReturn(0);
@@ -120,12 +115,10 @@ class MehrereOrteTest {
         Shop shop = laden(52.52, 13.405);
         ShopOrtRepository repo = mock(ShopOrtRepository.class);
         when(repo.findByShopOrderByCreatedAtAsc(shop)).thenReturn(List.of(ort(shop, "Markt", 48.137, 11.575)));
-        GeoVorfallRepository vorfaelle = mock(GeoVorfallRepository.class);
-        GeoPruefung pruefung = new GeoPruefung(vorfaelle, repo);
+        GeoPruefung pruefung = new GeoPruefung(repo);
 
         // Muenchen statt Berlin - beim zweiten Ort.
         assertThat(pruefung.sperre(shop, "Kasse 1", 48.1371, 11.5751)).isNull();
-        verify(vorfaelle, never()).save(any());
     }
 
     @Test
@@ -133,14 +126,12 @@ class MehrereOrteTest {
         Shop shop = laden(52.52, 13.405);
         ShopOrtRepository repo = mock(ShopOrtRepository.class);
         when(repo.findByShopOrderByCreatedAtAsc(shop)).thenReturn(List.of(ort(shop, "Markt", 52.53, 13.405)));
-        GeoVorfallRepository vorfaelle = mock(GeoVorfallRepository.class);
-        GeoPruefung pruefung = new GeoPruefung(vorfaelle, repo);
+        GeoPruefung pruefung = new GeoPruefung(repo);
 
         // 52.535: naeher am Markt (ca. 550 m) als am Hauptort (ca. 1,7 km).
         String text = pruefung.sperre(shop, "Kasse 1", 52.535, 13.405);
         assertThat(text).contains("Scan abgelehnt");
         long zumMarkt = GeoPruefung.distanzMeter(52.53, 13.405, 52.535, 13.405);
         assertThat(text).contains(String.valueOf(zumMarkt));
-        verify(vorfaelle).save(any(GeoVorfall.class));
     }
 }

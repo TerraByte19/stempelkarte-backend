@@ -2,7 +2,6 @@ package com.example.stemplekarte.service;
 
 import com.example.stemplekarte.model.GeoVorfall;
 import com.example.stemplekarte.model.Shop;
-import com.example.stemplekarte.repository.GeoVorfallRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -19,6 +18,10 @@ import org.springframework.stereotype.Service;
  * nur gemeldet - wer die Ortsabfrage im Browser wegklickte, stempelte
  * trotzdem, und genau so wurde es umgangen. Der Radius ist grosszuegig,
  * weil ein Tablet ohne GPS ueber das WLAN schaetzt.
+ *
+ * <p>Seit 10.12.2026 wird ein abgelehnter Scan nicht mehr gespeichert
+ * (Entscheidung des Inhabers): das Personal bekommt die Meldung, mehr nicht.
+ * Auch im Log stehen weder Kasse noch Ort noch Entfernung.
  */
 @Service
 public class GeoPruefung {
@@ -30,18 +33,15 @@ public class GeoPruefung {
 
     private static final double ERDRADIUS_METER = 6_371_000;
 
-    private final GeoVorfallRepository vorfaelle;
     // Weitere Orte. Null in Tests, die den Dienst von Hand bauen.
     private final com.example.stemplekarte.repository.ShopOrtRepository ortRepo;
 
-    public GeoPruefung(GeoVorfallRepository vorfaelle) {
-        this(vorfaelle, null);
+    public GeoPruefung() {
+        this(null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
-    public GeoPruefung(GeoVorfallRepository vorfaelle,
-                       com.example.stemplekarte.repository.ShopOrtRepository ortRepo) {
-        this.vorfaelle = vorfaelle;
+    public GeoPruefung(com.example.stemplekarte.repository.ShopOrtRepository ortRepo) {
         this.ortRepo = ortRepo;
     }
 
@@ -67,7 +67,7 @@ public class GeoPruefung {
 
     /**
      * Entscheidet, ob ein Scan auffaellt. Null heisst: alles in Ordnung,
-     * nichts zu protokollieren.
+     * der Scan darf durch.
      *
      * <p>Ohne hinterlegten Ladenort ist die Pruefung aus - sonst waere jeder
      * Scan jedes Ladens ohne Koordinaten ein Vorfall.
@@ -82,8 +82,7 @@ public class GeoPruefung {
 
     /**
      * Entscheidet vor dem Stempel, ob der Scan durch darf. Null heisst ja,
-     * sonst kommt der Text fuer das Personal zurueck und der Versuch steht
-     * als Vorfall in der Datenbank.
+     * sonst kommt der Text fuer das Personal zurueck.
      */
     public String sperre(Shop shop, String staffLabel, Double scanLat, Double scanLon) {
         // Vom Admin befreit: weder Ort noetig noch Entfernung geprueft.
@@ -113,15 +112,7 @@ public class GeoPruefung {
         }
         if (art == null) return null;
 
-        try {
-            vorfaelle.save(GeoVorfall.create(shop.getId(), null, null, staffLabel,
-                    art, scanLat, scanLon, distanz));
-        } catch (Exception e) {
-            // Gesperrt wird trotzdem. Das Protokoll ist nur die Spur dazu.
-            log.error("[GEO] VORFALL-FEHLER laden={}", shop.getId(), e);
-        }
-        log.warn("[GEO] GESPERRT laden={} art={} distanzMeter={} kasse={}",
-                shop.getId(), art, distanz, staffLabel);
+        log.warn("[GEO] GESPERRT laden={} art={}", shop.getId(), art);
         return sperrText(art, distanz);
     }
 

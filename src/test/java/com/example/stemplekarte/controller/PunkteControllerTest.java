@@ -108,10 +108,9 @@ class PunkteControllerTest {
         verify(notifier).nachPunkteAenderung("CC-1", 14_500, "Kuchen", 10_500);
     }
 
-    /** Geo-Pruefung ohne Datenbank: protokolliert ins Leere. */
+    /** Geo-Pruefung ohne Datenbank. */
     private static com.example.stemplekarte.service.GeoPruefung geoStumpf() {
-        return new com.example.stemplekarte.service.GeoPruefung(
-                mock(com.example.stemplekarte.repository.GeoVorfallRepository.class));
+        return new com.example.stemplekarte.service.GeoPruefung();
     }
 
 }

@@ -91,6 +91,12 @@ stempelkarte:
   anfragen-loeschung:
     aktiv: ${ANFRAGEN_LOESCHUNG_AKTIV:false}
     max-pro-lauf: ${ANFRAGEN_LOESCHUNG_MAX_PRO_LAUF:20}
+  # ── Alte abgelehnte Scans (service.GeoVorfallLoeschService) ──
+  # Neue speichert GeoPruefung nicht mehr. GEO_VORFAELLE_LOESCHUNG_AKTIV=false
+  # (Standard): taeglich 3:55 Uhr nur die Anzahl ins Log ([GEO]). true = alle
+  # alten Eintraege beim naechsten Lauf loeschen.
+  geo-vorfaelle-loeschung:
+    aktiv: ${GEO_VORFAELLE_LOESCHUNG_AKTIV:false}
   # ── Selbst-Anmeldung auf der Website (service.SelbstAnmeldungService) ──
   # SELBST_ANMELDUNG_AKTIV=false (Standard): Website zeigt keinen Anmelde-Weg,
   # die Endpunkte antworten 404. Erst nach dem Test einschalten.

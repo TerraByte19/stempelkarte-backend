@@ -193,25 +193,25 @@ class AdminArchivTest {
     }
 
     @Test
-    void technik_geoVorfaelleUndScanner_ohneArchivierte() throws Exception {
-        geo.save(GeoVorfall.create(aktiv.getId(), "C1", "K1", "Kasse", GeoVorfall.Art.WEIT_WEG, 52.5, 13.4, 900L));
+    void technik_scanner_ohneArchivierte() throws Exception {
         geo.save(GeoVorfall.create(alt.getId(), "C2", "K2", "Kasse", GeoVorfall.Art.WEIT_WEG, 52.5, 13.4, 900L));
         Instant jetzt = Instant.now();
         messungen.save(ScannerMessung.create(alt.getId(), "Kasse", "ios", "iPhone", "zxing", 300, 200, "alt", jetzt)
                 .mitLage("hoch", 720, 1280, false));
         archiviere(alt, true);
 
+        // Abgelehnte Scans gibt es nicht mehr. Ein altes Panel bekommt eine leere
+        // Liste statt eines Fehlers, auch solange die alten Eintraege noch da sind.
         mockMvc.perform(admin(get("/api/admin/geo-vorfaelle")))
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].shopId").value(aktiv.getId()));
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(0));
         mockMvc.perform(admin(get("/api/admin/scanner-messung")))
                 .andExpect(jsonPath("$.length()").value(0));
         mockMvc.perform(admin(get("/api/admin/scanner-lage")))
                 .andExpect(jsonPath("$.length()").value(0));
 
         archiviere(alt, false);
-        mockMvc.perform(admin(get("/api/admin/geo-vorfaelle")))
-                .andExpect(jsonPath("$.length()").value(2));
         mockMvc.perform(admin(get("/api/admin/scanner-messung")))
                 .andExpect(jsonPath("$.length()").value(1));
     }
