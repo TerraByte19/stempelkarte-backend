@@ -521,7 +521,7 @@ public class GoogleWalletService {
                     sb.append(bezahlbar ? "\u2713 " : "\u00b7 ")
                       .append(r.getName()).append(" - ")
                       .append(PointsMath.formatiere(r.getCostPointsX100()))
-                      .append(" ").append(Texts.t(lang, "unit.points")).append("\n");
+                      .append(" ").append(Texts.t(lang, "points.unit")).append("\n");
                 }
                 module.add(new TextModuleData()
                         .setId("katalog")

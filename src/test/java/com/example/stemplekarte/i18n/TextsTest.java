@@ -75,6 +75,24 @@ class TextsTest {
         assertThat(Texts.sprache(mock(Customer.class), mock(Shop.class))).isEqualTo("de");
     }
 
+    /**
+     * Arabisch: nach 1, 2 und ab 11 steht nach der Zahl ein anderes Wort als
+     * bei 3 bis 10. Die Saetze sind deshalb so gebaut, dass die Zahl nie
+     * direkt vor der Einheit steht - dann stimmen sie bei jedem Stand.
+     */
+    @Test
+    void arabisch_stimmtBeiJederZahl() {
+        for (String key : new String[]{"stamp.progress", "mail.stand_of", "gw.stamp_body", "stamp.reward_left",
+                "tier.top", "tier.next"}) {
+            assertThat(Texts.alle("ar").get(key)).as(key)
+                    .doesNotContainPattern("\\{\\d\\} (أختام|ختم|زيارات|زيارة)");
+        }
+        assertThat(Texts.t("ar", "geo.progress", 12, Texts.t("ar", "unit.stamps"), "Kaffee"))
+                .isEqualTo("تبقّى 12 من الأختام للحصول على: Kaffee");
+        assertThat(Texts.t("ar", "winback.progress", 1, Texts.t("ar", "unit.points"), "Kaffee"))
+                .contains("1 من النقاط");
+    }
+
     @Test
     void htmlAttrs_rtlNurArabisch() {
         assertThat(Texts.htmlAttrs("ar")).isEqualTo(" lang=\"ar\" dir=\"rtl\"");

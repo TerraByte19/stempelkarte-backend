@@ -764,7 +764,7 @@ public class ApplePassService {
             genericPass.backFieldBuilder(PKField.builder()
                     .key("reward-" + r.getId())
                     .label(bezahlbar ? "\u2713 " + r.getName() : r.getName())
-                    .value(PointsMath.formatiere(r.getCostPointsX100()) + " " + Texts.t(lang, "unit.points")));
+                    .value(PointsMath.formatiere(r.getCostPointsX100()) + " " + Texts.t(lang, "points.unit")));
         }
 
         genericPass.backFieldBuilder(PKField.builder()
