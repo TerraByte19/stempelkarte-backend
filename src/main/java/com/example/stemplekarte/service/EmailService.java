@@ -297,7 +297,8 @@ public class EmailService {
         String bleibt = "<b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b> ";
         String melden = zahlungMoeglich
                 ? "Richte jetzt " + aufDerWebsite(url) + " deine Zahlung ein, dann läuft alles ohne Pause weiter."
-                        + (gratis ? " Abgebucht wird erst, wenn der Gratis-Monat vorbei ist." : "")
+                        // Nach dem Ende waere der Satz falsch: dann wird gleich abgebucht.
+                        + (gratis && art != TestMail.VORBEI ? " Abgebucht wird erst, wenn der Gratis-Monat vorbei ist." : "")
                 : "Melde dich bei uns, dann läuft alles ohne Pause weiter.";
         String weiter = zahlungMoeglich
                 ? "Richte " + aufDerWebsite(url) + " deine Zahlung ein, dann geht es sofort weiter."

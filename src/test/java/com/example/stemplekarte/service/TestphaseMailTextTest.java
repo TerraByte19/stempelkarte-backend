@@ -198,6 +198,18 @@ class TestphaseMailTextTest {
         }
     }
 
+    /** Fehler: "ist vorbei" und im selben Text "Abgebucht wird erst, wenn der Gratis-Monat vorbei ist". */
+    @Test
+    void vorbeiMail_versprichtKeineSpaetereAbbuchung() throws Exception {
+        bereit();
+        Shop shop = Shop.create("laden@test.de", "hash", "Laden", 3);
+        shop.setGratisMonat(true);
+        assertThat(mailer.sendTestphaseMail(shop, ENDE, EmailService.TestMail.VORBEI, "49 € im Monat",
+                "https://app.test/profil", true)).isTrue();
+        assertThat(gesendet()).contains("dein Gratis-Monat ist seit dem 29.11.2026 vorbei")
+                .doesNotContain("Abgebucht wird erst");
+    }
+
     /** Kann der Laden nicht selbst zahlen, bleibt es beim Dashboard und "Melde dich". */
     @Test
     void ohneSelbstZahlen_bleibtDasDashboard() throws Exception {
