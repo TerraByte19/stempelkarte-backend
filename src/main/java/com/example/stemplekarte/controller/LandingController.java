@@ -638,10 +638,12 @@ public class LandingController {
             // damit der ?shown=-Abgleich weiter mit dem Server-Stand vergleicht.
             int stampsShown = Math.min(stamps, threshold);
 
+            List<String> stempel = stempelInhalte(card);
             StringBuilder stampsHtml = new StringBuilder();
             for (int i = 1; i <= threshold; i++) {
                 if (i <= stampsShown) {
-                    stampsHtml.append("<div class='stamp filled'>☕</div>");
+                    stampsHtml.append("<div class='stamp filled'>")
+                            .append(stempel.get((i - 1) % stempel.size())).append("</div>");
                 } else {
                     stampsHtml.append("<div class='stamp empty'>").append(i).append("</div>");
                 }
@@ -711,7 +713,9 @@ public class LandingController {
                                 justify-content: center;
                                 font-size: 18px;
                             }
-                            .stamp.filled { background: rgba(var(--ink),0.9); }
+                            .stamp.filled { background: rgba(var(--ink),0.9); color: %s; overflow: hidden; }
+                            .stamp.filled svg { width: 58%%; height: 58%%; fill: currentColor; }
+                            .stamp.filled img { width: 100%%; height: 100%%; object-fit: cover; }
                             .stamp.empty {
                                 border: 1.5px dashed rgba(var(--ink),0.4);
                                 font-size: 12px;
@@ -803,6 +807,8 @@ public class LandingController {
                             const progressTpl = %s;
                             const readyTpl = %s;
                             const leftTpl = %s;
+                            // Fertiges HTML vom Server, mehrere eigene Bilder wechseln sich ab.
+                            const stempel = [%s];
 
                             function freischalten() {
                                 gesperrt = false;
@@ -820,7 +826,7 @@ public class LandingController {
                                 var h = '';
                                 for (var i = 1; i <= threshold; i++) {
                                     h += (i <= shown)
-                                        ? "<div class='stamp filled'>☕</div>"
+                                        ? "<div class='stamp filled'>" + stempel[(i - 1) %% stempel.length] + "</div>"
                                         : "<div class='stamp empty'>" + i + "</div>";
                                 }
                                 var grid = document.querySelector('.stamps-grid');
@@ -881,6 +887,7 @@ public class LandingController {
                     </html>
                     """.formatted(
                     Texts.htmlAttrs(lang), escapeHtml(shopName), t(lang, "stamp.title"), safeCssColor(bgColor),
+                    stempelFarbe(card.getStampColor(), bgColor),
                     logoUrl.isBlank() ? ""
                             : "<img src='" + escapeHtml(logoUrl) + "' class='shop-logo' alt='Logo'>",
                     escapeHtml(shopName),
@@ -904,7 +911,9 @@ public class LandingController {
                     // Nur true oder false - nichts vom Laden landet hier im JS.
                     String.valueOf(cc.isWillkommenOffen()),
                     toJsString(t(lang, "stamp.progress")), toJsString(t(lang, "stamp.reward_ready")),
-                    toJsString(t(lang, "stamp.reward_left"))
+                    toJsString(t(lang, "stamp.reward_left")),
+                    stempel.stream().map(LandingController::toJsString)
+                            .collect(java.util.stream.Collectors.joining(","))
             );
 
             log.info("Landing-Karte geladen: customerCard={} card={} stamps={} threshold={}",
@@ -1872,6 +1881,39 @@ public class LandingController {
         if (card.getLogoUrl() != null && !card.getLogoUrl().isBlank()) return card.getLogoUrl();
         String shopLogo = card.getShop().getLogoUrl();
         return shopLogo != null ? shopLogo : "";
+    }
+
+    /**
+     * Inhalt der gefuellten Felder als HTML: die eigenen Bilder der Karte
+     * (wechseln sich ab wie im Wallet-Pass), sonst das gewaehlte Symbol, ohne
+     * oder mit unbekanntem Symbol die Tasse. Nie leer. Vom Laden kommt nur die
+     * Bild-Adresse in die Seite: nur https und escaped.
+     */
+    static List<String> stempelInhalte(Card card) {
+        if ("upload".equalsIgnoreCase(card.getStampIconType())) {
+            List<String> bilder = card.getStampIconListe().stream()
+                    .filter(com.example.stemplekarte.service.BildUrl::istHttps)
+                    .map(url -> "<img src='" + escapeHtml(url) + "' alt=''>")
+                    .toList();
+            if (!bilder.isEmpty()) return bilder;
+        }
+        String form = switch (card.getStampPreset().toLowerCase(java.util.Locale.ROOT)) {
+            case "star" -> "<path d='M12 1.5l3.2 6.9 7.5.9-5.5 5.2 1.4 7.5L12 18.3 5.4 22l1.4-7.5L1.3 9.3l7.5-.9z'/>";
+            case "heart" -> "<path d='M12 21.5C5 16 1.5 12.5 1.5 8.2 1.5 5 4 2.8 6.8 2.8c2.1 0 4 1.1 5.2 3 1.2-1.9 3.1-3 5.2-3 2.8 0 5.3 2.2 5.3 5.4 0 4.3-3.5 7.8-10.5 13.3z'/>";
+            case "dot" -> "<circle cx='12' cy='12' r='11'/>";
+            case "square" -> "<rect x='2' y='2' width='20' height='20' rx='4.5'/>";
+            default -> null;
+        };
+        return List.of(form == null ? "☕" : "<svg viewBox='0 0 24 24' aria-hidden='true'>" + form + "</svg>");
+    }
+
+    /**
+     * Farbe des Symbols auf dem gefuellten Feld. Das Feld ist hell oder dunkel
+     * (--ink). Passt die Stempelfarbe nicht dazu, nimmt die Seite die
+     * Kartenfarbe - die hebt sich davon immer ab, danach ist --ink gewaehlt.
+     */
+    static String stempelFarbe(String stampColor, String bgColor) {
+        return safeCssColor(inkFuer(stampColor).equals(inkFuer(bgColor)) ? stampColor : bgColor);
     }
 
     static String farbeVon(Card card) {

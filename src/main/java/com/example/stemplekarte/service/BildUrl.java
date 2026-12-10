@@ -34,26 +34,18 @@ public final class BildUrl {
         return istErlaubt(url, DNS);
     }
 
+    /**
+     * Nur die Form: https mit Hostnamen, ohne Anmeldedaten. Fuer Seiten, auf
+     * denen der Browser des Kunden das Bild laedt - dort braucht es keine
+     * DNS-Abfrage bei jedem Aufruf.
+     */
+    public static boolean istHttps(String url) {
+        return httpsHost(url) != null;
+    }
+
     static boolean istErlaubt(String url, Aufloeser aufloeser) {
-        if (url == null || url.isBlank()) return false;
-
-        URI uri;
-        try {
-            uri = new URI(url.trim());
-        } catch (URISyntaxException e) {
-            return false;
-        }
-
-        // http waere im Klartext und erlaubt ausserdem Umleitungen auf
-        // interne Ziele, die wir hier gar nicht erst sehen.
-        if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
-
-        // https://interner-host@fremder-host/ - manche Bibliotheken lesen den
-        // Teil vor dem @ als Ziel. Wir brauchen das nie.
-        if (uri.getUserInfo() != null) return false;
-
-        String host = uri.getHost();
-        if (host == null || host.isBlank()) return false;
+        String host = httpsHost(url);
+        if (host == null) return false;
 
         try {
             InetAddress[] adressen = aufloeser.aufloesen(host);
@@ -65,6 +57,29 @@ public final class BildUrl {
             return false;
         }
         return true;
+    }
+
+    /** Hostname einer sauberen https-Adresse, sonst null. */
+    private static String httpsHost(String url) {
+        if (url == null || url.isBlank()) return null;
+
+        URI uri;
+        try {
+            uri = new URI(url.trim());
+        } catch (URISyntaxException e) {
+            return null;
+        }
+
+        // http waere im Klartext und erlaubt ausserdem Umleitungen auf
+        // interne Ziele, die wir hier gar nicht erst sehen.
+        if (!"https".equalsIgnoreCase(uri.getScheme())) return null;
+
+        // https://interner-host@fremder-host/ - manche Bibliotheken lesen den
+        // Teil vor dem @ als Ziel. Wir brauchen das nie.
+        if (uri.getUserInfo() != null) return null;
+
+        String host = uri.getHost();
+        return host == null || host.isBlank() ? null : host;
     }
 
     /**
