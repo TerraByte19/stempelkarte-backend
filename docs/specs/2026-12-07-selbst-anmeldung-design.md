@@ -120,7 +120,19 @@ Bestehende Laeden: alles null, also kein Assistent, kein Schild.
   anwenden (Texte, Stempelzahl, Farben, Stempel-Symbol). Farben auch auf den
   Laden (Mails, neue Karten). `logoUebernehmen`: Logo des Ladens (vorher
   ueber das bestehende `POST /api/shop/logo` hochgeladen) auf die Karte.
-- `POST /fertig` -> `einrichtung_fertig_am`. Ohne Adresse 400.
+  Die Vorlage setzt den Stil `grid`, sonst steht auf der Karte nur eine Zahl
+  und der Stempel ist nicht zu sehen. Ein eigenes Stempelbild bleibt beim
+  Wechsel der Branche stehen. Wer die Branche ueberspringt, schickt `{}` und
+  bekommt die neutrale Karte; die Branche des Ladens bleibt leer.
+- Stempel (Schritt "Dein Stempel"): kein eigener Endpunkt, sondern die des
+  Karten-Editors, `PUT /api/shop/cards/{id}/design`
+  (`stampIconType`, `stampPreset`, `walletStyle: "grid"`) und
+  `POST /api/shop/cards/{id}/stamp-icon`. `karte` nennt dafuer auch
+  `stampIconType`, `stampIconUrl` und `stampIconUrls`.
+- `POST /fertig` -> `einrichtung_fertig_am`. Ohne Adresse 400. Fehlt die
+  Karte noch, legt er sie aus der Vorlage an (ohne Branche SONSTIGES), mit
+  derselben Zeilensperre am Laden wie `PUT /karte`: doppelt oder gleichzeitig
+  gerufen entsteht trotzdem nur eine.
 
 Logo-Upload, Praemie und Farben spaeter: bestehende Editoren (Karten,
 Profil), nichts Neues.
@@ -134,15 +146,15 @@ zeigt das Schild "Selbst angemeldet TT.MM.JJJJ".
 
 Die Branchen sind die der Website (`/branchen/...`) plus Sonstiges. Der
 Text auf der Karte ist Deutsch, weil die Kundenseiten auf Deutsch starten;
-der Laden aendert ihn in Schritt 4.
+der Laden aendert ihn in Schritt 5.
 
-| Branche | Name | Stempel | Praemie | Hintergrund / Schrift / Akzent | Symbol |
+| Branche | Name | Stempel | Praemie | Hintergrund / Schrift / Akzent | Symbol (Farbe) |
 |---|---|---|---|---|---|
-| CAFE | Kaffeekarte | 10 | 1 Kaffee gratis | #4E342E / #FFFFFF / #F2C894 | coffee |
-| FRISEUR | Stammkunden | 10 | 1 Haarschnitt gratis | #1F2A44 / #FFFFFF / #C9A66B | star |
-| DOENER | Treuekarte | 10 | 1 Döner gratis | #B3261E / #FFFFFF / #FFD166 | heart |
-| EISCAFE | Eiskarte | 10 | 1 Kugel Eis gratis | #F4A7B9 / #3B1F2B / #7A3E55 | heart |
-| SONSTIGES | Treuekarte | 10 | 1 Geschenk gratis | #3C3489 / #FFFFFF / #FAC875 | star |
+| CAFE | Kaffeekarte | 10 | 1 Kaffee gratis | #4E342E / #FFFFFF / #F2C894 | coffee (#4E342E) |
+| FRISEUR | Stammkunden | 10 | 1 Haarschnitt gratis | #1F2A44 / #FFFFFF / #C9A66B | star (#1F2A44) |
+| DOENER | Treuekarte | 10 | 1 Döner gratis | #B3261E / #FFFFFF / #FFD166 | heart (#B3261E) |
+| EISCAFE | Eiskarte | 10 | 1 Kugel Eis gratis | #F4A7B9 / #3B1F2B / #7A3E55 | heart (#7A3E55) |
+| SONSTIGES | Treuekarte | 10 | 1 Geschenk gratis | #3C3489 / #FFFFFF / #FAC875 | star (#3C3489) |
 
 ## Oberflaeche
 
@@ -152,7 +164,9 @@ der Laden aendert ihn in Schritt 4.
   "Mail nochmal schicken".
 - `/anmeldung/bestaetigen?token=...`: prueft den Link, fragt das Passwort,
   bestaetigt, speichert den Login, geht zum Assistenten. Fehlerfaelle mit Knopf "Neuen Link schicken" bzw. Login.
-- `/einrichtung` (im Laden-Bereich): 5 Schritte mit Kartenvorschau.
+- `/einrichtung` (im Laden-Bereich): 6 Schritte mit Kartenvorschau: Adresse
+  (Pflicht), Branche, Logo, Stempel, Praemie, Farben. Ab dem Logo gibt es
+  immer eine Karte, "Spaeter machen" laesst den Wert der Vorlage.
   Dashboard schickt selbst angemeldete Laeden dorthin, solange der
   Assistent offen ist.
 - Dashboard-Checkliste (nur selbst angemeldete Laeden): "Aushang drucken"
@@ -166,4 +180,9 @@ der Laden aendert ihn in Schritt 4.
 - Neues Frontend + altes Backend: `GET /api/public/anmeldung` schlaegt fehl ->
   kein Anmelde-Weg; `GET /api/shop/me/einrichtung` schlaegt still fehl ->
   kein Assistent, keine neue Checkliste.
+- Schritt "Dein Stempel" (2026-12-10): Das aeltere Frontend (auch die
+  iPhone-App) kennt ihn nicht und legt beim Ueberspringen keine Karte an; das
+  macht dann `POST /fertig`. Seine letzte Seite sagt in diesem Fall noch
+  "Eine Karte hast du noch nicht", im Dashboard ist sie da. Das neue Frontend
+  nutzt nur Endpunkte, die auch das aeltere Backend kennt.
 - Deploy-Reihenfolge: Backend zuerst, Schalter erst nach dem Test an.

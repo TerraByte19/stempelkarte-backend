@@ -76,7 +76,7 @@ public class EinrichtungController {
         return m;
     }
 
-    @Operation(summary = "Schritte 2 bis 5: Karte aus Vorlage anlegen oder aendern")
+    @Operation(summary = "Schritte 2 bis 6: Karte aus Vorlage anlegen oder aendern")
     @PutMapping("/karte")
     public Map<String, Object> karte(@RequestBody KarteRequest req, Authentication auth,
                                      HttpServletRequest request) {
@@ -86,7 +86,7 @@ public class EinrichtungController {
                 req.colorBackground(), req.colorForeground(), req.colorLabel(), req.logoUebernehmen()));
     }
 
-    @Operation(summary = "Assistent abschliessen (auch ueberspringen)")
+    @Operation(summary = "Assistent abschliessen (auch ueberspringen), legt eine fehlende Karte an")
     @PostMapping("/fertig")
     public Map<String, Object> fertig(Authentication auth, HttpServletRequest request) {
         keinSupport(request, "Im Support-Zugang kann der Assistent nicht abgeschlossen werden. Das macht der Laden selbst.");
