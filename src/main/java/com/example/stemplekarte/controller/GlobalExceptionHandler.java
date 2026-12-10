@@ -3,11 +3,14 @@ package com.example.stemplekarte.controller;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -105,6 +108,28 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handleStatus(ResponseStatusException e) {
         String msg = e.getReason() != null ? e.getReason() : e.getStatusCode().toString();
         return ResponseEntity.status(e.getStatusCode()).body(Map.of("error", msg));
+    }
+
+    // Adresse, die es hier nicht gibt: 404 statt "interner Fehler". Ohne diesen
+    // Handler faengt der generische unten auch Springs NoResourceFoundException ab.
+    // Bewusst OHNE "error": daran erkennt das Frontend (src/lib/nfcLink.js,
+    // adminArchiv.js) "diese Funktion kennt der Server noch nicht" im Unterschied
+    // zu "Karte nicht gefunden". JSON fest gesetzt, damit die Antwort nicht
+    // am Accept-Kopf scheitert (Aufruf im Browser, Bilder).
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<Map<String, String>> handleUnbekannteAdresse(NoResourceFoundException e) {
+        log.debug("Unbekannte Adresse: {} {}", e.getHttpMethod(), e.getResourcePath());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("code", "ADRESSE_UNBEKANNT"));
+    }
+
+    // Der Browser hat die Verbindung getrennt (Seite zu, Handy ohne Netz), bevor
+    // die Antwort fertig war. Kein Fehler bei uns, und antworten kann man
+    // niemandem mehr: nichts schreiben, nur leise vermerken.
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleVerbindungWeg(AsyncRequestNotUsableException e) {
+        log.debug("Verbindung vom Browser getrennt: {}", e.getMessage());
     }
 
     // Alles Unerwartete: intern mit Stacktrace loggen, nach aussen NUR eine
