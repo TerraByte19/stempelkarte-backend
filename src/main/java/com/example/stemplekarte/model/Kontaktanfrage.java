@@ -38,7 +38,7 @@ public class Kontaktanfrage {
     @Column(name = "eingegangen_am", nullable = false)
     private Instant eingegangenAm;
 
-    /** Abgehakt im Admin-Panel. Erledigte bleiben stehen, nur grau. */
+    /** Abgehakt im Admin-Panel. Erledigte bleiben stehen, nur grau (bis AnfragenLoeschService). */
     @Column(nullable = false)
     private boolean erledigt;
 

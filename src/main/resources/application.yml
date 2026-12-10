@@ -81,6 +81,16 @@ stempelkarte:
     max-pro-lauf: ${LOESCHUNG_MAX_PRO_LAUF:3}
     geschuetzt: ${LOESCHUNG_GESCHUETZT:}
     export-in-app: ${LOESCHUNG_EXPORT_IN_APP:true}
+  # ── Kontakt- und Terminanfragen nach 12 Monaten (service.AnfragenLoeschService) ──
+  # Zusage aus der Datenschutzerklaerung, gezaehlt ab dem Eingang. Eigener
+  # Schalter, unabhaengig von LOESCHUNG_AKTIV. ANFRAGEN_LOESCHUNG_AKTIV=false
+  # (Standard): nur Trockenlauf, loggt [ANFRAGEN] mit der Anzahl. true =
+  # loeschen, taeglich 3:50 Uhr. Termine heute oder spaeter bleiben immer.
+  # Mehr als ANFRAGEN_LOESCHUNG_MAX_PRO_LAUF faellige Anfragen in einem Lauf =
+  # Notbremse, nichts wird geloescht.
+  anfragen-loeschung:
+    aktiv: ${ANFRAGEN_LOESCHUNG_AKTIV:false}
+    max-pro-lauf: ${ANFRAGEN_LOESCHUNG_MAX_PRO_LAUF:20}
   # ── Selbst-Anmeldung auf der Website (service.SelbstAnmeldungService) ──
   # SELBST_ANMELDUNG_AKTIV=false (Standard): Website zeigt keinen Anmelde-Weg,
   # die Endpunkte antworten 404. Erst nach dem Test einschalten.
