@@ -105,6 +105,15 @@ stempelkarte:
   hinweis-loeschung:
     aktiv: ${HINWEIS_LOESCHUNG_AKTIV:false}
     max-pro-lauf: ${HINWEIS_LOESCHUNG_MAX_PRO_LAUF:50}
+  # ── Protokoll der Admin-Zugriffe nach 12 Monaten (service.AdminProtokollLoeschService) ──
+  # Das Protokoll laeuft immer, dafuer gibt es keinen Schalter. Hier geht es nur
+  # um Eintraege aelter als 12 Monate. ADMIN_PROTOKOLL_LOESCHUNG_AKTIV=false
+  # (Standard): nur Trockenlauf, loggt [PROTOKOLL] mit der Anzahl. true =
+  # loeschen, taeglich 4:05 Uhr. Mehr als ADMIN_PROTOKOLL_LOESCHUNG_MAX_PRO_LAUF
+  # auf einmal = Notbremse, nichts wird geloescht.
+  admin-protokoll-loeschung:
+    aktiv: ${ADMIN_PROTOKOLL_LOESCHUNG_AKTIV:false}
+    max-pro-lauf: ${ADMIN_PROTOKOLL_LOESCHUNG_MAX_PRO_LAUF:200}
   # ── Selbst-Anmeldung auf der Website (service.SelbstAnmeldungService) ──
   # SELBST_ANMELDUNG_AKTIV=false (Standard): Website zeigt keinen Anmelde-Weg,
   # die Endpunkte antworten 404. Erst nach dem Test einschalten.

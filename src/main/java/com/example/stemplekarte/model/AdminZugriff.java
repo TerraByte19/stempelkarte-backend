@@ -15,7 +15,9 @@ import java.util.UUID;
  * <p>Der Betreiber sieht dabei Kundendaten des Ladens. Das Protokoll ist der
  * Nachweis, wann und wofuer. Bewusst ohne Fremdschluessel auf den Laden: der
  * Eintrag bleibt stehen, auch wenn der Laden spaeter geloescht wird. Es gibt
- * keinen Weg, Eintraege zu aendern oder zu loeschen.
+ * keinen Weg, Eintraege zu aendern oder einzeln zu loeschen; erst nach zwoelf
+ * Monaten raeumt AdminProtokollLoeschService sie weg. Das Protokoll selbst
+ * laesst sich nicht abschalten.
  */
 @Entity
 @Table(name = "admin_zugriff")
