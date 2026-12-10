@@ -174,11 +174,13 @@ class EntwertetPassTest {
     // ── Versand nach dem Loeschen ───────────────────────────────────────
 
     @Test
-    void vorLoeschen_einPushJeKarteMitIphone_googleFuerAlle() {
+    void vorLoeschen_einPushJeKarteMitIphone_googleNurWennMoeglich() {
         Shop shop = Shop.create("l@test.de", "hash", "Laden", 3);
         Card card = Card.create(shop, "Karte", "x", 10, "Kaffee");
         CustomerCard mitIphone = CustomerCard.create(Customer.create("A", "a@test.de"), card);
         CustomerCard ohne = CustomerCard.create(Customer.create("B", "b@test.de"), card);
+        // Karte von vor dem Google-Merker (Spalte leer): koennte bei Google liegen.
+        org.springframework.test.util.ReflectionTestUtils.setField(ohne, "googleGeholt", null);
 
         WalletGrabsteinRepository grabsteine = mock(WalletGrabsteinRepository.class);
         AppleDeviceRepository devices = mock(AppleDeviceRepository.class);
@@ -200,8 +202,8 @@ class EntwertetPassTest {
         verify(grabsteine).save(any(WalletGrabstein.class));
         verify(apns).pushAnGeraete(mitIphone.getId(), true);
         verify(apns, never()).pushAnGeraete(eq(ohne.getId()), anyBoolean());
-        // Google kennt keine Registrierung - jede Karte wird abgelaufen gesetzt.
-        verify(google).entwerteObjekt(mitIphone.getId());
+        // Nie "Zu Google Wallet" gedrueckt: Google erfaehrt nichts von der Karte.
+        verify(google, never()).entwerteObjekt(mitIphone.getId());
         verify(google).entwerteObjekt(ohne.getId());
     }
 

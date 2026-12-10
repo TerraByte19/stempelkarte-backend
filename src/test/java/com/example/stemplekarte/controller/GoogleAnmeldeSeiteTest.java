@@ -17,7 +17,6 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -38,7 +37,6 @@ class GoogleAnmeldeSeiteTest {
         customerService = mock(CustomerService.class);
         cardService = mock(CardService.class);
         GoogleWalletService google = mock(GoogleWalletService.class);
-        when(google.generateSaveUrl(any())).thenReturn("");
         controller = new LandingController(customerService, cardService, google,
                 mock(RewardService.class));
         Shop shop = mock(Shop.class);

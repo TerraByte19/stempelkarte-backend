@@ -155,6 +155,22 @@ public class CustomerCard {
     @Column(name = "welcome_redeemed_at")
     private Instant welcomeRedeemedAt;
 
+    // ── Google Wallet (wallet.GoogleWalletService) ───────────────────────
+    // Hat der Kunde je "Zu Google Wallet" gedrueckt? Erst dann bekommt Google
+    // etwas von dieser Karte. false = nie, true = ja, null = Karte von vor
+    // dieser Spalte: damals legte schon das Anzeigen der Kartenseite ein
+    // Objekt an, deshalb wird dort bei Google nachgefragt (hasUsers).
+    //
+    // updatable = false mit Absicht: geschrieben wird nur ueber
+    // CustomerCardRepository#googleGeholt. Ein Stempel, der die Karte vor dem
+    // Druck auf den Knopf geladen hat, setzte den Merker beim Speichern sonst
+    // zurueck - und die Android-Karte bekaeme nie wieder ein Update.
+    @Column(name = "google_geholt", updatable = false)
+    private Boolean googleGeholt;
+
+    @Column(name = "google_geholt_am", updatable = false)
+    private Instant googleGeholtAm;
+
     protected CustomerCard() {}
 
     public static CustomerCard create(Customer customer, Card card) {
@@ -167,8 +183,13 @@ public class CustomerCard {
         cc.authToken = UUID.randomUUID().toString().replace("-", "");
         cc.createdAt = Instant.now();
         cc.updatedAt = cc.createdAt;
+        cc.googleGeholt = false;
         return cc;
     }
+
+    /** null = unbekannt (Karte von vor dieser Spalte), siehe Feld. */
+    public Boolean getGoogleGeholt() { return googleGeholt; }
+    public Instant getGoogleGeholtAm() { return googleGeholtAm; }
 
     public void addStamp() {
         this.stamps++;

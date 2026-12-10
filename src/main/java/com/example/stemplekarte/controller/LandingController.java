@@ -225,6 +225,15 @@ public class LandingController {
                 + "<script>setTimeout(function () { window.close() }, 800)</script></body></html>");
     }
 
+    /**
+     * Link hinter "Zu Google Wallet", leer = kein Knopf. Fuehrt auf unseren
+     * Server: das Anzeigen der Seite schickt nichts an Google.
+     */
+    private String googleLink(String customerId, String cardId) {
+        return googleWalletService.istBereit()
+                ? GoogleWalletService.holLink(baseUrl, customerId, cardId) : "";
+    }
+
     // Bestehende Kunden-Landing-Page (mit Stempeln)
     /**
      * Kundenseite einer Punktekarte.
@@ -247,12 +256,7 @@ public class LandingController {
         String bgColor = farbeVon(card);
         String logoUrl = logoVon(card);
 
-        String googleSaveUrl = "";
-        try {
-            googleSaveUrl = googleWalletService.generateSaveUrl(cc);
-        } catch (Exception e) {
-            // Google Wallet nicht konfiguriert
-        }
+        String googleLink = googleLink(customerId, cardId);
 
         String applePassUrl = baseUrl + "/api/customer/" + customerId
                 + "/card/" + cardId + "/apple-pass";
@@ -473,8 +477,8 @@ public class LandingController {
                 t(lang, "points.rewards"),
                 katalogHtml,
                 escapeHtml(applePassUrl), t(lang, "card.apple"),
-                googleSaveUrl.isBlank() ? ""
-                        : "<a href='" + escapeHtml(googleSaveUrl) + "' class='btn-google' id='google-btn'>" +
+                googleLink.isBlank() ? ""
+                        : "<a href='" + escapeHtml(googleLink) + "' class='btn-google' id='google-btn'>" +
                                 t(lang, "card.google") + "</a>",
                 stufenZeile(lang, card, cc) + bewertungsLink(lang, card.getShop())
                         + demoBlock(lang, card, customerId, cardId)
@@ -620,12 +624,7 @@ public class LandingController {
             String bgColor = farbeVon(card);
             String logoUrl = logoVon(card);
 
-            String googleSaveUrl = "";
-            try {
-                googleSaveUrl = googleWalletService.generateSaveUrl(cc);
-            } catch (Exception e) {
-                // Google Wallet nicht konfiguriert
-            }
+            String googleLink = googleLink(customerId, cardId);
 
             String applePassUrl = baseUrl + "/api/customer/" + customerId
                     + "/card/" + cardId + "/apple-pass";
@@ -892,8 +891,8 @@ public class LandingController {
                     stamps >= threshold ? t(lang, "stamp.reward_ready", escapeHtml(card.getRewardText()))
                             : t(lang, "stamp.reward_left", threshold - stamps, escapeHtml(card.getRewardText())),
                     escapeHtml(applePassUrl), t(lang, "card.apple"),
-                    googleSaveUrl.isBlank() ? ""
-                            : "<a href='" + escapeHtml(googleSaveUrl) + "' class='btn-google' id='google-btn'>" +
+                    googleLink.isBlank() ? ""
+                            : "<a href='" + escapeHtml(googleLink) + "' class='btn-google' id='google-btn'>" +
                                     t(lang, "card.google") + "</a>",
                     stufenZeile(lang, card, cc) + bewertungsLink(lang, card.getShop())
                         + demoBlock(lang, card, customerId, cardId)
@@ -1458,12 +1457,7 @@ public class LandingController {
         String shopName = card.getShop().getName();
         String bgColor = farbeVon(card);
         String logoUrl = logoVon(card);
-        String googleSaveUrl = "";
-        try {
-            googleSaveUrl = googleWalletService.generateSaveUrl(cc);
-        } catch (Exception e) {
-            // Google Wallet nicht konfiguriert
-        }
+        String googleLink = googleLink(customerId, cardId);
         String applePassUrl = baseUrl + "/api/customer/" + customerId + "/card/" + cardId + "/apple-pass";
         String seit = cc.getCreatedAt() != null
                 ? java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
@@ -1526,8 +1520,8 @@ public class LandingController {
                 escapeHtml(shopName), escapeHtml(card.getName()), ohneName(customer) ? "" : t(lang, "member.label"),
                 escapeHtml(customer.getName()), t(lang, "member.since"), seit, t(lang, "member.visits"), besuche,
                 escapeHtml(applePassUrl), t(lang, "card.apple"),
-                googleSaveUrl.isBlank() ? ""
-                        : "<a href='" + escapeHtml(googleSaveUrl) + "' class='btn btn-google' id='google-btn'>" +
+                googleLink.isBlank() ? ""
+                        : "<a href='" + escapeHtml(googleLink) + "' class='btn btn-google' id='google-btn'>" +
                                 t(lang, "card.google") + "</a>",
                 stufenZeile(lang, card, cc) + bewertungsLink(lang, card.getShop())
                         + demoBlock(lang, card, customerId, cardId)
@@ -1546,12 +1540,7 @@ public class LandingController {
         String shopName = card.getShop().getName();
         String bgColor = farbeVon(card);
         String logoUrl = logoVon(card);
-        String googleSaveUrl = "";
-        try {
-            googleSaveUrl = googleWalletService.generateSaveUrl(cc);
-        } catch (Exception e) {
-            // Google Wallet nicht konfiguriert
-        }
+        String googleLink = googleLink(customerId, cardId);
         String applePassUrl = baseUrl + "/api/customer/" + customerId + "/card/" + cardId + "/apple-pass";
         int rest = cc.getPaketRest();
         String lang = Texts.sprache(customer, card.getShop());
@@ -1622,8 +1611,8 @@ public class LandingController {
                 t(lang, "package.package"), escapeHtml(card.paketText()), t(lang, "package.used"), cc.getStamps(),
                 ohneName(customer) ? "" : t(lang, "package.name"), escapeHtml(customer.getName()),
                 escapeHtml(applePassUrl), t(lang, "card.apple"),
-                googleSaveUrl.isBlank() ? ""
-                        : "<a href='" + escapeHtml(googleSaveUrl) + "' class='btn btn-google' id='google-btn'>" +
+                googleLink.isBlank() ? ""
+                        : "<a href='" + escapeHtml(googleLink) + "' class='btn btn-google' id='google-btn'>" +
                                 t(lang, "card.google") + "</a>",
                 stufenZeile(lang, card, cc) + bewertungsLink(lang, card.getShop())
                         + demoBlock(lang, card, customerId, cardId)

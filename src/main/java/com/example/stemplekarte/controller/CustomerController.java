@@ -24,7 +24,9 @@ import jakarta.validation.constraints.NotBlank;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -212,9 +214,29 @@ public class CustomerController {
     @GetMapping("/{customerId}/card/{cardId}/google-pass")
     public Map<String, String> googlePass(@PathVariable String customerId,
                                           @PathVariable String cardId) {
+        customerService.getOrCreateCustomerCard(customerId, cardId);
+        if (!googleWalletService.istBereit()) {
+            throw new IllegalStateException("Google Service Account nicht konfiguriert.");
+        }
+        // Nur der Link: an Google geht erst etwas, wenn der Kunde ihn oeffnet.
+        return Map.of("saveUrl", GoogleWalletService.holLink(baseUrl, customerId, cardId));
+    }
+
+    /**
+     * Knopf "Zu Google Wallet" auf der Kartenseite. Erst hier, wenn der Kunde
+     * die Karte wirklich dort haben will, wird sie bei Google angelegt - mit
+     * dem Stand von jetzt. Danach weiter zur Speichern-Seite von Google.
+     */
+    @Operation(summary = "Karte bei Google anlegen und zum Speichern weiterleiten")
+    @GetMapping("/{customerId}/card/{cardId}/google-wallet")
+    public ResponseEntity<Void> googleWallet(@PathVariable String customerId,
+                                             @PathVariable String cardId) {
         CustomerCard cc = customerService.getOrCreateCustomerCard(customerId, cardId);
-        String url = googleWalletService.generateSaveUrl(cc);
-        return Map.of("saveUrl", url);
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .location(java.net.URI.create(googleWalletService.generateSaveUrl(cc)))
+                // Nie aus dem Zwischenspeicher: jeder Druck legt den frischen Stand ab.
+                .cacheControl(CacheControl.noStore())
+                .build();
     }
 
     @Operation(summary = "Apple Wallet Pass herunterladen (.pkpass)")

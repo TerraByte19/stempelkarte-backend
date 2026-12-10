@@ -150,7 +150,13 @@ public class WalletEntwertung {
     private Set<String> vorLoeschen(Collection<CustomerCard> karten, boolean dsgvo) {
         if (karten == null || karten.isEmpty()) return Set.of();
         List<String> alle = new ArrayList<>();
-        for (CustomerCard cc : karten) alle.add(cc.getId());
+        // Nie "Zu Google Wallet" gedrueckt: Google kennt die Karte nicht und
+        // soll auch beim Loeschen nichts von ihr erfahren.
+        List<String> beiGoogle = new ArrayList<>();
+        for (CustomerCard cc : karten) {
+            alle.add(cc.getId());
+            if (GoogleWalletService.kannBeiGoogleSein(cc)) beiGoogle.add(cc.getId());
+        }
         Set<String> mitGeraet = mitGeraet(alle);
 
         Instant jetzt = Instant.now();
@@ -170,7 +176,7 @@ public class WalletEntwertung {
         log.info("[WALLET] ENTWERTUNG-VORGEMERKT kundenkarten={} grabsteine={} dsgvo={}",
                 alle.size(), geschrieben.size(), dsgvo);
         List<String> grabsteinSerials = new ArrayList<>(geschrieben);
-        nachCommit(grabsteinSerials, alle, grabsteinSerials);
+        nachCommit(grabsteinSerials, beiGoogle, grabsteinSerials);
         return geschrieben;
     }
 
@@ -186,7 +192,7 @@ public class WalletEntwertung {
         List<String> apple = new ArrayList<>(mitGeraet(alle));
         log.info("[WALLET] ENTWERTUNG-KARTE card={} kundenkarten={} mitIphone={} angehoben={}",
                 card.getId(), alle.size(), apple.size(), angehoben);
-        nachCommit(apple, alle, List.of());
+        nachCommit(apple, kundenkarten.idsVonKarteFuerGoogle(card), List.of());
     }
 
     public Optional<WalletGrabstein> grabstein(String serial) {

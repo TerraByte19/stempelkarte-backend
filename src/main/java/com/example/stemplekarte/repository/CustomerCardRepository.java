@@ -204,7 +204,21 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     @Query("select cc.id from CustomerCard cc where cc.card = :card")
     List<String> idsVonKarte(@org.springframework.data.repository.query.Param("card") Card card);
 
-    // Dasselbe fuer ALLE Kundenkarten einer Karte in einer Zeile
+    // Wie idsVonKarte, ohne die Karten, von denen Google nie etwas bekommen
+    // hat (CustomerCard.googleGeholt). null = Altbestand, also dabei.
+    @Query("select cc.id from CustomerCard cc where cc.card = :card "
+            + "and (cc.googleGeholt is null or cc.googleGeholt = true)")
+    List<String> idsVonKarteFuerGoogle(@org.springframework.data.repository.query.Param("card") Card card);
+
+    // Kunde hat "Zu Google Wallet" gedrueckt. Eine UPDATE-Zeile statt laden +
+    // speichern: sonst ginge ein Stempel verloren, der gerade gebucht wird.
+    @Modifying
+    @Transactional
+    @Query("update CustomerCard cc set cc.googleGeholt = true, cc.googleGeholtAm = :jetzt where cc.id = :id")
+    int googleGeholt(@org.springframework.data.repository.query.Param("id") String id,
+                     @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
+
+    // Wie passStillAuffrischen, fuer ALLE Kundenkarten einer Karte in einer Zeile
     // (KartenPaesseAuffrischer, Wallet-Name geaendert). Laeuft synchron im
     // Request: geht der Server vor dem verzoegerten Push neu an, ist
     // updatedAt trotzdem schon oben, und der naechste Abgleich des iPhones
