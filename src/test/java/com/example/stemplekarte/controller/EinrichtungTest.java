@@ -157,6 +157,18 @@ class EinrichtungTest {
     }
 
     @Test
+    void zuVieleAdressSuchenSind429() throws Exception {
+        Shop s = laden(true);
+        String body = "{\"strasse\":\"Weg 1\",\"plz\":\"10115\",\"ort\":\"Berlin\"}";
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(als(s, put("/api/shop/me/einrichtung/adresse")).contentType(MediaType.APPLICATION_JSON)
+                    .content(body)).andExpect(status().isOk());
+        }
+        mvc.perform(als(s, put("/api/shop/me/einrichtung/adresse")).contentType(MediaType.APPLICATION_JSON)
+                .content(body)).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     void brancheLegtKarteAusVorlageAnUndWechselBleibtBeiEinerKarte() throws Exception {
         Shop s = laden(true);
         String id = json.readTree(karte(s, "{\"branche\":\"cafe\"}")

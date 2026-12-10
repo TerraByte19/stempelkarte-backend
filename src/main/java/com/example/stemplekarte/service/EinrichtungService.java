@@ -107,7 +107,13 @@ public class EinrichtungService {
         String adresse = s + ", " + p + " " + o;
         Shop shop = laden(shopId);
         pruefeOffen(shop);
-        suchenJeLaden.pruefe(shopId, jetzt);
+        try {
+            suchenJeLaden.pruefe(shopId, jetzt);
+        } catch (IllegalArgumentException e) {
+            // 429 statt 400: das Frontend sagt dann "warte ein paar Minuten"
+            // statt "Das hat nicht geklappt".
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, Drossel.TEXT);
+        }
 
         shop.setAdresse(adresse);
         Optional<Geocoder.Punkt> punkt = geocoder.suche(adresse);

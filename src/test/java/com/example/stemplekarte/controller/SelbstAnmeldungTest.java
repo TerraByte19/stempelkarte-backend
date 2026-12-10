@@ -131,7 +131,7 @@ class SelbstAnmeldungTest {
         verify(mail, timeout(5000).atLeastOnce()).sendAnmeldeMail(eq(email), anyString(),
                 eq(EmailService.AnmeldeMail.BESTAETIGEN), link.capture(), anyInt());
         String l = link.getValue();
-        assertThat(l).startsWith("https://app.test/anmeldung/bestaetigen?token=");
+        assertThat(l).matches("https://app\\.test/anmeldung/bestaetigen\\?(lang=(en|ar|tr)&)?token=.+");
         return l.substring(l.indexOf("token=") + 6);
     }
 
@@ -271,6 +271,23 @@ class SelbstAnmeldungTest {
         assertThat(neu).isNotEqualTo(alt);
         bestaetigen(alt).andExpect(status().isBadRequest());
         bestaetigen(neu).andExpect(status().isOk());
+    }
+
+    /**
+     * Die Mail wird oft auf einem anderen Geraet geoeffnet: ohne Sprache im
+     * Link sah, wer sich auf Arabisch angemeldet hat, die Seite auf Deutsch.
+     */
+    @Test
+    void linkTraegtDieSpracheDerAnmeldung() throws Exception {
+        String e = email();
+        anmelden("Laden", e, "ar", neueIp()).andExpect(status().isOk());
+        ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
+        verify(mail, timeout(5000)).sendAnmeldeMail(eq(e), eq("ar"),
+                eq(EmailService.AnmeldeMail.BESTAETIGEN), link.capture(), anyInt());
+        assertThat(link.getValue()).startsWith("https://app.test/anmeldung/bestaetigen?lang=ar&token=");
+        String token = link.getValue().substring(link.getValue().indexOf("token=") + 6);
+        bestaetigen(token).andExpect(status().isOk());
+        assertThat(shops.findByEmail(e).orElseThrow().getLanguage()).isEqualTo("ar");
     }
 
     @Test

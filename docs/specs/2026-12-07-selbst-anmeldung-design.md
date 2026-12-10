@@ -86,6 +86,8 @@ Bestehende Laeden: alles null, also kein Assistent, kein Schild.
 - `POST /api/public/anmeldung/erneut` `{ email }` -> immer `{ ok: true }`.
   Offene, unbestaetigte Anmeldung: neuer Link, Frist neu. Hoechstens 5 Mails
   je Anmeldung, Drossel wie oben.
+- Link in der Mail: `/anmeldung/bestaetigen?token=...`, bei en/ar/tr davor
+  `lang=..&` - die Mail wird oft auf einem anderen Geraet geoeffnet.
 - `POST /api/public/anmeldung/link` `{ token }` -> `{ email, name }` oder
   dieselben Fehler wie unten. Fuer die Seite hinter dem Link, legt nichts an.
 - `POST /api/public/anmeldung/bestaetigen` `{ token, password }`
@@ -109,7 +111,7 @@ Bestehende Laeden: alles null, also kein Assistent, kein Schild.
   die Koordinaten (Nominatim, wie beim Filial-Import). Gefunden: Standort
   gesetzt, Scannen sofort moeglich. Nicht gefunden: Adresse bleibt
   gespeichert, Antwort `standortGefunden: false`, Standort spaeter im Profil.
-  Drossel 10 je Laden in 10 Minuten.
+  Drossel 10 je Laden in 10 Minuten, dann 429.
 - `PUT /karte` `{ branche?, rewardThreshold?, rewardText?, colorBackground?,
   colorForeground?, colorLabel?, logoUebernehmen? }` -> legt die Karte des
   Assistenten an oder aendert sie. Karte des Assistenten = erste aktive

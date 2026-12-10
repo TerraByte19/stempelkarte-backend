@@ -222,7 +222,7 @@ public class SelbstAnmeldungService {
         }
         a.mailGesendet(jetzt);
         anmeldungen.save(a);
-        nachCommit(e, sprache, EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token));
+        nachCommit(e, sprache, EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token, sprache));
         log.info("[ANMELDUNG] Offene Anmeldung {} (Mail {})", a.getId(), a.getMails());
     }
 
@@ -252,7 +252,7 @@ public class SelbstAnmeldungService {
         a.neuerLink(tokenHash(token), jetzt);
         a.mailGesendet(jetzt);
         anmeldungen.save(a);
-        nachCommit(e, a.getLanguage(), EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token));
+        nachCommit(e, a.getLanguage(), EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token, a.getLanguage()));
         log.info("[ANMELDUNG] Link erneut verschickt {} (Mail {})", a.getId(), a.getMails());
     }
 
@@ -509,8 +509,15 @@ public class SelbstAnmeldungService {
                 "Gerade können wir keine Mail verschicken. Bitte versuch es später noch einmal.");
     }
 
-    private String bestaetigenLink(String token) {
-        return frontendUrl + "/anmeldung/bestaetigen?token=" + token;
+    /**
+     * Mit Sprache im Link: die Mail wird oft auf einem anderen Geraet geoeffnet,
+     * und wer sich auf Arabisch angemeldet hat, sah dort die Seite auf Deutsch.
+     * Deutsch ist der Standard der Website und steht nicht im Link.
+     */
+    private String bestaetigenLink(String token, String sprache) {
+        String l = Texts.norm(sprache);
+        return frontendUrl + "/anmeldung/bestaetigen?"
+                + (Texts.STANDARD.equals(l) ? "" : "lang=" + l + "&") + "token=" + token;
     }
 
     private static String neuerToken() {
