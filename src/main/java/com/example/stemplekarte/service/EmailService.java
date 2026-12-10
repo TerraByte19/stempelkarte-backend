@@ -314,8 +314,9 @@ public class EmailService {
                 ueberschrift = gratis ? "Dein Gratis-Monat ist vorbei"
                         : zahlungMoeglich ? "Richte jetzt die Zahlung ein" : "So geht es mit Stampit weiter";
                 betreff = ueberschrift + " – Stampit";
-                text = hallo + (gratis ? "dein Gratis-Monat ist seit dem " + datum + " vorbei. " : "")
-                        + "Bis zum <b>" + sperrDatum + "</b> läuft noch alles weiter. "
+                // Ohne den ersten Satz geht es nach "Hallo ...," klein weiter.
+                text = hallo + (gratis ? "dein Gratis-Monat ist seit dem " + datum + " vorbei. Bis" : "bis")
+                        + " zum <b>" + sperrDatum + "</b> läuft noch alles weiter. "
                         + "Danach sind Scanner und Nachrichten gesperrt.<br><br>"
                         + preis + "<br><br>" + bleibt + melden;
             }
@@ -338,7 +339,13 @@ public class EmailService {
     // ── 5. Zahlung per Lastschrift: Mails an den Laden ────────────────────
 
     /** Mails rund um die Zahlung ueber Stripe (ZahlungService). */
-    public enum ZahlungMail { EINGERICHTET_SPAETER, EINGERICHTET_SOFORT, FEHLGESCHLAGEN, ZURUECKGEHOLT }
+    public enum ZahlungMail {
+        /** Erste Abbuchung nach dem Gratis-Monat. */
+        EINGERICHTET_SPAETER,
+        /** Erste Abbuchung spaeter, weil der Laden bis dahin schon bezahlt hat (kein Gratis-Monat). */
+        EINGERICHTET_BEZAHLT,
+        EINGERICHTET_SOFORT, FEHLGESCHLAGEN, ZURUECKGEHOLT
+    }
 
     /**
      * datum: bei EINGERICHTET die naechste Abbuchung, sonst der Tag, ab dem
@@ -357,11 +364,13 @@ public class EmailService {
         String text;
         String knopf;
         switch (art) {
-            case EINGERICHTET_SPAETER -> {
+            case EINGERICHTET_SPAETER, EINGERICHTET_BEZAHLT -> {
                 betreff = "Deine Zahlung ist eingerichtet – Stampit";
                 ueberschrift = "Deine Zahlung ist eingerichtet";
                 text = hallo + "danke, die SEPA-Lastschrift für Stampit ist eingerichtet. "
-                        + (datum.isBlank() ? "" : "Die erste Abbuchung kommt am <b>" + esc(datum) + "</b>, bis dahin ist alles gratis. ")
+                        + (datum.isBlank() ? "" : "Die erste Abbuchung kommt am <b>" + esc(datum) + "</b>, "
+                                + (art == ZahlungMail.EINGERICHTET_SPAETER
+                                        ? "bis dahin ist alles gratis. " : "bis dahin hast du schon bezahlt. "))
                         + rechnung + "<br><br>IBAN ändern oder kündigen kannst du jederzeit in der App unter „Dein Preis“.";
                 knopf = "Zum Dashboard";
             }

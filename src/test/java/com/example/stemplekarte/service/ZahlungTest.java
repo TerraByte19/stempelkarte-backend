@@ -744,6 +744,31 @@ class ZahlungTest {
         verify(mail, times(1)).sendZahlungMail(any(), any(), anyBoolean(), any(), any(), any());
     }
 
+    /** Fehler: wer im Voraus bezahlt hat (ohne Gratis-Monat), bekam die Mail "bis dahin ist alles gratis". */
+    @Test
+    void eingerichtet_vorausbezahlt_mailSprichtNichtVomGratisMonat() {
+        Shop s = laden();
+        s.setPaidUntil(LocalDate.of(2027, 2, 28));
+        shops.save(s);
+        Instant start = ZahlungService.ersteAbbuchung(frisch(s));
+        meldeAbo("customer.subscription.created", abo(nr("sub"), nr("cus"), s, "trialing", "MONAT", start));
+        verify(mail).sendZahlungMail(any(), any(), anyBoolean(),
+                eq(EmailService.ZahlungMail.EINGERICHTET_BEZAHLT), eq("01.03.2027"), any());
+    }
+
+    /** Der Gratis-Monat laeuft noch, aber bezahlt ist laenger: auch dann ist nicht "alles gratis". */
+    @Test
+    void eingerichtet_laengerBezahltAlsGratis_mailSprichtNichtVomGratisMonat() {
+        Shop s = laden();
+        s.setTestBis(JETZT.plus(Duration.ofDays(10)));
+        s.setPaidUntil(LocalDate.of(2027, 2, 28));
+        shops.save(s);
+        Instant start = ZahlungService.ersteAbbuchung(frisch(s));
+        meldeAbo("customer.subscription.created", abo(nr("sub"), nr("cus"), s, "trialing", "MONAT", start));
+        verify(mail).sendZahlungMail(any(), any(), anyBoolean(),
+                eq(EmailService.ZahlungMail.EINGERICHTET_BEZAHLT), eq("01.03.2027"), any());
+    }
+
     @Test
     void gekuendigtImGratisMonat_esGiltWiederDerNormaleGratisMonat() {
         Shop s = laden();

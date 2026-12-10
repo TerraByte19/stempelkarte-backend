@@ -41,8 +41,7 @@ class TestphaseMailTextTest {
     @Test
     void vorbeiMail_nenntDasSperrdatumSiebenTageNachTestende() throws Exception {
         String h = html(EmailService.TestMail.VORBEI, "49 € im Monat");
-        assertThat(h).contains("seit dem 29.11.2026 vorbei");
-        assertThat(h).contains("Bis zum <b>06.12.2026</b>");
+        assertThat(h).contains("dein Gratis-Monat ist seit dem 29.11.2026 vorbei. Bis zum <b>06.12.2026</b> läuft");
         assertThat(h).contains("49 € im Monat");
     }
 
@@ -96,10 +95,21 @@ class TestphaseMailTextTest {
         assertThat(mailer.sendZahlungMail("laden@test.de", "Café <Test>", false,
                 EmailService.ZahlungMail.EINGERICHTET_SPAETER, "29.12.2026", "https://app.test/dashboard")).isTrue();
         String h = gesendet();
-        assertThat(h).contains("Die erste Abbuchung kommt am <b>29.12.2026</b>");
+        assertThat(h).contains("Die erste Abbuchung kommt am <b>29.12.2026</b>, bis dahin ist alles gratis. ");
         assertThat(h).contains("Die Rechnung mit ausgewiesener MwSt.");
         // Der Ladenname ist Nutzereingabe und wird entschaerft.
         assertThat(h).contains("Café &lt;Test&gt;").doesNotContain("<Test>");
+    }
+
+    /** Fehler: ein Laden, der vorausbezahlt hat, las "bis dahin ist alles gratis". */
+    @Test
+    void zahlungEingerichtet_vorausbezahlt_sprichtNichtVonGratis() throws Exception {
+        bereit();
+        assertThat(mailer.sendZahlungMail("laden@test.de", "Laden", false,
+                EmailService.ZahlungMail.EINGERICHTET_BEZAHLT, "01.03.2027", "https://app.test/dashboard")).isTrue();
+        assertThat(gesendet())
+                .contains("Die erste Abbuchung kommt am <b>01.03.2027</b>, bis dahin hast du schon bezahlt. ")
+                .doesNotContainIgnoringCase("gratis");
     }
 
     @Test
@@ -184,7 +194,8 @@ class TestphaseMailTextTest {
     void vorbeiMail_ohneGratisMonat_nenntSperrdatumOhneGratisMonat() throws Exception {
         String h = ohneGratisMonat(EmailService.TestMail.VORBEI, true);
         assertThat(h).doesNotContainIgnoringCase("gratis");
-        assertThat(h).contains("Bis zum <b>06.12.2026</b>")
+        // Nach "Hallo Laden," geht der Satz klein weiter.
+        assertThat(h).contains("Hallo Laden,<br><br>bis zum <b>06.12.2026</b>")
                 .contains("<b>49 € im Monat</b> netto zzgl. 19 % MwSt.")
                 .contains("Richte jetzt in der App unter „Dein Preis“ deine Zahlung ein");
     }

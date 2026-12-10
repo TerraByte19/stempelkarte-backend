@@ -781,9 +781,9 @@ public class ZahlungService {
             String naechste = n.naechsteAbbuchung() == null ? "" : DATUM.format(n.naechsteAbbuchung());
             switch (n.art()) {
                 case EINGERICHTET -> mail.sendZahlungMail(n.email(), n.name(), n.selbstAngemeldet(),
-                        "trialing".equals(n.stripeStatus())
-                                ? EmailService.ZahlungMail.EINGERICHTET_SPAETER
-                                : EmailService.ZahlungMail.EINGERICHTET_SOFORT,
+                        !"trialing".equals(n.stripeStatus()) ? EmailService.ZahlungMail.EINGERICHTET_SOFORT
+                                : n.gratisBisAbbuchung() ? EmailService.ZahlungMail.EINGERICHTET_SPAETER
+                                : EmailService.ZahlungMail.EINGERICHTET_BEZAHLT,
                         naechste, dashboardUrl);
                 // Ohne Frist (Sonderpreis 0 Euro, nie gesperrt): nur der Hinweis.
                 // Die Mail an den Laden nennt sonst ein Sperrdatum, das es nicht gibt.

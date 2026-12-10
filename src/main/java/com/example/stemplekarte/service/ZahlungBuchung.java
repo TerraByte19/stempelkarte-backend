@@ -49,10 +49,14 @@ public class ZahlungBuchung {
 
     public enum Art { EINGERICHTET, FEHLGESCHLAGEN, ZURUECKGEHOLT, BEENDET }
 
-    /** Was nach der Transaktion per Mail rausgeht (ZahlungService). */
+    /**
+     * Was nach der Transaktion per Mail rausgeht (ZahlungService).
+     * gratisBisAbbuchung: der Gratis-Monat reicht bis zur naechsten Abbuchung.
+     * Sonst liegt sie spaeter, weil der Laden vorausbezahlt hat.
+     */
     public record Nachricht(Art art, String shopId, String name, String email,
                             Instant gesperrtAb, Instant naechsteAbbuchung, String stripeStatus,
-                            boolean selbstAngemeldet) {}
+                            boolean selbstAngemeldet, boolean gratisBisAbbuchung) {}
 
     /**
      * Was die Meldung selbst ueber ihren Laden sagt. Damit wird der Laden
@@ -675,7 +679,14 @@ public class ZahlungBuchung {
     private static Nachricht nachricht(Art art, Shop shop) {
         return new Nachricht(art, shop.getId(), shop.getName(), shop.getEmail(),
                 shop.schonfristBis(), shop.getStripePeriodeBis(), shop.getStripeStatus(),
-                shop.getSelbstAngemeldetAm() != null);
+                shop.getSelbstAngemeldetAm() != null, gratisBisAbbuchung(shop));
+    }
+
+    /** Stripe rechnet in ganzen Sekunden, testBis ist genauer - deshalb der Vergleich in Sekunden. */
+    private static boolean gratisBisAbbuchung(Shop shop) {
+        Instant gratis = shop.getTestBis();
+        Instant abbuchung = shop.getStripePeriodeBis();
+        return gratis != null && abbuchung != null && gratis.getEpochSecond() >= abbuchung.getEpochSecond();
     }
 
     // ── JSON von Stripe ─────────────────────────────────────────────────
