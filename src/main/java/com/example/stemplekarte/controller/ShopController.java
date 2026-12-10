@@ -170,9 +170,10 @@ public class ShopController {
         }
     }
 
-    public record StaffTokenResponse(String token, String label) {
+    // rolle: der Login nimmt fuer das Handy des Inhabers keinen Tablet-Zugang (KIOSK).
+    public record StaffTokenResponse(String token, String label, String rolle) {
         static StaffTokenResponse from(StaffToken t) {
-            return new StaffTokenResponse(t.getToken(), t.getLabel());
+            return new StaffTokenResponse(t.getToken(), t.getLabel(), t.getRolle());
         }
     }
 

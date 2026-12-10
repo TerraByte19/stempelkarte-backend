@@ -133,6 +133,11 @@ public class ScanController {
         if (auth == null || !(auth.getPrincipal() instanceof StaffTokenFilter.StaffPrincipal p)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Kein gueltiger Staff-Token");
         }
+        // Tablet: der Kunde stempelt selbst, hier kaemen Name und Stand heraus.
+        if (p.staff().istKiosk()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    com.example.stemplekarte.model.StaffToken.NUR_PERSONAL_TEXT);
+        }
         // Auch das Nachschlagen einer Karte (Kundenname, Stand) ist an einer
         // ausgeschalteten Filiale zu.
         pruefeFiliale(p.staff(), p.staff().getShop());
@@ -146,8 +151,16 @@ public class ScanController {
             // Ort des Geraets. Fehlt er oder liegt er ausserhalb des Radius,
             // wird nicht gestempelt (GeoPruefung.sperre).
             Double lat,
-            Double lon
-    ) {}
+            Double lon,
+            // true = die Anfrage kommt von der Tablet-Seite (Kiosk.jsx). Dann gelten
+            // die Regeln fuers Selbst-Stempeln auch, wenn der Zugang inzwischen eine
+            // andere Rolle hat: sonst gaebe es dort Stempel ohne Sperrzeit.
+            Boolean kiosk
+    ) {
+        public ScanRequest(String qrPayload, int count, Double lat, Double lon) {
+            this(qrPayload, count, lat, lon, null);
+        }
+    }
 
     public record ScanResponse(
             String action, String message, String customerId,
@@ -196,8 +209,16 @@ public class ScanController {
         Shop shop = ((StaffTokenFilter.StaffPrincipal) auth.getPrincipal()).staff().getShop();
         // Gratis-Testphase vorbei: kein Stempel (Laeden ohne Testphase: nie).
         com.example.stemplekarte.service.TarifPruefung.pruefeTestphase(shop);
-        pruefeFiliale(((StaffTokenFilter.StaffPrincipal) auth.getPrincipal()).staff(), shop);
-        pruefeKarte(((StaffTokenFilter.StaffPrincipal) auth.getPrincipal()).staff(), shop, req.qrPayload());
+        var staff = ((StaffTokenFilter.StaffPrincipal) auth.getPrincipal()).staff();
+        boolean tablet = staff.istKiosk() || Boolean.TRUE.equals(req.kiosk());
+        pruefeFiliale(staff, shop);
+        try {
+            pruefeKarte(staff, shop, req.qrPayload());
+        } catch (ResponseStatusException e) {
+            // Am Tablet liest das der Kunde, nicht das Personal.
+            if (tablet) throw com.example.stemplekarte.service.KioskService.filialeGiltNicht();
+            throw e;
+        }
 
         // Ohne Ladenort laeuft die Geo-Pruefung ins Leere - dann ist das
         // Stempeln selbst der Hebel, der fehlt.
@@ -208,23 +229,20 @@ public class ScanController {
         }
 
         // Vor dem Stempel: nicht im Laden, kein Stempel.
-        String geoSperre = geoPruefung.sperre(shop,
-                ((StaffTokenFilter.StaffPrincipal) auth.getPrincipal()).staff().getLabel(),
-                req.lat(), req.lon());
+        String geoSperre = geoPruefung.sperre(shop, staff.getLabel(), req.lat(), req.lon());
         if (geoSperre != null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, geoSperre);
         }
 
         int count = req.count() <= 0 ? 1 : req.count();
 
-        var staff = ((StaffTokenFilter.StaffPrincipal) auth.getPrincipal()).staff();
         String ortId = ortFuer(staff, shop, req.lat(), req.lon());
         ScanResult result;
         // Tablet: immer genau ein Stempel, und nur wenn der KioskService
         // nichts dagegen hat (Kartentyp, volle Karte, Sperrzeit). Pruefung
         // und Stempel laufen dort in EINER Transaktion mit Zeilensperre -
         // sonst geben zwei Tablets im selben Moment zwei Stempel.
-        if (staff.istKiosk()) {
+        if (tablet) {
             if (kiosk == null) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         com.example.stemplekarte.model.StaffToken.NUR_PERSONAL_TEXT);

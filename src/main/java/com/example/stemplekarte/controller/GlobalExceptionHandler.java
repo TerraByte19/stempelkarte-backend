@@ -32,6 +32,15 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
     }
 
+    // Tablet (KioskService): 400, dazu ein code, wenn der Kunde unbekannt ist -
+    // dann zeigt das Tablet den Text in seiner eigenen Sprache.
+    @ExceptionHandler(com.example.stemplekarte.service.KioskService.Ablehnung.class)
+    public ResponseEntity<Map<String, String>> handleKiosk(com.example.stemplekarte.service.KioskService.Ablehnung e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getCode() == null
+                ? Map.of("error", e.getMessage())
+                : Map.of("error", e.getMessage(), "code", e.getCode()));
+    }
+
     // Bean-Validation (@Valid) -> 400 mit lesbarer Feldmeldung statt generischem 500
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException e) {
