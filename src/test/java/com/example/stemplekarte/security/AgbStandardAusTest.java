@@ -11,6 +11,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -44,5 +47,17 @@ class AgbStandardAusTest {
         mockMvc.perform(post("/api/shop/agb").header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"version\":\"\"}"))
                 .andExpect(status().isConflict());
+    }
+
+    /** Admin-Panel: pflicht=false sagt dem Frontend, dass "noch nicht zugestimmt" kein Fehler ist. */
+    @Test
+    void adminListe_meldetDassDiePflichtAusIst() throws Exception {
+        Shop s = shops.save(Shop.create("agb-" + UUID.randomUUID() + "@test.invalid", "hash", "AGB-Aus", 3));
+        String agb = "$[?(@.id=='" + s.getId() + "')].agb.";
+        mockMvc.perform(get("/api/admin/shops").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(agb + "pflicht", contains(false)))
+                .andExpect(jsonPath(agb + "zustimmungNoetig", contains(false)))
+                .andExpect(jsonPath(agb + "akzeptierteVersion", contains(nullValue())));
     }
 }
