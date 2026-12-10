@@ -81,6 +81,17 @@ class TestphaseErinnerungTest {
         verify(mail, times(4)).sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean());
     }
 
+    /** Kann der Laden selbst zahlen, fuehrt die Mail direkt zu „Dein Preis“ statt aufs Dashboard. */
+    @Test
+    void zahlungMoeglich_mailFuehrtZuDeinPreis() {
+        ZahlungService zahlung = mock(ZahlungService.class);
+        when(zahlung.moeglich(shop)).thenReturn(true);
+        shop.setTestBis(MITTAG.plus(Duration.ofDays(7)));
+        new TestphaseErinnerungService(repo, mail, "https://app.example.de/, https://zwei.example.de", zahlung).lauf(MITTAG);
+        verify(mail).sendTestphaseMail(eq(shop), any(), eq(TestMail.WOCHE), anyString(),
+                eq("https://app.example.de/profil"), eq(true));
+    }
+
     @Test
     void verpassteMails_werdenNichtNachgeholt_nurDieAktuelle() {
         shop.setTestBis(MITTAG.minus(Duration.ofDays(1)));

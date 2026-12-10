@@ -64,7 +64,8 @@ public class ZahlungService {
     private final String webhookGeheimnis;
     private final String steuersatz;
     private final Set<String> testLaeden;
-    private final String dashboardUrl;
+    /** Ziel der Mails: „Dein Preis“ auf der Website. */
+    private final String preisUrl;
     /**
      * Rueckkehr von Stripe (Bezahlseite, Kundenportal) auf /zahlung/fertig.
      * Eigene Seite ohne Login-Pflicht: Auf dem iPhone oeffnet Stripe
@@ -97,7 +98,7 @@ public class ZahlungService {
                 .map(String::strip).filter(s -> !s.isEmpty()).collect(Collectors.toUnmodifiableSet());
         // FRONTEND_URL kann eine Liste sein (CORS); die erste ist die App.
         this.rueckkehr = new RueckkehrAdresse(frontendUrl);
-        this.dashboardUrl = rueckkehr.kanonisch() + "/dashboard";
+        this.preisUrl = rueckkehr.kanonisch() + EmailService.PREIS_PFAD;
     }
 
     /** /zahlung/fertig auf der Domain basis (aus RueckkehrAdresse, nie ungeprueft). */
@@ -784,7 +785,7 @@ public class ZahlungService {
                         !"trialing".equals(n.stripeStatus()) ? EmailService.ZahlungMail.EINGERICHTET_SOFORT
                                 : n.gratisBisAbbuchung() ? EmailService.ZahlungMail.EINGERICHTET_SPAETER
                                 : EmailService.ZahlungMail.EINGERICHTET_BEZAHLT,
-                        naechste, dashboardUrl);
+                        naechste, preisUrl);
                 // Ohne Frist (Sonderpreis 0 Euro, nie gesperrt): nur der Hinweis.
                 // Die Mail an den Laden nennt sonst ein Sperrdatum, das es nicht gibt.
                 case FEHLGESCHLAGEN, ZURUECKGEHOLT, BEENDET -> {
@@ -815,14 +816,14 @@ public class ZahlungService {
                 hinweis(n, "Abbuchung fehlgeschlagen: " + mailName(n),
                         "Bei " + mailName(n) + " (" + n.shopId() + ") ist eine Abbuchung fehlgeschlagen. "
                                 + "Der Laden hat eine Mail bekommen. Gesperrt wird am " + frist + ".");
-                mail.sendZahlungMail(n.email(), n.name(), n.selbstAngemeldet(), EmailService.ZahlungMail.FEHLGESCHLAGEN, frist, dashboardUrl);
+                mail.sendZahlungMail(n.email(), n.name(), n.selbstAngemeldet(), EmailService.ZahlungMail.FEHLGESCHLAGEN, frist, preisUrl);
             }
             case ZURUECKGEHOLT -> {
                 hinweis(n, "Lastschrift zurückgeholt: " + mailName(n),
                         mailName(n) + " (" + n.shopId() + ") hat eine Lastschrift bei der Bank zurückgeholt. "
                                 + "Gesperrt wird am " + frist + ". Bitte in Stripe prüfen: zahlt der Laden "
                                 + "im nächsten Monat wieder, wird die Frist automatisch gelöscht.");
-                mail.sendZahlungMail(n.email(), n.name(), n.selbstAngemeldet(), EmailService.ZahlungMail.ZURUECKGEHOLT, frist, dashboardUrl);
+                mail.sendZahlungMail(n.email(), n.name(), n.selbstAngemeldet(), EmailService.ZahlungMail.ZURUECKGEHOLT, frist, preisUrl);
             }
             case BEENDET -> hinweis(n, "Abo beendet: " + mailName(n),
                     "Das Abo von " + mailName(n) + " (" + n.shopId() + ") ist bei Stripe beendet. "

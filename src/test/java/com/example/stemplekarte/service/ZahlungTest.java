@@ -608,7 +608,7 @@ class ZahlungTest {
                 + "\"client_reference_id\":\"" + s.getId() + "\",\"customer\":\"" + kunde + "\","
                 + "\"subscription\":\"" + aboId + "\"}");
         verify(mail).sendZahlungMail(eq(s.getEmail()), anyString(), anyBoolean(), any(), anyString(),
-                eq("https://app.test.invalid/dashboard"));
+                eq("https://app.test.invalid/profil"));
     }
 
     // ── Rechnungen ──────────────────────────────────────────────────────
@@ -728,7 +728,7 @@ class ZahlungTest {
         assertThat(danach.getStripePeriodeBis()).isEqualTo(Instant.ofEpochSecond(testende.getEpochSecond()));
         assertThat(danach.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
         verify(mail).sendZahlungMail(eq(s.getEmail()), eq("Café Test"), eq(false),
-                eq(EmailService.ZahlungMail.EINGERICHTET_SPAETER), anyString(), eq("https://app.test.invalid/dashboard"));
+                eq(EmailService.ZahlungMail.EINGERICHTET_SPAETER), anyString(), eq("https://app.test.invalid/profil"));
 
         // Stripe meldet dasselbe noch auf anderem Weg: keine zweite Mail.
         meldeAbo("customer.subscription.created", aboId);

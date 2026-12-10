@@ -57,7 +57,7 @@ class LadenLoeschServiceTest {
         when(shops.save(any())).thenAnswer(i -> i.getArgument(0));
         when(shops.ladeMitSperre(anyString())).thenAnswer(i -> liste.stream()
                 .filter(s -> s.getId().equals(i.getArgument(0))).findFirst());
-        when(mail.sendLoeschHinweisMail(any(), anyString(), anyString(), anyInt(), anyString(), anyBoolean()))
+        when(mail.sendLoeschHinweisMail(any(), anyString(), anyString(), anyInt(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(true);
         // Wie die Datenbank: Vermerk nur, wenn das Vertragsende noch stimmt.
         when(shops.loeschMailVermerken(anyString(), any(), any())).thenAnswer(i -> {
@@ -109,7 +109,7 @@ class LadenLoeschServiceTest {
         assertThat(b.wuerdeMail()).containsExactly(s.getId());
         assertThat(b.wuerdeLoeschen()).isEmpty();
         assertThat(b.geloescht()).isEmpty();
-        verify(mail, never()).sendLoeschHinweisMail(any(), any(), any(), anyInt(), any(), anyBoolean());
+        verify(mail, never()).sendLoeschHinweisMail(any(), any(), any(), anyInt(), any(), any(), anyBoolean());
         verify(loeschung, never()).loesche(any(Shop.class));
         verify(loeschung, never()).loesche(anyString());
         assertThat(s.getLoeschMailAm()).isNull();
@@ -149,7 +149,7 @@ class LadenLoeschServiceTest {
         LadenLoeschService.Bericht b = dienst(true).lauf(LOESCH_TAG);
         verify(shops, never()).save(alt);
         assertThat(b.mails()).isEmpty();
-        verify(mail, never()).sendLoeschHinweisMail(any(), any(), any(), anyInt(), any(), anyBoolean());
+        verify(mail, never()).sendLoeschHinweisMail(any(), any(), any(), anyInt(), any(), any(), anyBoolean());
         verify(loeschung, never()).loesche(any(Shop.class));
     }
 
@@ -161,7 +161,7 @@ class LadenLoeschServiceTest {
         frisch.setStripeAbo("sub_neu", "active", "MONAT", ENDE.plus(Duration.ofDays(30)), false);
         when(shops.ladeMitSperre(alt.getId())).thenReturn(Optional.of(frisch));
         assertThat(dienst(true).lauf(MAIL_TAG).mails()).isEmpty();
-        verify(mail, never()).sendLoeschHinweisMail(any(), any(), any(), anyInt(), any(), anyBoolean());
+        verify(mail, never()).sendLoeschHinweisMail(any(), any(), any(), anyInt(), any(), any(), anyBoolean());
         verify(shops, never()).save(any());
     }
 
@@ -177,7 +177,7 @@ class LadenLoeschServiceTest {
         LadenLoeschService.Bericht b = d.lauf(MAIL_TAG);
         assertThat(b.mails()).containsExactly(s.getId());
         verify(mail).sendLoeschHinweisMail(eq(s), eq("01.02.2027"), eq("03.03.2027"), eq(30),
-                eq("https://app.test.invalid/dashboard"), eq(false));
+                eq("https://app.test.invalid/dashboard"), eq("https://app.test.invalid/profil"), eq(false));
         assertThat(s.getLoeschMailAm()).isEqualTo(MAIL_TAG);
 
         // Kein zweites Mal, und vor Tag 30 keine Loeschung.
@@ -198,7 +198,7 @@ class LadenLoeschServiceTest {
         Instant spaet = ENDE.plus(Duration.ofDays(90));
 
         assertThat(d.lauf(spaet).geloescht()).isEmpty();
-        verify(mail).sendLoeschHinweisMail(eq(s), anyString(), eq("09.05.2027"), anyInt(), anyString(), anyBoolean());
+        verify(mail).sendLoeschHinweisMail(eq(s), anyString(), eq("09.05.2027"), anyInt(), anyString(), anyString(), anyBoolean());
         assertThat(d.lauf(spaet.plus(Duration.ofDays(6))).geloescht()).isEmpty();
         assertThat(d.lauf(spaet.plus(Duration.ofDays(7))).geloescht()).containsExactly(s.getId());
     }
@@ -206,7 +206,7 @@ class LadenLoeschServiceTest {
     @Test
     void mailNichtRaus_keinVermerk_keineLoeschung() {
         Shop s = gekuendigt();
-        when(mail.sendLoeschHinweisMail(any(), anyString(), anyString(), anyInt(), anyString(), anyBoolean()))
+        when(mail.sendLoeschHinweisMail(any(), anyString(), anyString(), anyInt(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(false);
         LadenLoeschService d = dienst(true);
         d.lauf(LOESCH_TAG);
