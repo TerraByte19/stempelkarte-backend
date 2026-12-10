@@ -106,7 +106,7 @@ public class PublicEmailController {
                     // Wer zwei Karten desselben Ladens hat, bekaeme sonst weiter
                     // Post - obwohl auf dieser Seite das Gegenteil steht.
                     String shopId = cc.getCard().getShop().getId();
-                    customerCardRepository.findByCustomer(cc.getCustomer()).stream()
+                    customerCardRepository.findByCustomer_Id(cc.getCustomer().getId()).stream()
                             .filter(k -> k.getCard().getShop().getId().equals(shopId))
                             .filter(CustomerCard::isMarketingConsent)
                             .forEach(k -> {

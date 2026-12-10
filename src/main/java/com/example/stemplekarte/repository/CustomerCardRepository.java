@@ -26,6 +26,11 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     Optional<CustomerCard> findByCustomer_IdAndCard_Id(String customerId, String cardId);
 
     List<CustomerCard> findByCustomer(Customer customer);
+
+    // Dasselbe mit Karte und Laden, fuer Aufrufer ohne Transaktion
+    // (Mail-Links): open-in-view ist aus, der Laden kaeme sonst nicht mit.
+    @EntityGraph(attributePaths = {"card", "card.shop", "customer"})
+    List<CustomerCard> findByCustomer_Id(String customerId);
     List<CustomerCard> findByCard(Card card);
     Optional<CustomerCard> findByAuthTokenAndCard(String authToken, Card card);
     int countByCard_Shop(Shop shop);
