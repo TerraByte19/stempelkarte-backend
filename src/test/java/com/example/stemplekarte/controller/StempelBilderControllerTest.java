@@ -50,7 +50,7 @@ class StempelBilderControllerTest {
     }
 
     private StampDesignController.ImageUploadRequest bild() {
-        return new StampDesignController.ImageUploadRequest("QUJD", "png", null);
+        return new StampDesignController.ImageUploadRequest("QUJD", "png", null, null);
     }
 
     @Test

@@ -54,14 +54,15 @@ public class StampDesignController {
     ) {}
 
     // originalBase64 (optional): unbeschnittenes Bild fuers spaetere
-    // erneute Zuschneiden.
-    public record ImageUploadRequest(String base64, String extension, String originalBase64) {}
+    // erneute Zuschneiden. originalUrl (optional): Adresse des gespeicherten
+    // Originals, aus dem neu zugeschnitten wurde - dann bleibt es stehen.
+    public record ImageUploadRequest(String base64, String extension, String originalBase64,
+                                     String originalUrl) {}
 
-    private boolean hasOriginal(ImageUploadRequest req) {
-        return req.originalBase64() != null && !req.originalBase64().isBlank();
-    }
-    private String uploadOriginal(ImageUploadRequest req, String publicId) {
-        return cloudinary.upload(req.originalBase64(), publicId, CloudinaryService.ImageType.ORIGINAL);
+    /** Original zum neuen Bild; null = keines, dann faellt auch das alte weg. */
+    private String original(ImageUploadRequest req, String bisher, String publicId) {
+        return BildOriginal.zumNeuenBild(cloudinary, req.originalBase64(), req.originalUrl(),
+                bisher, publicId);
     }
 
     // ── Design einer Karte abrufen ────────────────────────────────────────
@@ -167,11 +168,9 @@ public class StampDesignController {
         card.setLogoUrl(url);
         Map<String, String> out = new HashMap<>();
         out.put("logoUrl", url);
-        if (hasOriginal(req)) {
-            String orig = uploadOriginal(req, "logo-orig-" + card.getId());
-            card.setLogoOriginalUrl(orig);
-            out.put("logoOriginalUrl", orig);
-        }
+        String orig = original(req, card.getLogoOriginalUrl(), "logo-orig-" + card.getId());
+        card.setLogoOriginalUrl(orig);
+        out.put("logoOriginalUrl", orig != null ? orig : "");
         cardService.save(card);
         googleWalletService.refreshClassForCard(card);
         return out;
@@ -189,11 +188,9 @@ public class StampDesignController {
         card.setHeroImageUrl(url);
         Map<String, String> out = new HashMap<>();
         out.put("heroImageUrl", url);
-        if (hasOriginal(req)) {
-            String orig = uploadOriginal(req, "hero-orig-" + card.getId());
-            card.setHeroOriginalUrl(orig);
-            out.put("heroOriginalUrl", orig);
-        }
+        String orig = original(req, card.getHeroOriginalUrl(), "hero-orig-" + card.getId());
+        card.setHeroOriginalUrl(orig);
+        out.put("heroOriginalUrl", orig != null ? orig : "");
         cardService.save(card);
         googleWalletService.refreshClassForCard(card);
         return out;
@@ -211,11 +208,9 @@ public class StampDesignController {
         card.setStripImageUrl(url);
         Map<String, String> out = new HashMap<>();
         out.put("stripImageUrl", url);
-        if (hasOriginal(req)) {
-            String orig = uploadOriginal(req, "strip-orig-" + card.getId());
-            card.setStripOriginalUrl(orig);
-            out.put("stripOriginalUrl", orig);
-        }
+        String orig = original(req, card.getStripOriginalUrl(), "strip-orig-" + card.getId());
+        card.setStripOriginalUrl(orig);
+        out.put("stripOriginalUrl", orig != null ? orig : "");
         cardService.save(card);
         // Nur der Apple-Streifen, Google zeigt weiter das Banner.
         return out;
@@ -249,11 +244,9 @@ public class StampDesignController {
         card.setStampIconUrl(url);
         Map<String, String> out = new HashMap<>();
         out.put("stampIconUrl", url);
-        if (hasOriginal(req)) {
-            String orig = uploadOriginal(req, "stamp-orig-" + card.getId());
-            card.setStampIconOriginalUrl(orig);
-            out.put("stampIconOriginalUrl", orig);
-        }
+        String orig = original(req, card.getStampIconOriginalUrl(), "stamp-orig-" + card.getId());
+        card.setStampIconOriginalUrl(orig);
+        out.put("stampIconOriginalUrl", orig != null ? orig : "");
         cardService.save(card);
         // Stempel-Icon betrifft nur Apple-Strip, kein Google-Class-Refresh nötig
         return out;
@@ -356,11 +349,9 @@ public class StampDesignController {
         shop.setStampIconUrl(url);
         Map<String, String> out = new HashMap<>();
         out.put("stampIconUrl", url);
-        if (hasOriginal(req)) {
-            String orig = uploadOriginal(req, "stamp-orig-" + shop.getId());
-            shop.setStampIconOriginalUrl(orig);
-            out.put("stampIconOriginalUrl", orig);
-        }
+        String orig = original(req, shop.getStampIconOriginalUrl(), "stamp-orig-" + shop.getId());
+        shop.setStampIconOriginalUrl(orig);
+        out.put("stampIconOriginalUrl", orig != null ? orig : "");
         shopRepo.save(shop);
         return out;
     }

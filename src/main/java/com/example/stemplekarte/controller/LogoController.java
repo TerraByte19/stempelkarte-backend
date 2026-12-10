@@ -25,8 +25,9 @@ public class LogoController {
     }
 
     // originalBase64 (optional): unbeschnittenes Bild, damit spaeter erneut
-    // zugeschnitten werden kann.
-    public record LogoUploadRequest(String base64, String extension, String originalBase64) {}
+    // zugeschnitten werden kann. originalUrl (optional): siehe BildOriginal.
+    public record LogoUploadRequest(String base64, String extension, String originalBase64,
+                                    String originalUrl) {}
 
     @PostMapping("/logo")
     public Map<String, String> uploadLogo(@RequestBody LogoUploadRequest req,
@@ -39,12 +40,10 @@ public class LogoController {
 
         Map<String, String> out = new HashMap<>();
         out.put("logoUrl", url);
-        if (req.originalBase64() != null && !req.originalBase64().isBlank()) {
-            String orig = cloudinary.upload(req.originalBase64(), "logo-orig-" + shop.getId(),
-                    CloudinaryService.ImageType.ORIGINAL);
-            shop.setLogoOriginalUrl(orig);
-            out.put("logoOriginalUrl", orig);
-        }
+        String orig = BildOriginal.zumNeuenBild(cloudinary, req.originalBase64(), req.originalUrl(),
+                shop.getLogoOriginalUrl(), "logo-orig-" + shop.getId());
+        shop.setLogoOriginalUrl(orig);
+        out.put("logoOriginalUrl", orig != null ? orig : "");
         shopRepo.save(shop);
         return out;
     }
