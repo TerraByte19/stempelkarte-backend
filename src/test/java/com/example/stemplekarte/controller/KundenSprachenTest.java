@@ -80,6 +80,10 @@ class KundenSprachenTest {
 
         String paket = kartenseite(Card.createPackage(shop, "10'luk", "Paket", 10, "ders"));
         assertThat(paket).contains(Texts.t("tr", "package.none")).doesNotContain("kein Paket");
+
+        // Ohne eigene Einheit: das Standardwort in der Sprache des Kunden, nicht "Besuche".
+        String standard = kartenseite(Card.createPackage(shop, "10'luk", "Paket", 10, null));
+        assertThat(standard).contains("10 ziyaret").doesNotContain("Besuche");
     }
 
     @Test

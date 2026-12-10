@@ -138,6 +138,8 @@
  "unit.stamp_one": "damga",
  "unit.points": "puan",
  "unit.point_one": "puan",
+ "unit.visits": "ziyaret",
+ "unit.visits_many": "ziyaret",
  "winback.default": "Seni özledik! Yine uğra.",
  "winback.ready": "Seni özledik! {0} seni bekliyor.",
  "winback.progress": "Seni özledik! {2} için {0} {1} kaldı",

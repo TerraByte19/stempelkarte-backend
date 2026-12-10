@@ -230,6 +230,8 @@ public final class Texts {
         m.put("unit.stamp_one", "Stempel");
         m.put("unit.points", "Punkte");
         m.put("unit.point_one", "Punkt");
+        m.put("unit.visits", "Besuche");
+        m.put("unit.visits_many", "Besuche");
         m.put("winback.default", "Wir vermissen dich! Schau mal wieder vorbei.");
         m.put("winback.ready", "Wir vermissen dich! {0} wartet auf dich.");
         m.put("winback.progress", "Wir vermissen dich! Noch {0} {1} bis: {2}");
@@ -451,6 +453,8 @@ public final class Texts {
         m.put("unit.stamp_one", "stamp");
         m.put("unit.points", "points");
         m.put("unit.point_one", "point");
+        m.put("unit.visits", "visits");
+        m.put("unit.visits_many", "visits");
         m.put("winback.default", "We miss you! Come by again.");
         m.put("winback.ready", "We miss you! {0} is waiting for you.");
         m.put("winback.progress", "We miss you! {0} more {1} until: {2}");
@@ -663,7 +667,7 @@ public final class Texts {
         m.put("pass.ready_label", "جاهزة");
         m.put("pass.next_reward_label", "المكافأة التالية");
         m.put("pass.rate_label", "طريقة الجمع");
-        m.put("pass.rate_per_euro", "{0} نقطة لكل يورو");
+        m.put("pass.rate_per_euro", "النقاط لكل يورو: {0}");
         m.put("pass.rate_inverse", "نقطة واحدة لكل {0} يورو");
         m.put("geo.gift", "{0} - بانتظارك");
         m.put("geo.ready", "{0} بانتظارك");
@@ -672,6 +676,8 @@ public final class Texts {
         m.put("unit.stamp_one", "ختم");
         m.put("unit.points", "النقاط");
         m.put("unit.point_one", "نقطة");
+        m.put("unit.visits", "زيارات");
+        m.put("unit.visits_many", "زيارة");
         m.put("winback.default", "اشتقنا إليك! تعال لزيارتنا مرة أخرى.");
         m.put("winback.ready", "اشتقنا إليك! {0} بانتظارك.");
         m.put("winback.progress", "اشتقنا إليك! تبقّى {0} من {1} للحصول على: {2}");
@@ -687,7 +693,7 @@ public final class Texts {
         m.put("gw.full_header", "🎉 اكتملت البطاقة!");
         m.put("gw.full_body", "ربحت {0}! اعرض البطاقة في زيارتك القادمة.");
         m.put("gw.points_header", "نقاطك لدى {0}");
-        m.put("gw.points_body", "لديك الآن {0} نقطة.");
+        m.put("gw.points_body", "رصيد نقاطك الآن: {0}.");
         m.put("gw.visit_header", "زيارتك لدى {0}");
         m.put("gw.visit_body", "سعدنا بزيارتك! كانت هذه زيارتك رقم {0}.");
         m.put("gw.debit_header", "تم الخصم لدى {0}");
@@ -893,6 +899,8 @@ public final class Texts {
         m.put("unit.stamp_one", "damga");
         m.put("unit.points", "puan");
         m.put("unit.point_one", "puan");
+        m.put("unit.visits", "ziyaret");
+        m.put("unit.visits_many", "ziyaret");
         m.put("winback.default", "Seni özledik! Yine uğra.");
         m.put("winback.ready", "Seni özledik! {0} seni bekliyor.");
         m.put("winback.progress", "Seni özledik! {2} için {0} {1} kaldı");

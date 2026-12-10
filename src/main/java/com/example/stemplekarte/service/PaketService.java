@@ -58,7 +58,23 @@ public class PaketService {
         if (rest <= 0) return com.example.stemplekarte.i18n.Texts.t(lang, "package.rest_empty");
         return rest == 1
                 ? com.example.stemplekarte.i18n.Texts.t(lang, "package.rest_one")
-                : com.example.stemplekarte.i18n.Texts.t(lang, "package.rest", rest, card.getPaketEinheit());
+                : com.example.stemplekarte.i18n.Texts.t(lang, "package.rest", rest, einheit(lang, card, rest));
+    }
+
+    /**
+     * Einheit in der Sprache des Kunden. Eigene Woerter des Ladens ("Kurse")
+     * bleiben, wie er sie eingetragen hat; nur das Standardwort "Besuche" wird
+     * uebersetzt. Arabisch braucht nach 3 bis 10 eine andere Form als ab 11.
+     */
+    public static String einheit(String lang, Card card, int zahl) {
+        if (!Card.PAKET_EINHEIT_STANDARD.equals(card.getPaketEinheit())) return card.getPaketEinheit();
+        int ende = Math.abs(zahl) % 100;
+        return com.example.stemplekarte.i18n.Texts.t(lang, ende >= 3 && ende <= 10 ? "unit.visits" : "unit.visits_many");
+    }
+
+    /** "10 Kurse" in der Sprache des Kunden, siehe {@link Card#paketText()}. */
+    public static String paketText(String lang, Card card) {
+        return card.getRewardThreshold() + " " + einheit(lang, card, card.getRewardThreshold());
     }
 
     /** "noch 7 Kurse übrig" bzw. "noch 1 übrig" - die Einheit hat nur eine Mehrzahl. */

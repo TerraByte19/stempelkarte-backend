@@ -83,9 +83,9 @@ class TextsTest {
     @Test
     void arabisch_stimmtBeiJederZahl() {
         for (String key : new String[]{"stamp.progress", "mail.stand_of", "gw.stamp_body", "stamp.reward_left",
-                "tier.top", "tier.next"}) {
+                "tier.top", "tier.next", "gw.points_body", "pass.rate_per_euro"}) {
             assertThat(Texts.alle("ar").get(key)).as(key)
-                    .doesNotContainPattern("\\{\\d\\} (أختام|ختم|زيارات|زيارة)");
+                    .doesNotContainPattern("\\{\\d\\} (أختام|ختم|زيارات|زيارة|نقاط|نقطة)");
         }
         assertThat(Texts.t("ar", "geo.progress", 12, Texts.t("ar", "unit.stamps"), "Kaffee"))
                 .isEqualTo("تبقّى 12 من الأختام للحصول على: Kaffee");
