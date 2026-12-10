@@ -81,6 +81,18 @@ stempelkarte:
     max-pro-lauf: ${LOESCHUNG_MAX_PRO_LAUF:3}
     geschuetzt: ${LOESCHUNG_GESCHUETZT:}
     export-in-app: ${LOESCHUNG_EXPORT_IN_APP:true}
+  # ── Laeden ohne Zahlung, 3 Monate nach der Sperre (service.NichtzahlerLoeschung) ──
+  # Gratis-Monat vorbei oder Lastschrift geplatzt und seitdem nicht bezahlt.
+  # Eigener Schalter, unabhaengig von LOESCHUNG_AKTIV, laeuft im selben Lauf
+  # (10:15 Uhr). NICHTZAHLER_LOESCHUNG_AKTIV=false (Standard): keine Mail, keine
+  # Loeschung, nur Anzahlen im Log [NICHTZAHLER]. Erst einschalten, wenn Stripe
+  # live ist. true = Mail 7 Tage vorher, dann loeschen.
+  # NICHTZAHLER_LOESCHUNG_MAX_PRO_LAUF: so viele Mails hoechstens je Lauf; sind
+  # mehr Laeden zum Loeschen faellig, wird nichts geloescht (Notbremse).
+  # LOESCHUNG_GESCHUETZT und LOESCHUNG_EXPORT_IN_APP gelten hier mit.
+  nichtzahler-loeschung:
+    aktiv: ${NICHTZAHLER_LOESCHUNG_AKTIV:false}
+    max-pro-lauf: ${NICHTZAHLER_LOESCHUNG_MAX_PRO_LAUF:3}
   # ── Kontakt- und Terminanfragen nach 12 Monaten (service.AnfragenLoeschService) ──
   # Zusage aus der Datenschutzerklaerung, gezaehlt ab dem Eingang. Eigener
   # Schalter, unabhaengig von LOESCHUNG_AKTIV. ANFRAGEN_LOESCHUNG_AKTIV=false

@@ -383,6 +383,16 @@ public class Shop {
     @Column(name = "loesch_mail_am")
     private Instant loeschMailAm;
 
+    // Loeschung nach drei Monaten ohne Zahlung (service.NichtzahlerLoeschung):
+    // wann die Mail davor rausging und zu welcher Sperre (Zeitpunkt, ab dem
+    // gesperrt war). Zahlt der Laden, gibt es diese Sperre nicht mehr, und die
+    // Mail zaehlt nicht. Beides null = keine Mail.
+    @Column(name = "nichtzahler_mail_am")
+    private Instant nichtzahlerMailAm;
+
+    @Column(name = "nichtzahler_mail_sperre")
+    private Instant nichtzahlerMailSperre;
+
     @Column(name = "webhook_url", length = 500)
     private String webhookUrl;
 
@@ -1144,6 +1154,15 @@ public class Shop {
 
     /** Die Mail vor der Loeschung ist raus (LadenLoeschService). */
     public void setLoeschMailAm(Instant am) { this.loeschMailAm = am; }
+
+    public Instant getNichtzahlerMailAm() { return nichtzahlerMailAm; }
+    public Instant getNichtzahlerMailSperre() { return nichtzahlerMailSperre; }
+
+    /** Mail vor der Loeschung eines Nichtzahlers ist raus, oder null, null = gilt nicht mehr. */
+    public void setNichtzahlerMail(Instant am, Instant sperre) {
+        this.nichtzahlerMailAm = am;
+        this.nichtzahlerMailSperre = sperre;
+    }
 
     /**
      * Gesperrt, weil Geld fehlt: faellt erst mit einer bezahlten Rechnung ueber

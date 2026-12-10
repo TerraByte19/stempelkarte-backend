@@ -243,5 +243,12 @@
  "page.delete_person_text": "Artık kartın yok. Adın ve e-posta adresin silinir.",
  "page.delete_person_button": "Verilerimi sil",
  "page.deleted_shop_title": "Silindi",
- "page.deleted_shop_text": "{0} işletmesindeki kartların silindi. Diğer işletmelerdeki kartların duruyor."
+ "page.deleted_shop_text": "{0} işletmesindeki kartların silindi. Diğer işletmelerdeki kartların duruyor.",
+ "mail.nz_subject": "Stampit'teki verilerin {0} tarihinde silinecek",
+ "mail.nz_title": "Verilerin yakında silinecek",
+ "mail.nz_body": "Merhaba {0},<br><br>ödeme gelmediği için işletmen {1} tarihinden beri kilitli. Kilitten üç ay sonra işletmenin tüm verilerini sileriz: kartlar, müşteriler, damgalar ve resimler. Müşterilerinin cüzdan kartları o zaman geçersiz olur.<br><br><b>Silme tarihi {2}.</b> Bu işlem geri alınamaz.",
+ "mail.nz_pay": "Stampit'i kullanmaya devam etmek istiyorsan o tarihten önce uygulamada “Fiyatın” bölümünden öde veya bize yaz. O zaman hiçbir şey silinmez.",
+ "mail.nz_export_app": "Müşterilerinin verilerini saklamak istiyorsan önceden indir: uygulamada “Müşteriler” bölümünde “Müşteri verilerini dışa aktar (CSV)” ile. İşletmen kilitliyken de çalışır.",
+ "mail.nz_export_melden": "Müşterilerinin verilerini saklamak istiyorsan önceden bize yaz. Sana sağlarız.",
+ "mail.nz_button": "Panele git"
 }

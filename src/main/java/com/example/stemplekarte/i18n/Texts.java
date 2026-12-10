@@ -338,6 +338,13 @@ public final class Texts {
         m.put("page.delete_person_button", "Meine Daten löschen");
         m.put("page.deleted_shop_title", "Gelöscht");
         m.put("page.deleted_shop_text", "Deine Karten bei {0} sind gelöscht. Deine Karten bei anderen Läden sind noch da.");
+        m.put("mail.nz_subject", "Deine Daten bei Stampit werden am {0} gelöscht");
+        m.put("mail.nz_title", "Deine Daten werden bald gelöscht");
+        m.put("mail.nz_body", "Hallo {0},<br><br>dein Laden ist seit dem {1} gesperrt, weil keine Zahlung angekommen ist. Drei Monate nach der Sperre löschen wir alle Daten deines Ladens: Karten, Kunden, Stempel und Bilder. Die Wallet-Karten deiner Kunden werden dann ungültig.<br><br><b>Die Löschung ist am {2}.</b> Sie lässt sich nicht rückgängig machen.");
+        m.put("mail.nz_pay", "Möchtest du Stampit weiter nutzen, bezahle vorher in der App unter „Dein Preis“ oder melde dich bei uns. Dann wird nichts gelöscht.");
+        m.put("mail.nz_export_app", "Möchtest du die Daten deiner Kunden behalten, lade sie vorher herunter: in der App unter „Kunden“ mit „Kundendaten exportieren (CSV)“. Das geht auch, während dein Laden gesperrt ist.");
+        m.put("mail.nz_export_melden", "Möchtest du die Daten deiner Kunden behalten, melde dich vorher bei uns. Wir stellen sie dir bereit.");
+        m.put("mail.nz_button", "Zum Dashboard");
         return Map.copyOf(m);
     }
 
@@ -588,6 +595,13 @@ public final class Texts {
         m.put("page.delete_person_button", "Delete my data");
         m.put("page.deleted_shop_title", "Deleted");
         m.put("page.deleted_shop_text", "Your cards at {0} have been deleted. Your cards at other shops are still there.");
+        m.put("mail.nz_subject", "Your data at Stampit will be deleted on {0}");
+        m.put("mail.nz_title", "Your data will be deleted soon");
+        m.put("mail.nz_body", "Hi {0},<br><br>your shop has been locked since {1} because no payment arrived. Three months after the lock we delete all data of your shop: cards, customers, stamps and pictures. Your customers' wallet cards then become invalid.<br><br><b>The deletion is on {2}.</b> It cannot be undone.");
+        m.put("mail.nz_pay", "If you want to keep using Stampit, pay before then in the app under “Your price” or contact us. Then nothing is deleted.");
+        m.put("mail.nz_export_app", "If you want to keep your customers' data, download it before then: in the app under “Customers” with “Export customer data (CSV)”. This also works while your shop is locked.");
+        m.put("mail.nz_export_melden", "If you want to keep your customers' data, contact us before then. We will provide it.");
+        m.put("mail.nz_button", "Go to dashboard");
         return Map.copyOf(m);
     }
 
@@ -838,6 +852,13 @@ public final class Texts {
         m.put("page.delete_person_button", "حذف بياناتي");
         m.put("page.deleted_shop_title", "تم الحذف");
         m.put("page.deleted_shop_text", "تم حذف بطاقاتك لدى {0}. بطاقاتك لدى المتاجر الأخرى ما زالت موجودة.");
+        m.put("mail.nz_subject", "ستُحذف بياناتك لدى Stampit في {0}");
+        m.put("mail.nz_title", "ستُحذف بياناتك قريبًا");
+        m.put("mail.nz_body", "مرحبًا {0}،<br><br>متجرك مقفل منذ {1} لأننا لم نستلم أي دفعة. بعد ثلاثة أشهر من القفل نحذف جميع بيانات متجرك: البطاقات والعملاء والأختام والصور. عندها تصبح بطاقات المحفظة لدى عملائك غير صالحة.<br><br><b>موعد الحذف هو {2}.</b> لا يمكن التراجع عنه.");
+        m.put("mail.nz_pay", "إذا أردت الاستمرار في استخدام Stampit، فادفع قبل ذلك في التطبيق ضمن «سعرك» أو تواصل معنا. عندها لن يُحذف شيء.");
+        m.put("mail.nz_export_app", "إذا أردت الاحتفاظ ببيانات عملائك، فنزّلها قبل ذلك: في التطبيق ضمن «العملاء» عبر «تصدير بيانات العملاء (CSV)». يعمل ذلك أيضًا أثناء قفل متجرك.");
+        m.put("mail.nz_export_melden", "إذا أردت الاحتفاظ ببيانات عملائك، فتواصل معنا قبل ذلك وسنوفرها لك.");
+        m.put("mail.nz_button", "إلى لوحة التحكم");
         return Map.copyOf(m);
     }
 
@@ -1088,6 +1109,13 @@ public final class Texts {
         m.put("page.delete_person_button", "Verilerimi sil");
         m.put("page.deleted_shop_title", "Silindi");
         m.put("page.deleted_shop_text", "{0} işletmesindeki kartların silindi. Diğer işletmelerdeki kartların duruyor.");
+        m.put("mail.nz_subject", "Stampit'teki verilerin {0} tarihinde silinecek");
+        m.put("mail.nz_title", "Verilerin yakında silinecek");
+        m.put("mail.nz_body", "Merhaba {0},<br><br>ödeme gelmediği için işletmen {1} tarihinden beri kilitli. Kilitten üç ay sonra işletmenin tüm verilerini sileriz: kartlar, müşteriler, damgalar ve resimler. Müşterilerinin cüzdan kartları o zaman geçersiz olur.<br><br><b>Silme tarihi {2}.</b> Bu işlem geri alınamaz.");
+        m.put("mail.nz_pay", "Stampit'i kullanmaya devam etmek istiyorsan o tarihten önce uygulamada “Fiyatın” bölümünden öde veya bize yaz. O zaman hiçbir şey silinmez.");
+        m.put("mail.nz_export_app", "Müşterilerinin verilerini saklamak istiyorsan önceden indir: uygulamada “Müşteriler” bölümünde “Müşteri verilerini dışa aktar (CSV)” ile. İşletmen kilitliyken de çalışır.");
+        m.put("mail.nz_export_melden", "Müşterilerinin verilerini saklamak istiyorsan önceden bize yaz. Sana sağlarız.");
+        m.put("mail.nz_button", "Panele git");
         return Map.copyOf(m);
     }
 }

@@ -58,6 +58,12 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
     // Loeschung nach Vertragsende (LadenLoeschService): Laeden mit beendetem Abo.
     java.util.List<Shop> findByStripeStatusIn(java.util.Collection<String> status);
 
+    // Loeschung ohne Zahlung (NichtzahlerLoeschung): alles mit Testphase oder
+    // Zahlungsfrist, dazu Laeden mit einem alten Mail-Vermerk. Genauer prueft der Dienst.
+    @org.springframework.data.jpa.repository.Query("select s from Shop s where s.testBis is not null "
+            + "or s.zahlungGesperrtAb is not null or s.nichtzahlerMailAm is not null")
+    java.util.List<Shop> nichtzahlerKandidaten();
+
     // Loeschung nach Vertragsende: nur den Mail-Vermerk setzen, und nur wenn
     // das Vertragsende noch dasselbe ist wie in der Mail. Gezielt statt
     // save(shop): ein ganzer, veralteter Laden wuerde eine Meldung von Stripe

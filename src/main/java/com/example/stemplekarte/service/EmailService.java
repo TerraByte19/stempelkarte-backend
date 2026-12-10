@@ -450,6 +450,26 @@ public class EmailService {
     }
 
     /**
+     * Eine Woche vor der Loeschung eines Ladens, der seit fast drei Monaten
+     * wegen fehlender Zahlung gesperrt ist (NichtzahlerLoeschung). In der
+     * Sprache des Ladens. Datumsangaben als TT.MM.JJJJ. Nicht @Async: der
+     * Laeufer merkt sich nur eine Mail, die wirklich rausging.
+     */
+    public boolean sendNichtzahlerMail(Shop shop, String gesperrtSeit, String loeschDatum,
+                                       String dashboardUrl, boolean exportInApp) {
+        if (shop == null || shop.getEmail() == null || shop.getEmail().isBlank()) return false;
+        String lang = Texts.norm(shop.getLanguage());
+        String ueberschrift = Texts.t(lang, "mail.nz_title");
+        String text = Texts.t(lang, "mail.nz_body", esc(LadenNameMail.fuer(shop)), esc(gesperrtSeit), esc(loeschDatum))
+                + "<br><br>" + Texts.t(lang, "mail.nz_pay")
+                + "<br><br>" + Texts.t(lang, exportInApp ? "mail.nz_export_app" : "mail.nz_export_melden");
+        String html = seite(lang, null, ueberschrift,
+                textBlock(ueberschrift, text) + knopfBlock(Texts.t(lang, "mail.nz_button"), dashboardUrl, STAMPIT_FARBE),
+                null);
+        return send(shop.getEmail(), "Stampit", null, Texts.t(lang, "mail.nz_subject", loeschDatum), html);
+    }
+
+    /**
      * Kurzer Hinweis an den Betreiber (fehlgeschlagene Abbuchung, beendetes
      * Abo). Nur ueber BetreiberHinweisService, der ihn auch speichert.
      * an leer = keine Mail (kein Rueckfall auf MAIL_FROM, die liest keiner).
