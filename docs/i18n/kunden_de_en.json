@@ -240,16 +240,16 @@
   "en": "Confirmation email sent"
  },
  "page.delete_sent_text": {
-  "de": "Falls ein Konto zu dieser Anfrage existiert, haben wir eine E-Mail mit einem Bestätigungs-Link geschickt. Erst nach Klick auf diesen Link werden die Daten gelöscht.",
-  "en": "If an account exists for this request, we have sent an email with a confirmation link. Your data is only deleted after you click that link."
+  "de": "Falls es zu dieser Anfrage Daten gibt, haben wir eine E-Mail mit einem Link geschickt. Auf der Seite dahinter wählst du aus, was gelöscht wird. Vorher wird nichts gelöscht.",
+  "en": "If we hold data for this request, we have sent an email with a link. On that page you choose what gets deleted. Nothing is deleted before that."
  },
  "page.deleted_title": {
   "de": "Daten gelöscht",
   "en": "Data deleted"
  },
  "page.deleted_text": {
-  "de": "Dein Konto, alle Stempelkarten und alle gespeicherten Daten wurden gelöscht.",
-  "en": "Your account, all stamp cards and all stored data have been deleted."
+  "de": "Alle deine Karten, dein Name und deine E-Mail-Adresse wurden gelöscht.",
+  "en": "All your cards, your name and your email address have been deleted."
  },
  "page.invalid_title": {
   "de": "Link ungültig",
@@ -308,20 +308,20 @@
   "en": "Confirm deletion – Stampit"
  },
  "mail.delete_preview": {
-  "de": "Löschung deiner Daten bestätigen.",
-  "en": "Confirm the deletion of your data."
+  "de": "Wähle aus, was gelöscht wird.",
+  "en": "Choose what gets deleted."
  },
  "mail.delete_title": {
   "de": "Löschung bestätigen",
   "en": "Confirm deletion"
  },
  "mail.delete_body": {
-  "de": "Hallo {0},<br><br>du hast die Löschung deiner Daten angefordert. <b>Achtung:</b> Damit werden dein Konto, alle Stempelkarten und alle gesammelten Stempel unwiderruflich gelöscht.",
-  "en": "Hi {0},<br><br>you asked us to delete your data. <b>Please note:</b> this permanently deletes your account, all stamp cards and all collected stamps."
+  "de": "Hallo {0},<br><br>du möchtest Daten löschen. Der Knopf öffnet eine Seite. Dort wählst du: nur die Karten bei einem Laden oder alles bei allen Läden. <b>Gelöscht wird erst, wenn du dort auf Löschen drückst.</b> Das lässt sich nicht rückgängig machen.",
+  "en": "Hi {0},<br><br>you want to delete data. The button opens a page. There you choose: only the cards at one shop or everything at all shops. <b>Nothing is deleted until you press delete there.</b> This cannot be undone."
  },
  "mail.delete_button": {
-  "de": "Meine Daten endgültig löschen",
-  "en": "Delete my data permanently"
+  "de": "Auswählen und löschen",
+  "en": "Choose and delete"
  },
  "mail.delete_ignore": {
   "de": "Wenn du das nicht warst, ignoriere diese Mail - dann passiert nichts.",
@@ -332,8 +332,8 @@
   "en": "This email was sent via Stampit (digital stamp cards)."
  },
  "mail.footer_delete": {
-  "de": "Ich möchte mein Konto und meine Daten löschen",
-  "en": "I want to delete my account and my data"
+  "de": "Ich möchte meine Karte und meine Daten löschen",
+  "en": "I want to delete my card and my data"
  },
  "mail.unsubscribe": {
   "de": "Keine Angebote mehr von {0} erhalten (abmelden)",
@@ -926,5 +926,57 @@
  "nfc.create_button": {
   "de": "Karte anlegen",
   "en": "Create card"
+ },
+ "page.delete_choice_title": {
+  "de": "Was sollen wir löschen?",
+  "en": "What should we delete?"
+ },
+ "page.delete_choice_final": {
+  "de": "Gelöschtes lässt sich nicht zurückholen. Gelöschte Karten werden auch in deinem Wallet ungültig.",
+  "en": "Deleted data cannot be restored. Deleted cards also become invalid in your wallet."
+ },
+ "page.delete_shop_text": {
+  "de": "Alle deine Karten bei {0} werden gelöscht, mit Stempeln, Punkten und Prämien.",
+  "en": "All your cards at {0} will be deleted, including stamps, points and rewards."
+ },
+ "page.delete_shop_chain": {
+  "de": "Das gilt für alle Filialen.",
+  "en": "This applies to all branches."
+ },
+ "page.delete_shop_others": {
+  "de": "Deine Karten bei anderen Läden bleiben.",
+  "en": "Your cards at other shops stay."
+ },
+ "page.delete_shop_last": {
+  "de": "Du hast sonst keine Karten. Deshalb löschen wir auch deinen Namen und deine E-Mail-Adresse.",
+  "en": "You have no other cards. That is why we also delete your name and email address."
+ },
+ "page.delete_shop_button": {
+  "de": "Bei {0} löschen",
+  "en": "Delete at {0}"
+ },
+ "page.delete_all_text": {
+  "de": "Alle deine Karten bei allen Läden werden gelöscht ({0}), dazu dein Name und deine E-Mail-Adresse.",
+  "en": "All your cards at all shops will be deleted ({0}), plus your name and email address."
+ },
+ "page.delete_all_button": {
+  "de": "Bei allen Läden löschen",
+  "en": "Delete at all shops"
+ },
+ "page.delete_person_text": {
+  "de": "Du hast keine Karten mehr. Dein Name und deine E-Mail-Adresse werden gelöscht.",
+  "en": "You have no cards left. Your name and email address will be deleted."
+ },
+ "page.delete_person_button": {
+  "de": "Meine Daten löschen",
+  "en": "Delete my data"
+ },
+ "page.deleted_shop_title": {
+  "de": "Gelöscht",
+  "en": "Deleted"
+ },
+ "page.deleted_shop_text": {
+  "de": "Deine Karten bei {0} sind gelöscht. Deine Karten bei anderen Läden sind noch da.",
+  "en": "Your cards at {0} have been deleted. Your cards at other shops are still there."
  }
 }

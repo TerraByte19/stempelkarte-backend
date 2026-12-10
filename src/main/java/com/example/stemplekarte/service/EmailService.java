@@ -88,7 +88,8 @@ public class EmailService {
         String shopName = LadenNameMail.fuer(shop);
         String confirmUrl = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/confirm?token=" + customer.getConfirmToken()
                 + "&customerId=" + customer.getId() + "&cardId=" + cardId;
-        String deleteUrl  = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/delete-request?c=" + customer.getId();
+        String deleteUrl  = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/delete-request?c=" + customer.getId()
+                + "&s=" + shop.getId();
 
         String html = seite(
                 lang, shop,
@@ -125,8 +126,8 @@ public class EmailService {
     }
 
     // ── 2. Lösch-Bestätigungs-Mail (Schritt 2, Sicherheits-Mail) ─────────
-    // Generische StampIT-Mail, kein Laden-Branding (kontoweit, nicht
-    // kartenspezifisch).
+    // Generische StampIT-Mail, kein Laden-Branding: was geloescht wird, waehlt
+    // der Kunde erst auf der Seite hinter dem Knopf.
     /**
      * Sicherheitsnetz fuer den Newsletter: bei "Newsletter aus"
      * (Shop.mailsAus, vom Admin) geht keiner raus. Die Endpunkte sperren
@@ -141,9 +142,11 @@ public class EmailService {
         return false;
     }
 
+    /** shopId: Laden, aus dessen Mail die Anfrage kam. Null = unbekannt (alter Link), dann zeigt die Seite alle. */
     @Async
-    public void sendDeletionMail(Customer customer) {
-        String deleteConfirmUrl = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/delete-confirm?token=" + customer.getDeleteToken();
+    public void sendDeletionMail(Customer customer, String shopId) {
+        String deleteConfirmUrl = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/delete-confirm?token=" + customer.getDeleteToken()
+                + (shopId == null ? "" : "&s=" + shopId);
         String lang = Texts.sprache(customer, null);
 
         String html = seite(

@@ -236,7 +236,24 @@ public class CustomerService {
                 .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden: " + cardId));
         CustomerCard cc = customerCardRepo.findByCustomerAndCard(customer, card).orElse(null);
         if (cc != null) return cc;
+        if (!darfNachtraeglichAnlegen(customer, card)) {
+            throw new NoSuchElementException("Kunde hat diese Karte nicht");
+        }
         return customerCardRepo.save(CustomerCard.create(customer, card));
+    }
+
+    /**
+     * Legt ein blosser Aufruf (Kartenseite, NFC, Scan) eine fehlende Karte an?
+     * Nicht bei einem Laden, bei dem der Kunde gar nichts hat, waehrend er
+     * woanders Karten besitzt: genau so sieht es aus, wenn er seine Karten bei
+     * DIESEM Laden geloescht hat (karteBeiLadenLoeschen). Sonst wuerde ein
+     * alter Link oder ein altes NFC-Cookie die geloeschte Karte still wieder
+     * anlegen. Neu anmelden geht immer (registerForCard).
+     */
+    private boolean darfNachtraeglichAnlegen(Customer customer, Card card) {
+        List<CustomerCard> vorhanden = customerCardRepo.findByCustomer(customer);
+        return vorhanden.isEmpty() || vorhanden.stream()
+                .anyMatch(k -> k.getCard().getShop().getId().equals(card.getShop().getId()));
     }
 
     public CustomerCard getCustomerCardById(String customerCardId) {
@@ -267,6 +284,9 @@ public class CustomerService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.repository.KorrekturLogRepository korrekturLogRepo;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.repository.PointsBookingRepository pointsBookingRepo;
+
     /**
      * DSGVO: Recht auf Loeschung. Entfernt den Kunden und seine CustomerCards
      * sofort. Ausnahme, damit der Pass auf dem iPhone ungueltig wird
@@ -284,6 +304,56 @@ public class CustomerService {
                 .orElseThrow(() -> new NoSuchElementException("Kunde nicht gefunden: " + customerId));
 
         List<CustomerCard> cards = customerCardRepo.findByCustomer(customer);
+        kartenLoeschen(cards);
+        customerRepo.delete(customer);
+
+        log.info("DSGVO-Loeschung: Kunde {} mit {} Karte(n) entfernt", customerId, cards.size());
+    }
+
+    /** Was karteBeiLadenLoeschen getan hat. */
+    public enum LadenLoeschErgebnis {
+        /** Kein Kunde oder keine Karte bei diesem Laden: nichts geloescht. */
+        NICHTS,
+        /** Karten bei diesem Laden weg, der Kunde hat noch Karten woanders. */
+        NUR_LADEN,
+        /** Es waren seine letzten Karten: auch die Person ist weg. */
+        ALLES
+    }
+
+    /**
+     * Loescht alle Karten eines Kunden bei EINEM Laden (Inhaber 10.12.2026:
+     * der Link in der Mail eines Ladens gilt nur fuer diesen Laden). Eine
+     * Kette ist ein Laden mit mehreren Orten, also gilt es fuer alle
+     * Filialen. Bleibt keine Karte uebrig, geht auch die Person - ohne Karte
+     * gibt es keinen Grund, Name und E-Mail zu behalten.
+     */
+    @Transactional
+    public LadenLoeschErgebnis karteBeiLadenLoeschen(String customerId, String shopId) {
+        Customer customer = customerId == null ? null : customerRepo.findById(customerId).orElse(null);
+        if (customer == null || shopId == null) return LadenLoeschErgebnis.NICHTS;
+
+        List<CustomerCard> alle = customerCardRepo.findByCustomer(customer);
+        List<CustomerCard> hier = alle.stream()
+                .filter(cc -> cc.getCard().getShop().getId().equals(shopId)).toList();
+        if (hier.isEmpty()) return LadenLoeschErgebnis.NICHTS;
+        if (hier.size() == alle.size()) {
+            deleteCustomerData(customerId);
+            return LadenLoeschErgebnis.ALLES;
+        }
+
+        kartenLoeschen(hier);
+        // Die Person gibt es weiter: ohne das liesse sich jeder Besuch bei
+        // diesem Laden noch ihr zuordnen. Bei der vollen Loeschung zeigt die
+        // ID ins Leere, dort ist es nicht noetig.
+        String ersatz = "GELOESCHT-" + java.util.UUID.randomUUID();
+        scanLogRepo.anonymisieren(shopId, customerId, ersatz);
+        if (pointsBookingRepo != null) pointsBookingRepo.anonymisieren(shopId, customerId, ersatz);
+
+        log.info("DSGVO-Loeschung: Laden {}, {} Karte(n) eines Kunden entfernt, er hat noch andere", shopId, hier.size());
+        return LadenLoeschErgebnis.NUR_LADEN;
+    }
+
+    private void kartenLoeschen(List<CustomerCard> cards) {
         // Wallet-Paesse als ungueltig markieren: Grabstein ohne Personendaten,
         // die Registrierungen der Karten mit iPhone bleiben bis zum Ablauf der
         // Frist stehen, sonst kaeme der letzte Stand nie an (WalletEntwertung).
@@ -296,9 +366,6 @@ public class CustomerService {
             if (korrekturLogRepo != null) korrekturLogRepo.deleteByCustomerCardId(cc.getId());
         }
         customerCardRepo.deleteAll(cards);
-        customerRepo.delete(customer);
-
-        log.info("DSGVO-Loeschung: Kunde {} mit {} Karte(n) entfernt", customerId, cards.size());
     }
 
     @Transactional

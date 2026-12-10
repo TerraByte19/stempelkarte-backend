@@ -3,19 +3,27 @@ package com.example.stemplekarte.controller;
 import com.example.stemplekarte.i18n.Texts;
 import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.CustomerCard;
+import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.CustomerCardRepository;
 import com.example.stemplekarte.repository.CustomerRepository;
 import com.example.stemplekarte.service.CustomerService;
 import com.example.stemplekarte.service.EmailService;
+import com.example.stemplekarte.service.OrteService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.net.URI;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Öffentliche Endpunkte für Links aus E-Mails (Kunde klickt im Mail-Programm).
@@ -69,30 +77,131 @@ public class PublicEmailController {
     }
 
     // ── 2. Löschung anfordern (Schritt 1: löst die Sicherheits-Mail aus) ──
+    // s = Laden, aus dessen Mail der Link stammt. Aeltere Mails haben ihn nicht.
     @GetMapping("/delete-request")
-    public ResponseEntity<String> deleteRequest(@RequestParam("c") String customerId) {
+    public ResponseEntity<String> deleteRequest(@RequestParam("c") String customerId,
+                                                @RequestParam(value = "s", required = false) String shopId) {
         java.util.Optional<Customer> kunde = customerRepository.findById(customerId);
         kunde.ifPresent(c -> {
             c.startDeletion();
             customerRepository.save(c);
-            emailService.sendDeletionMail(c);
+            // Nur ein Laden, bei dem der Kunde wirklich eine Karte hat, kommt
+            // in die Mail: s steht in der Adresse und laesst sich aendern.
+            boolean bekannt = laeden(c).stream().anyMatch(l -> l.getId().equals(shopId));
+            emailService.sendDeletionMail(c, bekannt ? shopId : null);
         });
         // Immer dieselbe Antwort — verrät nicht, ob das Konto existiert
         String lang = Texts.sprache(kunde.orElse(null), null);
         return page(lang, "📧", Texts.t(lang, "page.delete_sent_title"), Texts.t(lang, "page.delete_sent_text"));
     }
 
-    // ── 3. Löschung endgültig bestätigen (Schritt 2) ─────────────────────
+    // ── 3. Auswählen, was gelöscht wird (Schritt 2) ──────────────────────
+    /**
+     * Der Link aus der Sicherheits-Mail zeigt nur die Auswahl, geloescht wird
+     * erst ueber einen Knopf (POST). Frueher loeschte schon das Oeffnen alles -
+     * auch, wenn nur ein Mail-Programm den Link vorab pruefte.
+     *
+     * Mit bekanntem Laden: ein Knopf fuer diesen Laden, einer fuer alle. Alte
+     * Links nennen keinen Laden: dann steht jeder Laden des Kunden einzeln da.
+     * Geraten wird nicht.
+     */
     @GetMapping("/delete-confirm")
-    public ResponseEntity<String> deleteConfirm(@RequestParam String token) {
+    public ResponseEntity<String> deleteConfirm(@RequestParam String token,
+                                                @RequestParam(value = "s", required = false) String shopId) {
         return customerRepository.findByDeleteToken(token)
-                .map(c -> {
-                    String lang = Texts.sprache(c, null);
-                    customerService.deleteCustomerData(c.getId());
-                    return page(lang, "🗑️", Texts.t(lang, "page.deleted_title"), Texts.t(lang, "page.deleted_text"));
-                })
-                .orElseGet(() -> page(Texts.STANDARD, "⚠️", Texts.t(Texts.STANDARD, "page.invalid_title"),
-                        Texts.t(Texts.STANDARD, "page.delete_invalid_text")));
+                .map(c -> auswahl(c, token, shopId))
+                .orElseGet(this::loeschLinkUngueltig);
+    }
+
+    /** umfang: "laden" (dann mit s) oder "alle". Alles andere loescht nichts und zeigt wieder die Auswahl. */
+    @PostMapping("/delete-confirm")
+    public ResponseEntity<String> deleteAusgewaehltes(@RequestParam String token,
+                                                      @RequestParam(value = "umfang", required = false) String umfang,
+                                                      @RequestParam(value = "s", required = false) String shopId) {
+        Customer c = customerRepository.findByDeleteToken(token).orElse(null);
+        if (c == null) return loeschLinkUngueltig();
+        String lang = Texts.sprache(c, null);
+
+        if ("alle".equals(umfang)) {
+            customerService.deleteCustomerData(c.getId());
+            return allesGeloescht(lang);
+        }
+        if ("laden".equals(umfang)) {
+            Shop laden = laeden(c).stream().filter(l -> l.getId().equals(shopId)).findFirst().orElse(null);
+            if (laden != null) {
+                CustomerService.LadenLoeschErgebnis ergebnis = customerService.karteBeiLadenLoeschen(c.getId(), shopId);
+                if (ergebnis == CustomerService.LadenLoeschErgebnis.ALLES) return allesGeloescht(lang);
+                return page(lang, "🗑️", Texts.t(lang, "page.deleted_shop_title"),
+                        Texts.t(lang, "page.deleted_shop_text", name(laden)));
+            }
+        }
+        return auswahl(c, token, null);
+    }
+
+    private ResponseEntity<String> allesGeloescht(String lang) {
+        return page(lang, "🗑️", Texts.t(lang, "page.deleted_title"), Texts.t(lang, "page.deleted_text"));
+    }
+
+    private ResponseEntity<String> loeschLinkUngueltig() {
+        return page(Texts.STANDARD, "⚠️", Texts.t(Texts.STANDARD, "page.invalid_title"),
+                Texts.t(Texts.STANDARD, "page.delete_invalid_text"));
+    }
+
+    private ResponseEntity<String> auswahl(Customer c, String token, String shopId) {
+        String lang = Texts.sprache(c, null);
+        List<Shop> alle = laeden(c);
+        List<Shop> gemeint = alle.stream().filter(l -> l.getId().equals(shopId)).toList();
+        if (gemeint.isEmpty()) gemeint = alle;   // alter Link oder Karte dort schon weg
+        boolean einziger = alle.size() == 1;
+
+        StringBuilder html = new StringBuilder();
+        for (Shop laden : gemeint) {
+            String text = Texts.t(lang, "page.delete_shop_text", name(laden))
+                    + (OrteService.kette(laden) ? " " + Texts.t(lang, "page.delete_shop_chain") : "")
+                    + " " + Texts.t(lang, einziger ? "page.delete_shop_last" : "page.delete_shop_others");
+            html.append(loeschKnopf(token, "laden", laden.getId(), text,
+                    Texts.t(lang, "page.delete_shop_button", name(laden))));
+        }
+        if (alle.isEmpty()) {
+            html.append(loeschKnopf(token, "alle", null, Texts.t(lang, "page.delete_person_text"),
+                    Texts.t(lang, "page.delete_person_button")));
+        } else if (!einziger) {
+            // Bei nur einem Laden waere der zweite Knopf dasselbe wie der erste.
+            String namen = alle.stream().map(this::name).collect(Collectors.joining(", "));
+            html.append(loeschKnopf(token, "alle", null, Texts.t(lang, "page.delete_all_text", namen),
+                    Texts.t(lang, "page.delete_all_button")));
+        }
+        return page(lang, "🗑️", Texts.t(lang, "page.delete_choice_title"),
+                Texts.t(lang, "page.delete_choice_final"), html.toString());
+    }
+
+    /** Laeden, bei denen der Kunde eine Karte hat (auch eine abgeschaltete), jeder einmal, nach Name. */
+    private List<Shop> laeden(Customer c) {
+        Map<String, Shop> je = new LinkedHashMap<>();
+        for (CustomerCard cc : customerCardRepository.findByCustomer_Id(c.getId())) {
+            Shop l = cc.getCard().getShop();
+            je.putIfAbsent(l.getId(), l);
+        }
+        return je.values().stream()
+                .sorted(Comparator.comparing(l -> l.getName() == null ? "" : l.getName(), String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    /** bdi: ein lateinischer Name bringt den arabischen Satz sonst durcheinander. */
+    private String name(Shop laden) {
+        return "<bdi>" + esc(laden.getName()) + "</bdi>";
+    }
+
+    private String loeschKnopf(String token, String umfang, String shopId, String text, String knopf) {
+        return "<form method=\"post\" action=\"/mail/delete-confirm\" style=\"margin:24px 0 0;padding-top:20px;"
+                + "border-top:1px solid #eee\">"
+                + "<input type=\"hidden\" name=\"token\" value=\"" + attr(token) + "\">"
+                + "<input type=\"hidden\" name=\"umfang\" value=\"" + umfang + "\">"
+                + (shopId == null ? "" : "<input type=\"hidden\" name=\"s\" value=\"" + attr(shopId) + "\">")
+                + "<p style=\"font-size:14px;color:#444;line-height:1.5;margin:0 0 12px\">" + text + "</p>"
+                + "<button type=\"submit\" style=\"width:100%;min-height:44px;padding:12px 16px;border:0;border-radius:10px;"
+                + "background:#c0392b;color:#fff;font-size:15px;font-weight:600;cursor:pointer;overflow-wrap:anywhere\">"
+                + knopf + "</button></form>";
     }
 
     // ── 4. Vom Newsletter eines Ladens abmelden ──────────────────────────
@@ -123,6 +232,11 @@ public class PublicEmailController {
 
     // ── kleine HTML-Antwortseite ─────────────────────────────────────────
     private ResponseEntity<String> page(String lang, String icon, String title, String text) {
+        return page(lang, icon, title, text, "");
+    }
+
+    /** mehr: fertiges HTML unter dem Text (Knoepfe), alles darin ist schon entschaerft. */
+    private ResponseEntity<String> page(String lang, String icon, String title, String text, String mehr) {
         String html = "<!doctype html><html" + Texts.htmlAttrs(lang) + "><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                 + "<title>" + esc(title) + " – Stampit</title></head>"
@@ -133,6 +247,7 @@ public class PublicEmailController {
                 + "<div style=\"font-size:48px;margin-bottom:12px\">" + icon + "</div>"
                 + "<h1 style=\"font-size:22px;margin:0 0 8px;color:#1a1a1a\">" + esc(title) + "</h1>"
                 + "<p style=\"font-size:14px;color:#666;line-height:1.5;margin:0\">" + text + "</p>"
+                + mehr
                 + "</div></body></html>";
         return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(html);
     }
@@ -140,5 +255,9 @@ public class PublicEmailController {
     private String esc(String s) {
         if (s == null) return "";
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    private String attr(String s) {
+        return esc(s).replace("\"", "&quot;");
     }
 }
