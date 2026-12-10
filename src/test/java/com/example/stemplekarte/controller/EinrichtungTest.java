@@ -51,6 +51,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *       konnte jeder Laden jederzeit eine Vorlage ueber seine laufende Karte
  *       legen (Review 07.12.).</li>
  *   <li>Zwei gleichzeitige PUT /karte legen nicht zwei Karten an.</li>
+ *   <li>Nach dem Abschluss gibt es immer genau eine Stempelkarte mit
+ *       Praemie, auch wenn alles uebersprungen wurde oder "Fertig" doppelt
+ *       und gleichzeitig kommt.</li>
  *   <li>Der Support-Zugang darf schauen, aber keine Vorlage anwenden und
  *       nicht abschliessen (409 wie bei den AGB).</li>
  * </ul>
@@ -239,6 +242,102 @@ class EinrichtungTest {
                 .andExpect(jsonPath("$.selbstAngemeldet").value(true));
     }
 
+    /** Das Symbol liegt auf einem weissen Kreis: Beige oder Gelb waere dort kaum zu sehen. */
+    @Test
+    void stempelFarbeJederVorlageIstAufWeissLesbar() {
+        for (com.example.stemplekarte.service.KartenVorlage v : com.example.stemplekarte.service.KartenVorlage.values()) {
+            java.awt.Color c = java.awt.Color.decode(v.stempelFarbe);
+            double hell = 0.2126 * linear(c.getRed()) + 0.7152 * linear(c.getGreen()) + 0.0722 * linear(c.getBlue());
+            assertThat(1.05 / (hell + 0.05)).as(v.name()).isGreaterThan(4.5);
+        }
+    }
+
+    private static double linear(int kanal) {
+        double k = kanal / 255.0;
+        return k <= 0.03928 ? k / 12.92 : Math.pow((k + 0.055) / 1.055, 2.4);
+    }
+
+    private Shop ladenMitAdresse() {
+        Shop s = laden(true);
+        s.setAdresse("Weg 1, 10115 Berlin");
+        return shops.save(s);
+    }
+
+    @Test
+    void allesUebersprungen_abschlussLegtGenauEineKarteAn() throws Exception {
+        Shop s = ladenMitAdresse();
+        assertThat(aktiveKarten(s)).isEmpty();
+        // Zweimal nacheinander: der Doppelklick darf keine zweite anlegen.
+        mvc.perform(als(s, post("/api/shop/me/einrichtung/fertig"))).andExpect(status().isOk());
+        mvc.perform(als(s, post("/api/shop/me/einrichtung/fertig"))).andExpect(status().isOk());
+        assertThat(aktiveKarten(s)).singleElement().satisfies(k -> {
+            assertThat(k.isStamp()).isTrue();
+            assertThat(k.getName()).isEqualTo("Treuekarte");
+            assertThat(k.getRewardText()).isEqualTo("1 Geschenk gratis");
+            assertThat(k.getRewardThreshold()).isEqualTo(10);
+            assertThat(k.getWalletStyle()).isEqualTo("grid");
+            assertThat(k.getStampPreset()).isEqualTo("star");
+        });
+        // Nichts gewaehlt heisst nichts gewaehlt - die Branche bleibt leer.
+        assertThat(shops.findById(s.getId()).orElseThrow().getBranche()).isNull();
+    }
+
+    @Test
+    void abschlussLaesstEineFertigeKarteInRuhe() throws Exception {
+        Shop s = ladenMitAdresse();
+        karte(s, "{\"branche\":\"CAFE\",\"rewardThreshold\":6,\"rewardText\":\"1 Croissant gratis\"}")
+                .andExpect(status().isOk());
+        mvc.perform(als(s, post("/api/shop/me/einrichtung/fertig"))).andExpect(status().isOk());
+        assertThat(aktiveKarten(s)).singleElement().satisfies(k -> {
+            assertThat(k.getRewardText()).isEqualTo("1 Croissant gratis");
+            assertThat(k.getRewardThreshold()).isEqualTo(6);
+        });
+    }
+
+    @Test
+    void brancheUebersprungen_leereAnfrageLegtDieNeutraleKarteAn() throws Exception {
+        Shop s = laden(true);
+        // So meldet das Frontend "Später machen" im Branchen-Schritt.
+        karte(s, "{}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Treuekarte"))
+                .andExpect(jsonPath("$.rewardText").value("1 Geschenk gratis"))
+                .andExpect(jsonPath("$.stampPreset").value("star"))
+                .andExpect(jsonPath("$.stampColor").value("#3C3489"))
+                .andExpect(jsonPath("$.stampIconType").value("preset"))
+                .andExpect(jsonPath("$.stampIconUrl").value(""))
+                .andExpect(jsonPath("$.walletStyle").value("grid"));
+        assertThat(aktiveKarten(s)).hasSize(1);
+        assertThat(shops.findById(s.getId()).orElseThrow().getBranche()).isNull();
+    }
+
+    @Test
+    void stempelSchritt_symbolUeberDenEditorEndpunkt_eigenesBildUeberlebtDenBranchenwechsel() throws Exception {
+        Shop s = laden(true);
+        String id = json.readTree(karte(s, "{\"branche\":\"CAFE\"}").andReturn().getResponse().getContentAsString())
+                .path("id").asText();
+        // Der Assistent speichert das Symbol ueber denselben Weg wie der Karten-Editor.
+        mvc.perform(als(s, put("/api/shop/cards/" + id + "/design")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stampIconType\":\"preset\",\"stampPreset\":\"dot\",\"walletStyle\":\"grid\"}"))
+                .andExpect(status().isOk());
+        // Die Praemie danach laesst das Symbol stehen.
+        karte(s, "{\"rewardThreshold\":8}").andExpect(jsonPath("$.stampPreset").value("dot"));
+        // Neue Branche = neue Vorlage, also auch ihr Symbol.
+        karte(s, "{\"branche\":\"FRISEUR\"}").andExpect(jsonPath("$.stampPreset").value("star"))
+                .andExpect(jsonPath("$.stampIconType").value("preset"));
+
+        Card k = karten.findById(id).orElseThrow();
+        k.setStampIconUrl("https://res.cloudinary.com/demo/stempel.png");
+        k.updateDesign(null, "upload", null, null, null);
+        karten.save(k);
+        karte(s, "{\"branche\":\"DOENER\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.stampIconType").value("upload"))
+                .andExpect(jsonPath("$.stampIconUrl").value("https://res.cloudinary.com/demo/stempel.png"));
+        // Nach dem Neuladen des Assistenten ist das Bild noch da.
+        mvc.perform(als(s, get("/api/shop/me/einrichtung")))
+                .andExpect(jsonPath("$.karte.stampIconType").value("upload"))
+                .andExpect(jsonPath("$.karte.stampIconUrls.length()").value(1));
+    }
+
     @Test
     void nachDemAbschlussOderOhneSelbstAnmeldung409() throws Exception {
         Shop admin = laden(false);
@@ -283,24 +382,50 @@ class EinrichtungTest {
     @Test
     void zweiGleichzeitigeKartenAnfragenLegenNurEineKarteAn() throws Exception {
         Shop s = laden(true);
+        Runnable klick = () -> service.karte(s.getId(), new EinrichtungService.KartenWunsch("CAFE", null, null,
+                null, null, null, null));
+        gleichzeitig(klick, klick);
+        assertThat(aktiveKarten(s)).hasSize(1);
+    }
+
+    @Test
+    void zweimalFertigGleichzeitig_undFertigNebenKarte_nurEineKarte() throws Exception {
+        Shop s = ladenMitAdresse();
+        Runnable fertig = () -> service.fertig(s.getId(), Instant.now());
+        gleichzeitig(fertig, fertig);
+        assertThat(aktiveKarten(s)).hasSize(1);
+
+        // "Branche ueberspringen" laeuft noch, waehrend "Fertig" schon kommt.
+        // Wer zu spaet ist, bekommt 409 - eine zweite Karte entsteht nie.
+        Shop z = ladenMitAdresse();
+        gleichzeitig(() -> service.fertig(z.getId(), Instant.now()), () -> {
+            try {
+                service.karte(z.getId(), new EinrichtungService.KartenWunsch(null, null, null, null, null, null, null));
+            } catch (org.springframework.web.server.ResponseStatusException e) {
+                if (e.getStatusCode().value() != 409) throw e;
+            }
+        });
+        assertThat(aktiveKarten(z)).hasSize(1);
+    }
+
+    /** Beide Aufrufe starten im selben Moment; jeder Fehler laesst den Test scheitern. */
+    private static void gleichzeitig(Runnable erster, Runnable zweiter) throws Exception {
         java.util.concurrent.CyclicBarrier start = new java.util.concurrent.CyclicBarrier(2);
         java.util.List<Throwable> fehler = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
-        Runnable klick = () -> {
+        java.util.function.Function<Runnable, Thread> faden = aufruf -> new Thread(() -> {
             try {
                 start.await(5, java.util.concurrent.TimeUnit.SECONDS);
-                service.karte(s.getId(), new EinrichtungService.KartenWunsch("CAFE", null, null,
-                        null, null, null, null));
+                aufruf.run();
             } catch (Throwable t) {
                 fehler.add(t);
             }
-        };
-        Thread a = new Thread(klick);
-        Thread b = new Thread(klick);
+        });
+        Thread a = faden.apply(erster);
+        Thread b = faden.apply(zweiter);
         a.start();
         b.start();
         a.join(20_000);
         b.join(20_000);
         assertThat(fehler).isEmpty();
-        assertThat(aktiveKarten(s)).hasSize(1);
     }
 }

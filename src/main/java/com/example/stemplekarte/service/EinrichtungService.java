@@ -25,12 +25,17 @@ import java.util.Optional;
 
 /**
  * Einrichtungs-Assistent nach der Selbst-Anmeldung: Adresse, Branche,
- * Logo, Praemie, Farben (Spec docs/specs/2026-12-07-selbst-anmeldung-design.md).
+ * Logo, Stempel, Praemie, Farben (Spec docs/specs/2026-12-07-selbst-anmeldung-design.md).
  *
  * <p>Der Assistent arbeitet an EINER Karte: der ersten aktiven Stempelkarte
  * des Ladens. Gibt es keine, legt er sie aus der Vorlage der Branche an.
  * So entsteht keine zweite Karte, wenn der Laden einen Schritt zurueckgeht
  * und die Branche wechselt.
+ *
+ * <p>Am Ende hat jeder Laden eine Karte: wer die Branche ueberspringt,
+ * bekommt die neutrale Vorlage, und fertig() legt sie notfalls noch an
+ * (aeltere App, Laeden von vor der Umstellung). Ohne Karte gaebe es keinen
+ * QR-Code fuer den Aushang.
  *
  * <p>Die Adresse ist Pflicht, weil sie auch der Standort fuer die
  * Geo-Pruefung ist: ein neuer Laden darf ohne Standort nicht scannen
@@ -124,7 +129,7 @@ public class EinrichtungService {
         return new AdressErgebnis(adresse, punkt.isPresent(), punkt.map(Geocoder.Punkt::anzeige).orElse(null));
     }
 
-    // ── Schritte 2 bis 5: Karte ─────────────────────────────────────────
+    // ── Schritte 2 bis 6: Karte ─────────────────────────────────────────
 
     /**
      * Karte des Assistenten anlegen oder aendern. Neue Branche = Vorlage neu
@@ -157,16 +162,14 @@ public class EinrichtungService {
         // Mit Zeilensperre am Laden: zwei gleichzeitige PUT /karte (Doppelklick,
         // zwei Tabs) sahen sonst beide "noch keine Karte" und legten zwei an.
         // Der zweite wartet jetzt und findet die Karte des ersten.
-        Shop shop = shops.ladeMitSperre(shopId).orElseThrow(() -> new NoSuchElementException("Shop nicht gefunden"));
+        Shop shop = mitSperre(shopId);
         pruefeOffen(shop);
         Optional<Card> vorhanden = assistentenKarte(shop);
         Card karte;
         if (neueBranche != null) shop.setBranche(neueBranche.name());
         if (vorhanden.isEmpty()) {
-            KartenVorlage v = neueBranche != null ? neueBranche
-                    : Optional.ofNullable(KartenVorlage.von(shop.getBranche())).orElse(KartenVorlage.SONSTIGES);
-            karte = Card.create(shop, v.kartenName, v.kartenName, v.stempel, v.praemie);
-            vorlageAnwenden(karte, shop, v);
+            KartenVorlage v = vorlageVon(shop);
+            karte = neueKarte(shop, v);
         } else {
             karte = vorhanden.get();
             if (neueBranche != null) vorlageAnwenden(karte, shop, neueBranche);
@@ -197,20 +200,24 @@ public class EinrichtungService {
     /**
      * Assistent fertig oder uebersprungen. Ohne Adresse nicht: die ist Pflicht.
      * Schon fertig: nichts zu tun (Doppelklick). Nie selbst angemeldet: 409.
+     *
+     * <p>Fehlt die Karte noch, entsteht sie hier aus der Vorlage. Mit
+     * derselben Sperre wie karte(): zwei Klicks auf "Fertig" oder ein noch
+     * laufendes PUT /karte legen sonst zwei Karten an.
      */
     @Transactional
     public void fertig(String shopId, Instant jetzt) {
-        Shop shop = laden(shopId);
+        Shop shop = mitSperre(shopId);
         if (shop.getEinrichtungFertigAm() != null) return;
         pruefeOffen(shop);
         if (shop.getAdresse() == null || shop.getAdresse().isBlank()) {
             throw new IllegalArgumentException("Bitte trag zuerst die Adresse deines Ladens ein.");
         }
-        if (shop.getEinrichtungFertigAm() == null) {
-            shop.setEinrichtungFertigAm(jetzt);
-            shops.save(shop);
-            log.info("[EINRICHTUNG] Laden {} Assistent abgeschlossen", shopId);
-        }
+        boolean karteFehlt = assistentenKarte(shop).isEmpty();
+        if (karteFehlt) karten.save(neueKarte(shop, vorlageVon(shop)));
+        shop.setEinrichtungFertigAm(jetzt);
+        shops.save(shop);
+        log.info("[EINRICHTUNG] Laden {} Assistent abgeschlossen, Karte angelegt={}", shopId, karteFehlt);
     }
 
     // ── intern ──────────────────────────────────────────────────────────
@@ -226,6 +233,10 @@ public class EinrichtungService {
         return shops.findById(shopId).orElseThrow(() -> new NoSuchElementException("Shop nicht gefunden"));
     }
 
+    private Shop mitSperre(String shopId) {
+        return shops.ladeMitSperre(shopId).orElseThrow(() -> new NoSuchElementException("Shop nicht gefunden"));
+    }
+
     /** Erste aktive Stempelkarte (aelteste zuerst). */
     Optional<Card> assistentenKarte(Shop shop) {
         return karten.findByShopAndActiveTrue(shop).stream()
@@ -233,14 +244,32 @@ public class EinrichtungService {
                 .min(Comparator.comparing(Card::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())));
     }
 
+    /** Vorlage der gespeicherten Branche, ohne Branche die neutrale. */
+    private static KartenVorlage vorlageVon(Shop shop) {
+        KartenVorlage v = KartenVorlage.von(shop.getBranche());
+        return v != null ? v : KartenVorlage.SONSTIGES;
+    }
+
+    private static Card neueKarte(Shop shop, KartenVorlage v) {
+        Card karte = Card.create(shop, v.kartenName, v.kartenName, v.stempel, v.praemie);
+        vorlageAnwenden(karte, shop, v);
+        return karte;
+    }
+
     private static void vorlageAnwenden(Card karte, Shop shop, KartenVorlage v) {
         karte.setName(v.kartenName);
         karte.setRewardThreshold(v.stempel);
         karte.setRewardText(v.praemie);
         karte.updateColors(v.hintergrund, v.schrift, v.akzent);
-        // Stempel in der Akzentfarbe, damit sie sich vom Hintergrund abheben.
-        karte.updateDesign(null, "preset", v.stempelSymbol, v.akzent, null);
+        // "grid": nur dann sind die Stempel ueberhaupt auf der Karte zu sehen,
+        // sonst steht da eine Zahl und das Symbol bleibt unsichtbar.
+        // Ein eigenes Stempelbild bleibt beim Wechsel der Branche, wie das Logo.
+        karte.updateDesign("grid", hatEigenesStempelbild(karte) ? null : "preset", v.stempelSymbol, v.stempelFarbe, null);
         shop.update(null, null, v.hintergrund, v.schrift, v.akzent);
+    }
+
+    private static boolean hatEigenesStempelbild(Card karte) {
+        return "upload".equals(karte.getStampIconType()) && !karte.getStampIconListe().isEmpty();
     }
 
     private static String feld(String wert, int min, int max, String name) {
@@ -277,6 +306,11 @@ public class EinrichtungService {
         m.put("colorBackground", c.getColorBackground());
         m.put("colorForeground", c.getColorForeground());
         m.put("colorLabel", c.getColorLabel());
+        // Eigenes Stempelbild: ohne diese Felder zeigt die Vorschau nach dem
+        // Neuladen wieder das Symbol.
+        m.put("stampIconType", c.getStampIconType());
+        m.put("stampIconUrl", c.getStampIconUrl() != null ? c.getStampIconUrl() : "");
+        m.put("stampIconUrls", c.getStampIconListe());
         m.put("stampPreset", c.getStampPreset());
         m.put("stampColor", c.getStampColor());
         m.put("walletStyle", c.getWalletStyle());
