@@ -97,6 +97,14 @@ stempelkarte:
   # alten Eintraege beim naechsten Lauf loeschen.
   geo-vorfaelle-loeschung:
     aktiv: ${GEO_VORFAELLE_LOESCHUNG_AKTIV:false}
+  # ── Zahlungs-Hinweise nach 12 Monaten (service.HinweisLoeschService) ──
+  # Nur die Hinweise im Admin-Panel, nie Zahlungen, Gebuehren oder Rechnungen.
+  # HINWEIS_LOESCHUNG_AKTIV=false (Standard): nur Trockenlauf, loggt [HINWEIS]
+  # mit der Anzahl. true = loeschen, taeglich 4:00 Uhr. Mehr als
+  # HINWEIS_LOESCHUNG_MAX_PRO_LAUF auf einmal = Notbremse, nichts wird geloescht.
+  hinweis-loeschung:
+    aktiv: ${HINWEIS_LOESCHUNG_AKTIV:false}
+    max-pro-lauf: ${HINWEIS_LOESCHUNG_MAX_PRO_LAUF:50}
   # ── Selbst-Anmeldung auf der Website (service.SelbstAnmeldungService) ──
   # SELBST_ANMELDUNG_AKTIV=false (Standard): Website zeigt keinen Anmelde-Weg,
   # die Endpunkte antworten 404. Erst nach dem Test einschalten.

@@ -14,7 +14,8 @@ import java.util.UUID;
  * Admin-Panel, die Mail an BETREIBER_MAIL ist nur noch Zugabe.
  *
  * <p>Bewusst ohne Fremdschluessel auf den Laden: der Hinweis bleibt stehen,
- * auch wenn der Laden spaeter geloescht wird.
+ * auch wenn der Laden spaeter geloescht wird. Nach zwoelf Monaten loescht ihn
+ * HinweisLoeschService.
  */
 @Entity
 @Table(name = "betreiber_hinweis")
