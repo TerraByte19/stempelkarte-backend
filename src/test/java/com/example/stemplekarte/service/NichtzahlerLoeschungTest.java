@@ -369,6 +369,33 @@ class NichtzahlerLoeschungTest {
         assertThat(dienst().lauf(lauf(LocalDate.of(2027, 6, 21)), schutz).mails()).isEqualTo(1);
     }
 
+    /** Ordentlich gekuendigt, lange gesperrt, dann kommt die letzte Lastschrift zurueck: ab da drei Monate. */
+    @Test
+    void ausfallNachKuendigung_zaehltAbDemAusfall_weitereAusfaelleVerlaengernNicht() {
+        Instant ausfall = um("2027-05-10T14:00");
+        Shop s = neu();
+        s.setPaidUntil(LocalDate.of(2026, 12, 9));
+        s.setStripeAbo("sub_1", "canceled", "MONAT", null, false);
+        s.setZahlungGesperrtAb(SPERRE, Shop.SPERRE_ENDE);
+        s.ausfall(SPERRE, ausfall);
+        String id = shops.saveAndFlush(s).getId();
+        // Die Sperre selbst ist unveraendert.
+        assertThat(stand(id).getZahlungGesperrtAb()).isEqualTo(SPERRE);
+        assertThat(TarifPruefung.testVorbei(stand(id), SPERRE)).isTrue();
+
+        assertThat(dienst().lauf(lauf(LocalDate.of(2027, 5, 11)), schutz).mails()).isZero();
+        // Die naechste Lastschrift derselben Sperre platzt auch.
+        aendern(id, x -> x.ausfall(x.getZahlungsFrist(), um("2027-07-20T09:00")));
+        assertThat(stand(id).getAusfallSeit()).isEqualTo(ausfall);
+
+        assertThat(dienst().lauf(lauf(LocalDate.of(2027, 8, 3)), schutz).mails()).isZero();
+        assertThat(dienst().lauf(lauf(LocalDate.of(2027, 8, 4)), schutz).mails()).isEqualTo(1);
+        verify(mail).sendNichtzahlerMail(any(), eq("10.05.2027"), eq("11.08.2027"), any(), anyBoolean());
+        assertThat(dienst().lauf(lauf(LocalDate.of(2027, 8, 10)), schutz).geloescht()).isZero();
+        assertThat(dienst().lauf(lauf(LocalDate.of(2027, 8, 11)), schutz).geloescht()).isEqualTo(1);
+        assertThat(shops.existsById(id)).isFalse();
+    }
+
     private static ShopPayment zahlungAm(String shopId, Instant am) {
         ShopPayment z = ShopPayment.create(shopId, "in_" + UUID.randomUUID(), new BigDecimal("49.00"), 1,
                 null, LocalDate.of(2026, 10, 31), ShopPayment.QUELLE_STRIPE);

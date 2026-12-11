@@ -223,7 +223,7 @@ public class ZahlungBuchung {
         Instant sieben = jetzt.plus(Duration.ofDays(FRIST_TAGE));
         Instant ab = shop.getZahlungsFrist() != null && shop.getZahlungsFrist().isBefore(sieben)
                 ? shop.getZahlungsFrist() : sieben;
-        shop.setZahlungGesperrtAb(ab, Shop.SPERRE_AUSFALL);
+        shop.ausfall(ab, jetzt);
         shops.save(shop);
         log.warn("[ZAHLUNG] Lastschrift zurueckgeholt: laden={} gesperrtAb={}",
                 shop.getId(), shop.getZahlungsFrist());
@@ -667,10 +667,10 @@ public class ZahlungBuchung {
     private void fristSetzen(Shop shop, Instant jetzt, List<Nachricht> out) {
         if (shop.getZahlungsFrist() != null) {
             // Datum bleibt (keine neuen 7 Tage), aber der Grund ist jetzt Ausfall.
-            shop.setZahlungGesperrtAb(shop.getZahlungsFrist(), Shop.SPERRE_AUSFALL);
+            shop.ausfall(shop.getZahlungsFrist(), jetzt);
             return;
         }
-        shop.setZahlungGesperrtAb(jetzt.plus(Duration.ofDays(FRIST_TAGE)), Shop.SPERRE_AUSFALL);
+        shop.ausfall(jetzt.plus(Duration.ofDays(FRIST_TAGE)), jetzt);
         out.add(nachricht(Art.FEHLGESCHLAGEN, shop));
         log.warn("[ZAHLUNG] Abbuchung fehlgeschlagen: laden={} gesperrtAb={}",
                 shop.getId(), shop.getZahlungsFrist());

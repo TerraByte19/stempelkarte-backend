@@ -242,13 +242,20 @@ public class NichtzahlerLoeschung {
      * plus Schonfrist vorbei oder Frist nach einer geplatzten oder
      * zurueckgeholten Lastschrift. Null = nicht (mehr) oder aus anderem Grund
      * gesperrt.
+     *
+     * <p>War der Laden schon aus anderem Grund gesperrt (gekuendigt) und kam
+     * der Ausfall erst danach, zaehlt der Ausfall: sonst waeren die drei Monate
+     * vorbei, bevor ueberhaupt Geld fehlte.
      */
     static Instant sperreSeit(Shop shop, Instant jetzt) {
         if (!TarifPruefung.testVorbei(shop, jetzt)) return null;
         String grund = TarifPruefung.sperrGrund(shop);
         boolean zahltNicht = TarifPruefung.GRUND_TEST.equals(grund)
                 || TarifPruefung.GRUND_ZAHLUNG.equals(grund) && Shop.SPERRE_AUSFALL.equals(shop.getZahlungSperrGrund());
-        return zahltNicht ? shop.schonfristBis() : null;
+        if (!zahltNicht) return null;
+        Instant sperre = shop.schonfristBis();
+        Instant ausfall = shop.sperreWegenAusfall() ? shop.getAusfallSeit() : null;
+        return ausfall != null && ausfall.isAfter(sperre) ? ausfall : sperre;
     }
 
     /** Grund, den Laden NICHT anzuschreiben und NICHT zu loeschen, oder null. Jeder fuer sich reicht. */

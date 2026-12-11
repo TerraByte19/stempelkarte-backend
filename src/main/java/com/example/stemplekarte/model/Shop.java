@@ -349,6 +349,15 @@ public class Shop {
     @Column(name = "zahlung_sperr_grund", length = 12)
     private String zahlungSperrGrund;
 
+    // Wann der Ausfall kam, der zahlungGesperrtAb den Grund AUSFALL gab. Faellt
+    // eine Lastschrift erst nach der Kuendigung aus, bleibt das alte Datum der
+    // Sperre stehen; die drei Monate bis zur Loeschung (NichtzahlerLoeschung)
+    // zaehlen dann ab hier. Weitere Ausfaelle derselben Sperre aendern es
+    // nicht. Gehoert zur Zahlungsfrist, auch waehrend einer Loeschsperre.
+    // Null = kein Ausfall oder Stand von vor diesem Feld.
+    @Column(name = "ausfall_seit")
+    private Instant ausfallSeit;
+
     // Der Inhaber hat "Konto loeschen" bestaetigt. Ab da gesperrt (Grund
     // LOESCHUNG), nach LOESCH_FRIST_TAGE loescht LoeschAufraeumer den Laden.
     // Null = keine Loeschung beantragt.
@@ -1018,6 +1027,7 @@ public class Shop {
      * der Admin den Antrag zuruecknimmt.
      */
     public void setZahlungGesperrtAb(Instant ab) {
+        if (ab == null) this.ausfallSeit = null;
         if (loeschungBeantragtAm != null) {
             this.vorLoeschungGesperrtAb = ab;
             if (ab == null) zahlungspflichtWaehrendLoeschungErledigt();
@@ -1032,6 +1042,7 @@ public class Shop {
 
     /** Frist mit Grund (SPERRE_AUSFALL, SPERRE_ENDE, SPERRE_PREIS). Waehrend einer Loeschung wie oben. */
     public void setZahlungGesperrtAb(Instant ab, String grund) {
+        if (ab == null || !SPERRE_AUSFALL.equals(grund)) this.ausfallSeit = null;
         if (loeschungBeantragtAm != null) {
             this.vorLoeschungGesperrtAb = ab;
             this.vorLoeschungSperrGrund = ab == null ? null : grund;
@@ -1044,6 +1055,20 @@ public class Shop {
         this.updatedAt = Instant.now();
         vertragEndeAbgleichen();
     }
+
+    /**
+     * Frist wegen Ausfall (Lastschrift geplatzt oder zurueckgeholt), gesperrt
+     * ab ab. Merkt sich den Zeitpunkt nur beim ersten Ausfall dieser Sperre:
+     * wer eine Lastschrift nach der anderen platzen laesst, schiebt die
+     * Loeschung damit nicht hinaus.
+     */
+    public void ausfall(Instant ab, Instant jetzt) {
+        Instant seit = sperreWegenAusfall() ? ausfallSeit : jetzt;
+        setZahlungGesperrtAb(ab, SPERRE_AUSFALL);
+        this.ausfallSeit = seit;
+    }
+
+    public Instant getAusfallSeit() { return ausfallSeit; }
 
     // Frist aufgehoben (Ueberweisung gebucht, Testphase gesetzt, Rechnung
     // bezahlt): dann zaehlt auch das beim Antrag beendete Abo nicht mehr,
