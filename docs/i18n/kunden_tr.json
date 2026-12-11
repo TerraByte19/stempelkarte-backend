@@ -255,5 +255,14 @@
  "page.delete_invalid_title": "Bağlantı artık geçerli değil",
  "page.delete_expired_title": "Bağlantının süresi doldu",
  "page.delete_expired_text": "Bu bağlantı 7 gün geçerliydi. Hiçbir şey silinmedi.",
- "page.delete_new_link": "İstediğin zaman yeni bir bağlantı alabilirsin: işletmeden gelen bir e-postayı aç ve en alttaki “{0}” yazısına dokun."
+ "page.delete_new_link": "İstediğin zaman yeni bir bağlantı alabilirsin: işletmeden gelen bir e-postayı aç ve en alttaki “{0}” yazısına dokun.",
+ "card.not_found_text": "Bağlantı yanlış ya da bu kart artık yok. İşletmeden güncel QR kodunu iste.",
+ "card.server_error_text": "Kartın güvende. Sayfayı birazdan yeniden yükle.",
+ "pass.card_link_label": "KARTIN",
+ "pass.void_label": "DURUM",
+ "pass.void_value": "Artık geçerli değil",
+ "pass.void_back_label": "NOT",
+ "pass.void_back": "Bu kart artık geçerli değil. Kartı Wallet'ından kaldırabilirsin.",
+ "pass.card_link_text": "Kartı aç",
+ "gw.card_link": "Kartı aç"
 }

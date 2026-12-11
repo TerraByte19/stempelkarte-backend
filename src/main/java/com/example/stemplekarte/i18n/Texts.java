@@ -350,6 +350,15 @@ public final class Texts {
         m.put("page.delete_expired_title", "Link abgelaufen");
         m.put("page.delete_expired_text", "Dieser Link war 7 Tage gültig. Es wurde nichts gelöscht.");
         m.put("page.delete_new_link", "Einen neuen Link bekommst du jederzeit: Öffne eine E-Mail des Ladens und tippe ganz unten auf „{0}“.");
+        m.put("card.not_found_text", "Der Link stimmt nicht oder die Karte gibt es nicht mehr. Frag im Laden nach dem aktuellen QR-Code.");
+        m.put("card.server_error_text", "Deine Karte ist sicher. Lade die Seite in einem Moment nochmal.");
+        m.put("pass.card_link_label", "DEINE KARTE");
+        m.put("pass.void_label", "STATUS");
+        m.put("pass.void_value", "Nicht mehr gültig");
+        m.put("pass.void_back_label", "HINWEIS");
+        m.put("pass.void_back", "Diese Karte ist nicht mehr gültig. Du kannst sie aus deiner Wallet entfernen.");
+        m.put("pass.card_link_text", "Karte öffnen");
+        m.put("gw.card_link", "Karte öffnen");
         return Map.copyOf(m);
     }
 
@@ -612,6 +621,15 @@ public final class Texts {
         m.put("page.delete_expired_title", "Link expired");
         m.put("page.delete_expired_text", "This link was valid for 7 days. Nothing was deleted.");
         m.put("page.delete_new_link", "You can get a new link at any time: open an email from the shop and tap “{0}” at the very bottom.");
+        m.put("card.not_found_text", "The link is wrong or this card no longer exists. Ask the shop for the current QR code.");
+        m.put("card.server_error_text", "Your card is safe. Please reload the page in a moment.");
+        m.put("pass.card_link_label", "YOUR CARD");
+        m.put("pass.void_label", "STATUS");
+        m.put("pass.void_value", "No longer valid");
+        m.put("pass.void_back_label", "NOTE");
+        m.put("pass.void_back", "This card is no longer valid. You can remove it from your Wallet.");
+        m.put("pass.card_link_text", "Open card");
+        m.put("gw.card_link", "Open card");
         return Map.copyOf(m);
     }
 
@@ -874,6 +892,15 @@ public final class Texts {
         m.put("page.delete_expired_title", "انتهت صلاحية الرابط");
         m.put("page.delete_expired_text", "كان هذا الرابط صالحًا لمدة 7 أيام. لم يُحذف شيء.");
         m.put("page.delete_new_link", "يمكنك الحصول على رابط جديد في أي وقت: افتح رسالة بريد إلكتروني من المتجر واضغط في أسفلها على «{0}».");
+        m.put("card.not_found_text", "الرابط غير صحيح أو أن البطاقة لم تعد موجودة. اطلب رمز QR الحالي من المتجر.");
+        m.put("card.server_error_text", "بطاقتك بأمان. أعد تحميل الصفحة بعد لحظة.");
+        m.put("pass.card_link_label", "بطاقتك");
+        m.put("pass.void_label", "الحالة");
+        m.put("pass.void_value", "لم تعد صالحة");
+        m.put("pass.void_back_label", "ملاحظة");
+        m.put("pass.void_back", "هذه البطاقة لم تعد صالحة. يمكنك إزالتها من المحفظة.");
+        m.put("pass.card_link_text", "افتح البطاقة");
+        m.put("gw.card_link", "افتح البطاقة");
         return Map.copyOf(m);
     }
 
@@ -1136,6 +1163,15 @@ public final class Texts {
         m.put("page.delete_expired_title", "Bağlantının süresi doldu");
         m.put("page.delete_expired_text", "Bu bağlantı 7 gün geçerliydi. Hiçbir şey silinmedi.");
         m.put("page.delete_new_link", "İstediğin zaman yeni bir bağlantı alabilirsin: işletmeden gelen bir e-postayı aç ve en alttaki “{0}” yazısına dokun.");
+        m.put("card.not_found_text", "Bağlantı yanlış ya da bu kart artık yok. İşletmeden güncel QR kodunu iste.");
+        m.put("card.server_error_text", "Kartın güvende. Sayfayı birazdan yeniden yükle.");
+        m.put("pass.card_link_label", "KARTIN");
+        m.put("pass.void_label", "DURUM");
+        m.put("pass.void_value", "Artık geçerli değil");
+        m.put("pass.void_back_label", "NOT");
+        m.put("pass.void_back", "Bu kart artık geçerli değil. Kartı Wallet'ından kaldırabilirsin.");
+        m.put("pass.card_link_text", "Kartı aç");
+        m.put("gw.card_link", "Kartı aç");
         return Map.copyOf(m);
     }
 }

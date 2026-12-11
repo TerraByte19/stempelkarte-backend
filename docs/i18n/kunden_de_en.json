@@ -1026,5 +1026,41 @@
  "page.delete_new_link": {
   "de": "Einen neuen Link bekommst du jederzeit: Öffne eine E-Mail des Ladens und tippe ganz unten auf „{0}“.",
   "en": "You can get a new link at any time: open an email from the shop and tap “{0}” at the very bottom."
+ },
+ "card.not_found_text": {
+  "de": "Der Link stimmt nicht oder die Karte gibt es nicht mehr. Frag im Laden nach dem aktuellen QR-Code.",
+  "en": "The link is wrong or this card no longer exists. Ask the shop for the current QR code."
+ },
+ "card.server_error_text": {
+  "de": "Deine Karte ist sicher. Lade die Seite in einem Moment nochmal.",
+  "en": "Your card is safe. Please reload the page in a moment."
+ },
+ "pass.card_link_label": {
+  "de": "DEINE KARTE",
+  "en": "YOUR CARD"
+ },
+ "pass.void_label": {
+  "de": "STATUS",
+  "en": "STATUS"
+ },
+ "pass.void_value": {
+  "de": "Nicht mehr gültig",
+  "en": "No longer valid"
+ },
+ "pass.void_back_label": {
+  "de": "HINWEIS",
+  "en": "NOTE"
+ },
+ "pass.void_back": {
+  "de": "Diese Karte ist nicht mehr gültig. Du kannst sie aus deiner Wallet entfernen.",
+  "en": "This card is no longer valid. You can remove it from your Wallet."
+ },
+ "pass.card_link_text": {
+  "de": "Karte öffnen",
+  "en": "Open card"
+ },
+ "gw.card_link": {
+  "de": "Karte öffnen",
+  "en": "Open card"
  }
 }
