@@ -206,9 +206,9 @@ class LadenNameMailTest {
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
 
         mailer.sendZahlungMail("a@test.de", "No.1 Döner", false,
-                EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/dashboard");
+                EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/profil");
         mailer.sendZahlungMail("b@test.de", "No.1 Döner", true,
-                EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/dashboard");
+                EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/profil");
         verify(sender, org.mockito.Mockito.times(2)).send(fang.capture());
         assertThat((String) fang.getAllValues().get(0).getContent()).contains("Hallo No.1 Döner,");
         assertThat((String) fang.getAllValues().get(1).getContent()).contains("Hallo No 1 Döner,");

@@ -25,7 +25,7 @@ class LoeschMailTextTest {
         ReflectionTestUtils.setField(mailer, "dailyLimit", 300);
         Shop shop = Shop.create("laden@test.de", "hash", "Café <Test>", 3);
         assertThat(mailer.sendLoeschHinweisMail(shop, "01.02.2027", "03.03.2027", 30,
-                "https://app.test/dashboard", exportInApp)).isTrue();
+                "https://app.test/dashboard", "https://app.test/profil", exportInApp)).isTrue();
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
         return new String[]{fang.getValue().getSubject(), (String) fang.getValue().getContent()};
@@ -40,6 +40,10 @@ class LoeschMailTextTest {
         assertThat(m[1]).contains("<b>Die Löschung ist am 03.03.2027.</b>");
         assertThat(m[1]).contains("„Kundendaten exportieren (CSV)“");
         assertThat(m[1]).contains("Dann wird nichts gelöscht.");
+        // Bezahlen geht nur auf der Website, der Knopf fuehrt weiter aufs Dashboard (Export).
+        assertThat(m[1]).contains("richte auf unserer Website unter <a href=\"https://app.test/profil\"")
+                .contains("href=\"https://app.test/dashboard\"")
+                .doesNotContain("in der App unter „Dein Preis“");
         assertThat(m[1]).contains("Café &lt;Test&gt;");
     }
 

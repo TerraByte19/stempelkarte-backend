@@ -54,6 +54,7 @@ public class TestphaseErinnerungService {
     private final EmailService emailService;
     private final String dashboardUrl;
     // Kann der Laden die Zahlung selbst einrichten, fuehrt die Mail dorthin.
+    private final String preisUrl;
     private final ZahlungService zahlung;
 
     /** Ohne Zahlung ueber Stripe - fuer Tests. */
@@ -70,7 +71,9 @@ public class TestphaseErinnerungService {
         this.emailService = emailService;
         // FRONTEND_URL kann eine Liste sein (CORS); die erste ist die App.
         String erste = frontendUrl.split(",")[0].trim();
-        this.dashboardUrl = (erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste) + "/dashboard";
+        String basis = erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste;
+        this.dashboardUrl = basis + "/dashboard";
+        this.preisUrl = basis + EmailService.PREIS_PFAD;
     }
 
     @Scheduled(fixedDelay = 30 * 60_000, initialDelay = 6 * 60_000)
@@ -116,7 +119,8 @@ public class TestphaseErinnerungService {
             }
             if (rang(shop.getTestMailStufe()) >= rang(ziel)) continue;
             boolean selbst = zahlung != null && zahlung.moeglich(shop);
-            if (emailService.sendTestphaseMail(shop, shop.getTestBis(), art, preisText(shop), dashboardUrl, selbst)) {
+            if (emailService.sendTestphaseMail(shop, shop.getTestBis(), art, preisText(shop),
+                    selbst ? preisUrl : dashboardUrl, selbst)) {
                 shop.setTestMailStufe(ziel);
                 shopRepo.save(shop);
                 gesendet++;

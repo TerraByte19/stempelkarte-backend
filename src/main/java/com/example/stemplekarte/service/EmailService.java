@@ -39,6 +39,12 @@ public class EmailService {
 
     private static final Logger log = LoggerFactory.getLogger(EmailService.class);
 
+    /**
+     * „Dein Preis“ auf der Website: steht im Profil ganz oben. Die Mails nennen
+     * nie "in der App": in der Laden-App ist Bezahlen ausgeblendet (Apple 3.1.1).
+     */
+    static final String PREIS_PFAD = "/profil";
+
     private final JavaMailSender mailSender;
 
     @Value("${stempelkarte.mail.enabled:false}")
@@ -272,10 +278,11 @@ public class EmailService {
 
     /**
      * zahlungMoeglich: der Laden kann die Zahlung selbst einrichten
-     * (ZahlungService). Dann fuehrt die Mail dorthin statt zu "melde dich".
+     * (ZahlungService). Dann fuehrt die Mail dorthin statt zu "melde dich",
+     * und url ist die Seite mit „Dein Preis“ (PREIS_PFAD), sonst das Dashboard.
      */
     public boolean sendTestphaseMail(Shop shop, java.time.Instant bis, TestMail art, String preisText,
-                                     String dashboardUrl, boolean zahlungMoeglich) {
+                                     String url, boolean zahlungMoeglich) {
         java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")
                 .withZone(java.time.ZoneId.of("Europe/Berlin"));
         String datum = f.format(bis);
@@ -289,11 +296,12 @@ public class EmailService {
                         + esc(preisText) + "</b> netto zzgl. 19 % MwSt., alle Funktionen inklusive.";
         String bleibt = "<b>Deine Kunden, Karten und Stempel bleiben vollständig erhalten.</b> ";
         String melden = zahlungMoeglich
-                ? "Richte jetzt in der App unter „Dein Preis“ deine Zahlung ein, dann läuft alles ohne Pause weiter."
-                        + (gratis ? " Abgebucht wird erst, wenn der Gratis-Monat vorbei ist." : "")
+                ? "Richte jetzt " + aufDerWebsite(url) + " deine Zahlung ein, dann läuft alles ohne Pause weiter."
+                        // Nach dem Ende waere der Satz falsch: dann wird gleich abgebucht.
+                        + (gratis && art != TestMail.VORBEI ? " Abgebucht wird erst, wenn der Gratis-Monat vorbei ist." : "")
                 : "Melde dich bei uns, dann läuft alles ohne Pause weiter.";
         String weiter = zahlungMoeglich
-                ? "Richte in der App unter „Dein Preis“ deine Zahlung ein, dann geht es sofort weiter."
+                ? "Richte " + aufDerWebsite(url) + " deine Zahlung ein, dann geht es sofort weiter."
                 : "Melde dich bei uns, dann geht es sofort weiter.";
         String betreff;
         String ueberschrift;
@@ -331,7 +339,8 @@ public class EmailService {
         // Mail an den Laden, bisher nur Deutsch.
         String html = seite(Texts.STANDARD, null, ueberschrift,
                 textBlock(ueberschrift, text)
-                        + knopfBlock(zahlungMoeglich ? "Zahlung einrichten" : "Zum Dashboard", dashboardUrl, STAMPIT_FARBE),
+                        + knopfBlock(zahlungMoeglich ? "Zahlung einrichten" : "Zum Dashboard", url, STAMPIT_FARBE)
+                        + (zahlungMoeglich ? textBlock(null, ANMELDE_HINWEIS) : ""),
                 null);
         return send(shop.getEmail(), "Stampit", null, betreff, html);
     }
@@ -351,8 +360,9 @@ public class EmailService {
      * datum: bei EINGERICHTET die naechste Abbuchung, sonst der Tag, ab dem
      * gesperrt wird (TT.MM.JJJJ, darf leer sein). selbstAngemeldet: Laden kam
      * ueber die Selbst-Anmeldung, dann wird der Name entschaerft (LadenNameMail).
+     * preisUrl: Seite mit „Dein Preis“ auf der Website (PREIS_PFAD).
      */
-    public boolean sendZahlungMail(String an, String ladenName, boolean selbstAngemeldet, ZahlungMail art, String datum, String dashboardUrl) {
+    public boolean sendZahlungMail(String an, String ladenName, boolean selbstAngemeldet, ZahlungMail art, String datum, String preisUrl) {
         if (an == null || an.isBlank()) return false;
         String hallo = "Hallo " + esc(LadenNameMail.fuer(ladenName, selbstAngemeldet)) + ",<br><br>";
         // Preise sind netto: die Abbuchung ist der Betrag zzgl. MwSt., die
@@ -371,8 +381,9 @@ public class EmailService {
                         + (datum.isBlank() ? "" : "Die erste Abbuchung kommt am <b>" + esc(datum) + "</b>, "
                                 + (art == ZahlungMail.EINGERICHTET_SPAETER
                                         ? "bis dahin ist alles gratis. " : "bis dahin hast du schon bezahlt. "))
-                        + rechnung + "<br><br>IBAN ändern oder kündigen kannst du jederzeit in der App unter „Dein Preis“.";
-                knopf = "Zum Dashboard";
+                        + rechnung + "<br><br>IBAN ändern oder kündigen kannst du jederzeit "
+                        + aufDerWebsite(preisUrl) + ".";
+                knopf = "Zahlung ansehen";
             }
             case EINGERICHTET_SOFORT -> {
                 betreff = "Deine Zahlung ist eingerichtet – Stampit";
@@ -380,8 +391,9 @@ public class EmailService {
                 text = hallo + "danke, die SEPA-Lastschrift für Stampit ist eingerichtet. "
                         + "Die erste Abbuchung läuft jetzt"
                         + (datum.isBlank() ? ". " : ", die nächste kommt am <b>" + esc(datum) + "</b>. ")
-                        + rechnung + "<br><br>IBAN ändern oder kündigen kannst du jederzeit in der App unter „Dein Preis“.";
-                knopf = "Zum Dashboard";
+                        + rechnung + "<br><br>IBAN ändern oder kündigen kannst du jederzeit "
+                        + aufDerWebsite(preisUrl) + ".";
+                knopf = "Zahlung ansehen";
             }
             case FEHLGESCHLAGEN -> {
                 betreff = "Die Abbuchung für Stampit hat nicht geklappt";
@@ -389,7 +401,7 @@ public class EmailService {
                 text = hallo + "wir konnten den Betrag für Stampit nicht von deinem Konto abbuchen. "
                         // Mit der IBAN, mit der der Laden nachzahlt, bucht Stripe auch
                         // kuenftig ab (ZahlungsmittelAbgleich) - kein extra Aendern noetig.
-                        + "Bitte zahle die offene Rechnung: in der App unter „Dein Preis“ auf „Zahlung prüfen“ "
+                        + "Bitte zahle die offene Rechnung: Tippe " + aufDerWebsite(preisUrl) + " auf „Zahlung prüfen“ "
                         + "und dann auf „Jetzt zahlen“. Stimmt deine IBAN nicht, gib dabei einfach die richtige ein. "
                         + "Sie gilt dann auch für alle weiteren Abbuchungen."
                         + (datum.isBlank() ? "" : "<br><br>Bis zum <b>" + esc(datum) + "</b> läuft noch alles weiter. "
@@ -409,7 +421,8 @@ public class EmailService {
             }
         }
         String html = seite(Texts.STANDARD, null, ueberschrift,
-                textBlock(ueberschrift, text) + knopfBlock(knopf, dashboardUrl, STAMPIT_FARBE), null);
+                textBlock(ueberschrift, text) + knopfBlock(knopf, preisUrl, STAMPIT_FARBE)
+                        + textBlock(null, ANMELDE_HINWEIS), null);
         return send(an, "Stampit", null, betreff, html);
     }
 
@@ -423,7 +436,7 @@ public class EmailService {
      * Mail, die wirklich rausging.
      */
     public boolean sendLoeschHinweisMail(Shop shop, String vertragEnde, String loeschDatum, int fristTage,
-                                         String dashboardUrl, boolean exportInApp) {
+                                         String dashboardUrl, String preisUrl, boolean exportInApp) {
         if (shop == null || shop.getEmail() == null || shop.getEmail().isBlank()) return false;
         String betreff = "Deine Daten bei Stampit werden am " + loeschDatum + " gelöscht";
         String ueberschrift = "Deine Daten werden bald gelöscht";
@@ -439,8 +452,8 @@ public class EmailService {
                 + "Karten, Kunden, Stempel und Bilder. Die Wallet-Karten deiner Kunden werden dann ungültig.<br><br>"
                 + "<b>Die Löschung ist am " + esc(loeschDatum) + ".</b> Sie lässt sich nicht rückgängig machen.<br><br>"
                 + export + "<br><br>"
-                + "Möchtest du Stampit weiter nutzen, richte in der App unter „Dein Preis“ die Zahlung wieder ein. "
-                + "Dann wird nichts gelöscht.";
+                + "Möchtest du Stampit weiter nutzen, richte " + aufDerWebsite(preisUrl) + " die Zahlung wieder ein. "
+                + "Dann wird nichts gelöscht. " + ANMELDE_HINWEIS;
         String html = seite(Texts.STANDARD, null, ueberschrift,
                 textBlock(ueberschrift, text) + knopfBlock("Zum Dashboard", dashboardUrl, STAMPIT_FARBE), null);
         return send(shop.getEmail(), "Stampit", null, betreff, html);
@@ -732,6 +745,19 @@ public class EmailService {
                 + "<a href=\"" + attr(url) + "\" style=\"display:inline-block;padding:14px 26px;"
                 + "color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;\">"
                 + esc(text) + "</a></td></tr></table></td></tr>";
+    }
+
+    /**
+     * Wer im Browser nicht angemeldet ist (Laden-App auf dem Handy), sieht unter
+     * dem Link zuerst die Startseite; nach dem Login geht es aufs Dashboard.
+     */
+    private static final String ANMELDE_HINWEIS = "Die Seite öffnet sich im Browser. Bist du dort nicht angemeldet, "
+            + "tippe auf „Anmelden“ und öffne danach „Profil“ (am Handy unter „Mehr“).";
+
+    /** Link im Satz: auf der Website unter „Dein Preis“. */
+    private String aufDerWebsite(String preisUrl) {
+        return "auf unserer Website unter <a href=\"" + attr(preisUrl) + "\" style=\"color:" + attr(STAMPIT_FARBE)
+                + ";font-weight:600;\">„Dein Preis“</a>";
     }
 
     private String kuerzen(String s, int max) {

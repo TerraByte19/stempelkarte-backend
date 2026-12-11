@@ -82,7 +82,7 @@ class LadenLoeschWettlaufTest {
     void neuesAboWaehrendDerMail_neuerStandBleibt_keinVermerk() {
         gekuendigt();
         // Die Meldung kommt genau zwischen Pruefen und Vermerken.
-        when(mail.sendLoeschHinweisMail(any(), anyString(), anyString(), anyInt(), anyString(), anyBoolean()))
+        when(mail.sendLoeschHinweisMail(any(), anyString(), anyString(), anyInt(), anyString(), anyString(), anyBoolean()))
                 .thenAnswer(i -> {
                     neuesAboVonStripe();
                     return true;
@@ -102,7 +102,7 @@ class LadenLoeschWettlaufTest {
     @Test
     void ohneWettlauf_vermerkGesetzt_restDesStandsUnveraendert() {
         gekuendigt();
-        when(mail.sendLoeschHinweisMail(any(), anyString(), anyString(), anyInt(), anyString(), anyBoolean()))
+        when(mail.sendLoeschHinweisMail(any(), anyString(), anyString(), anyInt(), anyString(), anyString(), anyBoolean()))
                 .thenReturn(true);
 
         assertThat(dienst.lauf(MAIL_TAG).mails()).containsExactly(shopId);

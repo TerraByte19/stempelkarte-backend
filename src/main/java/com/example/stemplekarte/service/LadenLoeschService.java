@@ -70,6 +70,7 @@ public class LadenLoeschService {
     private final Set<String> geschuetzt;
     private final boolean exportInApp;
     private final String dashboardUrl;
+    private final String preisUrl;
 
     @Autowired(required = false)
     private TransactionTemplate tx;
@@ -98,7 +99,9 @@ public class LadenLoeschService {
         this.exportInApp = exportInApp;
         // FRONTEND_URL kann eine Liste sein (CORS); die erste ist die App.
         String erste = frontendUrl.split(",")[0].trim();
-        this.dashboardUrl = (erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste) + "/dashboard";
+        String basis = erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste;
+        this.dashboardUrl = basis + "/dashboard";
+        this.preisUrl = basis + EmailService.PREIS_PFAD;
         log.info("[LOESCHUNG] {} (Frist {} Tage, hoechstens {} je Lauf, {} geschuetzt)",
                 aktiv ? "AKTIV" : "Trockenlauf", this.fristTage, this.maxProLauf, this.geschuetzt.size());
     }
@@ -294,7 +297,7 @@ public class LadenLoeschService {
         Instant woche = jetzt.plus(Duration.ofDays(MAIL_VORHER_TAGE));
         Instant am = woche.isAfter(frist) ? woche : frist;
         boolean ok = mail.sendLoeschHinweisMail(shop, DATUM.format(ende), DATUM.format(am), fristTage,
-                dashboardUrl, exportInApp);
+                dashboardUrl, preisUrl, exportInApp);
         if (!ok) {
             log.warn("[LOESCHUNG] Mail an Laden {} nicht rausgegangen, neuer Versuch beim naechsten Lauf", shopId);
             return false;
