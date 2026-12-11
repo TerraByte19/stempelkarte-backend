@@ -172,7 +172,7 @@ class MailsAusTest {
         when(ccRepo.findByCustomer(kunde)).thenReturn(List.of(CustomerCard.create(kunde, karteAus)));
 
         new PublicEmailController(customerRepo, ccRepo, mock(CustomerService.class), mail)
-                .deleteRequest(kunde.getId(), null);
+                .deleteAnfordern(kunde.getId(), null);
         verify(mail).sendDeletionMail(kunde, null);
     }
 
