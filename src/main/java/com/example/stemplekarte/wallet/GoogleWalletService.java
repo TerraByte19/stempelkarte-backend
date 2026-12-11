@@ -22,6 +22,7 @@ import io.jsonwebtoken.Jwts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,6 +57,16 @@ public class GoogleWalletService {
     private final RewardService rewardService;
     private final ServiceAccountCredentials credentials;
     private final Walletobjects walletClient;
+
+    // Altkarten (Merker leer) allein wegen hasUsers = false nicht mehr
+    // aktualisieren? Standard aus, bis das am echten Handy geprueft ist:
+    // Google beschreibt nicht genau, wann hasUsers stimmt.
+    @Value("${stempelkarte.google-altkarten-stoppen.aktiv:false}")
+    private boolean altkartenStoppen;
+
+    void altkartenStoppen(boolean an) { this.altkartenStoppen = an; }
+    // public: GoogleNamenLauf fragt den Spring-Proxy (wegen @Async), nicht dieses Objekt.
+    public boolean altkartenStoppen() { return altkartenStoppen; }
 
     // Wegen des zweiten Konstruktors (Tests) muss Spring hier gesagt werden, welcher gilt.
     @Autowired
@@ -293,13 +304,20 @@ public class GoogleWalletService {
      * Referenz loyaltyobject). Nur ein ausdrueckliches false zaehlt: fehlt das
      * Feld oder klappt die Abfrage nicht, wird aktualisiert - lieber ein
      * Update zu viel als eine Android-Karte, die stehen bleibt.
+     *
+     * Altkarten (Merker leer) haben nur hasUsers als Hinweis. Solange
+     * GOOGLE_ALTKARTEN_STOPPEN_AKTIV aus ist, werden sie deshalb immer
+     * aktualisiert, wenn das Objekt existiert; der Wert steht nur im Log.
      */
     private boolean liegtInGoogleWallet(CustomerCard cc) {
         if (!kannBeiGoogleSein(cc)) return false;
         String objectId = objectIdFor(cc);
         try {
             LoyaltyObject objekt = walletClient.loyaltyobject().get(objectId).execute();
+            boolean altkarte = cc.getGoogleGeholt() == null;
+            log.info("[GOOGLE-NUTZER] {} hasUsers={} altkarte={}", objectId, objekt.getHasUsers(), altkarte);
             if (!Boolean.FALSE.equals(objekt.getHasUsers())) return true;
+            if (altkarte && !altkartenStoppen) return true;
             java.time.Instant geholt = cc.getGoogleGeholtAm();
             if (geholt != null && geholt.isAfter(java.time.Instant.now().minus(SCHONFRIST))) return true;
             log.info("Google Wallet: {} liegt in keinem Wallet (hasUsers=false), kein Update", objectId);

@@ -53,7 +53,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * ein kleiner Google-Nachbau, der patch (null loescht) und update (Fehlendes
  * wird geleert) so behandelt wie in der Doku beschrieben. Nichts geht ins Netz.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:googleleeren;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:googleleeren;DB_CLOSE_DELAY=-1",
+        "GOOGLE_ALTKARTEN_STOPPEN_AKTIV=true"})
 @ExtendWith(OutputCaptureExtension.class)
 class GoogleLeerenTest {
 
@@ -70,6 +71,7 @@ class GoogleLeerenTest {
     @Autowired private RewardService rewards;
     @Autowired private AppProperties props;
     @Autowired private JdbcTemplate sql;
+    @Autowired private GoogleWalletService echterDienst;
 
     private final Map<String, JsonObject> beiGoogle = new TreeMap<>();
     private final List<String> aufrufe = new ArrayList<>();
@@ -105,12 +107,13 @@ class GoogleLeerenTest {
         };
         google = new GoogleWalletService(props, kundenkarten, rewards, creds,
                 new Walletobjects.Builder(leitung, GsonFactory.getDefaultInstance(), null).setApplicationName("Test").build());
+        google.altkartenStoppen(true);
         long[] uhr = {0};
         takt = new GoogleTakt() {
             @Override long jetztMs() { return uhr[0]; }
             @Override void schlafe(long ms) { pausen.add(ms); uhr[0] += ms; }
         };
-        loeschungen = new GoogleLoeschungen(offen, google, takt);
+        loeschungen = new GoogleLoeschungen(offen, kundenkarten, google, takt);
         entwertung.executor(Runnable::run);
         entwertung.googleLoeschungen(loeschungen);
 
@@ -285,6 +288,23 @@ class GoogleLeerenTest {
         assertThat(offen.count()).isEqualTo(12);
     }
 
+    @Test
+    void karteGibtEsNoch_wirdNieGeleert_vormerkungWeg(CapturedOutput log) {
+        CustomerCard cc = kunde();
+        objekt(cc, true);
+        loeschungen.vormerken(List.of(cc.getId()));
+        loeschungen.sofort(List.of(cc.getId()));
+        assertThat(offen.existsById(cc.getId())).isFalse();
+
+        offen.save(com.example.stemplekarte.model.GoogleLoeschung.von(cc.getId(), Instant.now().minus(Duration.ofHours(3))));
+        loeschungen.nachkontrolle(Instant.now());
+
+        assertThat(offen.existsById(cc.getId())).isFalse();
+        assertThat(aufrufe).isEmpty();
+        assertThat(bei(cc).get("accountName").getAsString()).isEqualTo(NAME);
+        assertThat(log).contains("Vormerkung verworfen");
+    }
+
     // ── Einmal-Lauf ─────────────────────────────────────────────────────
 
     @Test
@@ -311,6 +331,23 @@ class GoogleLeerenTest {
         for (int i = 0; i < 200 && laeuft.get(); i++) Thread.sleep(10);
         assertThat(laeuft).isFalse();
         assertThat(starts).hasValue(1);
+    }
+
+    @Test
+    void schalterKommtAusDerUmgebungAn_auchDurchDenProxy() {
+        assertThat(org.springframework.aop.support.AopUtils.isAopProxy(echterDienst)).isTrue();
+        assertThat(echterDienst.altkartenStoppen()).isTrue();
+    }
+
+    @Test
+    void lauf_anAberAltkartenSchalterAus_keinAufruf(CapturedOutput log) {
+        CustomerCard cc = altbestand(false);
+        google.altkartenStoppen(false);
+        lauf(true).lauf();
+        lauf(true).starte();
+        assertThat(aufrufe).isEmpty();
+        assertThat(bei(cc).toString()).contains(NAME);
+        assertThat(log).contains("erst GOOGLE_ALTKARTEN_STOPPEN_AKTIV einschalten");
     }
 
     @Test

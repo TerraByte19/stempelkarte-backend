@@ -27,6 +27,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * ist alles durch, passiert nichts mehr. Fehler bleiben offen und kommen in
  * der naechsten Stunde wieder dran.
  *
+ * <p>Arbeitet nur, wenn auch GOOGLE_ALTKARTEN_STOPPEN_AKTIV an ist. Sonst ist
+ * hasUsers noch nicht am echten Handy geprueft, und der naechste Stempel
+ * schriebe den Namen ohnehin wieder hin.
+ *
  * <p>Angefasst wird nur der Name und nur bei ausdruecklichem hasUsers = false.
  * Speichert der Kunde die Karte spaeter doch, schreibt
  * GoogleWalletService#generateSaveUrl ihn wieder hinein.
@@ -54,11 +58,16 @@ public class GoogleNamenLauf {
 
     @Scheduled(cron = "0 40 * * * *", zone = "Europe/Berlin")
     public void starte() {
-        if (aktiv) GoogleTakt.imHintergrund("google-namen", laeuft, this::lauf);
+        if (!aktiv) return;
+        if (!google.altkartenStoppen()) {
+            log.warn("[GOOGLE-NAMEN] Laeuft nicht: erst GOOGLE_ALTKARTEN_STOPPEN_AKTIV einschalten");
+            return;
+        }
+        GoogleTakt.imHintergrund("google-namen", laeuft, this::lauf);
     }
 
     void lauf() {
-        if (!aktiv || !google.istBereit()) return;
+        if (!aktiv || !google.altkartenStoppen() || !google.istBereit()) return;
         try {
             alle();
         } catch (Exception e) {

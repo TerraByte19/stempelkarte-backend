@@ -1,5 +1,6 @@
 package com.example.stemplekarte.controller;
 
+import com.example.stemplekarte.i18n.Texts;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.CustomerCard;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -106,6 +108,48 @@ class GoogleWalletKnopfTest {
                 .andExpect(status().isFound())
                 .andExpect(header().string("Location", GOOGLE))
                 .andExpect(header().string("Cache-Control", containsString("no-store")));
+    }
+
+    @Test
+    void knopf_googleFehler_seiteInDerSpracheDesKundenMitLinkZurueck() throws Exception {
+        when(google.generateSaveUrl(any())).thenThrow(new RuntimeException("geheime Einzelheit"));
+        CustomerCard cc = kundenkarte(Card.create(shop, "Stempel", "x", 10, "Kaffee"));
+        for (String sprache : List.of("de", "en", "ar", "tr")) {
+            Customer k = customers.findById(cc.getCustomer().getId()).orElseThrow();
+            k.setLanguage(sprache);
+            customers.save(k);
+            // Browser nennen HTML zuerst, die Seite kommt aber auch ohne Accept.
+            mvc.perform(get(pfad(cc, "google-wallet")).accept("text/html", "*/*;q=0.8"))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(content().contentTypeCompatibleWith("text/html"))
+                    .andExpect(header().string("Cache-Control", containsString("no-store")))
+                    .andExpect(content().string(containsString("lang=\"" + sprache + "\"")))
+                    .andExpect(content().string(containsString(Texts.t(sprache, "gw.save_error_text"))))
+                    .andExpect(content().string(containsString("href='https://server.test/karte/"
+                            + cc.getCustomer().getId() + "/" + cc.getCard().getId() + "'")))
+                    .andExpect(content().string(not(containsString("geheime Einzelheit"))));
+        }
+    }
+
+    @Test
+    void knopf_unbekannterKunde_seiteStattJson() throws Exception {
+        mvc.perform(get("/api/customer/CUST-weg/card/CARD-weg/google-wallet"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith("text/html"))
+                .andExpect(content().string(not(containsString("CUST-weg"))));
+    }
+
+    @Test
+    void head_setztKeinenMerkerUndLegtNichtsAn() throws Exception {
+        CustomerCard cc = kundenkarte(Card.create(shop, "Stempel", "x", 10, "Kaffee"));
+        Card andere = cards.save(Card.create(shop, "Andere", "x", 10, "Tee"));
+        long vorher = customerCards.count();
+        mvc.perform(head(pfad(cc, "google-wallet"))).andExpect(status().isOk());
+        mvc.perform(head("/api/customer/" + cc.getCustomer().getId() + "/card/" + andere.getId() + "/google-wallet"))
+                .andExpect(status().isOk());
+        verify(google, never()).generateSaveUrl(any());
+        assertThat(customerCards.findById(cc.getId()).orElseThrow().getGoogleGeholt()).isFalse();
+        assertThat(customerCards.count()).isEqualTo(vorher);
     }
 
     @Test

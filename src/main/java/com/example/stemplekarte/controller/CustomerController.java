@@ -1,5 +1,6 @@
 package com.example.stemplekarte.controller;
 
+import com.example.stemplekarte.i18n.Texts;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.CustomerCard;
@@ -229,14 +230,43 @@ public class CustomerController {
      */
     @Operation(summary = "Karte bei Google anlegen und zum Speichern weiterleiten")
     @GetMapping("/{customerId}/card/{cardId}/google-wallet")
-    public ResponseEntity<Void> googleWallet(@PathVariable String customerId,
-                                             @PathVariable String cardId) {
-        CustomerCard cc = customerService.getOrCreateCustomerCard(customerId, cardId);
-        return ResponseEntity.status(HttpStatus.FOUND)
-                .location(java.net.URI.create(googleWalletService.generateSaveUrl(cc)))
-                // Nie aus dem Zwischenspeicher: jeder Druck legt den frischen Stand ab.
+    public ResponseEntity<String> googleWallet(@PathVariable String customerId,
+                                               @PathVariable String cardId,
+                                               HttpServletRequest request) {
+        // Spring schickt auch HEAD hierher (Link-Pruefer, Vorschau): da hat
+        // niemand gedrueckt, also kein Merker und nichts an Google.
+        if ("HEAD".equals(request.getMethod())) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
+        }
+        CustomerCard cc = null;
+        try {
+            cc = customerService.getOrCreateCustomerCard(customerId, cardId);
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(java.net.URI.create(googleWalletService.generateSaveUrl(cc)))
+                    // Nie aus dem Zwischenspeicher: jeder Druck legt den frischen Stand ab.
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        } catch (Exception e) {
+            return googleWalletFehler(customerId, cardId, cc, e);
+        }
+    }
+
+    /** Der Kunde hat einen Knopf gedrueckt, also bekommt er eine Seite und kein JSON. */
+    private ResponseEntity<String> googleWalletFehler(String customerId, String cardId, CustomerCard cc, Exception e) {
+        if (cc == null || e instanceof java.util.NoSuchElementException) {
+            String eigene = cc != null ? Texts.sprache(cc.getCustomer(), null)
+                    : customerService.findById(customerId).map(Customer::getLanguage).orElse(null);
+            return LandingController.karteNichtGefunden(eigene, e);
+        }
+        log.error("Google Wallet: Speichern-Link nicht erstellt, kundenkarte={}", cc.getId(), e);
+        String lang = Texts.sprache(cc.getCustomer(), null);
+        String zurueck = "<a class='knopf' href='" + LandingController.escapeHtml(
+                com.example.stemplekarte.config.KundenLink.kartenseite(baseUrl, customerId, cardId)) + "'>" + Texts.t(lang, "gw.card_link") + "</a>";
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .cacheControl(CacheControl.noStore())
-                .build();
+                .contentType(new MediaType(MediaType.TEXT_HTML, java.nio.charset.StandardCharsets.UTF_8))
+                .body(HinweisSeite.html(lang, Texts.t(lang, "signup.err_generic"),
+                        Texts.t(lang, "gw.save_error_text"), null, false, zurueck));
     }
 
     @Operation(summary = "Apple Wallet Pass herunterladen (.pkpass)")

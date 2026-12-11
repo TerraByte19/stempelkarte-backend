@@ -132,11 +132,22 @@ class GoogleNurMitWalletTest {
 
     @Test
     void altbestand_ohneNutzer_nurDieFrageKeineDaten() {
+        google.altkartenStoppen(true);
         altbestand();
         hasUsers = false;
         alleNachrichten();
         assertThat(aufrufe).hasSize(6).containsOnly("objekt:get");
         assertThat(inhalte).isEmpty();
+    }
+
+    @Test
+    void altbestand_schalterAus_bekommtTrotzHasUsersFalseAlles() {
+        altbestand();
+        hasUsers = false;
+        alleNachrichten();
+        assertThat(aufrufe).filteredOn("objekt:addMessage"::equals).hasSize(5);
+        assertThat(aufrufe).filteredOn("objekt:patch"::equals).hasSize(2);
+        assertThat(aufrufe).doesNotContain("objekt:insert");
     }
 
     @Test

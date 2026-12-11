@@ -1,6 +1,7 @@
 package com.example.stemplekarte.wallet;
 
 import com.example.stemplekarte.model.GoogleLoeschung;
+import com.example.stemplekarte.repository.CustomerCardRepository;
 import com.example.stemplekarte.repository.GoogleLoeschungRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,26 +45,29 @@ public class GoogleLoeschungen {
     static final int FEHLER_GRENZE = 5;
 
     private final GoogleLoeschungRepository repo;
+    private final CustomerCardRepository kundenkarten;
     private final GoogleWalletService google;
     private final GoogleTakt takt;
     private final AtomicBoolean laeuft = new AtomicBoolean();
 
-    public GoogleLoeschungen(GoogleLoeschungRepository repo, GoogleWalletService google, GoogleTakt takt) {
+    public GoogleLoeschungen(GoogleLoeschungRepository repo, CustomerCardRepository kundenkarten,
+                             GoogleWalletService google, GoogleTakt takt) {
         this.repo = repo;
+        this.kundenkarten = kundenkarten;
         this.google = google;
         this.takt = takt;
     }
 
     /** In der Transaktion der Loeschung aufrufen. */
     @Transactional
-    public void vormerken(Collection<String> kundenkarten) {
+    public void vormerken(Collection<String> ids) {
         Instant jetzt = Instant.now();
-        repo.saveAll(kundenkarten.stream().map(id -> GoogleLoeschung.von(id, jetzt)).toList());
+        repo.saveAll(ids.stream().map(id -> GoogleLoeschung.von(id, jetzt)).toList());
     }
 
     /** Erster Durchgang, nach dem Commit. Die Vormerkung bleibt fuer die Nachkontrolle. */
-    public void sofort(List<String> kundenkarten) {
-        durchgang(kundenkarten, false);
+    public void sofort(List<String> ids) {
+        durchgang(ids, false);
     }
 
     /** Stuendlich: Nachkontrolle, danach ist die Vormerkung weg. */
@@ -89,10 +93,16 @@ public class GoogleLoeschungen {
     }
 
     /** @return false = abgebrochen, Google ist nicht erreichbar */
-    private boolean durchgang(List<String> kundenkarten, boolean abhaken) {
-        if (!google.istBereit() || kundenkarten.isEmpty()) return true;
+    private boolean durchgang(List<String> ids, boolean abhaken) {
+        if (!google.istBereit() || ids.isEmpty()) return true;
         int geleert = 0, sauber = 0, fehler = 0, amStueck = 0;
-        for (String id : kundenkarten) {
+        for (String id : ids) {
+            // Letzte Sicherung: eine Karte, die es noch gibt, nie leeren.
+            if (kundenkarten.existsById(id)) {
+                log.warn("[GOOGLE-LOESCHUNG] Vorgemerkte Karte gibt es noch, Vormerkung verworfen");
+                repo.deleteById(id);
+                continue;
+            }
             GoogleWalletService.Leerung l = google.leereGeloeschtes(id, takt::warte);
             amStueck = l == GoogleWalletService.Leerung.NICHT_ERREICHBAR ? amStueck + 1 : 0;
             switch (l) {
@@ -107,7 +117,7 @@ public class GoogleLoeschungen {
         boolean abgebrochen = amStueck >= FEHLER_GRENZE;
         // Nur Zahlen: wessen Karten das waren, gehoert nach der Loeschung nicht ins Log.
         log.info("[GOOGLE-LOESCHUNG] {}: karten={} geleert={} nichtsZuTun={} fehler={}{}",
-                abhaken ? "Nachkontrolle" : "Sofort", kundenkarten.size(), geleert, sauber, fehler,
+                abhaken ? "Nachkontrolle" : "Sofort", ids.size(), geleert, sauber, fehler,
                 abgebrochen ? " ABGEBROCHEN, naechster Versuch in einer Stunde" : "");
         return !abgebrochen;
     }
