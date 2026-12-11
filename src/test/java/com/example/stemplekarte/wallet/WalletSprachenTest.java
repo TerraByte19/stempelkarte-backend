@@ -114,6 +114,16 @@ class WalletSprachenTest {
             cc.paketAufladen(10, java.time.Instant.now());
             assertThat(PaketService.restText(lang, paket, cc)).contains("10").contains("Kurse");
         }
+        // Ohne eigene Einheit stand auf jeder Karte "Besuche", auch auf Arabisch.
+        Card ohneEinheit = Card.createPackage(laden(null), "P", "x", 12, null);
+        assertThat(PaketService.paketText("de", ohneEinheit)).isEqualTo(ohneEinheit.paketText()).isEqualTo("12 Besuche");
+        assertThat(PaketService.paketText("en", ohneEinheit)).isEqualTo("12 visits");
+        assertThat(PaketService.paketText("tr", ohneEinheit)).isEqualTo("12 ziyaret");
+        assertThat(PaketService.paketText("ar", ohneEinheit)).isEqualTo("12 زيارة");
+        assertThat(PaketService.einheit("ar", ohneEinheit, 7)).isEqualTo("زيارات");
+        CustomerCard arabisch = CustomerCard.create(kunde("ar"), ohneEinheit);
+        arabisch.paketAufladen(12, java.time.Instant.now());
+        assertThat(GoogleWalletService.meldungText(arabisch, GoogleWalletService.Meldung.AUFGELADEN)[1]).doesNotContain("Besuche");
         // Deutsch unveraendert
         Card paket = Card.createPackage(laden(null), "P", "x", 10, "Kurse");
         CustomerCard cc = CustomerCard.create(kunde(null), paket);

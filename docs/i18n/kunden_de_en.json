@@ -555,6 +555,14 @@
   "de": "Punkt",
   "en": "point"
  },
+ "unit.visits": {
+  "de": "Besuche",
+  "en": "visits"
+ },
+ "unit.visits_many": {
+  "de": "Besuche",
+  "en": "visits"
+ },
  "winback.default": {
   "de": "Wir vermissen dich! Schau mal wieder vorbei.",
   "en": "We miss you! Come by again."

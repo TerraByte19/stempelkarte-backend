@@ -451,7 +451,7 @@ public class GoogleWalletService {
                             : Texts.t(lang, "package.used_up")};
             case AUFGELADEN -> new String[]{
                     Texts.t(lang, "gw.loaded_header", laden),
-                    Texts.t(lang, "gw.loaded_body", card.paketText(), com.example.stemplekarte.service.PaketService.restText(lang, card, cc))};
+                    Texts.t(lang, "gw.loaded_body", com.example.stemplekarte.service.PaketService.paketText(lang, card), com.example.stemplekarte.service.PaketService.restText(lang, card, cc))};
             case KEINE -> null;
         };
     }
@@ -703,7 +703,7 @@ public class GoogleWalletService {
                     .setBalance(new LoyaltyPointsBalance().setString(String.valueOf(cc.getPaketRest())));
             neben = new LoyaltyPoints()
                     .setLabel(Texts.t(lang, "gw.package"))
-                    .setBalance(new LoyaltyPointsBalance().setString(card.paketText()));
+                    .setBalance(new LoyaltyPointsBalance().setString(com.example.stemplekarte.service.PaketService.paketText(lang, card)));
         } else if (card.isPoints()) {
             long stand = cc.getPointsX100();
             List<Reward> katalog = rewardService.list(card);
@@ -737,7 +737,7 @@ public class GoogleWalletService {
                     sb.append(bezahlbar ? "\u2713 " : "\u00b7 ")
                       .append(r.getName()).append(" - ")
                       .append(PointsMath.formatiere(r.getCostPointsX100()))
-                      .append(" ").append(Texts.t(lang, "unit.points")).append("\n");
+                      .append(" ").append(Texts.t(lang, "points.unit")).append("\n");
                 }
                 module.add(new TextModuleData()
                         .setId("katalog")

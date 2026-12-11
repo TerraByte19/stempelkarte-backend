@@ -4,6 +4,7 @@ import com.example.stemplekarte.security.ClientIp;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.Reward;
+import com.example.stemplekarte.service.PaketService;
 import com.example.stemplekarte.service.PointsMath;
 import com.example.stemplekarte.service.RewardService;
 import com.example.stemplekarte.model.CustomerCard;
@@ -1615,9 +1616,9 @@ public class LandingController {
                 logoUrl.isBlank() ? ""
                         : "<img src='" + escapeHtml(logoUrl) + "' class='shop-logo' alt='Logo'>",
                 escapeHtml(shopName), escapeHtml(card.getName()), t(lang, "package.left"),
-                rest, escapeHtml(card.getPaketEinheit()),
+                rest, escapeHtml(PaketService.einheit(lang, card, rest)),
                 hinweis,
-                t(lang, "package.package"), escapeHtml(card.paketText()), t(lang, "package.used"), cc.getStamps(),
+                t(lang, "package.package"), escapeHtml(PaketService.paketText(lang, card)), t(lang, "package.used"), cc.getStamps(),
                 ohneName(customer) ? "" : t(lang, "package.name"), escapeHtml(customer.getName()),
                 escapeHtml(applePassUrl), t(lang, "card.apple"),
                 googleLink.isBlank() ? ""

@@ -499,7 +499,7 @@ public class ApplePassService {
     private PKGenericPassBuilder baueFelderPaket(Card card, CustomerCard cc) {
         String lang = Texts.sprache(cc.getCustomer(), card.getShop());
         int rest = cc.getPaketRest();
-        String einheit = card.getPaketEinheit();
+        String einheit = com.example.stemplekarte.service.PaketService.einheit(lang, card, rest);
         String changeMsg = rest <= 0
                 ? Texts.t(lang, "pass.msg_package_empty")
                 : cc.paketFrischAufgeladen()
@@ -515,7 +515,7 @@ public class ApplePassService {
                         .key("rest-big").label(Texts.t(lang, rest > 0 ? "pass.left_big_label" : "pass.package_label"))
                         .value(rest > 0 ? String.valueOf(rest) : Texts.t(lang, "pass.package_empty")))
                 .secondaryFieldBuilder(PKField.builder()
-                        .key("paket").label(Texts.t(lang, "pass.package_label")).value(card.paketText()));
+                        .key("paket").label(Texts.t(lang, "pass.package_label")).value(com.example.stemplekarte.service.PaketService.paketText(lang, card)));
         kundenFeld(pass, cc, lang);
         return pass;
     }
@@ -764,7 +764,7 @@ public class ApplePassService {
             genericPass.backFieldBuilder(PKField.builder()
                     .key("reward-" + r.getId())
                     .label(bezahlbar ? "\u2713 " + r.getName() : r.getName())
-                    .value(PointsMath.formatiere(r.getCostPointsX100()) + " " + Texts.t(lang, "unit.points")));
+                    .value(PointsMath.formatiere(r.getCostPointsX100()) + " " + Texts.t(lang, "points.unit")));
         }
 
         genericPass.backFieldBuilder(PKField.builder()
