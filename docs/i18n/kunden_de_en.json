@@ -1070,5 +1070,21 @@
  "gw.card_link": {
   "de": "Karte öffnen",
   "en": "Open card"
+ },
+ "gw.save_error_text": {
+  "de": "Google Wallet antwortet gerade nicht. Deine Karte ist sicher, versuch es in ein paar Minuten nochmal.",
+  "en": "Google Wallet is not responding right now. Your card is safe, please try again in a few minutes."
+ },
+ "kiosk.unreadable": {
+  "de": "Das ist keine Stempelkarte. Öffne deine Karte und halte den QR-Code davor.",
+  "en": "This is not a stamp card. Open your card and hold up its QR code."
+ },
+ "kiosk.foreign": {
+  "de": "Diese Karte kennen wir hier nicht. Bitte zeig sie dem Personal.",
+  "en": "We do not know this card here. Please show it to the staff."
+ },
+ "kiosk.branch": {
+  "de": "Diese Karte gilt in dieser Filiale nicht.",
+  "en": "This card is not valid at this branch."
  }
 }

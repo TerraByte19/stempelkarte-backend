@@ -266,5 +266,9 @@
  "pass.void_back_label": "NOT",
  "pass.void_back": "Bu kart artık geçerli değil. Kartı Wallet'ından kaldırabilirsin.",
  "pass.card_link_text": "Kartı aç",
- "gw.card_link": "Kartı aç"
+ "gw.card_link": "Kartı aç",
+ "gw.save_error_text": "Google Cüzdan şu anda yanıt vermiyor. Kartın güvende, birkaç dakika sonra tekrar dene.",
+ "kiosk.unreadable": "Bu bir damga kartı değil. Kartını aç ve QR kodunu kameraya tut.",
+ "kiosk.foreign": "Bu kartı burada tanımıyoruz. Lütfen personele göster.",
+ "kiosk.branch": "Bu kart bu şubede geçerli değil."
 }
