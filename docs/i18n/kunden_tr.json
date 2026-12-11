@@ -271,5 +271,8 @@
  "kiosk.unreadable": "Bu bir damga kartı değil. Kartını aç ve QR kodunu kameraya tut.",
  "kiosk.foreign": "Bu kartı burada tanımıyoruz. Lütfen personele göster.",
  "kiosk.branch": "Bu kart bu şubede geçerli değil.",
- "mail.nz_login": "Sayfa tarayıcıda açılır. Orada oturumun açık değilse “Giriş yap”a dokun, sonra “Profil”i aç (telefonda “Daha fazla” altında)."
+ "mail.nz_login": "Sayfa tarayıcıda açılır. Orada oturumun açık değilse “Giriş yap”a dokun, sonra “Profil”i aç (telefonda “Daha fazla” altında).",
+ "page.delete_request_title": "Kartı ve verileri sil",
+ "page.delete_request_text": "Düğmeye dokun. Sana bağlantı içeren bir e-posta göndereceğiz. Neyin silineceğini orada seçersin. Ondan önce hiçbir şey silinmez.",
+ "page.delete_request_button": "Bana e-posta gönder"
 }

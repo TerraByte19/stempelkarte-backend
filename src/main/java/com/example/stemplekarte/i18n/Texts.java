@@ -366,6 +366,9 @@ public final class Texts {
         m.put("kiosk.foreign", "Diese Karte kennen wir hier nicht. Bitte zeig sie dem Personal.");
         m.put("kiosk.branch", "Diese Karte gilt in dieser Filiale nicht.");
         m.put("mail.nz_login", "Die Seite öffnet sich im Browser. Bist du dort nicht angemeldet, tippe auf „Anmelden“ und öffne danach „Profil“ (am Handy unter „Mehr“).");
+        m.put("page.delete_request_title", "Karte und Daten löschen");
+        m.put("page.delete_request_text", "Tippe auf den Knopf. Dann schicken wir dir eine E-Mail mit einem Link. Dort wählst du aus, was gelöscht wird. Vorher wird nichts gelöscht.");
+        m.put("page.delete_request_button", "E-Mail anfordern");
         return Map.copyOf(m);
     }
 
@@ -644,6 +647,9 @@ public final class Texts {
         m.put("kiosk.foreign", "We do not know this card here. Please show it to the staff.");
         m.put("kiosk.branch", "This card is not valid at this branch.");
         m.put("mail.nz_login", "The page opens in your browser. If you are not signed in there, tap “Sign in” and then open “Profile” (on a phone under “More”).");
+        m.put("page.delete_request_title", "Delete card and data");
+        m.put("page.delete_request_text", "Tap the button. We will then send you an email with a link. There you choose what is deleted. Nothing is deleted before that.");
+        m.put("page.delete_request_button", "Send me the email");
         return Map.copyOf(m);
     }
 
@@ -922,6 +928,9 @@ public final class Texts {
         m.put("kiosk.foreign", "هذه البطاقة غير معروفة لدينا. يرجى إظهارها للموظفين.");
         m.put("kiosk.branch", "هذه البطاقة غير صالحة في هذا الفرع.");
         m.put("mail.nz_login", "تُفتح الصفحة في المتصفح. إذا لم تكن قد سجّلت الدخول هناك، فاضغط على «تسجيل الدخول» ثم افتح «الملف الشخصي» (على الهاتف ضمن «المزيد»).");
+        m.put("page.delete_request_title", "حذف البطاقة والبيانات");
+        m.put("page.delete_request_text", "اضغط على الزر، وسنرسل لك بريدًا إلكترونيًا يحتوي على رابط. هناك تختار ما سيتم حذفه. قبل ذلك لن يُحذف أي شيء.");
+        m.put("page.delete_request_button", "أرسلوا لي البريد الإلكتروني");
         return Map.copyOf(m);
     }
 
@@ -1200,6 +1209,9 @@ public final class Texts {
         m.put("kiosk.foreign", "Bu kartı burada tanımıyoruz. Lütfen personele göster.");
         m.put("kiosk.branch", "Bu kart bu şubede geçerli değil.");
         m.put("mail.nz_login", "Sayfa tarayıcıda açılır. Orada oturumun açık değilse “Giriş yap”a dokun, sonra “Profil”i aç (telefonda “Daha fazla” altında).");
+        m.put("page.delete_request_title", "Kartı ve verileri sil");
+        m.put("page.delete_request_text", "Düğmeye dokun. Sana bağlantı içeren bir e-posta göndereceğiz. Neyin silineceğini orada seçersin. Ondan önce hiçbir şey silinmez.");
+        m.put("page.delete_request_button", "Bana e-posta gönder");
         return Map.copyOf(m);
     }
 }

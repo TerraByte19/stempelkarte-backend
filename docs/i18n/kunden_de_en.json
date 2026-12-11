@@ -1090,5 +1090,17 @@
  "mail.nz_login": {
   "de": "Die Seite öffnet sich im Browser. Bist du dort nicht angemeldet, tippe auf „Anmelden“ und öffne danach „Profil“ (am Handy unter „Mehr“).",
   "en": "The page opens in your browser. If you are not signed in there, tap “Sign in” and then open “Profile” (on a phone under “More”)."
+ },
+ "page.delete_request_title": {
+  "de": "Karte und Daten löschen",
+  "en": "Delete card and data"
+ },
+ "page.delete_request_text": {
+  "de": "Tippe auf den Knopf. Dann schicken wir dir eine E-Mail mit einem Link. Dort wählst du aus, was gelöscht wird. Vorher wird nichts gelöscht.",
+  "en": "Tap the button. We will then send you an email with a link. There you choose what is deleted. Nothing is deleted before that."
+ },
+ "page.delete_request_button": {
+  "de": "E-Mail anfordern",
+  "en": "Send me the email"
  }
 }

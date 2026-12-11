@@ -25,7 +25,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
@@ -92,12 +94,52 @@ class LoeschLinkTest {
         return p;
     }
 
+    // ── Schritt 0: Seite mit Knopf ───────────────────────────────────────
+
+    /** Mail-Programme oeffnen Links vorab (GET, HEAD): keine Mail, und der Link davor gilt weiter. */
+    @Test
+    void oeffnen_zeigtNurEinenKnopf_keineMail_vorherigerLinkGiltWeiter() throws Exception {
+        hat(cafeStempel);
+        String token = token();
+        String seite = html(get("/mail/delete-request").param("c", kunde.getId()).param("s", cafe.getId()));
+        html(head("/mail/delete-request").param("c", kunde.getId()).param("s", cafe.getId()));
+
+        assertThat(seite).contains("<form method=\"post\" action=\"/mail/delete-request\"")
+                .contains("name=\"c\" value=\"" + kunde.getId() + "\"")
+                .contains("name=\"s\" value=\"" + cafe.getId() + "\"")
+                .contains("E-Mail anfordern").contains("Vorher wird nichts gelöscht.");
+        verifyNoInteractions(mail);
+        assertThat(customers.findById(kunde.getId()).orElseThrow().getDeleteToken()).isEqualTo(token);
+    }
+
+    @Test
+    void oeffnen_verraetNichtObEsDasKontoGibt_undBautKeinHtmlAusDerAdresse() throws Exception {
+        String echt = html(get("/mail/delete-request").param("c", kunde.getId()));
+        String unbekannt = html(get("/mail/delete-request").param("c", "CUST-GIBTSNICHT"));
+        assertThat(echt.replace(kunde.getId(), "X")).isEqualTo(unbekannt.replace("CUST-GIBTSNICHT", "X"));
+        assertThat(html(get("/mail/delete-request").param("c", "\"><script>").param("s", "\"><script>")))
+                .doesNotContain("<script>");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"de", "en", "ar", "tr"})
+    void oeffnen_inDerSpracheDesKunden(String sprache) throws Exception {
+        kunde.setLanguage(sprache);
+        customers.save(kunde);
+        assertThat(html(get("/mail/delete-request").param("c", kunde.getId())))
+                .contains("lang=\"" + sprache + "\"")
+                .contains(com.example.stemplekarte.i18n.Texts.t(sprache, "page.delete_request_title"))
+                .contains(com.example.stemplekarte.i18n.Texts.t(sprache, "page.delete_request_text"))
+                .contains(com.example.stemplekarte.i18n.Texts.t(sprache, "page.delete_request_button"))
+                .doesNotContain("page.delete").doesNotContain("—");
+    }
+
     // ── Schritt 1: Sicherheits-Mail ──────────────────────────────────────
 
     @Test
     void anfrageMitLaden_mailKenntDenLaden_nichtsGeloescht() throws Exception {
         hat(cafeStempel);
-        html(get("/mail/delete-request").param("c", kunde.getId()).param("s", cafe.getId()));
+        html(post("/mail/delete-request").param("c", kunde.getId()).param("s", cafe.getId()));
         verify(mail).sendDeletionMail(any(), eq(cafe.getId()));
         assertThat(customers.findById(kunde.getId()).orElseThrow().getDeleteTokenShopId()).isEqualTo(cafe.getId());
     }
@@ -105,13 +147,13 @@ class LoeschLinkTest {
     @Test
     void alterLinkOhneLaden_undFremderLaden_mailOhneLaden() throws Exception {
         hat(cafeStempel);
-        String ohne = html(get("/mail/delete-request").param("c", kunde.getId()));
+        String ohne = html(post("/mail/delete-request").param("c", kunde.getId()));
         verify(mail).sendDeletionMail(any(), isNull());
-        String fremd = html(get("/mail/delete-request").param("c", kunde.getId()).param("s", friseur.getId()));
+        String fremd = html(post("/mail/delete-request").param("c", kunde.getId()).param("s", friseur.getId()));
         verify(mail, org.mockito.Mockito.times(2)).sendDeletionMail(any(), isNull());
         assertThat(customers.findById(kunde.getId()).orElseThrow().getDeleteTokenShopId()).isNull();
         // Verraet weder, ob es das Konto gibt, noch bei welchen Laeden.
-        String unbekannt = html(get("/mail/delete-request").param("c", "CUST-GIBTSNICHT"));
+        String unbekannt = html(post("/mail/delete-request").param("c", "CUST-GIBTSNICHT"));
         assertThat(ohne).isEqualTo(fremd).isEqualTo(unbekannt);
     }
 

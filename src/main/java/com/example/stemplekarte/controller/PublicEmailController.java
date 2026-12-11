@@ -78,9 +78,27 @@ public class PublicEmailController {
     }
 
     // ── 2. Löschung anfordern (Schritt 1: löst die Sicherheits-Mail aus) ──
-    // s = Laden, aus dessen Mail der Link stammt. Aeltere Mails haben ihn nicht.
+    /**
+     * Der Link unten in jeder Mail zeigt nur einen Knopf. Frueher schickte schon
+     * das Oeffnen die Mail - auch wenn nur ein Mail-Programm den Link vorab
+     * pruefte, und jedes Mal wurde der Link davor ungueltig.
+     *
+     * s = Laden, aus dessen Mail der Link stammt. Aeltere Mails haben ihn nicht.
+     */
     @GetMapping("/delete-request")
     public ResponseEntity<String> deleteRequest(@RequestParam("c") String customerId,
+                                                @RequestParam(value = "s", required = false) String shopId) {
+        String lang = Texts.sprache(customerRepository.findById(customerId).orElse(null), null);
+        String knopf = "<form method=\"post\" action=\"/mail/delete-request\" style=\"margin:24px 0 0\">"
+                + "<input type=\"hidden\" name=\"c\" value=\"" + attr(customerId) + "\">"
+                + (shopId == null ? "" : "<input type=\"hidden\" name=\"s\" value=\"" + attr(shopId) + "\">")
+                + absenden(Texts.t(lang, "page.delete_request_button"), "#1a1a1a") + "</form>";
+        return page(lang, "🗑️", Texts.t(lang, "page.delete_request_title"),
+                Texts.t(lang, "page.delete_request_text"), knopf);
+    }
+
+    @PostMapping("/delete-request")
+    public ResponseEntity<String> deleteAnfordern(@RequestParam("c") String customerId,
                                                 @RequestParam(value = "s", required = false) String shopId) {
         java.util.Optional<Customer> kunde = customerRepository.findById(customerId);
         kunde.ifPresent(c -> {
@@ -235,9 +253,13 @@ public class PublicEmailController {
                 + "<input type=\"hidden\" name=\"umfang\" value=\"" + umfang + "\">"
                 + (shopId == null ? "" : "<input type=\"hidden\" name=\"s\" value=\"" + attr(shopId) + "\">")
                 + "<p style=\"font-size:14px;color:#444;line-height:1.5;margin:0 0 12px\">" + text + "</p>"
-                + "<button type=\"submit\" style=\"width:100%;min-height:44px;padding:12px 16px;border:0;border-radius:10px;"
-                + "background:#c0392b;color:#fff;font-size:15px;font-weight:600;cursor:pointer;overflow-wrap:anywhere\">"
-                + knopf + "</button></form>";
+                + absenden(knopf, "#c0392b") + "</form>";
+    }
+
+    private String absenden(String knopf, String farbe) {
+        return "<button type=\"submit\" style=\"width:100%;min-height:44px;padding:12px 16px;border:0;border-radius:10px;"
+                + "background:" + farbe + ";color:#fff;font-size:15px;font-weight:600;cursor:pointer;overflow-wrap:anywhere\">"
+                + knopf + "</button>";
     }
 
     // ── 4. Vom Newsletter eines Ladens abmelden ──────────────────────────
