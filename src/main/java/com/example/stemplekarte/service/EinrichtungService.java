@@ -64,6 +64,8 @@ public class EinrichtungService {
 
     @Autowired(required = false)
     private GoogleWalletService googleWallet;
+    @Autowired(required = false)
+    private OriginalBilder originalBilder;
 
     public EinrichtungService(ShopRepository shops, CardRepository karten, Geocoder geocoder) {
         this.shops = shops;
@@ -182,12 +184,15 @@ public class EinrichtungService {
         String label = strip(w.colorLabel());
         karte.updateColors(bg, fg, label);
         shop.update(null, null, bg, fg, label);
+        String logoOriginalAlt = karte.getLogoOriginalUrl();
         if (Boolean.TRUE.equals(w.logoUebernehmen()) && shop.getLogoUrl() != null && !shop.getLogoUrl().isBlank()) {
             karte.setLogoUrl(shop.getLogoUrl());
             karte.setLogoOriginalUrl(shop.getLogoOriginalUrl());
         }
         shops.save(shop);
         karten.save(karte);
+        // Hatte die Karte ein eigenes Original, braucht es jetzt keiner mehr.
+        if (originalBilder != null) originalBilder.aufraeumen(shop, logoOriginalAlt);
         if (vorhanden.isPresent() && googleWallet != null) {
             // Wie im Karten-Editor: gespeicherte Android-Karten zeigen sonst den alten Stand.
             googleWallet.refreshClassForCard(karte);

@@ -1,5 +1,6 @@
 package com.example.stemplekarte.controller;
 
+import com.example.stemplekarte.i18n.Texts;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.CustomerCard;
@@ -24,7 +25,9 @@ import jakarta.validation.constraints.NotBlank;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -212,9 +215,58 @@ public class CustomerController {
     @GetMapping("/{customerId}/card/{cardId}/google-pass")
     public Map<String, String> googlePass(@PathVariable String customerId,
                                           @PathVariable String cardId) {
-        CustomerCard cc = customerService.getOrCreateCustomerCard(customerId, cardId);
-        String url = googleWalletService.generateSaveUrl(cc);
-        return Map.of("saveUrl", url);
+        customerService.getOrCreateCustomerCard(customerId, cardId);
+        if (!googleWalletService.istBereit()) {
+            throw new IllegalStateException("Google Service Account nicht konfiguriert.");
+        }
+        // Nur der Link: an Google geht erst etwas, wenn der Kunde ihn oeffnet.
+        return Map.of("saveUrl", GoogleWalletService.holLink(baseUrl, customerId, cardId));
+    }
+
+    /**
+     * Knopf "Zu Google Wallet" auf der Kartenseite. Erst hier, wenn der Kunde
+     * die Karte wirklich dort haben will, wird sie bei Google angelegt - mit
+     * dem Stand von jetzt. Danach weiter zur Speichern-Seite von Google.
+     */
+    @Operation(summary = "Karte bei Google anlegen und zum Speichern weiterleiten")
+    @GetMapping("/{customerId}/card/{cardId}/google-wallet")
+    public ResponseEntity<String> googleWallet(@PathVariable String customerId,
+                                               @PathVariable String cardId,
+                                               HttpServletRequest request) {
+        // Spring schickt auch HEAD hierher (Link-Pruefer, Vorschau): da hat
+        // niemand gedrueckt, also kein Merker und nichts an Google.
+        if ("HEAD".equals(request.getMethod())) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).build();
+        }
+        CustomerCard cc = null;
+        try {
+            cc = customerService.getOrCreateCustomerCard(customerId, cardId);
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(java.net.URI.create(googleWalletService.generateSaveUrl(cc)))
+                    // Nie aus dem Zwischenspeicher: jeder Druck legt den frischen Stand ab.
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        } catch (Exception e) {
+            return googleWalletFehler(customerId, cardId, cc, e);
+        }
+    }
+
+    /** Der Kunde hat einen Knopf gedrueckt, also bekommt er eine Seite und kein JSON. */
+    private ResponseEntity<String> googleWalletFehler(String customerId, String cardId, CustomerCard cc, Exception e) {
+        if (cc == null || e instanceof java.util.NoSuchElementException) {
+            String eigene = cc != null ? Texts.sprache(cc.getCustomer(), null)
+                    : customerService.findById(customerId).map(Customer::getLanguage).orElse(null);
+            return LandingController.karteNichtGefunden(eigene, e);
+        }
+        log.error("Google Wallet: Speichern-Link nicht erstellt, kundenkarte={}", cc.getId(), e);
+        String lang = Texts.sprache(cc.getCustomer(), null);
+        String zurueck = "<a class='knopf' href='" + LandingController.escapeHtml(
+                com.example.stemplekarte.config.KundenLink.kartenseite(baseUrl, customerId, cardId)) + "'>" + Texts.t(lang, "gw.card_link") + "</a>";
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .cacheControl(CacheControl.noStore())
+                .contentType(new MediaType(MediaType.TEXT_HTML, java.nio.charset.StandardCharsets.UTF_8))
+                .body(HinweisSeite.html(lang, Texts.t(lang, "signup.err_generic"),
+                        Texts.t(lang, "gw.save_error_text"), null, false, zurueck));
     }
 
     @Operation(summary = "Apple Wallet Pass herunterladen (.pkpass)")

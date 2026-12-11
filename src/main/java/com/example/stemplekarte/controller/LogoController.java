@@ -24,6 +24,15 @@ public class LogoController {
         this.cloudinary = cloudinary;
     }
 
+    // Optional, damit Tests den Controller ohne diesen Teil bauen koennen.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.OriginalBilder originalBilder;
+
+    /** Nach dem Speichern: das vorige Original loeschen, wenn es keiner mehr braucht. */
+    private void altesOriginalWeg(Shop shop, String frueher) {
+        if (originalBilder != null) originalBilder.aufraeumen(shop, frueher);
+    }
+
     // originalBase64 (optional): unbeschnittenes Bild, damit spaeter erneut
     // zugeschnitten werden kann. originalUrl (optional): siehe BildOriginal.
     public record LogoUploadRequest(String base64, String extension, String originalBase64,
@@ -40,11 +49,13 @@ public class LogoController {
 
         Map<String, String> out = new HashMap<>();
         out.put("logoUrl", url);
+        String origAlt = shop.getLogoOriginalUrl();
         String orig = BildOriginal.zumNeuenBild(cloudinary, req.originalBase64(), req.originalUrl(),
-                shop.getLogoOriginalUrl(), "logo-orig-" + shop.getId());
+                origAlt, "logo-orig-" + shop.getId());
         shop.setLogoOriginalUrl(orig);
         out.put("logoOriginalUrl", orig != null ? orig : "");
         shopRepo.save(shop);
+        altesOriginalWeg(shop, origAlt);
         return out;
     }
 }

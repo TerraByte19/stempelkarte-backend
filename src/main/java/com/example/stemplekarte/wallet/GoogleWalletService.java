@@ -21,6 +21,8 @@ import com.google.auth.oauth2.ServiceAccountCredentials;
 import io.jsonwebtoken.Jwts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +50,18 @@ public class GoogleWalletService {
     private final ServiceAccountCredentials credentials;
     private final Walletobjects walletClient;
 
+    // Altkarten (Merker leer) allein wegen hasUsers = false nicht mehr
+    // aktualisieren? Standard aus, bis das am echten Handy geprueft ist:
+    // Google beschreibt nicht genau, wann hasUsers stimmt.
+    @Value("${stempelkarte.google-altkarten-stoppen.aktiv:false}")
+    private boolean altkartenStoppen;
+
+    void altkartenStoppen(boolean an) { this.altkartenStoppen = an; }
+    // public: GoogleNamenLauf fragt den Spring-Proxy (wegen @Async), nicht dieses Objekt.
+    public boolean altkartenStoppen() { return altkartenStoppen; }
+
+    // Wegen des zweiten Konstruktors (Tests) muss Spring hier gesagt werden, welcher gilt.
+    @Autowired
     public GoogleWalletService(AppProperties props, CustomerCardRepository customerCardRepo,
                                RewardService rewardService) {
         this.rewardService = rewardService;
@@ -55,6 +69,17 @@ public class GoogleWalletService {
         this.customerCardRepo = customerCardRepo;
         this.credentials = loadCredentials();
         this.walletClient = buildWalletClient();
+    }
+
+    /** Fuer Tests: eigener Client statt Schluesseldatei. */
+    GoogleWalletService(AppProperties props, CustomerCardRepository customerCardRepo,
+                        RewardService rewardService, ServiceAccountCredentials credentials,
+                        Walletobjects walletClient) {
+        this.rewardService = rewardService;
+        this.props = props;
+        this.customerCardRepo = customerCardRepo;
+        this.credentials = credentials;
+        this.walletClient = walletClient;
     }
 
     private ServiceAccountCredentials loadCredentials() {
@@ -101,11 +126,119 @@ public class GoogleWalletService {
     }
 
     /**
-     * Kundenkarte geloescht oder Karte vom Laden deaktiviert (WalletEntwertung):
-     * das Objekt bei Google auf EXPIRED setzen. Google Wallet schiebt die
-     * Karte dann zu den abgelaufenen Karten. Nur der Zustand wird gepatcht
-     * (so Googles eigenes Beispiel zum Ablaufen lassen) - die Kundenkarte
-     * gibt es beim Loeschen schon nicht mehr, nur ihre ID.
+     * Was leereGeloeschtes getan hat. FEHLER = nur dieses Objekt,
+     * NICHT_ERREICHBAR = Google insgesamt (Netz, Anmeldung, zu viele Anfragen).
+     */
+    public enum Leerung { GELEERT, NICHTS_ZU_TUN, FEHLER, NICHT_ERREICHBAR }
+
+    private static boolean nichtErreichbar(int status) {
+        return status == 401 || status == 403 || status == 429 || status >= 500;
+    }
+
+    /**
+     * Kundenkarte geloescht: bei Google bleibt nur eine abgelaufene Huelle.
+     *
+     * update statt patch: "any fields not included in the request will be
+     * cleared" (Google-Doku, Updates). Pflicht sind nur id, classId und state.
+     * So verschwindet alles vom Kunden - Name, Kontonummer, Stand, QR-Code,
+     * der Link mit der Kunden-ID, Texte und Nachrichten -, auch ein Feld, das
+     * ein frueherer Stand geschrieben hat und das hier niemand mehr kennt.
+     *
+     * Legt nie etwas an (404 = es gibt keins). Wirft nur, wenn takt abbricht.
+     * Loggt keine IDs: die Karte ist geloescht.
+     *
+     * @param takt vor jeder Anfrage aufgerufen (GoogleTakt)
+     */
+    public Leerung leereGeloeschtes(String customerCardId, Runnable takt) {
+        if (!istBereit()) return Leerung.NICHT_ERREICHBAR;
+        String objectId = objectIdFor(customerCardId);
+        takt.run();
+        try {
+            LoyaltyObject da = walletClient.loyaltyobject().get(objectId).execute();
+            if (istLeer(da) && "EXPIRED".equalsIgnoreCase(da.getState())) return Leerung.NICHTS_ZU_TUN;
+            takt.run();
+            LoyaltyObject danach = walletClient.loyaltyobject().update(objectId, new LoyaltyObject()
+                    .setId(objectId).setClassId(da.getClassId()).setState("EXPIRED")).execute();
+            if (!istLeer(danach)) {
+                log.warn("Google Wallet: geloeschte Karte nicht leer, Google hat Felder behalten");
+                return Leerung.FEHLER;
+            }
+            return Leerung.GELEERT;
+        } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
+            if (e.getStatusCode() == 404) return Leerung.NICHTS_ZU_TUN;
+            log.warn("Google Wallet: geloeschte Karte nicht geleert ({})", e.getStatusCode());
+            return nichtErreichbar(e.getStatusCode()) ? Leerung.NICHT_ERREICHBAR : Leerung.FEHLER;
+        } catch (java.io.IOException e) {
+            log.warn("Google Wallet: geloeschte Karte nicht geleert: {}", e.getClass().getSimpleName());
+            return Leerung.NICHT_ERREICHBAR;
+        }
+    }
+
+    /** Steht im Objekt nichts mehr vom Kunden? Leere Huellen (Feld da, Inhalt weg) zaehlen als leer. */
+    private static boolean istLeer(LoyaltyObject o) {
+        return leer(o.getAccountName()) && leer(o.getAccountId())
+                && (o.getBarcode() == null || leer(o.getBarcode().getValue()))
+                && leer(o.getLoyaltyPoints()) && leer(o.getSecondaryLoyaltyPoints())
+                && (o.getLinksModuleData() == null || leer(o.getLinksModuleData().getUris()))
+                && leer(o.getTextModulesData()) && leer(o.getMessages());
+    }
+
+    private static boolean leer(LoyaltyPoints p) {
+        return p == null || p.getBalance() == null || leer(p.getBalance().getString());
+    }
+
+    private static boolean leer(List<?> liste) {
+        return liste == null || liste.isEmpty();
+    }
+
+    private static boolean leer(String s) {
+        return s == null || s.isBlank();
+    }
+
+    /** Was leereNamenOhneNutzer vorgefunden oder getan hat. */
+    public enum NamenErgebnis { GELEERT, GELEERT_JETZT_MIT_NUTZER, OHNE_NAME, MIT_NUTZER, OHNE_ANGABE, KEIN_OBJEKT,
+        FEHLER, NICHT_ERREICHBAR }
+
+    /**
+     * Altobjekt ohne Nutzer: nur den Namen loeschen (GoogleNamenLauf). Nur bei
+     * ausdruecklichem hasUsers = false; legt nie etwas an. Patch mit null
+     * loescht ein Feld ("To delete a field, specify the field and set it to
+     * null", Java-Client: Data.NULL_STRING). Loggt keine IDs.
+     */
+    public NamenErgebnis leereNamenOhneNutzer(String customerCardId, Runnable takt) {
+        if (!istBereit()) return NamenErgebnis.NICHT_ERREICHBAR;
+        String objectId = objectIdFor(customerCardId);
+        takt.run();
+        try {
+            LoyaltyObject da = walletClient.loyaltyobject().get(objectId).execute();
+            if (da.getHasUsers() == null) return NamenErgebnis.OHNE_ANGABE;
+            if (da.getHasUsers()) return NamenErgebnis.MIT_NUTZER;
+            if (leer(da.getAccountName())) return NamenErgebnis.OHNE_NAME;
+            takt.run();
+            LoyaltyObject danach = walletClient.loyaltyobject()
+                    .patch(objectId, new LoyaltyObject().setAccountName(Data.NULL_STRING)).execute();
+            if (!leer(danach.getAccountName())) {
+                log.warn("Google Wallet: Name im Altobjekt nicht geleert, Google hat ihn behalten");
+                return NamenErgebnis.FEHLER;
+            }
+            return Boolean.TRUE.equals(danach.getHasUsers())
+                    ? NamenErgebnis.GELEERT_JETZT_MIT_NUTZER : NamenErgebnis.GELEERT;
+        } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
+            if (e.getStatusCode() == 404) return NamenErgebnis.KEIN_OBJEKT;
+            log.warn("Google Wallet: Name im Altobjekt nicht geleert ({})", e.getStatusCode());
+            return nichtErreichbar(e.getStatusCode()) ? NamenErgebnis.NICHT_ERREICHBAR : NamenErgebnis.FEHLER;
+        } catch (java.io.IOException e) {
+            log.warn("Google Wallet: Name im Altobjekt nicht geleert: {}", e.getClass().getSimpleName());
+            return NamenErgebnis.NICHT_ERREICHBAR;
+        }
+    }
+
+    /**
+     * Karte vom Laden deaktiviert (WalletEntwertung): das Objekt bei Google auf
+     * EXPIRED setzen. Google Wallet schiebt die Karte dann zu den abgelaufenen
+     * Karten. Nur der Zustand wird gepatcht (so Googles eigenes Beispiel zum
+     * Ablaufen lassen), die Kundenkarte gibt es ja noch. Ist sie geloescht:
+     * {@link #leereGeloeschtes}.
      *
      * Bestmoeglich: 404 ist der Normalfall (Kunde hatte die Karte nie in
      * Google Wallet), alles andere wird geloggt. Wirft nie.
@@ -129,10 +262,88 @@ public class GoogleWalletService {
         return false;
     }
 
-    public String generateSaveUrl(CustomerCard cc) {
-        if (credentials == null || walletClient == null) {
+    /** Ist Google Wallet eingerichtet? Sonst zeigen die Kartenseiten keinen Knopf. */
+    public boolean istBereit() {
+        return credentials != null && walletClient != null;
+    }
+
+    /**
+     * Ziel des Knopfs "Zu Google Wallet": unser Server
+     * (CustomerController#googleWallet), der erst beim Druecken das Objekt bei
+     * Google anlegt und dann weiterleitet. Frueher stand hier der fertige
+     * Google-Link, dafuer musste jeder Kunde schon beim Anzeigen der Seite zu
+     * Google - auch mit iPhone. Wie der Apple-Pass auf der Serveradresse.
+     */
+    public static String holLink(String baseUrl, String customerId, String cardId) {
+        return baseUrl + "/api/customer/" + customerId + "/card/" + cardId + "/google-wallet";
+    }
+
+    /**
+     * Kann Google diese Karte kennen? Nein nur, wenn der Kunde nie "Zu Google
+     * Wallet" gedrueckt hat. Karten von vor diesem Merker (null): ja.
+     */
+    static boolean kannBeiGoogleSein(CustomerCard cc) {
+        return !Boolean.FALSE.equals(cc.getGoogleGeholt());
+    }
+
+    /**
+     * Liegt die Karte in einem Google Wallet? Nur dann bekommt Google neue
+     * Daten. Frueher wurde fuer jeden Kunden ein Objekt angelegt, auch fuer
+     * iPhones; diese Altobjekte lassen sich nicht loeschen (Google kennt kein
+     * delete) und bekommen hier nur nichts Neues mehr (Namen: GoogleNamenLauf).
+     *
+     * Wer den Knopf gedrueckt hat (Merker ja), bekommt immer Updates, egal was
+     * hasUsers sagt: meldete Google dort faelschlich false, stuende eine
+     * echte Android-Karte still. Wer drueckt und nie speichert, bleibt dafuer
+     * bis zur Loeschung mit Namen bei Google.
+     *
+     * hasUsers setzt Google selbst ("Indicates if the object has users",
+     * Referenz loyaltyobject). Nur ein ausdrueckliches false zaehlt: fehlt das
+     * Feld oder klappt die Abfrage nicht, wird aktualisiert - lieber ein
+     * Update zu viel als eine Android-Karte, die stehen bleibt.
+     *
+     * Altkarten (Merker leer) haben nur hasUsers als Hinweis. Solange
+     * GOOGLE_ALTKARTEN_STOPPEN_AKTIV aus ist, werden sie deshalb immer
+     * aktualisiert, wenn das Objekt existiert; der Wert steht nur im Log.
+     */
+    private boolean liegtInGoogleWallet(CustomerCard cc) {
+        if (!kannBeiGoogleSein(cc)) return false;
+        String objectId = objectIdFor(cc);
+        try {
+            LoyaltyObject objekt = walletClient.loyaltyobject().get(objectId).execute();
+            boolean altkarte = cc.getGoogleGeholt() == null;
+            log.info("[GOOGLE-NUTZER] {} hasUsers={} altkarte={}", objectId, objekt.getHasUsers(), altkarte);
+            if (!Boolean.FALSE.equals(objekt.getHasUsers())) return true;
+            if (!altkarte || !altkartenStoppen) return true;
+            log.info("Google Wallet: {} liegt in keinem Wallet (hasUsers=false), kein Update", objectId);
+            return false;
+        } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
+            if (e.getStatusCode() == 404) return false;
+            log.warn("Google Wallet Abfrage abgelehnt ({}), aktualisiere trotzdem: {}", e.getStatusCode(), objectId);
+            return true;
+        } catch (Exception e) {
+            log.warn("Google Wallet Abfrage fehlgeschlagen, aktualisiere trotzdem: {} grund={}", objectId, e.getMessage());
+            return true;
+        }
+    }
+
+    /**
+     * Kunde hat "Zu Google Wallet" gedrueckt: Objekt mit dem heutigen Stand
+     * anlegen oder auffrischen und den Speichern-Link liefern. Nur von dort
+     * aufrufen, nie beim Anzeigen einer Seite - hier gehen Daten an Google.
+     */
+    public String generateSaveUrl(CustomerCard karte) {
+        if (!istBereit()) {
             throw new IllegalStateException("Google Service Account nicht konfiguriert.");
         }
+
+        // Erst merken, dann frisch laden: ein Stempel, der genau jetzt gebucht
+        // wird, steht entweder schon im geladenen Stand oder sieht den Merker
+        // und schickt sein Update selbst.
+        customerCardRepo.googleGeholt(karte.getId());
+        // Gerade geloescht: nichts mehr zu Google schicken.
+        CustomerCard cc = customerCardRepo.findById(karte.getId())
+                .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden"));
 
         Shop shop = cc.getCard().getShop();
         String classId = classIdFor(shop);
@@ -196,10 +407,11 @@ public class GoogleWalletService {
         try {
             cc = customerCardRepo.findById(customerCardId)
                     .orElseThrow(() -> new NoSuchElementException("CustomerCard nicht gefunden: " + customerCardId));
+            if (!liegtInGoogleWallet(cc)) return;
             String classId = classIdFor(cc.getCard().getShop());
             // Auch die Class aktualisieren, damit Design-Änderungen ankommen
             createOrUpdateClass(cc.getCard(), classId);
-            createOrUpdateObject(cc, classId, objectIdFor(cc));
+            updateObject(cc, classId, objectIdFor(cc));
         } catch (Exception e) {
             log.error("Google Wallet Update Fehler: {}", e.getMessage());
             return;
@@ -294,6 +506,7 @@ public class GoogleWalletService {
         try {
             CustomerCard cc = customerCardRepo.findById(customerCardId)
                     .orElseThrow(() -> new NoSuchElementException("CustomerCard nicht gefunden: " + customerCardId));
+            if (!liegtInGoogleWallet(cc)) return;
             String objectId = objectIdFor(cc);
 
             String lang = Texts.sprache(cc.getCustomer(), cc.getCard().getShop());
@@ -324,6 +537,7 @@ public class GoogleWalletService {
         try {
             CustomerCard cc = customerCardRepo.findById(customerCardId)
                     .orElseThrow(() -> new NoSuchElementException("CustomerCard nicht gefunden: " + customerCardId));
+            if (!liegtInGoogleWallet(cc)) return;
             String objectId = objectIdFor(cc);
 
             String lang = Texts.sprache(cc.getCustomer(), cc.getCard().getShop());
@@ -367,6 +581,7 @@ public class GoogleWalletService {
         try {
             CustomerCard cc = customerCardRepo.findById(customerCardId)
                     .orElseThrow(() -> new NoSuchElementException("CustomerCard nicht gefunden: " + customerCardId));
+            if (!liegtInGoogleWallet(cc)) return;
             String objectId = objectIdFor(cc);
 
             Message message = new Message()
@@ -454,7 +669,8 @@ public class GoogleWalletService {
         }
     }
 
-    private void createOrUpdateObject(CustomerCard cc, String classId, String objectId) throws Exception {
+    /** Der heutige Stand der Kundenkarte als Google-Objekt. */
+    private LoyaltyObject objektVon(CustomerCard cc, String classId, String objectId) {
         // Konstanter, kurzer QR-Inhalt "SK:<Kundenkarte>" (QrPayload.fuer).
         // Alte Karten mit {"cid","cardId"} liest der Scanner weiter.
         String qrValue = com.example.stemplekarte.service.QrPayload.fuer(cc);
@@ -591,6 +807,29 @@ public class GoogleWalletService {
         boolean bildErreichbar = cc.isWillkommenOffen() && isImageReachable(card.getWelcomeImageUrl());
         Image hero = willkommenHero(cc, bildErreichbar);
         if (hero != null) loyaltyObject.setHeroImage(hero);
+        return loyaltyObject;
+    }
+
+    /**
+     * Nur aendern, nie anlegen (Stempel, Buchung, Design). 404 = Objekt gibt
+     * es nicht, also hat der Kunde die Karte nicht in Google Wallet.
+     */
+    private void updateObject(CustomerCard cc, String classId, String objectId) throws Exception {
+        LoyaltyObject loyaltyObject = objektVon(cc, classId, objectId);
+        try {
+            walletClient.loyaltyobject().patch(objectId, loyaltyObject).execute();
+            log.info("Google Wallet Objekt aktualisiert: {}", objectId);
+        } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
+            if (e.getStatusCode() == 404) return;
+            if (e.getStatusCode() != 409) throw e;
+            log.warn("Google Wallet Objekt Concurrency Conflict (409) bei Patch: {}", objectId);
+            walletClient.loyaltyobject().patch(objectId, loyaltyObject).execute();
+        }
+    }
+
+    /** Anlegen oder auffrischen. Nur fuer generateSaveUrl (Kunde will die Karte in Google Wallet). */
+    private void createOrUpdateObject(CustomerCard cc, String classId, String objectId) throws Exception {
+        LoyaltyObject loyaltyObject = objektVon(cc, classId, objectId);
 
         try {
             walletClient.loyaltyobject().get(objectId).execute();

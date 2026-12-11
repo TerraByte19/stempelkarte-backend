@@ -266,6 +266,7 @@ public final class Texts {
         m.put("gw.today", "Heute");
         m.put("gw.status", "Status");
         m.put("gw.card_link", "Karte öffnen");
+        m.put("gw.save_error_text", "Google Wallet antwortet gerade nicht. Deine Karte ist sicher, versuch es in ein paar Minuten nochmal.");
         m.put("gw.stamps", "Stempel");
         m.put("gw.reward", "Belohnung");
         m.put("review.back", "Zurück zur Karte");
@@ -487,6 +488,7 @@ public final class Texts {
         m.put("gw.today", "Today");
         m.put("gw.status", "Status");
         m.put("gw.card_link", "Open card");
+        m.put("gw.save_error_text", "Google Wallet is not responding right now. Your card is safe, please try again in a few minutes.");
         m.put("gw.stamps", "Stamps");
         m.put("gw.reward", "Reward");
         m.put("review.back", "Back to the card");
@@ -708,6 +710,7 @@ public final class Texts {
         m.put("gw.today", "اليوم");
         m.put("gw.status", "المستوى");
         m.put("gw.card_link", "افتح البطاقة");
+        m.put("gw.save_error_text", "محفظة Google لا تستجيب حالياً. بطاقتك بأمان، حاول مرة أخرى بعد بضع دقائق.");
         m.put("gw.stamps", "الأختام");
         m.put("gw.reward", "المكافأة");
         m.put("review.back", "العودة إلى البطاقة");
@@ -929,6 +932,7 @@ public final class Texts {
         m.put("gw.today", "Bugün");
         m.put("gw.status", "Durum");
         m.put("gw.card_link", "Kartı aç");
+        m.put("gw.save_error_text", "Google Cüzdan şu anda yanıt vermiyor. Kartın güvende, birkaç dakika sonra tekrar dene.");
         m.put("gw.stamps", "Damga");
         m.put("gw.reward", "Ödül");
         m.put("review.back", "Karta geri dön");

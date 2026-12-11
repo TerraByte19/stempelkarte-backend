@@ -91,6 +91,24 @@ stempelkarte:
   anfragen-loeschung:
     aktiv: ${ANFRAGEN_LOESCHUNG_AKTIV:false}
     max-pro-lauf: ${ANFRAGEN_LOESCHUNG_MAX_PRO_LAUF:20}
+  # ── Altkarten bei Google (Merker google_geholt leer, wallet.GoogleWalletService) ──
+  # GOOGLE_ALTKARTEN_STOPPEN_AKTIV=false (Standard): sie bekommen weiter jedes
+  # Update, wenn ihr Objekt bei Google existiert; angelegt wird nie. Im Log
+  # steht "[GOOGLE-NUTZER] ... hasUsers=". true = bei hasUsers=false kein
+  # Update mehr. Erst einschalten, wenn hasUsers am echten Android-Handy
+  # geprueft ist: eine gespeicherte Karte muss hasUsers=true zeigen.
+  google-altkarten-stoppen:
+    aktiv: ${GOOGLE_ALTKARTEN_STOPPEN_AKTIV:false}
+  # ── Einmal-Lauf: Namen aus alten Google-Objekten nehmen (wallet.GoogleNamenLauf) ──
+  # Betrifft nur Karten, die in keinem Google Wallet liegen (hasUsers=false).
+  # GOOGLE_NAMEN_LEEREN_AKTIV=false (Standard): keine Aufrufe. true = laeuft
+  # ab der naechsten Minute :40, hoechstens 5 Anfragen je Sekunde, macht nach
+  # einem Neustart weiter. Steht "[GOOGLE-NAMEN] Lauf fertig" im Log, kann
+  # der Schalter wieder aus. Arbeitet nur zusammen mit
+  # GOOGLE_ALTKARTEN_STOPPEN_AKTIV=true (das danach an bleiben muss, sonst
+  # schreibt der naechste Stempel den Namen wieder hin).
+  google-namen-leeren:
+    aktiv: ${GOOGLE_NAMEN_LEEREN_AKTIV:false}
   # ── Selbst-Anmeldung auf der Website (service.SelbstAnmeldungService) ──
   # SELBST_ANMELDUNG_AKTIV=false (Standard): Website zeigt keinen Anmelde-Weg,
   # die Endpunkte antworten 404. Erst nach dem Test einschalten.

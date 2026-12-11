@@ -38,7 +38,6 @@ class AnmeldungOhneMailSeiteTest {
         customerService = mock(CustomerService.class);
         CardService cardService = mock(CardService.class);
         GoogleWalletService google = mock(GoogleWalletService.class);
-        when(google.generateSaveUrl(any())).thenReturn("");
         controller = new LandingController(customerService, cardService, google,
                 mock(RewardService.class));
         shop = mock(Shop.class);

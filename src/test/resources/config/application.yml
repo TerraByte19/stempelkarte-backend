@@ -1,0 +1,16 @@
+# Gilt nur in Testlaeufen (liegt auf dem Test-Classpath, nie im Jar).
+#
+# classpath:/config/ geht vor classpath:/ - diese Datei ergaenzt die normale
+# application.yml und ueberschreibt nur, was hier steht. Ohne sie zeigt
+# service-account-path auf den echten Schluessel im Downloads-Ordner, und
+# jeder Test mit Spring-Kontext rief walletobjects.googleapis.com auf.
+#
+# Produktion (application-prod.yml: GOOGLE_SA_PATH) und lokaler Start lesen
+# diese Datei nicht.
+stempelkarte:
+  google:
+    service-account-path: ""
+
+# Auch mit gesetzter Umgebungsvariable CLOUDINARY_API_SECRET: kein Schluessel.
+cloudinary:
+  api-secret: ""

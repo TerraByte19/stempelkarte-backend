@@ -60,6 +60,8 @@ import java.util.concurrent.Executors;
  * <p>Nach dem Commit: ein Push je Karte an ihre Geraete (leise, gedrosselt,
  * eigener Thread) und bei Google das Objekt auf EXPIRED. Beides
  * bestmoeglich: was nicht klappt, holt das iPhone beim naechsten Abruf.
+ * Beim Loeschen wird das Google-Objekt zusaetzlich geleert und das so lange
+ * wiederholt, bis es klappt (GoogleLoeschungen).
  *
  * <p>Aufraeumen: {@link #aufraeumen} loescht Grabstein und Registrierungen
  * nach {@code stempelkarte.wallet.grabstein-tage} (Standard 90) bei einem
@@ -92,6 +94,8 @@ public class WalletEntwertung {
     private ApnsPushService apns;
     @Autowired(required = false)
     private GoogleWalletService google;
+    @Autowired(required = false)
+    private GoogleLoeschungen googleLoeschungen;
 
     private Executor executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "wallet-entwertung");
@@ -123,6 +127,7 @@ public class WalletEntwertung {
     void pauseMs(long ms) { this.pauseMs = ms; }
     void apns(ApnsPushService a) { this.apns = a; }
     void google(GoogleWalletService g) { this.google = g; }
+    void googleLoeschungen(GoogleLoeschungen g) { this.googleLoeschungen = g; }
     int tage() { return tage; }
     int tageDsgvo() { return tageDsgvo; }
 
@@ -151,6 +156,8 @@ public class WalletEntwertung {
         if (karten == null || karten.isEmpty()) return Set.of();
         List<String> alle = new ArrayList<>();
         for (CustomerCard cc : karten) alle.add(cc.getId());
+        // Alle Karten, auch die ohne Google-Merker (Grund: GoogleLoeschungen).
+        if (googleLoeschungen != null) googleLoeschungen.vormerken(alle);
         Set<String> mitGeraet = mitGeraet(alle);
 
         Instant jetzt = Instant.now();
@@ -170,7 +177,10 @@ public class WalletEntwertung {
         log.info("[WALLET] ENTWERTUNG-VORGEMERKT kundenkarten={} grabsteine={} dsgvo={}",
                 alle.size(), geschrieben.size(), dsgvo);
         List<String> grabsteinSerials = new ArrayList<>(geschrieben);
-        nachCommit(grabsteinSerials, alle, grabsteinSerials);
+        nachCommit(() -> {
+            versende(grabsteinSerials, List.of());
+            if (googleLoeschungen != null) googleLoeschungen.sofort(alle);
+        }, grabsteinSerials);
         return geschrieben;
     }
 
@@ -186,7 +196,8 @@ public class WalletEntwertung {
         List<String> apple = new ArrayList<>(mitGeraet(alle));
         log.info("[WALLET] ENTWERTUNG-KARTE card={} kundenkarten={} mitIphone={} angehoben={}",
                 card.getId(), alle.size(), apple.size(), angehoben);
-        nachCommit(apple, alle, List.of());
+        List<String> googleIds = kundenkarten.idsVonKarteFuerGoogle(card);
+        nachCommit(() -> versende(apple, googleIds), List.of());
     }
 
     public Optional<WalletGrabstein> grabstein(String serial) {
@@ -232,8 +243,7 @@ public class WalletEntwertung {
      * Nachfragen noch die alte Karte (oder keinen Grabstein), und bei einem
      * Rollback waere die Karte ungueltig markiert, obwohl es sie noch gibt.
      */
-    private void nachCommit(List<String> apple, List<String> googleIds, List<String> grabsteinSerials) {
-        Runnable auftrag = () -> versende(apple, googleIds);
+    private void nachCommit(Runnable auftrag, List<String> grabsteinSerials) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void afterCommit() {

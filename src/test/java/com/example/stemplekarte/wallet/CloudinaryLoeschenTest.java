@@ -48,4 +48,23 @@ class CloudinaryLoeschenTest {
         assertThat(s.loesche("https://example.com/fremd.png")).isFalse();
         verify(uploader, never()).destroy(eq("fremd"), any());
     }
+
+    @Test
+    void loescheDatei_nurEigenerOrdner_undNurMitSchluessel() throws Exception {
+        Cloudinary mit = new Cloudinary(Map.of("cloud_name", "d", "api_key", "k", "api_secret", "s"));
+        Cloudinary ohne = new Cloudinary(Map.of("cloud_name", "d", "api_key", "k", "api_secret", ""));
+        for (Cloudinary c : new Cloudinary[]{mit, ohne}) {
+            Cloudinary spion = org.mockito.Mockito.spy(c);
+            Uploader uploader = mock(Uploader.class);
+            org.mockito.Mockito.doReturn(uploader).when(spion).uploader();
+            when(uploader.destroy(any(), anyMap())).thenReturn(Map.of("result", "not found"));
+            CloudinaryService s = new CloudinaryService(spion);
+
+            assertThat(s.loescheDatei("stampit/originals/logo-orig-SHOP-1")).isEqualTo(c == mit);
+            assertThat(s.loescheDatei("fremd/logo")).isFalse();
+            assertThat(s.loescheDatei(null)).isFalse();
+            verify(uploader, never()).destroy(eq("fremd/logo"), any());
+            if (c == ohne) verify(uploader, never()).destroy(any(), any());
+        }
+    }
 }

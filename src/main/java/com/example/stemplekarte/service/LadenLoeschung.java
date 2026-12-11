@@ -59,9 +59,18 @@ public class LadenLoeschung {
 
     private static final Logger log = LoggerFactory.getLogger(LadenLoeschung.class);
 
-    /** Was geloescht wurde. bilder: URLs fuer bilderLoeschen, nach dem Commit. */
+    /**
+     * Was geloescht wurde. Fuer bilderLoeschen, nach dem Commit: bilder = die
+     * gespeicherten URLs, vielleicht = Originale, deren Adresse vergessen sein
+     * koennte (OriginalBilder.moegliche).
+     */
     public record Ergebnis(String shopId, String name, int karten, int kundenkarten, int kunden,
-                           int scans, List<String> bilder) {}
+                           int scans, List<String> bilder, List<String> vielleicht) {
+        public Ergebnis(String shopId, String name, int karten, int kundenkarten, int kunden,
+                        int scans, List<String> bilder) {
+            this(shopId, name, karten, kundenkarten, kunden, scans, bilder, List.of());
+        }
+    }
 
     private final ShopRepository shops;
     private final CardRepository cards;
@@ -263,7 +272,8 @@ public class LadenLoeschung {
         shops.flush();
         log.info("[LOESCHUNG] Laden {} geloescht: karten={} kundenkarten={} kunden={} scans={} mitteilungen={} bilder={}",
                 shopId, alleKarten.size(), kundenkarten, kunden, scans, mitteilungenWeg, bilder.size());
-        return new Ergebnis(shopId, shop.getName(), alleKarten.size(), kundenkarten, kunden, scans, List.copyOf(bilder));
+        return new Ergebnis(shopId, shop.getName(), alleKarten.size(), kundenkarten, kunden, scans, List.copyOf(bilder),
+                OriginalBilder.moegliche(shop, alleKarten, bilder));
     }
 
     /** Kundenkarten des Ladens - fuer Trockenlauf und Bericht. */
@@ -275,7 +285,8 @@ public class LadenLoeschung {
     /**
      * Bilder bei Cloudinary loeschen. Erst NACH der Transaktion aufrufen: rollt
      * die zurueck, sollen die Bilder noch da sein. Wirft nie. Gibt die Zahl
-     * der geloeschten zurueck.
+     * der geloeschten zurueck (nur die aus e.bilder(), die anderen gibt es
+     * meistens gar nicht).
      */
     public int bilderLoeschen(Ergebnis e) {
         if (cloudinary == null || e == null) return 0;
@@ -287,6 +298,7 @@ public class LadenLoeschung {
             log.warn("[LOESCHUNG] Laden {}: {} von {} Bildern bei Cloudinary nicht geloescht",
                     e.shopId(), e.bilder().size() - ok, e.bilder().size());
         }
+        for (String datei : e.vielleicht()) cloudinary.loescheDatei(datei);
         return ok;
     }
 
@@ -323,7 +335,7 @@ public class LadenLoeschung {
         return out;
     }
 
-    private static boolean gehoertZu(String url, Shop shop, List<Card> karten) {
+    static boolean gehoertZu(String url, Shop shop, List<Card> karten) {
         if (url == null || url.isBlank()) return false;
         String datei = url.substring(url.lastIndexOf('/') + 1);
         if (enthaeltId(datei, shop.getId())) return true;

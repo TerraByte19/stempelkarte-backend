@@ -174,7 +174,7 @@ class EntwertetPassTest {
     // ── Versand nach dem Loeschen ───────────────────────────────────────
 
     @Test
-    void vorLoeschen_einPushJeKarteMitIphone_googleFuerAlle() {
+    void vorLoeschen_einPushJeKarteMitIphone_googleLeertAlle() {
         Shop shop = Shop.create("l@test.de", "hash", "Laden", 3);
         Card card = Card.create(shop, "Karte", "x", 10, "Kaffee");
         CustomerCard mitIphone = CustomerCard.create(Customer.create("A", "a@test.de"), card);
@@ -193,6 +193,8 @@ class EntwertetPassTest {
         e.pauseMs(0);
         e.apns(apns);
         e.google(google);
+        GoogleLoeschungen loeschungen = mock(GoogleLoeschungen.class);
+        e.googleLoeschungen(loeschungen);
 
         var behalten = e.vorLoeschen(List.of(mitIphone, ohne));
 
@@ -200,9 +202,11 @@ class EntwertetPassTest {
         verify(grabsteine).save(any(WalletGrabstein.class));
         verify(apns).pushAnGeraete(mitIphone.getId(), true);
         verify(apns, never()).pushAnGeraete(eq(ohne.getId()), anyBoolean());
-        // Google kennt keine Registrierung - jede Karte wird abgelaufen gesetzt.
-        verify(google).entwerteObjekt(mitIphone.getId());
-        verify(google).entwerteObjekt(ohne.getId());
+        // Bei Google jede Karte leeren, erst vorgemerkt, dann sofort.
+        var alle = List.of(mitIphone.getId(), ohne.getId());
+        var reihenfolge = org.mockito.Mockito.inOrder(loeschungen);
+        reihenfolge.verify(loeschungen).vormerken(alle);
+        reihenfolge.verify(loeschungen).sofort(alle);
     }
 
     @Test
