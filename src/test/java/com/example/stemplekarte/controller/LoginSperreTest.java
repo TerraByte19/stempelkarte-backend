@@ -63,7 +63,7 @@ class LoginSperreTest {
     void admin_erfundeneAdressenUmgehenDieSperreNicht() {
         JwtService jwt = mock(JwtService.class);
         when(jwt.generateAdminToken()).thenReturn("ADMIN");
-        AdminController c = new AdminController(null, null, null, null, jwt, null, null, null, null, null);
+        AdminController c = new AdminController(null, null, null, null, jwt, null, null, null, null);
         ReflectionTestUtils.setField(c, "adminSecret", "richtig");
         for (int i = 1; i <= 5; i++) {
             assertThat(c.login(Map.of("password", "geraten"), angreifer(i, true)).getStatusCode().value())

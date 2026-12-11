@@ -94,7 +94,8 @@ public class EmailService {
         String shopName = LadenNameMail.fuer(shop);
         String confirmUrl = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/confirm?token=" + customer.getConfirmToken()
                 + "&customerId=" + customer.getId() + "&cardId=" + cardId;
-        String deleteUrl  = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/delete-request?c=" + customer.getId();
+        String deleteUrl  = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/delete-request?c=" + customer.getId()
+                + "&s=" + shop.getId();
 
         String html = seite(
                 lang, shop,
@@ -131,8 +132,8 @@ public class EmailService {
     }
 
     // ── 2. Lösch-Bestätigungs-Mail (Schritt 2, Sicherheits-Mail) ─────────
-    // Generische StampIT-Mail, kein Laden-Branding (kontoweit, nicht
-    // kartenspezifisch).
+    // Generische StampIT-Mail, kein Laden-Branding: was geloescht wird, waehlt
+    // der Kunde erst auf der Seite hinter dem Knopf.
     /**
      * Sicherheitsnetz fuer den Newsletter: bei "Newsletter aus"
      * (Shop.mailsAus, vom Admin) geht keiner raus. Die Endpunkte sperren
@@ -147,10 +148,14 @@ public class EmailService {
         return false;
     }
 
+    /** shopId: Laden, aus dessen Mail die Anfrage kam. Null = unbekannt (alter Link), dann zeigt die Seite alle. */
     @Async
-    public void sendDeletionMail(Customer customer) {
-        String deleteConfirmUrl = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/delete-confirm?token=" + customer.getDeleteToken();
+    public void sendDeletionMail(Customer customer, String shopId) {
+        String deleteConfirmUrl = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/delete-confirm?token=" + customer.getDeleteToken()
+                + (shopId == null ? "" : "&s=" + shopId);
         String lang = Texts.sprache(customer, null);
+        // Ist der Link benutzt, fuehrt er zu keinem Kunden mehr: die Seite dann trotzdem in seiner Sprache.
+        deleteConfirmUrl += "&l=" + lang;
 
         String html = seite(
                 lang, null,
@@ -160,6 +165,7 @@ public class EmailService {
                         + knopfBlock(Texts.t(lang, "mail.delete_button"), deleteConfirmUrl, "#c0392b")
                         + textBlock(null,
                         "<span style=\"font-size:13px;color:#8a8a95\">"
+                                + Texts.t(lang, "mail.delete_valid") + " "
                                 + Texts.t(lang, "mail.delete_ignore") + "</span>"),
                 null
         );
@@ -457,6 +463,26 @@ public class EmailService {
         String html = seite(Texts.STANDARD, null, ueberschrift,
                 textBlock(ueberschrift, text) + knopfBlock("Zum Dashboard", dashboardUrl, STAMPIT_FARBE), null);
         return send(shop.getEmail(), "Stampit", null, betreff, html);
+    }
+
+    /**
+     * Eine Woche vor der Loeschung eines Ladens, der seit fast drei Monaten
+     * wegen fehlender Zahlung gesperrt ist (NichtzahlerLoeschung). In der
+     * Sprache des Ladens. Datumsangaben als TT.MM.JJJJ. Nicht @Async: der
+     * Laeufer merkt sich nur eine Mail, die wirklich rausging.
+     */
+    public boolean sendNichtzahlerMail(Shop shop, String gesperrtSeit, String loeschDatum,
+                                       String dashboardUrl, boolean exportInApp) {
+        if (shop == null || shop.getEmail() == null || shop.getEmail().isBlank()) return false;
+        String lang = Texts.norm(shop.getLanguage());
+        String ueberschrift = Texts.t(lang, "mail.nz_title");
+        String text = Texts.t(lang, "mail.nz_body", esc(LadenNameMail.fuer(shop)), esc(gesperrtSeit), esc(loeschDatum))
+                + "<br><br>" + Texts.t(lang, "mail.nz_pay")
+                + "<br><br>" + Texts.t(lang, exportInApp ? "mail.nz_export_app" : "mail.nz_export_melden");
+        String html = seite(lang, null, ueberschrift,
+                textBlock(ueberschrift, text) + knopfBlock(Texts.t(lang, "mail.nz_button"), dashboardUrl, STAMPIT_FARBE),
+                null);
+        return send(shop.getEmail(), "Stampit", null, Texts.t(lang, "mail.nz_subject", loeschDatum), html);
     }
 
     /**

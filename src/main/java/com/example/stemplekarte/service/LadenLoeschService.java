@@ -43,6 +43,10 @@ import java.util.stream.Collectors;
  * Demo-Laden, kein geschuetzter Laden (LOESCHUNG_GESCHUETZT, Ordner
  * "Intern"), keine Zahlung nach dem Vertragsende. Sind mehr Laeden faellig
  * als LOESCHUNG_MAX_PRO_LAUF, wird gar nichts geloescht (Notbremse).
+ *
+ * <p>Derselbe Lauf kuemmert sich danach um Laeden, die seit drei Monaten
+ * wegen fehlender Zahlung gesperrt sind (NichtzahlerLoeschung, eigener
+ * Schalter, unabhaengig von LOESCHUNG_AKTIV).
  */
 @Service
 public class LadenLoeschService {
@@ -106,7 +110,12 @@ public class LadenLoeschService {
                 aktiv ? "AKTIV" : "Trockenlauf", this.fristTage, this.maxProLauf, this.geschuetzt.size());
     }
 
+    // Optional, damit Tests den Dienst von Hand bauen koennen.
+    @Autowired(required = false)
+    private NichtzahlerLoeschung nichtzahler;
+
     void tx(TransactionTemplate tx) { this.tx = tx; }
+    void nichtzahler(NichtzahlerLoeschung n) { this.nichtzahler = n; }
 
     public boolean isAktiv() { return aktiv; }
     public int getFristTage() { return fristTage; }
@@ -119,6 +128,12 @@ public class LadenLoeschService {
             lauf(Instant.now());
         } catch (Exception e) {
             log.error("[LOESCHUNG] Lauf abgebrochen: {}", e.getMessage(), e);
+        }
+        if (nichtzahler == null) return;
+        try {
+            nichtzahler.lauf(Instant.now(), this::festerSchutz);
+        } catch (Exception e) {
+            log.error("[NICHTZAHLER] Lauf abgebrochen: {}", e.getMessage(), e);
         }
     }
 

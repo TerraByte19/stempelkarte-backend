@@ -159,7 +159,7 @@ class NewsletterEmpfaengerTest {
     void abmelden_giltFuerAlleKartenDesLadens() {
         aufbau();
         when(ccRepo.findById(karteA.getId())).thenReturn(java.util.Optional.of(karteA));
-        when(ccRepo.findByCustomer(gast)).thenReturn(List.of(karteA, karteB));
+        when(ccRepo.findByCustomer_Id(gast.getId())).thenReturn(List.of(karteA, karteB));
 
         new PublicEmailController(mock(CustomerRepository.class), ccRepo,
                 mock(CustomerService.class), mock(EmailService.class))

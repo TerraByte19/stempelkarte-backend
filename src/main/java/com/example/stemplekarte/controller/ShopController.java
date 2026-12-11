@@ -859,7 +859,7 @@ public class ShopController {
         // Die Abmelde-/Lösch-Links zeigen auf Beispielwerte, damit die Mail
         // exakt wie eine echte aussieht (Buttons sind im Test nicht aktiv).
         String unsubscribeUrl = baseUrl + "/mail/unsubscribe?cc=TEST&t=TEST";
-        String deleteUrl = baseUrl + "/mail/delete-request?c=TEST";
+        String deleteUrl = baseUrl + "/mail/delete-request?c=TEST&s=" + shop.getId();
 
         // Eine einzige Mail — die kann direkt gesendet werden, und der Laden
         // erfaehrt sofort, ob sie rausging. Genau dafuer ist der Test da.

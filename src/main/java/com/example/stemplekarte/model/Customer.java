@@ -36,6 +36,11 @@ public class Customer {
     @Column(name = "delete_token", length = 64)
     private String deleteToken;
 
+    // Wann der Loesch-Link angelegt wurde. Null bei Links von vor dem
+    // 11.12.2026: die laufen nicht ab, gelten aber auch nur einmal.
+    @Column(name = "delete_token_am")
+    private Instant deleteTokenAm;
+
     // Sprache der Kundenseiten und Mails (i18n.Texts): beim Anmelden vom
     // Laden uebernommen, danach stabil. Null (Altbestand) = Sprache des Ladens.
     @Column(name = "language", length = 5)
@@ -131,7 +136,25 @@ public class Customer {
     /** Schritt 1 des Lösch-Flows: erzeugt den Token für die zweite Sicherheits-Mail. */
     public String startDeletion() {
         this.deleteToken = newToken();
+        this.deleteTokenAm = Instant.now();
         return this.deleteToken;
+    }
+
+    public static final int LOESCH_LINK_TAGE = 7;
+
+    /** Loesch-Link aelter als LOESCH_LINK_TAGE? Ohne Zeitpunkt (alter Link) nie. */
+    public boolean loeschLinkAbgelaufen(Instant jetzt) {
+        return deleteTokenAm != null && jetzt.isAfter(deleteTokenAm.plus(java.time.Duration.ofDays(LOESCH_LINK_TAGE)));
+    }
+
+    /**
+     * Der Link hat etwas geloescht und gilt nicht mehr. Sonst koennte, wer die
+     * alte Mail spaeter in die Hand bekommt, auch Karten loeschen, die erst
+     * danach dazukamen.
+     */
+    public void loeschLinkVerbraucht() {
+        this.deleteToken = null;
+        this.deleteTokenAm = null;
     }
 
 

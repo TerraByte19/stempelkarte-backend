@@ -34,6 +34,14 @@ if (existsSync(`${S}/neu_de_en.json`)) {
 }
 
 const keys = Object.keys(deEn)
+// Steht in Texts.java ein Schluessel, den es hier nicht gibt, wurde er dort von
+// Hand eingetragen. Neu erzeugen wuerfe ihn still weg, also vorher abbrechen.
+const verloren = [...new Set([...readFileSync(OUT, 'utf8').matchAll(/m\.put\("([^"]+)"/g)].map(m => m[1]))]
+  .filter(k => !(k in deEn))
+if (verloren.length) {
+  console.error(`Abbruch: nur in Texts.java, nicht in den JSON-Dateien: ${verloren.join(', ')}`)
+  process.exit(1)
+}
 const langs = { de: {}, en: {} }
 for (const k of keys) { langs.de[k] = deEn[k].de; langs.en[k] = deEn[k].en }
 const ph = s => (s.match(/\{\d\}/g) || []).sort().join('')

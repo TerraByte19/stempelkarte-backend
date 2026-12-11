@@ -64,8 +64,7 @@ class ScanControllerTest {
                 mock(CardEventHub.class), mock(ApnsPushService.class),
                 mock(GoogleWalletService.class)),
                 mock(com.example.stemplekarte.service.PointsService.class),
-                new com.example.stemplekarte.service.GeoPruefung(
-                        mock(com.example.stemplekarte.repository.GeoVorfallRepository.class)),
+                new com.example.stemplekarte.service.GeoPruefung(),
                 mock(com.example.stemplekarte.service.PaketService.class));
     }
 

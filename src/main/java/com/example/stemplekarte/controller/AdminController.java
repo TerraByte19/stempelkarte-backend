@@ -42,7 +42,6 @@ public class AdminController {
     private final ShopService shopService;
     private final StatsService statsService;
     private final PasswordEncoder passwordEncoder;
-    private final com.example.stemplekarte.repository.GeoVorfallRepository geoVorfaelle;
     private final com.example.stemplekarte.repository.KontaktanfrageRepository kontaktanfragen;
     // Loeschen eines Ladens (auch nach Vertragsende, LadenLoeschService).
     @org.springframework.beans.factory.annotation.Autowired
@@ -75,7 +74,6 @@ public class AdminController {
                            ShopService shopService,
                            StatsService statsService,
                            PasswordEncoder passwordEncoder,
-                           com.example.stemplekarte.repository.GeoVorfallRepository geoVorfaelle,
                            com.example.stemplekarte.repository.KontaktanfrageRepository kontaktanfragen) {
         this.googleWalletSetup = googleWalletSetup;
         this.shopRepo = shopRepo;
@@ -85,7 +83,6 @@ public class AdminController {
         this.shopService = shopService;
         this.statsService = statsService;
         this.passwordEncoder = passwordEncoder;
-        this.geoVorfaelle = geoVorfaelle;
         this.kontaktanfragen = kontaktanfragen;
     }
 
@@ -313,40 +310,13 @@ public class AdminController {
     }
 
     /**
-     * Scans, die nicht am Laden passiert sind.
-     *
-     * <p>Absichtlich nur eine Liste und keine Sperre: der Ort kommt aus dem
-     * Browser des Personals und ist nur so genau wie dessen Geraet. Wer hier
-     * etwas sieht, schaut nach - der Stempel selbst ist durchgelaufen.
+     * Frueher die Liste der abgelehnten Scans. Seit 10.12.2026 speichern wir
+     * sie nicht mehr (GeoPruefung). Die Adresse bleibt und ist immer leer,
+     * damit ein noch offenes altes Admin-Panel nicht auf einen Fehler laeuft.
      */
     @GetMapping("/geo-vorfaelle")
-    public ResponseEntity<List<Map<String, Object>>> getGeoVorfaelle(
-            @RequestParam(required = false) String shopId) {
-        // Ohne Laden-Filter: archivierte Laeden fehlen (Archiv im Admin-Panel).
-        var liste = (shopId == null || shopId.isBlank())
-                ? geoVorfaelle.ohneArchivNeuesteZuerst(org.springframework.data.domain.PageRequest.of(0, 100))
-                : geoVorfaelle.findTop100ByShopIdOrderByPassiertAmDesc(shopId);
-
-        Map<String, String> namen = new java.util.HashMap<>();
-        shopRepo.findAll().forEach(sh -> namen.put(sh.getId(), sh.getName()));
-
-        List<Map<String, Object>> out = liste.stream().map(v -> {
-            Map<String, Object> m = new java.util.LinkedHashMap<>();
-            m.put("id", v.getId());
-            m.put("shopId", v.getShopId());
-            m.put("shopName", namen.getOrDefault(v.getShopId(), v.getShopId()));
-            m.put("art", v.getArt().name());
-            m.put("distanzMeter", v.getDistanzMeter());
-            m.put("latitude", v.getLatitude());
-            m.put("longitude", v.getLongitude());
-            m.put("staffLabel", v.getStaffLabel());
-            m.put("cardId", v.getCardId());
-            m.put("customerId", v.getCustomerId());
-            m.put("passiertAm", v.getPassiertAm().toString());
-            return m;
-        }).toList();
-
-        return ResponseEntity.ok(out);
+    public List<Object> getGeoVorfaelle() {
+        return List.of();
     }
 
     /** Anfragen aus dem Kontaktformular der Landing-Page, neueste zuerst. */

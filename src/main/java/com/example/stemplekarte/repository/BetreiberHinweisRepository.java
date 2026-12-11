@@ -30,4 +30,15 @@ public interface BetreiberHinweisRepository extends JpaRepository<BetreiberHinwe
     @org.springframework.data.jpa.repository.Query(
             "select count(h) from BetreiberHinweis h where h.gelesen = false and " + SICHTBAR)
     long zaehleSichtbareUngelesene();
+
+    // HinweisLoeschService: alles ausser dem Nachweis ueber geloeschte Laeden.
+    String ALT = "h.erstelltAm < :grenze and h.art <> 'LOESCHUNG'";
+
+    @org.springframework.data.jpa.repository.Query("select count(h) from BetreiberHinweis h where " + ALT)
+    long zaehleAelterAls(@org.springframework.data.repository.query.Param("grenze") java.time.Instant grenze);
+
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from BetreiberHinweis h where " + ALT)
+    int loescheAelterAls(@org.springframework.data.repository.query.Param("grenze") java.time.Instant grenze);
 }

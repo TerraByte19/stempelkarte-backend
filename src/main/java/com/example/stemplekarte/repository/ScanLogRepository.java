@@ -11,6 +11,18 @@ import java.util.Optional;
 
 public interface ScanLogRepository extends JpaRepository<ScanLog, String> {
 
+    /**
+     * Kunde hat seine Karten bei diesem Laden geloescht, die Person gibt es
+     * aber noch (andere Laeden): die Kunden-ID durch einen Zufallswert
+     * ersetzen. Die Statistik des Ladens zaehlt weiter richtig, fuehrt aber
+     * nicht mehr zur Person.
+     */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("update ScanLog sl set sl.customerId = :ersatz "
+            + "where sl.shopId = :shopId and sl.customerId = :customerId")
+    int anonymisieren(@Param("shopId") String shopId, @Param("customerId") String customerId,
+                      @Param("ersatz") String ersatz);
+
     // Alle Scans eines Shops ab einem Zeitpunkt (für Verlaufs-Statistik),
     // älteste zuerst.
     List<ScanLog> findByShopIdAndScannedAtAfterOrderByScannedAtAsc(String shopId, Instant after);

@@ -7,7 +7,6 @@ import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.CustomerCardRepository;
-import com.example.stemplekarte.repository.GeoVorfallRepository;
 import com.example.stemplekarte.repository.PointsBookingRepository;
 import com.example.stemplekarte.repository.ScanLogRepository;
 import com.example.stemplekarte.security.StaffTokenFilter;
@@ -58,7 +57,7 @@ class WillkommenScanTest {
         service = mock(CustomerService.class);
         notifier = mock(WalletNotifier.class);
         controller = new ScanController(service, notifier, mock(PointsService.class),
-                new GeoPruefung(mock(GeoVorfallRepository.class)),
+                new GeoPruefung(),
                 mock(com.example.stemplekarte.service.PaketService.class));
 
         // Proxy-Verhalten: die ID kennt er, der Name wuerde nachladen.

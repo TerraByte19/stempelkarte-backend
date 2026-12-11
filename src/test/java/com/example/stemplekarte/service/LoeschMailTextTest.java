@@ -53,4 +53,23 @@ class LoeschMailTextTest {
         assertThat(m[1]).contains("melde dich bis dahin bei uns");
         assertThat(m[1]).doesNotContain("CSV");
     }
+
+    /** Sicherheits-Mail an den Kunden: nennt die Gueltigkeit, der Link kennt Laden und Sprache. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"de, gilt 7 Tage", "en, for 7 days", "ar, 7 أيام", "tr, 7 gün"})
+    void loeschLinkAnKunden_nenntGueltigkeit(String sprache, String gueltig) throws Exception {
+        when(sender.createMimeMessage()).thenReturn(new JavaMailSenderImpl().createMimeMessage());
+        ReflectionTestUtils.setField(mailer, "enabled", true);
+        ReflectionTestUtils.setField(mailer, "from", "info@stampit-app.de");
+        ReflectionTestUtils.setField(mailer, "dailyLimit", 300);
+        ReflectionTestUtils.setField(mailer, "baseUrl", "https://api.test");
+        var kunde = com.example.stemplekarte.model.Customer.create("Ana", "ana@test.invalid");
+        kunde.setLanguage(sprache);
+        kunde.startDeletion();
+        mailer.sendDeletionMail(kunde, "SHOP-1");
+        var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(fang.capture());
+        assertThat((String) fang.getValue().getContent()).contains(gueltig)
+                .contains(kunde.getDeleteToken()).contains("s=SHOP-1").contains("l=" + sprache);
+    }
 }
