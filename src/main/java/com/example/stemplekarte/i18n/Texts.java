@@ -276,6 +276,9 @@ public final class Texts {
         m.put("kiosk.full", "Deine Karte ist voll! Zeig sie dem Personal, dann bekommst du: {0}");
         m.put("kiosk.not_stamp", "Diese Karte bitte beim Personal vorzeigen.");
         m.put("kiosk.welcome", "Hol dir zuerst dein Willkommensgeschenk beim Personal.");
+        m.put("kiosk.unreadable", "Das ist keine Stempelkarte. Öffne deine Karte und halte den QR-Code davor.");
+        m.put("kiosk.foreign", "Diese Karte kennen wir hier nicht. Bitte zeig sie dem Personal.");
+        m.put("kiosk.branch", "Diese Karte gilt in dieser Filiale nicht.");
         m.put("signup.google", "Mit Google anmelden");
         m.put("signup.google_error", "Google-Anmeldung fehlgeschlagen. Nimm den Weg über die E-Mail.");
         m.put("signup.apple_error", "Apple-Anmeldung fehlgeschlagen. Nimm den Weg über die E-Mail.");
@@ -500,6 +503,9 @@ public final class Texts {
         m.put("kiosk.full", "Your card is full! Show it to the staff and you get: {0}");
         m.put("kiosk.not_stamp", "Please show this card to the staff.");
         m.put("kiosk.welcome", "First collect your welcome gift from the staff.");
+        m.put("kiosk.unreadable", "This is not a stamp card. Open your card and hold up its QR code.");
+        m.put("kiosk.foreign", "We do not know this card here. Please show it to the staff.");
+        m.put("kiosk.branch", "This card is not valid at this branch.");
         m.put("signup.google", "Sign in with Google");
         m.put("signup.google_error", "Google sign-in failed. Use the email option instead.");
         m.put("signup.apple_error", "Apple sign-in failed. Use the email option instead.");
@@ -724,6 +730,9 @@ public final class Texts {
         m.put("kiosk.full", "بطاقتك ممتلئة! أظهرها للموظفين لتحصل على: {0}");
         m.put("kiosk.not_stamp", "يرجى إظهار هذه البطاقة للموظفين.");
         m.put("kiosk.welcome", "احصل أولًا على هدية الترحيب من الموظفين.");
+        m.put("kiosk.unreadable", "هذه ليست بطاقة أختام. افتح بطاقتك وضع رمز QR أمام الكاميرا.");
+        m.put("kiosk.foreign", "هذه البطاقة غير معروفة لدينا. يرجى إظهارها للموظفين.");
+        m.put("kiosk.branch", "هذه البطاقة غير صالحة في هذا الفرع.");
         m.put("signup.google", "تسجيل الدخول عبر Google");
         m.put("signup.google_error", "فشل تسجيل الدخول عبر Google. استخدم طريقة البريد الإلكتروني.");
         m.put("signup.apple_error", "فشل تسجيل الدخول عبر Apple. استخدم طريقة البريد الإلكتروني.");
@@ -948,6 +957,9 @@ public final class Texts {
         m.put("kiosk.full", "Kartın doldu! Personele göster, ödülün hazır: {0}");
         m.put("kiosk.not_stamp", "Lütfen bu kartı personele göster.");
         m.put("kiosk.welcome", "Önce hoş geldin hediyeni personelden al.");
+        m.put("kiosk.unreadable", "Bu bir damga kartı değil. Kartını aç ve QR kodunu kameraya tut.");
+        m.put("kiosk.foreign", "Bu kartı burada tanımıyoruz. Lütfen personele göster.");
+        m.put("kiosk.branch", "Bu kart bu şubede geçerli değil.");
         m.put("signup.google", "Google ile giriş yap");
         m.put("signup.google_error", "Google ile giriş başarısız oldu. E-posta yolunu kullan.");
         m.put("signup.apple_error", "Apple ile giriş başarısız oldu. E-posta yolunu kullan.");

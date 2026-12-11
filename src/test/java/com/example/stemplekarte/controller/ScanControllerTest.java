@@ -111,4 +111,67 @@ class ScanControllerTest {
         assertEquals(null, antwort.rewardText());
         assertEquals(10, antwort.rewardThreshold());
     }
+
+    // ── Tablet (Rolle KIOSK) ────────────────────────────────────────────
+
+    private static final String QR = "{\"cid\":\"CUST-TEST\",\"cardId\":\"CARD-TEST\"}";
+
+    private com.example.stemplekarte.service.KioskService kioskIn(ScanController c) {
+        var kiosk = mock(com.example.stemplekarte.service.KioskService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(c, "kiosk", kiosk);
+        when(kiosk.stempeln(any(), any(), any(), any(), any()))
+                .thenThrow(new com.example.stemplekarte.service.KioskService.Ablehnung("gesperrt", null));
+        return kiosk;
+    }
+
+    private Authentication zugang(Shop shop, String rolle) {
+        return new UsernamePasswordAuthenticationToken(
+                new StaffTokenFilter.StaffPrincipal(StaffToken.create(shop, "Theke", rolle)), null, List.of());
+    }
+
+    @Test
+    void tablet_siehtKeineKundendaten() {
+        Shop shop = mock(Shop.class);
+        ScanController c = controllerMitShop(shop);
+        var e = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> c.state(new ScanController.StateRequest(QR), zugang(shop, "KIOSK")));
+        assertEquals(403, e.getStatusCode().value());
+        // Personal darf weiter nachschlagen.
+        assertDoesNotThrow(() -> c.state(new ScanController.StateRequest(QR), zugang(shop, "AUSHILFE")));
+    }
+
+    @Test
+    void anfrageVomTablet_giltAlsTablet_auchWennDieRolleInzwischenAndersIst() {
+        Shop shop = mock(Shop.class);
+        ScanController c = controllerMitShop(shop);
+        kioskIn(c);
+        var vomTablet = new ScanController.ScanRequest(QR, 20, 0.0, 0.0, true);
+        var normal = new ScanController.ScanRequest(QR, 1, 0.0, 0.0);
+        for (String rolle : List.of("KIOSK", "MITARBEITER")) {
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    com.example.stemplekarte.service.KioskService.Ablehnung.class,
+                    () -> c.scan(vomTablet, zugang(shop, rolle)));
+        }
+        assertEquals("stamped", c.scan(normal, zugang(shop, "MITARBEITER")).action());
+    }
+
+    @Test
+    void karteGiltInDerFilialeNicht_tabletBekommtTextFuerDenKunden() {
+        Shop shop = mock(Shop.class);
+        ScanController c = controllerMitShop(shop);
+        kioskIn(c);
+        var geltung = mock(com.example.stemplekarte.service.KartenGeltung.class);
+        org.mockito.Mockito.doThrow(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "x")).when(geltung).pruefe(any(), any(), any());
+        org.springframework.test.util.ReflectionTestUtils.setField(c, "kartenGeltung", geltung);
+        var req = new ScanController.ScanRequest(QR, 1, 0.0, 0.0);
+        var e = org.junit.jupiter.api.Assertions.assertThrows(
+                com.example.stemplekarte.service.KioskService.Ablehnung.class,
+                () -> c.scan(req, zugang(shop, "KIOSK")));
+        assertEquals(com.example.stemplekarte.service.KioskService.FILIALE, e.getCode());
+        org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> c.scan(req, zugang(shop, "MITARBEITER")));
+    }
 }

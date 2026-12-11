@@ -36,10 +36,40 @@ import java.util.Optional;
  * die Pruefung kommen.
  *
  * Die Meldungen gehen an den Kunden, deshalb in seiner Sprache.
- * IllegalArgumentException = 400 mit Klartext, der Kiosk zeigt sie an.
+ * Ablehnung = 400 mit Klartext, der Kiosk zeigt sie an. Ist der Kunde nicht
+ * bekannt (kein Code von uns, Karte eines anderen Ladens), gibt es keine
+ * Sprache: dann kommt ein code mit, und das Tablet nimmt seine eigene.
  */
 @Service
 public class KioskService {
+
+    /** Kein Code einer Stempelkarte (Webseite, Produkt, kaputt). */
+    public static final String UNLESBAR = "KIOSK_UNLESBAR";
+    /** Karte unbekannt, geloescht oder von einem anderen Laden. */
+    public static final String FREMD = "KIOSK_FREMD";
+    /** Kette: die Karte gilt nicht in der Filiale dieses Tablets. */
+    public static final String FILIALE = "KIOSK_FILIALE";
+
+    /** Der Kunde bekommt keinen Stempel. code ist null, wenn der Text schon in seiner Sprache ist. */
+    public static class Ablehnung extends IllegalArgumentException {
+        private final String code;
+
+        public Ablehnung(String text, String code) {
+            super(text);
+            this.code = code;
+        }
+
+        public String getCode() { return code; }
+
+        static Ablehnung ohneKunde(String key, String code) {
+            return new Ablehnung(Texts.t(Texts.STANDARD, key), code);
+        }
+    }
+
+    /** Fuer den ScanController: KartenGeltung hat die Karte fuer diese Filiale abgelehnt. */
+    public static Ablehnung filialeGiltNicht() {
+        return Ablehnung.ohneKunde("kiosk.branch", FILIALE);
+    }
 
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
     private static final DateTimeFormatter UHR = DateTimeFormatter.ofPattern("HH:mm");
@@ -75,42 +105,54 @@ public class KioskService {
     public ScanResult stempeln(Shop shop, String qrPayload, Instant jetzt, String staffLabel, String ortId) {
         sperren(qrPayload);
         pruefe(shop, qrPayload, jetzt);
-        return customerService.processScan(qrPayload, shop, 1, staffLabel, ortId);
+        try {
+            return customerService.processScan(qrPayload, shop, 1, staffLabel, ortId);
+        } catch (NoSuchElementException e) {
+            // Alter, langer QR-Code eines geloeschten Kunden.
+            throw Ablehnung.ohneKunde("kiosk.foreign", FREMD);
+        }
     }
 
     /** Kurzer QR: ueber die Kundenkarten-ID. Langer QR: ueber Kunde und Karte. Beides ohne Laden. */
     private void sperren(String qrPayload) {
-        String id = QrPayload.kurzeId(qrPayload);
-        if (id != null) {
-            customerCardRepo.sperrePerId(id);
-            return;
+        String id;
+        QrPayload qr = null;
+        try {
+            id = QrPayload.kurzeId(qrPayload);
+            if (id == null) qr = QrPayload.parse(qrPayload == null ? "" : qrPayload.trim());
+        } catch (IllegalArgumentException e) {
+            // Der Text von QrPayload ist fuers Personal (mit Fehler des JSON-Lesers).
+            throw Ablehnung.ohneKunde("kiosk.unreadable", UNLESBAR);
         }
-        QrPayload qr = QrPayload.parse(qrPayload == null ? "" : qrPayload.trim());
-        customerCardRepo.sperrePerKundeUndKarte(qr.customerId(), qr.cardId());
+        if (id != null) customerCardRepo.sperrePerId(id);
+        else customerCardRepo.sperrePerKundeUndKarte(qr.customerId(), qr.cardId());
     }
 
     /** Wirft, wenn der Kiosk NICHT stempeln darf. Sonst passiert nichts. */
     public void pruefe(Shop shop, String qrPayload, Instant jetzt) {
-        QrPayload qr = QrPayload.parse(qrPayload, customerCardRepo);
-        Card card = cardRepo.findById(qr.cardId())
-                .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden"));
-        if (card.getShop() == null || !card.getShop().getId().equals(shop.getId())) {
-            throw new IllegalArgumentException("Diese Karte gehoert nicht zu deinem Shop");
+        QrPayload qr;
+        try {
+            qr = QrPayload.parse(qrPayload, customerCardRepo);
+        } catch (NoSuchElementException e) {
+            throw Ablehnung.ohneKunde("kiosk.foreign", FREMD);
         }
+        Card card = cardRepo.findById(qr.cardId())
+                .filter(k -> k.getShop() != null && k.getShop().getId().equals(shop.getId()))
+                .orElseThrow(() -> Ablehnung.ohneKunde("kiosk.foreign", FREMD));
         Optional<CustomerCard> cc = customerCardRepo.findByCustomer_IdAndCard_Id(qr.customerId(), card.getId());
         String lang = Texts.sprache(cc.map(CustomerCard::getCustomer).orElse(null), shop);
 
         if (!card.isStamp()) {
-            throw new IllegalArgumentException(Texts.t(lang, "kiosk.not_stamp"));
+            throw new Ablehnung(Texts.t(lang, "kiosk.not_stamp"), null);
         }
         if (cc.isEmpty()) return;   // erste Karte: der Stempel legt sie an
 
         CustomerCard k = cc.get();
         if (k.isWillkommenOffen()) {
-            throw new IllegalArgumentException(Texts.t(lang, "kiosk.welcome"));
+            throw new Ablehnung(Texts.t(lang, "kiosk.welcome"), null);
         }
         if (k.getStamps() >= card.getRewardThreshold()) {
-            throw new IllegalArgumentException(Texts.t(lang, "kiosk.full", card.getRewardText()));
+            throw new Ablehnung(Texts.t(lang, "kiosk.full", card.getRewardText()), null);
         }
         Duration sperre = Duration.ofHours(shop.getKioskSperreStunden());
         scanLogRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(
@@ -119,7 +161,7 @@ public class KioskService {
                 .filter(letzter -> letzter != null && letzter.plus(sperre).isAfter(jetzt))
                 .ifPresent(letzter -> {
                     String ab = UHR.format(letzter.plus(sperre).atZone(BERLIN));
-                    throw new IllegalArgumentException(Texts.t(lang, "kiosk.locked", ab));
+                    throw new Ablehnung(Texts.t(lang, "kiosk.locked", ab), null);
                 });
     }
 }

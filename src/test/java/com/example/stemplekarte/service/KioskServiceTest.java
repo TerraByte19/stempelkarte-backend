@@ -211,6 +211,53 @@ class KioskServiceTest {
         verify(kundenDienst, never()).processScan(any(), any(), anyInt(), any(), any());
     }
 
+    private void ablehnung(String qr, Shop laden, String code) {
+        assertThatThrownBy(() -> dienst.stempeln(laden, qr, JETZT, null, null))
+                .isInstanceOfSatisfying(KioskService.Ablehnung.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(code);
+                    // Der Kunde liest das: kein Text des JSON-Lesers, kein "Shop".
+                    assertThat(e.getMessage()).doesNotContain("Unrecognized", "Ungueltig", "Shop");
+                });
+        verify(kundenDienst, never()).processScan(any(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void unlesbarerCode_klarerTextMitCode() {
+        ablehnung("https://example.com/speisekarte", shop, KioskService.UNLESBAR);
+        ablehnung("4006381333931", shop, KioskService.UNLESBAR);
+        ablehnung("SK:nicht gueltig!", shop, KioskService.UNLESBAR);
+        ablehnung(null, shop, KioskService.UNLESBAR);
+    }
+
+    @Test
+    void fremdeOderUnbekannteKarte_klarerTextMitCode() {
+        Shop anderer = mock(Shop.class);
+        when(anderer.getId()).thenReturn("SHOP-2");
+        ablehnung(QR, anderer, KioskService.FREMD);
+        ablehnung("SK:CC-GIBTESNICHT", shop, KioskService.FREMD);
+        ablehnung("{\"cid\":\"CUST-1\",\"cardId\":\"CARD-WEG\"}", shop, KioskService.FREMD);
+    }
+
+    @Test
+    void geloeschterKunde_alterQr_fremdStattDeutscherFachmeldung() {
+        when(ccRepo.findByCustomer_IdAndCard_Id(any(), any())).thenReturn(Optional.empty());
+        when(kundenDienst.processScan(any(), any(), anyInt(), any(), any()))
+                .thenThrow(new java.util.NoSuchElementException("Kunde nicht gefunden"));
+        assertThatThrownBy(() -> dienst.stempeln(shop, QR, JETZT, null, null))
+                .isInstanceOfSatisfying(KioskService.Ablehnung.class,
+                        e -> assertThat(e.getCode()).isEqualTo(KioskService.FREMD));
+    }
+
+    @Test
+    void textInDerSpracheDesKunden_ohneCode() {
+        karte(10);
+        assertThatThrownBy(() -> dienst.stempeln(shop, QR, JETZT, null, null))
+                .isInstanceOfSatisfying(KioskService.Ablehnung.class, e -> {
+                    assertThat(e.getCode()).isNull();
+                    assertThat(e.getMessage()).isEqualTo(Texts.t("tr", "kiosk.full", "Bir kahve bedava"));
+                });
+    }
+
     @Test
     void rolleKiosk_darfNurStempeln() {
         StaffToken t = StaffToken.create(shop, "Tablet Theke", "kiosk");
