@@ -54,6 +54,9 @@ public class AdminController {
     // den Controller von Hand bauen, weiter laufen.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.KontoLoeschung kontoLoeschung;
+    // AGB-Zustimmung je Laden. Optional wie im ShopController.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.AgbService agb;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.transaction.support.TransactionTemplate tx;
 
@@ -239,6 +242,9 @@ public class AdminController {
             map.put("sperrGrund", com.example.stemplekarte.service.TarifPruefung.sperrGrund(shop));
             // Konto loeschen beantragt: Tag der endgueltigen Loeschung, sonst null.
             map.put("loeschungAm", shop.loeschungAm() != null ? shop.loeschungAm().toString() : null);
+            // AGB: ob, wann und welcher Fassung der Inhaber zugestimmt hat. Haengt am
+            // Laden (Hauptkonto), gilt bei einer Kette also fuer alle Filialen.
+            if (agb != null) map.put("agb", agb.stand(shop));
             return map;
         }).toList();
 
