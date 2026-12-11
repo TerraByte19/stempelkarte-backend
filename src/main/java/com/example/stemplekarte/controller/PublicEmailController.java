@@ -84,12 +84,13 @@ public class PublicEmailController {
                                                 @RequestParam(value = "s", required = false) String shopId) {
         java.util.Optional<Customer> kunde = customerRepository.findById(customerId);
         kunde.ifPresent(c -> {
-            c.startDeletion();
-            customerRepository.save(c);
             // Nur ein Laden, bei dem der Kunde wirklich eine Karte hat, kommt
             // in die Mail: s steht in der Adresse und laesst sich aendern.
             boolean bekannt = laeden(c).stream().anyMatch(l -> l.getId().equals(shopId));
-            emailService.sendDeletionMail(c, bekannt ? shopId : null);
+            String laden = bekannt ? shopId : null;
+            c.startDeletion(laden);
+            customerRepository.save(c);
+            emailService.sendDeletionMail(c, laden);
         });
         // Immer dieselbe Antwort — verrät nicht, ob das Konto existiert
         String lang = Texts.sprache(kunde.orElse(null), null);
@@ -102,9 +103,10 @@ public class PublicEmailController {
      * erst ueber einen Knopf (POST). Frueher loeschte schon das Oeffnen alles -
      * auch, wenn nur ein Mail-Programm den Link vorab pruefte.
      *
-     * Mit bekanntem Laden: ein Knopf fuer diesen Laden, einer fuer alle. Alte
-     * Links nennen keinen Laden: dann steht jeder Laden des Kunden einzeln da.
-     * Geraten wird nicht.
+     * Mit bekanntem Laden: ein Knopf fuer diesen Laden, einer fuer alle. Der
+     * Laden haengt am Link selbst (Customer.deleteTokenShopId), ein anderes s in
+     * der Adresse aendert nichts. Alte Links nennen keinen Laden: dann steht
+     * jeder Laden des Kunden einzeln da. Geraten wird nicht.
      *
      * Der Link gilt 7 Tage und loescht nur einmal (Customer.loeschLinkVerbraucht).
      * l = Sprache: nach dem Loeschen ist der Kunde nicht mehr zu finden, die
@@ -179,8 +181,12 @@ public class PublicEmailController {
     private ResponseEntity<String> auswahl(Customer c, String token, String shopId) {
         String lang = Texts.sprache(c, null);
         List<Shop> alle = laeden(c);
-        List<Shop> gemeint = alle.stream().filter(l -> l.getId().equals(shopId)).toList();
-        if (gemeint.isEmpty()) gemeint = alle;   // alter Link oder Karte dort schon weg
+        String gebunden = c.getDeleteTokenShopId();
+        String gesucht = gebunden != null ? gebunden : shopId;
+        List<Shop> gemeint = alle.stream().filter(l -> l.getId().equals(gesucht)).toList();
+        // Alter Link ohne Laden: alle zeigen. Ein Link fuer einen Laden, bei dem
+        // der Kunde nichts mehr hat, loescht einzeln nichts: nur "alle" bleibt.
+        if (gemeint.isEmpty() && gebunden == null) gemeint = alle;
         boolean einziger = alle.size() == 1;
 
         StringBuilder html = new StringBuilder();
@@ -194,7 +200,7 @@ public class PublicEmailController {
         if (alle.isEmpty()) {
             html.append(loeschKnopf(token, lang, "alle", null, Texts.t(lang, "page.delete_person_text"),
                     Texts.t(lang, "page.delete_person_button")));
-        } else if (!einziger) {
+        } else if (!einziger || gemeint.isEmpty()) {
             // Bei nur einem Laden waere der zweite Knopf dasselbe wie der erste.
             String namen = alle.stream().map(this::name).collect(Collectors.joining(", "));
             html.append(loeschKnopf(token, lang, "alle", null, Texts.t(lang, "page.delete_all_text", namen),

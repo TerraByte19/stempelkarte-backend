@@ -41,6 +41,13 @@ public class Customer {
     @Column(name = "delete_token_am")
     private Instant deleteTokenAm;
 
+    // Laden, fuer den der Loesch-Link gilt: aus seiner Mail kam die Anfrage.
+    // Einzeln loescht der Link nur dort, egal was in der Adresse steht.
+    // Null = ohne Laden angefragt oder Link von vor diesem Feld: dann waehlt
+    // der Kunde auf der Seite selbst.
+    @Column(name = "delete_token_shop_id", length = 64)
+    private String deleteTokenShopId;
+
     // Sprache der Kundenseiten und Mails (i18n.Texts): beim Anmelden vom
     // Laden uebernommen, danach stabil. Null (Altbestand) = Sprache des Ladens.
     @Column(name = "language", length = 5)
@@ -133,8 +140,17 @@ public class Customer {
         this.confirmToken = null;
     }
 
-    /** Schritt 1 des Lösch-Flows: erzeugt den Token für die zweite Sicherheits-Mail. */
+    /** Link ohne Laden: der Kunde waehlt auf der Seite selbst. */
     public String startDeletion() {
+        return startDeletion(null);
+    }
+
+    /**
+     * Schritt 1 des Lösch-Flows: erzeugt den Token für die zweite Sicherheits-Mail.
+     * shopId = der eine Laden, bei dem der Link einzeln loeschen darf, oder null.
+     */
+    public String startDeletion(String shopId) {
+        this.deleteTokenShopId = shopId;
         this.deleteToken = newToken();
         this.deleteTokenAm = Instant.now();
         return this.deleteToken;
@@ -155,6 +171,7 @@ public class Customer {
     public void loeschLinkVerbraucht() {
         this.deleteToken = null;
         this.deleteTokenAm = null;
+        this.deleteTokenShopId = null;
     }
 
 
@@ -175,4 +192,5 @@ public class Customer {
     public boolean isEmailConfirmed() { return emailConfirmed; }
     public String getConfirmToken() { return confirmToken; }
     public String getDeleteToken() { return deleteToken; }
+    public String getDeleteTokenShopId() { return deleteTokenShopId; }
 }

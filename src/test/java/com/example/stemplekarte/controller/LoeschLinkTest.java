@@ -99,7 +99,7 @@ class LoeschLinkTest {
         hat(cafeStempel);
         html(get("/mail/delete-request").param("c", kunde.getId()).param("s", cafe.getId()));
         verify(mail).sendDeletionMail(any(), eq(cafe.getId()));
-        assertThat(customers.existsById(kunde.getId())).isTrue();
+        assertThat(customers.findById(kunde.getId()).orElseThrow().getDeleteTokenShopId()).isEqualTo(cafe.getId());
     }
 
     @Test
@@ -109,6 +109,7 @@ class LoeschLinkTest {
         verify(mail).sendDeletionMail(any(), isNull());
         String fremd = html(get("/mail/delete-request").param("c", kunde.getId()).param("s", friseur.getId()));
         verify(mail, org.mockito.Mockito.times(2)).sendDeletionMail(any(), isNull());
+        assertThat(customers.findById(kunde.getId()).orElseThrow().getDeleteTokenShopId()).isNull();
         // Verraet weder, ob es das Konto gibt, noch bei welchen Laeden.
         String unbekannt = html(get("/mail/delete-request").param("c", "CUST-GIBTSNICHT"));
         assertThat(ohne).isEqualTo(fremd).isEqualTo(unbekannt);
@@ -245,6 +246,58 @@ class LoeschLinkTest {
         }
         assertThat(customerCards.findByCustomer(kunde)).hasSize(1);
         assertThat(html(knopf("falsch", "alle", null))).contains("Link nicht mehr gültig");
+    }
+
+    // ── Link gilt einzeln nur fuer seinen Laden ──────────────────────────
+
+    private String tokenFuer(Shop laden) {
+        kunde.startDeletion(laden.getId());
+        kunde = customers.save(kunde);
+        return kunde.getDeleteToken();
+    }
+
+    /** Link aus der Mail des Cafes, im Formular oder in der Adresse steht der Friseur: dort wird nichts geloescht. */
+    @Test
+    void linkFuerEinenLaden_loeschtNichtBeimAnderen() throws Exception {
+        hat(cafeStempel);
+        hat(friseurKarte);
+        String token = tokenFuer(cafe);
+
+        assertThat(html(knopf(token, "laden", friseur.getId())))
+                .contains("Was sollen wir löschen?")
+                .contains("Bei <bdi>Café &lt;Nord&gt;</bdi> löschen")
+                .doesNotContain("Bei <bdi>Friseur Süd</bdi> löschen");
+        assertThat(dienst.loeschLinkEinloesen(token, friseur.getId()))
+                .contains(CustomerService.LadenLoeschErgebnis.NICHTS);
+        assertThat(html(get("/mail/delete-confirm").param("token", token).param("s", friseur.getId())))
+                .contains("Bei <bdi>Café &lt;Nord&gt;</bdi> löschen")
+                .doesNotContain("Bei <bdi>Friseur Süd</bdi> löschen");
+        assertThat(customerCards.findByCustomer(kunde)).hasSize(2);
+
+        // Der Link selbst gilt weiter, fuer seinen Laden.
+        assertThat(html(knopf(token, "laden", cafe.getId()))).contains("sind gelöscht.");
+        assertThat(customerCards.findByCustomer(kunde)).extracting(k -> k.getCard().getId())
+                .containsExactly(friseurKarte.getId());
+    }
+
+    @Test
+    void linkFuerEinenLaden_alleGehtWeiter() throws Exception {
+        hat(cafeStempel);
+        hat(friseurKarte);
+        html(knopf(tokenFuer(cafe), "alle", null));
+        assertThat(customers.existsById(kunde.getId())).isFalse();
+    }
+
+    /** Die Karte beim Laden des Links ist inzwischen weg: die anderen Laeden gibt es nicht einzeln, nur "alle". */
+    @Test
+    void linkFuerEinenLaden_dortKeineKarteMehr_nurAlle() throws Exception {
+        hat(friseurKarte);
+        String token = tokenFuer(cafe);
+        String seite = html(get("/mail/delete-confirm").param("token", token));
+        assertThat(seite).contains("Bei allen Läden löschen").doesNotContain("Bei <bdi>Friseur Süd</bdi> löschen");
+        assertThat(seite.split("<form ")).hasSize(2);
+        html(knopf(token, "laden", friseur.getId()));
+        assertThat(customerCards.findByCustomer(kunde)).hasSize(1);
     }
 
     // ── Link gilt einmal und 7 Tage ──────────────────────────────────────

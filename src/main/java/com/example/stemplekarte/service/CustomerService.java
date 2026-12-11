@@ -313,7 +313,8 @@ public class CustomerService {
     /**
      * Loesch-Link aus der Mail einloesen, in einer Transaktion: pruefen,
      * loeschen, Link verbrauchen. shopId null = alles bei allen Laeden.
-     * Leer = der Link gilt nicht (mehr). NICHTS laesst ihn gueltig.
+     * Leer = der Link gilt nicht (mehr). NICHTS laesst ihn gueltig - auch, wenn
+     * shopId nicht der Laden ist, fuer den der Link verschickt wurde.
      */
     @Transactional
     public java.util.Optional<LadenLoeschErgebnis> loeschLinkEinloesen(String token, String shopId) {
@@ -323,6 +324,8 @@ public class CustomerService {
             deleteCustomerData(customer.getId());
             return java.util.Optional.of(LadenLoeschErgebnis.ALLES);
         }
+        String gebunden = customer.getDeleteTokenShopId();
+        if (gebunden != null && !gebunden.equals(shopId)) return java.util.Optional.of(LadenLoeschErgebnis.NICHTS);
         return java.util.Optional.of(karteBeiLadenLoeschen(customer.getId(), shopId));
     }
 
