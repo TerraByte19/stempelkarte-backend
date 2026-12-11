@@ -208,7 +208,7 @@ class GoogleLeerenTest {
     void nieGedrueckt_aberObjektVonAelteremServerstand_wirdGeleert() {
         CustomerCard cc = kunde();
         objekt(cc, false);
-        sql.update("update customer_cards set google_geholt = false, google_geholt_am = null where id = ?", cc.getId());
+        sql.update("update customer_cards set google_geholt = false where id = ?", cc.getId());
         kundenDienst.deleteCustomerData(cc.getCustomer().getId());
         nurNochHuelle(cc);
     }
@@ -409,7 +409,7 @@ class GoogleLeerenTest {
         CustomerCard cc = altbestand(false);
         vorPatch = () -> {
             vorPatch = () -> { };
-            kundenkarten.googleGeholt(cc.getId(), Instant.now());
+            kundenkarten.googleGeholt(cc.getId());
         };
         lauf(true).lauf();
         assertThat(bei(cc).get("accountName").getAsString()).isEqualTo(NAME);

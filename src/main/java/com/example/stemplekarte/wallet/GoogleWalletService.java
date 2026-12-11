@@ -44,14 +44,6 @@ public class GoogleWalletService {
     private static final String SAVE_URL_BASE = "https://pay.google.com/gp/v/save/";
     private static final String SCOPE = "https://www.googleapis.com/auth/wallet_object.issuer";
 
-    /**
-     * So lange nach dem Druck auf "Zu Google Wallet" gehen Updates raus, auch
-     * wenn Google noch keinen Nutzer am Objekt meldet: wer bei Google auf der
-     * Speichern-Seite steht, soll keinen alten Stand speichern. Wie schnell
-     * Google hasUsers nachzieht, steht nicht in der Doku.
-     */
-    static final java.time.Duration SCHONFRIST = java.time.Duration.ofDays(7);
-
     private final AppProperties props;
     private final CustomerCardRepository customerCardRepo;
     private final RewardService rewardService;
@@ -300,6 +292,11 @@ public class GoogleWalletService {
      * iPhones; diese Altobjekte lassen sich nicht loeschen (Google kennt kein
      * delete) und bekommen hier nur nichts Neues mehr (Namen: GoogleNamenLauf).
      *
+     * Wer den Knopf gedrueckt hat (Merker ja), bekommt immer Updates, egal was
+     * hasUsers sagt: meldete Google dort faelschlich false, stuende eine
+     * echte Android-Karte still. Wer drueckt und nie speichert, bleibt dafuer
+     * bis zur Loeschung mit Namen bei Google.
+     *
      * hasUsers setzt Google selbst ("Indicates if the object has users",
      * Referenz loyaltyobject). Nur ein ausdrueckliches false zaehlt: fehlt das
      * Feld oder klappt die Abfrage nicht, wird aktualisiert - lieber ein
@@ -317,9 +314,7 @@ public class GoogleWalletService {
             boolean altkarte = cc.getGoogleGeholt() == null;
             log.info("[GOOGLE-NUTZER] {} hasUsers={} altkarte={}", objectId, objekt.getHasUsers(), altkarte);
             if (!Boolean.FALSE.equals(objekt.getHasUsers())) return true;
-            if (altkarte && !altkartenStoppen) return true;
-            java.time.Instant geholt = cc.getGoogleGeholtAm();
-            if (geholt != null && geholt.isAfter(java.time.Instant.now().minus(SCHONFRIST))) return true;
+            if (!altkarte || !altkartenStoppen) return true;
             log.info("Google Wallet: {} liegt in keinem Wallet (hasUsers=false), kein Update", objectId);
             return false;
         } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
@@ -345,7 +340,7 @@ public class GoogleWalletService {
         // Erst merken, dann frisch laden: ein Stempel, der genau jetzt gebucht
         // wird, steht entweder schon im geladenen Stand oder sieht den Merker
         // und schickt sein Update selbst.
-        customerCardRepo.googleGeholt(karte.getId(), java.time.Instant.now());
+        customerCardRepo.googleGeholt(karte.getId());
         // Gerade geloescht: nichts mehr zu Google schicken.
         CustomerCard cc = customerCardRepo.findById(karte.getId())
                 .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden"));

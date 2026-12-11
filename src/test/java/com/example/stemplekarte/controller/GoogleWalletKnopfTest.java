@@ -19,7 +19,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -169,14 +168,13 @@ class GoogleWalletKnopfTest {
 
         // Kasse laedt die Karte, dann drueckt der Kunde den Knopf, dann speichert die Kasse.
         CustomerCard kasse = customerCards.findById(cc.getId()).orElseThrow();
-        assertThat(customerCards.googleGeholt(cc.getId(), Instant.now())).isEqualTo(1);
+        assertThat(customerCards.googleGeholt(cc.getId())).isEqualTo(1);
         kasse.addStamp();
         customerCards.save(kasse);
 
         CustomerCard danach = customerCards.findById(cc.getId()).orElseThrow();
         assertThat(danach.getStamps()).isEqualTo(1);
         assertThat(danach.getGoogleGeholt()).isTrue();
-        assertThat(danach.getGoogleGeholtAm()).isNotNull();
         assertThat(customerCards.idsVonKarteFuerGoogle(cc.getCard())).containsExactly(cc.getId());
     }
 }

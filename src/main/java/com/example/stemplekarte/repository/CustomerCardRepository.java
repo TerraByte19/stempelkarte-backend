@@ -214,9 +214,8 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     // speichern: sonst ginge ein Stempel verloren, der gerade gebucht wird.
     @Modifying
     @Transactional
-    @Query("update CustomerCard cc set cc.googleGeholt = true, cc.googleGeholtAm = :jetzt where cc.id = :id")
-    int googleGeholt(@org.springframework.data.repository.query.Param("id") String id,
-                     @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
+    @Query("update CustomerCard cc set cc.googleGeholt = true where cc.id = :id")
+    int googleGeholt(@org.springframework.data.repository.query.Param("id") String id);
 
     // Einmal-Lauf GoogleNamenLauf: Karten von vor dem Google-Merker, die noch
     // nicht dran waren, der Reihe nach ab der zuletzt behandelten.

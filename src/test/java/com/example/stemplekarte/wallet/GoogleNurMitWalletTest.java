@@ -23,15 +23,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
 import java.security.KeyPairGenerator;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -105,12 +101,11 @@ class GoogleNurMitWalletTest {
 
     /** Karte von vor der Spalte google_geholt: steht in der Datenbank leer. */
     private void altbestand() {
-        merker(null, null);
+        merker(null);
     }
 
-    private void merker(Boolean geholt, Instant am) {
+    private void merker(Boolean geholt) {
         ReflectionTestUtils.setField(cc, "googleGeholt", geholt);
-        ReflectionTestUtils.setField(cc, "googleGeholtAm", am);
     }
 
     private void alleNachrichten() {
@@ -158,14 +153,6 @@ class GoogleNurMitWalletTest {
         assertThat(aufrufe).hasSize(6).containsOnly("objekt:get");
     }
 
-    @Test
-    void vorLangerZeitGedruecktAberNieGespeichert_keineDaten() {
-        merker(true, Instant.now().minus(GoogleWalletService.SCHONFRIST).minusSeconds(60));
-        hasUsers = false;
-        google.notifyUpdate(cc.getId());
-        assertThat(aufrufe).containsExactly("objekt:get");
-    }
-
     // ── Android-Kunden verlieren nichts ─────────────────────────────────
 
     @Test
@@ -202,12 +189,15 @@ class GoogleNurMitWalletTest {
         assertThat(aufrufe).contains("objekt:patch", "objekt:addMessage");
     }
 
-    @Test
-    void geradeGedrueckt_googleMeldetNochKeinenNutzer_wirdAktualisiert() {
-        merker(true, Instant.now().minus(Duration.ofMinutes(5)));
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void knopfGedrueckt_hasUsersStopptNie_egalWieDerSchalterSteht(boolean stoppen) {
+        google.altkartenStoppen(stoppen);
+        merker(true);
         hasUsers = false;
-        google.notifyUpdate(cc.getId());
-        assertThat(aufrufe).contains("objekt:patch");
+        alleNachrichten();
+        assertThat(aufrufe).filteredOn("objekt:addMessage"::equals).hasSize(5);
+        assertThat(aufrufe).filteredOn("objekt:patch"::equals).hasSize(2);
     }
 
     @Test
@@ -233,7 +223,7 @@ class GoogleNurMitWalletTest {
 
         assertThat(url).startsWith("https://pay.google.com/gp/v/save/");
         var reihenfolge = org.mockito.Mockito.inOrder(repo);
-        reihenfolge.verify(repo).googleGeholt(eq(cc.getId()), any());
+        reihenfolge.verify(repo).googleGeholt(cc.getId());
         reihenfolge.verify(repo).findById(cc.getId());
         assertThat(aufrufe).contains("objekt:insert");
         assertThat(inhalte).anyMatch(b -> b.contains("\"1/10\"") && b.contains("Maxi Muster"));
@@ -251,7 +241,7 @@ class GoogleNurMitWalletTest {
     void knopf_vorhandenesObjektWirdAufgefrischt() {
         hasUsers = false;
         google.generateSaveUrl(cc);
-        verify(repo).googleGeholt(eq(cc.getId()), any());
+        verify(repo).googleGeholt(cc.getId());
         assertThat(aufrufe).contains("objekt:patch").doesNotContain("objekt:insert");
     }
 }
