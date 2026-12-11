@@ -463,6 +463,74 @@ class NichtzahlerLoeschungTest {
         assertThat(dienst().lauf(lauf(LocalDate.of(2027, 7, 11)), schutz).geloescht()).isEqualTo(1);
     }
 
+    enum KurzGeschuetzt {
+        LOESCHANTRAG(s -> s.loeschungBeantragen(um("2027-03-08T12:00")), Shop::loeschungZuruecknehmen),
+        PAUSIERT(s -> s.setActive(false), s -> s.setActive(true)),
+        SONDERPREIS_0(s -> s.setFesterPreisCent(0), s -> s.setFesterPreisCent(null)),
+        VEREINBARTER_PREIS(s -> s.setFesterPreisCent(2500), s -> s.setFesterPreisCent(null)),
+        DEMO(s -> s.setDemo(true), s -> s.setDemo(false)),
+        INTERN(s -> s.setAdminOrdner("Intern"), s -> s.setAdminOrdner(null)),
+        BEZAHLT(s -> s.setPaidUntil(LocalDate.of(2027, 12, 31)), s -> s.setPaidUntil(LocalDate.of(2026, 11, 30))),
+        ABO(s -> s.setStripeAbo("sub_2", "trialing", "MONAT", SPERRE, false),
+                s -> s.setStripeAbo("sub_2", "canceled", "MONAT", SPERRE, false));
+
+        final Consumer<Shop> an, aus;
+        KurzGeschuetzt(Consumer<Shop> an, Consumer<Shop> aus) { this.an = an; this.aus = aus; }
+    }
+
+    /** Der Schutz kommt und geht zwischen zwei Laeufen, kein Lauf sieht ihn: trotzdem erst neue Mail, dann 7 Tage. */
+    @ParameterizedTest
+    @EnumSource(KurzGeschuetzt.class)
+    void schutzKamUndGing_zwischenZweiLaeufen_erstNeueMail(KurzGeschuetzt fall) {
+        for (java.util.function.Supplier<String> laden
+                : java.util.List.<java.util.function.Supplier<String>>of(this::nachGratisMonat, this::nachAusfall)) {
+            String id = laden.get();
+            assertThat(dienst().lauf(lauf(MAIL_TAG), schutz).mails()).isEqualTo(1);
+            Instant ausfall = stand(id).getAusfallSeit();
+            aendern(id, fall.an);
+            aendern(id, fall.aus);
+            assertThat(stand(id).getAusfallSeit()).isEqualTo(ausfall);
+
+            assertThat(dienst().lauf(lauf(LOESCH_TAG), schutz)).isEqualTo(
+                    new NichtzahlerLoeschung.Bericht(true, 1, 0, 0, false));
+            assertThat(dienst().lauf(lauf(LOESCH_TAG.plusDays(6)), schutz).geloescht()).isZero();
+            assertThat(dienst().lauf(lauf(LOESCH_TAG.plusDays(7)), schutz).geloescht()).isEqualTo(1);
+            assertThat(shops.existsById(id)).isFalse();
+        }
+    }
+
+    /** Ohne Schutz dazwischen bleibt die Mail gueltig: Stripe beendet das offene Abo, der Admin aendert Farben. */
+    @Test
+    void andereAenderungen_mailBleibtGueltig() {
+        String id = nachAusfall();
+        dienst().lauf(lauf(MAIL_TAG), schutz);
+        aendern(id, s -> {
+            s.setStripeAbo("sub_1", "canceled", "MONAT", SPERRE, false);
+            s.setActive(true);
+            s.setDemo(false);
+            s.setAdminOrdner(" ");
+            s.setMaxOrte(2);
+            s.setPaidUntil(LocalDate.of(2026, 11, 30));
+        });
+        assertThat(dienst().lauf(lauf(LOESCH_TAG), schutz).geloescht()).isEqualTo(1);
+    }
+
+    /** Ausfall waehrend eines Loeschantrags: gemerkt bleibt er auch nach dem Zuruecknehmen. */
+    @Test
+    void ausfallWaehrendDesLoeschantrags_zaehltDanach() {
+        String id = nachGratisMonat();
+        Instant ausfall = um("2027-02-01T12:00");
+        aendern(id, s -> {
+            s.setTestBis(null);
+            s.setZahlungGesperrtAb(SPERRE, Shop.SPERRE_ENDE);
+            s.loeschungBeantragen(um("2027-01-20T12:00"));
+            s.ausfall(s.getZahlungsFrist(), ausfall);
+            s.loeschungZuruecknehmen();
+        });
+        assertThat(stand(id).getZahlungGesperrtAb()).isEqualTo(SPERRE);
+        assertThat(NichtzahlerLoeschung.sperreSeit(stand(id), um("2027-03-01T12:00"))).isEqualTo(ausfall);
+    }
+
     /** Auch ohne Lauf dazwischen: die Mail gehoert zur alten Sperre und zaehlt fuer die neue nicht. */
     @Test
     void neueSperre_alteMailZaehltNicht() {

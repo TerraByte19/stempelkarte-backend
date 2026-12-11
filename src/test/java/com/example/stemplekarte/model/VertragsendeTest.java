@@ -91,6 +91,22 @@ class VertragsendeTest {
         assertThat(s.getLoeschMailAm()).isNull();
     }
 
+    /** Demo und Ordner "Intern" aendern das Vertragsende nicht, schuetzen aber: danach zaehlt die alte Mail nicht. */
+    @Test
+    void kurzGeschuetzt_mailVermerkWeg_vertragsendeBleibt() {
+        java.util.List<java.util.function.Consumer<Shop>> schutz = java.util.List.of(
+                s -> { s.setDemo(true); s.setDemo(false); },
+                s -> { s.setAdminOrdner("Intern"); s.setAdminOrdner(""); },
+                s -> { s.loeschungBeantragen(ENDE.plus(Duration.ofDays(24))); s.loeschungZuruecknehmen(); });
+        for (var kurz : schutz) {
+            Shop s = gekuendigt();
+            s.setLoeschMailAm(ENDE.plus(Duration.ofDays(23)));
+            kurz.accept(s);
+            assertThat(s.getVertragEndeAm()).isEqualTo(ENDE);
+            assertThat(s.getLoeschMailAm()).isNull();
+        }
+    }
+
     @Test
     void sonderpreisNull_keinVertragsende_zurueckAufPreis_wiederDa() {
         Shop s = gekuendigt();

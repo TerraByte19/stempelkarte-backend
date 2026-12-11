@@ -500,6 +500,7 @@ public class Shop {
     }
 
     public void setActive(boolean active) {
+        if (active != this.active) loeschWarnungVerfaellt();
         this.active = active;
         this.updatedAt = Instant.now();
     }
@@ -863,6 +864,7 @@ public class Shop {
 
     /** Null = Testphase vorbei und bezahlt (Admin). */
     public void setTestBis(Instant bis) {
+        if (!java.util.Objects.equals(bis, testBis)) loeschWarnungVerfaellt();
         this.testBis = bis;
         // Neues Ende = neue Erinnerungen (z. B. nach einer Verlaengerung).
         this.testMailStufe = null;
@@ -938,6 +940,7 @@ public class Shop {
 
     /** Nur ueber AboService.verlaengern: dort wird gerechnet und die Zahlung gemerkt. */
     public void setPaidUntil(java.time.LocalDate bis) {
+        if (!java.util.Objects.equals(bis, paidUntil)) loeschWarnungVerfaellt();
         this.paidUntil = bis;
         this.updatedAt = Instant.now();
     }
@@ -965,8 +968,12 @@ public class Shop {
     /** Stand des Abos, wie Stripe ihn meldet (ZahlungBuchung). */
     public void setStripeAbo(String subscriptionId, String status, String zahlweise,
                              Instant periodeBis, boolean kuendigung) {
+        boolean vorher = aboInOrdnung();
         this.stripeSubscriptionId = subscriptionId;
         this.stripeStatus = status;
+        // Nur wenn der Schutz kommt oder geht: von unpaid auf canceled beendet
+        // auch die Loeschung selbst das Abo, das ist kein Schutz.
+        if (vorher != aboInOrdnung()) loeschWarnungVerfaellt();
         if (zahlweise != null) this.zahlweise = zahlweise;
         this.stripePeriodeBis = periodeBis;
         this.stripeKuendigung = kuendigung ? Boolean.TRUE : null;
@@ -988,6 +995,11 @@ public class Shop {
     public boolean hatLaufendesAbo() {
         return stripeSubscriptionId != null && stripeStatus != null
                 && java.util.Set.of("trialing", "active", "past_due", "unpaid", "incomplete").contains(stripeStatus);
+    }
+
+    /** Das Abo laeuft und es fehlt kein Geld. past_due und unpaid zaehlen nicht: genau die zahlen nicht. */
+    public boolean aboInOrdnung() {
+        return hatLaufendesAbo() && java.util.Set.of("trialing", "active", "incomplete").contains(stripeStatus);
     }
 
     public static final String SPERRE_AUSFALL = "AUSFALL";
@@ -1091,6 +1103,7 @@ public class Shop {
             this.vorLoeschungSperrGrund = zahlungSperrGrund;
             this.vorLoeschungAboLief = hatLaufendesAbo() ? Boolean.TRUE : null;
         }
+        loeschWarnungVerfaellt();
         this.loeschungBeantragtAm = jetzt;
         this.zahlungGesperrtAb = jetzt;
         this.zahlungSperrGrund = SPERRE_LOESCHUNG;
@@ -1112,6 +1125,7 @@ public class Shop {
         // (AUSFALL, ENDE). Ein Klick auf den Admin-Knopf haette sie sonst
         // stillschweigend aufgehoben.
         if (loeschungBeantragtAm == null) return;
+        loeschWarnungVerfaellt();
         this.loeschungBeantragtAm = null;
         this.zahlungGesperrtAb = vorLoeschungGesperrtAb;
         this.zahlungSperrGrund = vorLoeschungSperrGrund;
@@ -1190,6 +1204,19 @@ public class Shop {
     }
 
     /**
+     * Ein Schutz vor dem automatischen Loeschen kommt oder geht (pausiert,
+     * Konto loeschen beantragt, bezahlt, Abo laeuft, Preis, Demo, Ordner):
+     * beide Warn-Mails von vorher zaehlen nicht mehr. Hier am Laden und nicht
+     * nur im taeglichen Lauf, denn der sieht nicht, was zwischen zwei Laeufen
+     * kam und wieder ging. Danach gibt es erst eine neue Mail und sieben Tage.
+     */
+    private void loeschWarnungVerfaellt() {
+        this.nichtzahlerMailAm = null;
+        this.nichtzahlerMailSperre = null;
+        this.loeschMailAm = null;
+    }
+
+    /**
      * Gesperrt, weil Geld fehlt: faellt erst mit einer bezahlten Rechnung ueber
      * 0 Euro. Zaehlt auch unter einer Loeschsperre (getZahlungsFrist).
      */
@@ -1228,6 +1255,7 @@ public class Shop {
         if (cent != null && (cent < 0 || cent > FESTER_PREIS_MAX_CENT)) {
             throw new IllegalArgumentException("Erlaubt sind 0 bis 1000 Euro");
         }
+        if (!java.util.Objects.equals(cent, festerPreisCent)) loeschWarnungVerfaellt();
         this.festerPreisCent = cent;
         this.updatedAt = Instant.now();
         vertragEndeAbgleichen();
@@ -1264,7 +1292,10 @@ public class Shop {
     public void setAdminOrdner(String ordner) {
         String o = ordner == null ? "" : ordner.strip().replaceAll("\\s+", " ");
         if (o.length() > 40) o = o.substring(0, 40).strip();
-        this.adminOrdner = o.isEmpty() ? null : o;
+        String neu = o.isEmpty() ? null : o;
+        // Der Ordner "Intern" schuetzt (LadenLoeschService.festerSchutz).
+        if (!java.util.Objects.equals(neu, adminOrdner)) loeschWarnungVerfaellt();
+        this.adminOrdner = neu;
     }
 
     public Instant getArchiviertAm() { return archiviertAm; }
@@ -1276,6 +1307,7 @@ public class Shop {
 
     /** Vom Admin. */
     public void setDemo(boolean demo) {
+        if (demo != isDemo()) loeschWarnungVerfaellt();
         this.demo = demo;
         this.updatedAt = Instant.now();
     }

@@ -35,8 +35,9 @@ import java.util.function.Supplier;
  * fruehestens 7 Kalendertage nach dieser Mail. Die Mail gilt nur fuer genau
  * die Sperre, zu der sie rausging (Shop.nichtzahlerMailSperre), und nur
  * MAIL_GUELTIG_TAGE lang. Zahlt der Laden, wird er pausiert oder sonst
- * geschuetzt, verfaellt sie - spaeter beginnt alles von vorn. Ohne gueltige
- * Mail wird nie geloescht.
+ * geschuetzt, verfaellt sie sofort (Shop.loeschWarnungVerfaellt, nicht erst im
+ * naechsten Lauf) - spaeter beginnt alles von vorn. Ohne gueltige Mail wird
+ * nie geloescht.
  *
  * <p>Schalter NICHTZAHLER_LOESCHUNG_AKTIV (Standard aus). Aus = keine Mail,
  * keine Loeschung, nichts in der Datenbank. Im Log steht dann je Laden, was
@@ -67,8 +68,6 @@ public class NichtzahlerLoeschung {
      * (Schalter aus, Notbremse) auf eine vergessene Mail hin geloescht.
      */
     static final int MAIL_GUELTIG_TAGE = 21;
-    /** Hier zahlt der Laden oder ist dabei. past_due und unpaid stehen nicht drin: genau die zahlen nicht. */
-    private static final Set<String> ABO_IN_ORDNUNG = Set.of("trialing", "active", "incomplete");
     /**
      * Vereinbarter Preis (festerPreisCent, setzt nur der Admin), aber kein
      * "bezahlt bis": die Altlaeden zahlen vielleicht bar oder auf anderem Weg,
@@ -265,7 +264,7 @@ public class NichtzahlerLoeschung {
         if (shop.isKostenlos()) return "Sonderpreis 0";
         if (!shop.isActive()) return "vom Admin pausiert";
         if (shop.getLoeschungBeantragtAm() != null) return "Konto loeschen beantragt";
-        if (shop.hatLaufendesAbo() && ABO_IN_ORDNUNG.contains(shop.getStripeStatus())) return "Abo laeuft";
+        if (shop.aboInOrdnung()) return "Abo laeuft";
         Instant sperre = sperreSeit(shop, jetzt);
         if (sperre == null) return "nicht wegen fehlender Zahlung gesperrt";
         LocalDate bezahlt = shop.getPaidUntil();
