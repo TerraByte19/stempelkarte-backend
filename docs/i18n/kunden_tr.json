@@ -249,10 +249,10 @@
  "mail.nz_subject": "Stampit'teki verilerin {0} tarihinde silinecek",
  "mail.nz_title": "Verilerin yakında silinecek",
  "mail.nz_body": "Merhaba {0},<br><br>ödeme gelmediği için işletmen {1} tarihinden beri kilitli. Kilitten üç ay sonra işletmenin tüm verilerini sileriz: kartlar, müşteriler, damgalar ve resimler. Müşterilerinin cüzdan kartları o zaman geçersiz olur.<br><br><b>Silme tarihi {2}.</b> Bu işlem geri alınamaz.",
- "mail.nz_pay": "Stampit'i kullanmaya devam etmek istiyorsan o tarihten önce uygulamada “Fiyatın” bölümünden öde veya bize yaz. O zaman hiçbir şey silinmez.",
+ "mail.nz_pay": "Stampit'i kullanmaya devam etmek istiyorsan o tarihten önce web sitemizde “Fiyatın” bölümünden öde veya bize yaz. O zaman hiçbir şey silinmez.",
  "mail.nz_export_app": "Müşterilerinin verilerini saklamak istiyorsan önceden indir: uygulamada “Müşteriler” bölümünde “Müşteri verilerini dışa aktar (CSV)” ile. İşletmen kilitliyken de çalışır.",
  "mail.nz_export_melden": "Müşterilerinin verilerini saklamak istiyorsan önceden bize yaz. Sana sağlarız.",
- "mail.nz_button": "Panele git",
+ "mail.nz_button": "Ödemeyi kontrol et",
  "mail.delete_valid": "Bağlantı 7 gün ve yalnızca bir kez geçerlidir.",
  "page.delete_invalid_title": "Bağlantı artık geçerli değil",
  "page.delete_expired_title": "Bağlantının süresi doldu",
@@ -270,5 +270,6 @@
  "gw.save_error_text": "Google Cüzdan şu anda yanıt vermiyor. Kartın güvende, birkaç dakika sonra tekrar dene.",
  "kiosk.unreadable": "Bu bir damga kartı değil. Kartını aç ve QR kodunu kameraya tut.",
  "kiosk.foreign": "Bu kartı burada tanımıyoruz. Lütfen personele göster.",
- "kiosk.branch": "Bu kart bu şubede geçerli değil."
+ "kiosk.branch": "Bu kart bu şubede geçerli değil.",
+ "mail.nz_login": "Sayfa tarayıcıda açılır. Orada oturumun açık değilse “Giriş yap”a dokun, sonra “Profil”i aç (telefonda “Daha fazla” altında)."
 }

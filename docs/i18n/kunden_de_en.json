@@ -1000,8 +1000,8 @@
   "en": "Hi {0},<br><br>your shop has been locked since {1} because no payment arrived. Three months after the lock we delete all data of your shop: cards, customers, stamps and pictures. Your customers' wallet cards then become invalid.<br><br><b>The deletion is on {2}.</b> It cannot be undone."
  },
  "mail.nz_pay": {
-  "de": "Möchtest du Stampit weiter nutzen, bezahle vorher in der App unter „Dein Preis“ oder melde dich bei uns. Dann wird nichts gelöscht.",
-  "en": "If you want to keep using Stampit, pay before then in the app under “Your price” or contact us. Then nothing is deleted."
+  "de": "Möchtest du Stampit weiter nutzen, bezahle vorher auf unserer Website unter „Dein Preis“ oder melde dich bei uns. Dann wird nichts gelöscht.",
+  "en": "If you want to keep using Stampit, pay before then on our website under “Your price” or contact us. Then nothing is deleted."
  },
  "mail.nz_export_app": {
   "de": "Möchtest du die Daten deiner Kunden behalten, lade sie vorher herunter: in der App unter „Kunden“ mit „Kundendaten exportieren (CSV)“. Das geht auch, während dein Laden gesperrt ist.",
@@ -1012,8 +1012,8 @@
   "en": "If you want to keep your customers' data, contact us before then. We will provide it."
  },
  "mail.nz_button": {
-  "de": "Zum Dashboard",
-  "en": "Go to dashboard"
+  "de": "Zahlung prüfen",
+  "en": "Check payment"
  },
  "mail.delete_valid": {
   "de": "Der Link gilt 7 Tage und nur einmal.",
@@ -1086,5 +1086,9 @@
  "kiosk.branch": {
   "de": "Diese Karte gilt in dieser Filiale nicht.",
   "en": "This card is not valid at this branch."
+ },
+ "mail.nz_login": {
+  "de": "Die Seite öffnet sich im Browser. Bist du dort nicht angemeldet, tippe auf „Anmelden“ und öffne danach „Profil“ (am Handy unter „Mehr“).",
+  "en": "The page opens in your browser. If you are not signed in there, tap “Sign in” and then open “Profile” (on a phone under “More”)."
  }
 }

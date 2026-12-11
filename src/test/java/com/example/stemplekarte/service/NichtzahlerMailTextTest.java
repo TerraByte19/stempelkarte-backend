@@ -29,7 +29,7 @@ class NichtzahlerMailTextTest {
         ReflectionTestUtils.setField(mailer, "dailyLimit", 300);
         Shop shop = Shop.create("laden@test.invalid", "hash", "Café <Test>", 3);
         shop.setLanguage(sprache);
-        return mailer.sendNichtzahlerMail(shop, "10.12.2026", "11.03.2027", "https://app.test/dashboard", exportInApp);
+        return mailer.sendNichtzahlerMail(shop, "10.12.2026", "11.03.2027", "https://app.test/profil", exportInApp);
     }
 
     private String[] mail(String sprache, boolean exportInApp) throws Exception {
@@ -44,8 +44,18 @@ class NichtzahlerMailTextTest {
     void jedeSprache_nenntDatumSperreUndKnoepfeDerApp(String sprache, String preis, String kunden) throws Exception {
         String[] m = mail(sprache, true);
         assertThat(m[0]).contains("11.03.2027");
-        assertThat(m[1]).contains("10.12.2026", "11.03.2027", preis, kunden, "CSV", "Café &lt;Test&gt;", "https://app.test/dashboard")
-                .doesNotContain("{0}", "{1}", "{2}", "—");
+        assertThat(m[1]).contains("10.12.2026", "11.03.2027", preis, kunden, "CSV", "Café &lt;Test&gt;")
+                .contains("href=\"https://app.test/profil\"")
+                .contains(com.example.stemplekarte.i18n.Texts.t(sprache, "mail.nz_button"),
+                        com.example.stemplekarte.i18n.Texts.t(sprache, "mail.nz_login"))
+                .doesNotContain("{0}", "{1}", "{2}", "—", "/dashboard");
+    }
+
+    /** In der Laden-App ist Bezahlen ausgeblendet: die Mail schickt auf die Website. */
+    @Test
+    void bezahlen_aufDerWebsite_nichtInDerApp() throws Exception {
+        assertThat(mail("de", true)[1]).contains("auf unserer Website unter „Dein Preis“")
+                .doesNotContain("in der App unter „Dein Preis“");
     }
 
     @Test

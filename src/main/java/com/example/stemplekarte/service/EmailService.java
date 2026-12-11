@@ -470,9 +470,10 @@ public class EmailService {
      * wegen fehlender Zahlung gesperrt ist (NichtzahlerLoeschung). In der
      * Sprache des Ladens. Datumsangaben als TT.MM.JJJJ. Nicht @Async: der
      * Laeufer merkt sich nur eine Mail, die wirklich rausging.
+     * preisUrl: Seite mit „Dein Preis“ auf der Website (PREIS_PFAD).
      */
     public boolean sendNichtzahlerMail(Shop shop, String gesperrtSeit, String loeschDatum,
-                                       String dashboardUrl, boolean exportInApp) {
+                                       String preisUrl, boolean exportInApp) {
         if (shop == null || shop.getEmail() == null || shop.getEmail().isBlank()) return false;
         String lang = Texts.norm(shop.getLanguage());
         String ueberschrift = Texts.t(lang, "mail.nz_title");
@@ -480,7 +481,8 @@ public class EmailService {
                 + "<br><br>" + Texts.t(lang, "mail.nz_pay")
                 + "<br><br>" + Texts.t(lang, exportInApp ? "mail.nz_export_app" : "mail.nz_export_melden");
         String html = seite(lang, null, ueberschrift,
-                textBlock(ueberschrift, text) + knopfBlock(Texts.t(lang, "mail.nz_button"), dashboardUrl, STAMPIT_FARBE),
+                textBlock(ueberschrift, text) + knopfBlock(Texts.t(lang, "mail.nz_button"), preisUrl, STAMPIT_FARBE)
+                        + textBlock(null, Texts.t(lang, "mail.nz_login")),
                 null);
         return send(shop.getEmail(), "Stampit", null, Texts.t(lang, "mail.nz_subject", loeschDatum), html);
     }

@@ -92,7 +92,7 @@ public class NichtzahlerLoeschung {
     private final boolean aktiv;
     private final int maxProLauf;
     private final boolean exportInApp;
-    private final String dashboardUrl;
+    private final String preisUrl;
 
     @Autowired(required = false)
     private TransactionTemplate tx;
@@ -114,7 +114,7 @@ public class NichtzahlerLoeschung {
         this.exportInApp = exportInApp;
         // FRONTEND_URL kann eine Liste sein (CORS); die erste ist die App.
         String erste = frontendUrl.split(",")[0].trim();
-        this.dashboardUrl = (erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste) + "/dashboard";
+        this.preisUrl = (erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste) + EmailService.PREIS_PFAD;
         log.info("[NICHTZAHLER] Loeschung {} Monate nach der Sperre: {} (hoechstens {} je Lauf)",
                 FRIST_MONATE, aktiv ? "AKTIV" : "Trockenlauf", this.maxProLauf);
     }
@@ -331,7 +331,7 @@ public class NichtzahlerLoeschung {
 
         Instant sperre = sperreSeit(shop, jetzt);
         LocalDate am = loeschDatum(sperre, heute);
-        if (!mail.sendNichtzahlerMail(shop, DATUM.format(tag(sperre)), DATUM.format(am), dashboardUrl, exportInApp)) {
+        if (!mail.sendNichtzahlerMail(shop, DATUM.format(tag(sperre)), DATUM.format(am), preisUrl, exportInApp)) {
             log.warn("[NICHTZAHLER] Mail an Laden {} nicht rausgegangen, neuer Versuch beim naechsten Lauf", id);
             return false;
         }

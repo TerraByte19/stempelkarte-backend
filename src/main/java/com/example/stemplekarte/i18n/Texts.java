@@ -343,10 +343,10 @@ public final class Texts {
         m.put("mail.nz_subject", "Deine Daten bei Stampit werden am {0} gelöscht");
         m.put("mail.nz_title", "Deine Daten werden bald gelöscht");
         m.put("mail.nz_body", "Hallo {0},<br><br>dein Laden ist seit dem {1} gesperrt, weil keine Zahlung angekommen ist. Drei Monate nach der Sperre löschen wir alle Daten deines Ladens: Karten, Kunden, Stempel und Bilder. Die Wallet-Karten deiner Kunden werden dann ungültig.<br><br><b>Die Löschung ist am {2}.</b> Sie lässt sich nicht rückgängig machen.");
-        m.put("mail.nz_pay", "Möchtest du Stampit weiter nutzen, bezahle vorher in der App unter „Dein Preis“ oder melde dich bei uns. Dann wird nichts gelöscht.");
+        m.put("mail.nz_pay", "Möchtest du Stampit weiter nutzen, bezahle vorher auf unserer Website unter „Dein Preis“ oder melde dich bei uns. Dann wird nichts gelöscht.");
         m.put("mail.nz_export_app", "Möchtest du die Daten deiner Kunden behalten, lade sie vorher herunter: in der App unter „Kunden“ mit „Kundendaten exportieren (CSV)“. Das geht auch, während dein Laden gesperrt ist.");
         m.put("mail.nz_export_melden", "Möchtest du die Daten deiner Kunden behalten, melde dich vorher bei uns. Wir stellen sie dir bereit.");
-        m.put("mail.nz_button", "Zum Dashboard");
+        m.put("mail.nz_button", "Zahlung prüfen");
         m.put("mail.delete_valid", "Der Link gilt 7 Tage und nur einmal.");
         m.put("page.delete_invalid_title", "Link nicht mehr gültig");
         m.put("page.delete_expired_title", "Link abgelaufen");
@@ -365,6 +365,7 @@ public final class Texts {
         m.put("kiosk.unreadable", "Das ist keine Stempelkarte. Öffne deine Karte und halte den QR-Code davor.");
         m.put("kiosk.foreign", "Diese Karte kennen wir hier nicht. Bitte zeig sie dem Personal.");
         m.put("kiosk.branch", "Diese Karte gilt in dieser Filiale nicht.");
+        m.put("mail.nz_login", "Die Seite öffnet sich im Browser. Bist du dort nicht angemeldet, tippe auf „Anmelden“ und öffne danach „Profil“ (am Handy unter „Mehr“).");
         return Map.copyOf(m);
     }
 
@@ -620,10 +621,10 @@ public final class Texts {
         m.put("mail.nz_subject", "Your data at Stampit will be deleted on {0}");
         m.put("mail.nz_title", "Your data will be deleted soon");
         m.put("mail.nz_body", "Hi {0},<br><br>your shop has been locked since {1} because no payment arrived. Three months after the lock we delete all data of your shop: cards, customers, stamps and pictures. Your customers' wallet cards then become invalid.<br><br><b>The deletion is on {2}.</b> It cannot be undone.");
-        m.put("mail.nz_pay", "If you want to keep using Stampit, pay before then in the app under “Your price” or contact us. Then nothing is deleted.");
+        m.put("mail.nz_pay", "If you want to keep using Stampit, pay before then on our website under “Your price” or contact us. Then nothing is deleted.");
         m.put("mail.nz_export_app", "If you want to keep your customers' data, download it before then: in the app under “Customers” with “Export customer data (CSV)”. This also works while your shop is locked.");
         m.put("mail.nz_export_melden", "If you want to keep your customers' data, contact us before then. We will provide it.");
-        m.put("mail.nz_button", "Go to dashboard");
+        m.put("mail.nz_button", "Check payment");
         m.put("mail.delete_valid", "The link works for 7 days and only once.");
         m.put("page.delete_invalid_title", "Link no longer valid");
         m.put("page.delete_expired_title", "Link expired");
@@ -642,6 +643,7 @@ public final class Texts {
         m.put("kiosk.unreadable", "This is not a stamp card. Open your card and hold up its QR code.");
         m.put("kiosk.foreign", "We do not know this card here. Please show it to the staff.");
         m.put("kiosk.branch", "This card is not valid at this branch.");
+        m.put("mail.nz_login", "The page opens in your browser. If you are not signed in there, tap “Sign in” and then open “Profile” (on a phone under “More”).");
         return Map.copyOf(m);
     }
 
@@ -897,10 +899,10 @@ public final class Texts {
         m.put("mail.nz_subject", "ستُحذف بياناتك لدى Stampit في {0}");
         m.put("mail.nz_title", "ستُحذف بياناتك قريبًا");
         m.put("mail.nz_body", "مرحبًا {0}،<br><br>متجرك مقفل منذ {1} لأننا لم نستلم أي دفعة. بعد ثلاثة أشهر من القفل نحذف جميع بيانات متجرك: البطاقات والعملاء والأختام والصور. عندها تصبح بطاقات المحفظة لدى عملائك غير صالحة.<br><br><b>موعد الحذف هو {2}.</b> لا يمكن التراجع عنه.");
-        m.put("mail.nz_pay", "إذا أردت الاستمرار في استخدام Stampit، فادفع قبل ذلك في التطبيق ضمن «سعرك» أو تواصل معنا. عندها لن يُحذف شيء.");
+        m.put("mail.nz_pay", "إذا أردت الاستمرار في استخدام Stampit، فادفع قبل ذلك على موقعنا ضمن «سعرك» أو تواصل معنا. عندها لن يُحذف شيء.");
         m.put("mail.nz_export_app", "إذا أردت الاحتفاظ ببيانات عملائك، فنزّلها قبل ذلك: في التطبيق ضمن «العملاء» عبر «تصدير بيانات العملاء (CSV)». يعمل ذلك أيضًا أثناء قفل متجرك.");
         m.put("mail.nz_export_melden", "إذا أردت الاحتفاظ ببيانات عملائك، فتواصل معنا قبل ذلك وسنوفرها لك.");
-        m.put("mail.nz_button", "إلى لوحة التحكم");
+        m.put("mail.nz_button", "التحقق من الدفع");
         m.put("mail.delete_valid", "الرابط صالح لمدة 7 أيام ولمرة واحدة فقط.");
         m.put("page.delete_invalid_title", "الرابط لم يعد صالحًا");
         m.put("page.delete_expired_title", "انتهت صلاحية الرابط");
@@ -919,6 +921,7 @@ public final class Texts {
         m.put("kiosk.unreadable", "هذه ليست بطاقة أختام. افتح بطاقتك وضع رمز QR أمام الكاميرا.");
         m.put("kiosk.foreign", "هذه البطاقة غير معروفة لدينا. يرجى إظهارها للموظفين.");
         m.put("kiosk.branch", "هذه البطاقة غير صالحة في هذا الفرع.");
+        m.put("mail.nz_login", "تُفتح الصفحة في المتصفح. إذا لم تكن قد سجّلت الدخول هناك، فاضغط على «تسجيل الدخول» ثم افتح «الملف الشخصي» (على الهاتف ضمن «المزيد»).");
         return Map.copyOf(m);
     }
 
@@ -1174,10 +1177,10 @@ public final class Texts {
         m.put("mail.nz_subject", "Stampit'teki verilerin {0} tarihinde silinecek");
         m.put("mail.nz_title", "Verilerin yakında silinecek");
         m.put("mail.nz_body", "Merhaba {0},<br><br>ödeme gelmediği için işletmen {1} tarihinden beri kilitli. Kilitten üç ay sonra işletmenin tüm verilerini sileriz: kartlar, müşteriler, damgalar ve resimler. Müşterilerinin cüzdan kartları o zaman geçersiz olur.<br><br><b>Silme tarihi {2}.</b> Bu işlem geri alınamaz.");
-        m.put("mail.nz_pay", "Stampit'i kullanmaya devam etmek istiyorsan o tarihten önce uygulamada “Fiyatın” bölümünden öde veya bize yaz. O zaman hiçbir şey silinmez.");
+        m.put("mail.nz_pay", "Stampit'i kullanmaya devam etmek istiyorsan o tarihten önce web sitemizde “Fiyatın” bölümünden öde veya bize yaz. O zaman hiçbir şey silinmez.");
         m.put("mail.nz_export_app", "Müşterilerinin verilerini saklamak istiyorsan önceden indir: uygulamada “Müşteriler” bölümünde “Müşteri verilerini dışa aktar (CSV)” ile. İşletmen kilitliyken de çalışır.");
         m.put("mail.nz_export_melden", "Müşterilerinin verilerini saklamak istiyorsan önceden bize yaz. Sana sağlarız.");
-        m.put("mail.nz_button", "Panele git");
+        m.put("mail.nz_button", "Ödemeyi kontrol et");
         m.put("mail.delete_valid", "Bağlantı 7 gün ve yalnızca bir kez geçerlidir.");
         m.put("page.delete_invalid_title", "Bağlantı artık geçerli değil");
         m.put("page.delete_expired_title", "Bağlantının süresi doldu");
@@ -1196,6 +1199,7 @@ public final class Texts {
         m.put("kiosk.unreadable", "Bu bir damga kartı değil. Kartını aç ve QR kodunu kameraya tut.");
         m.put("kiosk.foreign", "Bu kartı burada tanımıyoruz. Lütfen personele göster.");
         m.put("kiosk.branch", "Bu kart bu şubede geçerli değil.");
+        m.put("mail.nz_login", "Sayfa tarayıcıda açılır. Orada oturumun açık değilse “Giriş yap”a dokun, sonra “Profil”i aç (telefonda “Daha fazla” altında).");
         return Map.copyOf(m);
     }
 }

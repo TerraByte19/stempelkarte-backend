@@ -177,7 +177,7 @@ class NichtzahlerLoeschungTest {
 
         assertThat(dienst().lauf(lauf(MAIL_TAG), schutz).mails()).isEqualTo(1);
         verify(mail).sendNichtzahlerMail(argThat(s -> s.getId().equals(id)), eq("10.12.2026"), eq("11.03.2027"),
-                eq("https://app.test.invalid/dashboard"), eq(true));
+                eq("https://app.test.invalid/profil"), eq(true));
         assertThat(stand(id).getNichtzahlerMailAm()).isEqualTo(lauf(MAIL_TAG));
 
         // Jeden Tag ein Lauf: keine zweite Mail, und vor dem 11.3. ist der Laden da.
