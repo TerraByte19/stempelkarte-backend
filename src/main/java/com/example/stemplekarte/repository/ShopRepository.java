@@ -64,6 +64,9 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
             + "or s.zahlungGesperrtAb is not null or s.nichtzahlerMailAm is not null")
     java.util.List<Shop> nichtzahlerKandidaten();
 
+    // Dazu im Trockenlauf: Altlaeden mit vereinbartem Preis ohne "bezahlt bis".
+    java.util.List<Shop> findByFesterPreisCentGreaterThanAndPaidUntilIsNull(int cent);
+
     // Loeschung nach Vertragsende: nur den Mail-Vermerk setzen, und nur wenn
     // das Vertragsende noch dasselbe ist wie in der Mail. Gezielt statt
     // save(shop): ein ganzer, veralteter Laden wuerde eine Meldung von Stripe

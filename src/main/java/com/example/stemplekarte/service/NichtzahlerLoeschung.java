@@ -17,6 +17,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -38,7 +39,9 @@ import java.util.function.Supplier;
  * Mail wird nie geloescht.
  *
  * <p>Schalter NICHTZAHLER_LOESCHUNG_AKTIV (Standard aus). Aus = keine Mail,
- * keine Loeschung, nichts in der Datenbank, nur Anzahlen im Log.
+ * keine Loeschung, nichts in der Datenbank. Im Log steht dann je Laden, was
+ * der Lauf taete und warum (nur die ID, kein Name, keine Adresse) - zum
+ * Nachsehen vor dem Einschalten.
  *
  * <p>Nie geloescht (schutzGrund, vor der Mail und vor dem Loeschen jeweils
  * noch einmal mit Zeilensperre geprueft): Demo, LOESCHUNG_GESCHUETZT, Ordner
@@ -124,6 +127,7 @@ public class NichtzahlerLoeschung {
         LocalDate heute = tag(jetzt);
         List<Shop> mailFaellig = new ArrayList<>();
         List<String> loeschFaellig = new ArrayList<>();
+        Set<String> genannt = new HashSet<>();
         int ungeklaert = 0;
 
         // Gelesen ohne Transaktion: nur zur Auswahl. Alles Weitere prueft den
@@ -132,15 +136,30 @@ public class NichtzahlerLoeschung {
             Instant sperre = sperreSeit(shop, jetzt);
             String schutz = schutzGrund(shop, jetzt, festerSchutz);
             if (schutz != null) {
-                if (UNGEKLAERT.contains(schutz) && !heute.isBefore(mailTag(sperre))) ungeklaert++;
+                if (UNGEKLAERT.contains(schutz)) {
+                    boolean faellig = !heute.isBefore(mailTag(sperre));
+                    if (faellig) ungeklaert++;
+                    // Im Trockenlauf auch, wer erst spaeter dran waere: der Betreiber will vorher alle sehen.
+                    if (faellig || !aktiv) {
+                        genannt.add(shop.getId());
+                        einordnen(shop, "ungeklaert, wird nicht geloescht", schutz, sperre);
+                    }
+                }
                 // Gezahlt, pausiert, geschuetzt ...: eine alte Mail zaehlt nicht mehr.
                 if (aktiv && shop.getNichtzahlerMailAm() != null) vergessen(shop.getId(), jetzt, festerSchutz);
                 continue;
             }
             if (heute.isBefore(mailTag(sperre))) continue;
-            if (!mailGilt(shop, sperre, heute)) mailFaellig.add(shop);
-            else if (!heute.isBefore(loeschenAm(shop, sperre))) loeschFaellig.add(shop.getId());
+            if (!mailGilt(shop, sperre, heute)) {
+                mailFaellig.add(shop);
+                if (!aktiv) einordnen(shop, "bekaeme Mail, Loeschung am " + DATUM.format(loeschDatum(sperre, heute)),
+                        grund(shop), sperre);
+            } else if (!heute.isBefore(loeschenAm(shop, sperre))) {
+                loeschFaellig.add(shop.getId());
+                if (!aktiv) einordnen(shop, "wuerde geloescht", grund(shop), sperre);
+            }
         }
+        if (!aktiv) altlaedenNennen(genannt, jetzt, festerSchutz);
 
         if (ungeklaert > 0) {
             log.info("[NICHTZAHLER] {} Laden/Laeden lange gesperrt, aber nicht eindeutig (vereinbarter Preis ohne "
@@ -188,6 +207,32 @@ public class NichtzahlerLoeschung {
             }
         }
         return new Bericht(true, mails, geloescht, ungeklaert, false);
+    }
+
+    // ── Einordnung im Log ───────────────────────────────────────────────
+
+    /** Eine Zeile je Laden, nur mit der ID: kein Name, keine Mail-Adresse. */
+    private void einordnen(Shop shop, String was, String grund, Instant sperre) {
+        log.info("[NICHTZAHLER] {}Laden {}: {}. Grund: {}, gesperrt seit {}", aktiv ? "" : "Trockenlauf: ",
+                shop.getId(), was, grund, sperre == null ? "- (nicht gesperrt)" : DATUM.format(tag(sperre)));
+    }
+
+    private static String grund(Shop shop) {
+        return TarifPruefung.GRUND_TEST.equals(TarifPruefung.sperrGrund(shop))
+                ? "nach dem Gratis-Monat nicht gezahlt" : "Abbuchung geplatzt oder zurueckgeholt";
+    }
+
+    /**
+     * Altlaeden mit vereinbartem Preis ohne "bezahlt bis", die oben nicht
+     * vorkamen, weil sie gar nicht gesperrt oder anders geschuetzt sind. Ohne
+     * diese Zeilen suchte der Betreiber sie vor dem Einschalten vergeblich.
+     */
+    private void altlaedenNennen(Set<String> genannt, Instant jetzt, Function<Shop, String> festerSchutz) {
+        for (Shop shop : shops.findByFesterPreisCentGreaterThanAndPaidUntilIsNull(0)) {
+            if (genannt.contains(shop.getId())) continue;
+            einordnen(shop, "ungeklaert, wird nicht geloescht",
+                    ALTLADEN + " (" + schutzGrund(shop, jetzt, festerSchutz) + ")", sperreSeit(shop, jetzt));
+        }
     }
 
     // ── Regeln ──────────────────────────────────────────────────────────
@@ -243,6 +288,12 @@ public class NichtzahlerLoeschung {
         return loeschTag(sperre).minusDays(MAIL_VORHER_TAGE);
     }
 
+    /** Loeschtag, wenn die Mail heute rausgeht: so steht er in der Mail. */
+    private static LocalDate loeschDatum(Instant sperre, LocalDate heute) {
+        LocalDate woche = heute.plusDays(MAIL_VORHER_TAGE);
+        return woche.isAfter(loeschTag(sperre)) ? woche : loeschTag(sperre);
+    }
+
     private static boolean mailGilt(Shop shop, Instant sperre, LocalDate heute) {
         return shop.getNichtzahlerMailAm() != null
                 && Objects.equals(sperre, shop.getNichtzahlerMailSperre())
@@ -273,8 +324,7 @@ public class NichtzahlerLoeschung {
         if (shop == null) return false;
 
         Instant sperre = sperreSeit(shop, jetzt);
-        LocalDate woche = heute.plusDays(MAIL_VORHER_TAGE);
-        LocalDate am = woche.isAfter(loeschTag(sperre)) ? woche : loeschTag(sperre);
+        LocalDate am = loeschDatum(sperre, heute);
         if (!mail.sendNichtzahlerMail(shop, DATUM.format(tag(sperre)), DATUM.format(am), dashboardUrl, exportInApp)) {
             log.warn("[NICHTZAHLER] Mail an Laden {} nicht rausgegangen, neuer Versuch beim naechsten Lauf", id);
             return false;

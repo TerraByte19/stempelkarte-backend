@@ -220,7 +220,7 @@ class NichtzahlerLoeschungTest {
     // ── Schalter ────────────────────────────────────────────────────────
 
     @Test
-    void abWerkAus_keineMail_keineLoeschung_nichtsGeschrieben_nurAnzahl(CapturedOutput log) {
+    void abWerkAus_keineMail_keineLoeschung_nichtsGeschrieben_jederLadenMitGrundImLog(CapturedOutput log) {
         String a = nachGratisMonat();
         String b = nachAusfall();
         aendern(b, s -> s.setNichtzahlerMail(lauf(LOESCH_TAG.minusDays(7)), SPERRE));
@@ -236,7 +236,42 @@ class NichtzahlerLoeschungTest {
         assertThat(shops.count()).isEqualTo(2);
         assertThat(stand(a).getNichtzahlerMailAm()).isNull();
         assertThat(log.getAll().substring(vorher))
-                .contains("Trockenlauf: 1 Mail(s) und 1 Loeschung(en) waeren faellig").doesNotContain("Geheim", a, b);
+                .contains("Trockenlauf: 1 Mail(s) und 1 Loeschung(en) waeren faellig")
+                .contains("Trockenlauf: Laden " + a + ": bekaeme Mail, Loeschung am 18.03.2027. "
+                        + "Grund: nach dem Gratis-Monat nicht gezahlt, gesperrt seit 10.12.2026")
+                .contains("Trockenlauf: Laden " + b + ": wuerde geloescht. "
+                        + "Grund: Abbuchung geplatzt oder zurueckgeholt, gesperrt seit 10.12.2026")
+                // Weder Name noch Adresse.
+                .doesNotContain("Geheim", "@test.invalid");
+    }
+
+    /** Vor dem Einschalten muss der Betreiber seine Altlaeden unter "ungeklaert" finden, gesperrt oder nicht. */
+    @Test
+    void trockenlauf_nenntJedenAltladenMitVereinbartemPreis(CapturedOutput log) {
+        String gesperrt = nachGratisMonat();
+        aendern(gesperrt, s -> s.setFesterPreisCent(2500));
+        String ohneSperre = shops.saveAndFlush(neu()).getId();
+        aendern(ohneSperre, s -> s.setFesterPreisCent(3900));
+        String pausiert = nachGratisMonat();
+        aendern(pausiert, s -> { s.setFesterPreisCent(3900); s.setActive(false); });
+        String kostenlos = shops.saveAndFlush(neu()).getId();
+        aendern(kostenlos, s -> s.setFesterPreisCent(0));
+        int vorher = log.getAll().length();
+
+        // Kurz nach der Sperre, lange bevor jemand faellig waere.
+        NichtzahlerLoeschung.Bericht b = dienst(false, 3).lauf(lauf(LocalDate.of(2026, 12, 12)), schutz);
+
+        assertThat(b).isEqualTo(new NichtzahlerLoeschung.Bericht(false, 0, 0, 0, false));
+        String neu = log.getAll().substring(vorher);
+        assertThat(neu)
+                .containsOnlyOnce("Laden " + gesperrt + ": ungeklaert, wird nicht geloescht. "
+                        + "Grund: vereinbarter Preis ohne Bezahlt-Datum, gesperrt seit 10.12.2026")
+                .containsOnlyOnce("Laden " + ohneSperre + ": ungeklaert, wird nicht geloescht. "
+                        + "Grund: vereinbarter Preis ohne Bezahlt-Datum (nicht wegen fehlender Zahlung gesperrt), "
+                        + "gesperrt seit - (nicht gesperrt)")
+                .containsOnlyOnce("Laden " + pausiert + ": ungeklaert, wird nicht geloescht. "
+                        + "Grund: vereinbarter Preis ohne Bezahlt-Datum (vom Admin pausiert), gesperrt seit 10.12.2026")
+                .doesNotContain(kostenlos, "Geheim", "@test.invalid");
     }
 
     // ── Niemals loeschen ────────────────────────────────────────────────
