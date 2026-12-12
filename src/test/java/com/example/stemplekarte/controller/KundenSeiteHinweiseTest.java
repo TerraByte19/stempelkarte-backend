@@ -23,7 +23,8 @@ import static org.mockito.Mockito.when;
  *   Datenschutz noch Impressum.
  * - W-C: in Instagram/Facebook/WhatsApp (eigenes Fenster) gehen weder Apple
  *   Wallet noch "Weiter mit Google" - die Kunden bekamen keinen Hinweis.
- * - W-D: iPadOS-Safari meldet sich als Mac, der Apple-Wallet-Knopf blieb weg.
+ * - W-D: iPadOS-Safari meldet sich als Mac. Nach der Fable-Pruefung bleibt das
+ *   iPad vorerst wie ein Rechner (Pass auf dem iPad nicht geprueft).
  */
 class KundenSeiteHinweiseTest {
 
@@ -76,9 +77,10 @@ class KundenSeiteHinweiseTest {
             assertThat(html).contains("<div class=\"card\"><div id='inapp'")
                     .contains("Für Apple/Google Wallet bitte im Browser öffnen")
                     .contains("„In Safari öffnen“").contains("„In Chrome öffnen“")
-                    .contains("/Instagram|FBAN|FBAV|FB_IAB|WhatsApp/.test(ua)")
+                    .contains("/Instagram|FBAN|FBAV|FB_IAB|WhatsApp|BytedanceWebview|musical_ly|TikTok|Snapchat|LinkedInApp| Line\\/|Twitter/.test(ua)")
                     .contains("/; wv\\)/.test(ua)")
-                    .contains("package=com.android.chrome");
+                    .contains("package=com.android.chrome;S.browser_fallback_url='")
+                    .contains("encodeURIComponent(location.href) + ';end'");
             // versteckt, bis das Skript ein In-App-Fenster erkennt
             assertThat(html).contains("<div id='inapp' role='note' style='display:none;");
         }
@@ -96,9 +98,11 @@ class KundenSeiteHinweiseTest {
     }
 
     @Test
-    void ipad_meldetSichAlsMac_bekommtTrotzdemAppleWallet() {
-        assertThat(kartenSeite())
-                .contains("|| (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)");
+    void ipad_meldetSichAlsMac_bleibtVorerstWieEinRechner() {
+        String seite = kartenSeite();
+        assertThat(seite).contains("const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);")
+                .doesNotContain("maxTouchPoints");
+        assertThat(controller.newCustomerPage("CARD-1", null).getBody()).doesNotContain("maxTouchPoints");
     }
 
     @Test

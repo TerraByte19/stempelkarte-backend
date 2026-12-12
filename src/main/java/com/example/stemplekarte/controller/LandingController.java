@@ -454,9 +454,11 @@ public class LandingController {
                         window.addEventListener('pageshow', check);
                         window.addEventListener('online', check);
 
-                        // iPadOS-Safari meldet sich als Mac ("Macintosh"); erkennbar nur am Touch.
-                        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
-                                || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+                        // iPad mit iPadOS 13+ meldet sich als Mac und gilt hier vorerst als
+                        // Rechner: ob der Pass dort sauber in die Wallet geht, ist nicht
+                        // geprueft. Einschalten: || (/Macintosh/.test(navigator.userAgent)
+                        // && navigator.maxTouchPoints > 1) anhaengen (auch weiter unten).
+                        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
                         const isAndroid = /Android/.test(navigator.userAgent);
                         const appleBtn = document.getElementById('apple-btn');
                         const googleBtn = document.getElementById('google-btn');
@@ -880,9 +882,8 @@ public class LandingController {
                             window.addEventListener('pageshow', check);
                             window.addEventListener('online', check);
 
-                            // iPadOS-Safari meldet sich als Mac ("Macintosh"); erkennbar nur am Touch.
-                        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
-                                || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+                            // iPad (meldet sich als Mac) vorerst wie ein Rechner, siehe oben.
+                            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
                             const isAndroid = /Android/.test(navigator.userAgent);
                             const appleBtn = document.getElementById('apple-btn');
                             const googleBtn = document.getElementById('google-btn');
@@ -1776,6 +1777,30 @@ public class LandingController {
      * Hauptknopf. Android bekommt zusaetzlich einen Link "In Chrome oeffnen".
      */
     static String inAppHinweis(String lang) {
+        return inAppHinweisHtml(lang);
+    }
+
+    /**
+     * Kennungen eingebauter Browser in navigator.userAgent: Instagram, Facebook,
+     * WhatsApp, TikTok (BytedanceWebview, musical_ly), Snapchat, LinkedIn, LINE,
+     * Twitter/X. Gilt gleich im Browser (JS-Regex) und im Test (Java-Regex);
+     * "\\/" ist in beiden ein Schraegstrich. Chrome, Safari und Samsung Internet
+     * tragen keine davon (InAppErkennungTest).
+     */
+    static final String IN_APP_MUSTER =
+            "Instagram|FBAN|FBAV|FB_IAB|WhatsApp|BytedanceWebview|musical_ly|TikTok|Snapchat|LinkedInApp| Line\\/|Twitter";
+    /** Android-WebView in fremden Apps: "; wv)" in der Kennung. */
+    static final String ANDROID_WEBVIEW = "; wv\\)";
+
+    /** Dieselbe Entscheidung wie das Skript in inAppHinweis, fuer Tests. */
+    static boolean istInApp(String ua) {
+        if (ua == null) return false;
+        boolean android = ua.contains("Android");
+        return java.util.regex.Pattern.compile(IN_APP_MUSTER).matcher(ua).find()
+                || (android && java.util.regex.Pattern.compile(ANDROID_WEBVIEW).matcher(ua).find());
+    }
+
+    private static String inAppHinweisHtml(String lang) {
         return "<div id='inapp' role='note' style='display:none;margin-bottom:18px;padding:12px 14px;border-radius:12px;"
                 + "background:#FFF4CE;color:#4A3B00;font-size:13px;line-height:1.5;text-align:start'>"
                 + "<div style='font-weight:700;margin-bottom:4px'>" + t(lang, "inapp.title") + "</div>"
@@ -1787,15 +1812,17 @@ public class LandingController {
                 + "<script>(function () {"
                 + " var ua = navigator.userAgent || '';"
                 + " var android = /Android/.test(ua);"
-                + " var inApp = /Instagram|FBAN|FBAV|FB_IAB|WhatsApp/.test(ua) || (android && /; wv\\)/.test(ua));"
+                + " var inApp = /" + IN_APP_MUSTER + "/.test(ua) || (android && /" + ANDROID_WEBVIEW + "/.test(ua));"
                 + " if (!inApp) return;"
                 + " document.documentElement.classList.add('inapp');"
                 + " document.getElementById('inapp').style.display = 'block';"
-                + " var ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);"
-                + " document.getElementById(ios ? 'inapp-ios' : 'inapp-android').style.display = 'block';"
+                // Nur die Anleitung: Android-Schritte auf Android, sonst die fuer iPhone/iPad.
+                + " document.getElementById(android ? 'inapp-android' : 'inapp-ios').style.display = 'block';"
                 + " if (android) { var a = document.getElementById('inapp-chrome');"
                 + " a.href = 'intent://' + location.host + location.pathname + location.search"
-                + " + '#Intent;scheme=https;package=com.android.chrome;end';"
+                // Ohne Chrome oeffnet Android die Seite ueber browser_fallback_url im Standard-Browser.
+                + " + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='"
+                + " + encodeURIComponent(location.href) + ';end';"
                 + " a.style.display = 'inline-block'; }"
                 // Anmeldung: ohne Google-Knopf (und ohne Apple) bliebe nur die Trennzeile stehen.
                 + " document.addEventListener('DOMContentLoaded', function () {"
