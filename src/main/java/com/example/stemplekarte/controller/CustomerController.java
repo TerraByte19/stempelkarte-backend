@@ -183,9 +183,20 @@ public class CustomerController {
             description = "Sendet bei jedem Scan sofort den neuen Stand. Faellt der Stream aus, "
                     + "greift auf der Seite weiterhin das Polling.")
     @GetMapping(value = "/{customerId}/card/{cardId}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter stream(@PathVariable String customerId, @PathVariable String cardId) {
-        CustomerCard cc = customerService.getOrCreateCustomerCard(customerId, cardId);
-        return cardEventHub.subscribe(cc.getId());
+    public ResponseEntity<SseEmitter> stream(@PathVariable String customerId, @PathVariable String cardId) {
+        // Unbekannte oder geloeschte Karte (alte Seite offen): schlichtes 404
+        // OHNE Rumpf. Der allgemeine Handler antwortet mit JSON - das passt
+        // nicht zu text/event-stream, Spring warf HttpMediaTypeNotAcceptable
+        // samt Stacktrace ins Log (Live-Fund 12.12.). EventSource gibt bei
+        // 404 von selbst auf, das Polling der Seite laeuft weiter.
+        CustomerCard cc;
+        try {
+            cc = customerService.getOrCreateCustomerCard(customerId, cardId);
+        } catch (java.util.NoSuchElementException e) {
+            log.debug("SSE fuer unbekannte Karte: {}", e.getMessage());
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(cardEventHub.subscribe(cc.getId()));
     }
 
     @Operation(summary = "QR-Code als PNG fuer Stempel-Scan")
