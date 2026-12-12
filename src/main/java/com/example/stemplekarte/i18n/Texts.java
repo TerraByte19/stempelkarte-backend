@@ -380,6 +380,8 @@ public final class Texts {
         m.put("inapp.ios", "Diese App zeigt die Seite in einem eigenen Fenster, dort geht die Wallet nicht. Tippe oben rechts auf ••• oder auf Teilen und dann auf „In Safari öffnen“.");
         m.put("inapp.android", "Diese App zeigt die Seite in einem eigenen Fenster, dort geht die Wallet nicht. Tippe oben rechts auf ⋮ und dann auf „In Chrome öffnen“ oder „Im Browser öffnen“.");
         m.put("inapp.chrome", "In Chrome öffnen");
+        m.put("kiosk.locked_tomorrow", "Schon gestempelt. Der nächste Stempel geht morgen ab {0} Uhr.");
+        m.put("kiosk.locked_date", "Schon gestempelt. Der nächste Stempel geht am {0} ab {1} Uhr.");
         return Map.copyOf(m);
     }
 
@@ -672,6 +674,8 @@ public final class Texts {
         m.put("inapp.ios", "This app shows the page in its own window, where Wallet does not work. Tap ••• or Share at the top right, then “Open in Safari”.");
         m.put("inapp.android", "This app shows the page in its own window, where Wallet does not work. Tap ⋮ at the top right, then “Open in Chrome” or “Open in browser”.");
         m.put("inapp.chrome", "Open in Chrome");
+        m.put("kiosk.locked_tomorrow", "Already stamped. The next stamp is possible tomorrow from {0}.");
+        m.put("kiosk.locked_date", "Already stamped. The next stamp is possible on {0} from {1}.");
         return Map.copyOf(m);
     }
 
@@ -964,6 +968,8 @@ public final class Texts {
         m.put("inapp.ios", "هذا التطبيق يعرض الصفحة في نافذته الخاصة، والمحفظة لا تعمل هناك. اضغط على ••• أو على مشاركة في الأعلى، ثم على «فتح في Safari».");
         m.put("inapp.android", "هذا التطبيق يعرض الصفحة في نافذته الخاصة، والمحفظة لا تعمل هناك. اضغط على ⋮ في الأعلى، ثم على «فتح في Chrome» أو «فتح في المتصفح».");
         m.put("inapp.chrome", "فتح في Chrome");
+        m.put("kiosk.locked_tomorrow", "تم الختم بالفعل. الختم التالي ممكن غدًا ابتداءً من الساعة {0}.");
+        m.put("kiosk.locked_date", "تم الختم بالفعل. الختم التالي ممكن يوم {0} ابتداءً من الساعة {1}.");
         return Map.copyOf(m);
     }
 
@@ -1256,6 +1262,8 @@ public final class Texts {
         m.put("inapp.ios", "Bu uygulama sayfayı kendi penceresinde açıyor, orada Wallet çalışmaz. Sağ üstteki ••• veya Paylaş simgesine dokun, sonra „Safari'de aç“ seçeneğini seç.");
         m.put("inapp.android", "Bu uygulama sayfayı kendi penceresinde açıyor, orada Wallet çalışmaz. Sağ üstteki ⋮ simgesine dokun, sonra „Chrome'da aç“ veya „Tarayıcıda aç“ seçeneğini seç.");
         m.put("inapp.chrome", "Chrome'da aç");
+        m.put("kiosk.locked_tomorrow", "Damga zaten alındı. Bir sonraki damga yarın saat {0} itibarıyla mümkün.");
+        m.put("kiosk.locked_date", "Damga zaten alındı. Bir sonraki damga {0} tarihinde saat {1} itibarıyla mümkün.");
         return Map.copyOf(m);
     }
 }

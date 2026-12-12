@@ -285,5 +285,7 @@
  "inapp.title": "Apple/Google Wallet için lütfen sayfayı tarayıcıda aç",
  "inapp.ios": "Bu uygulama sayfayı kendi penceresinde açıyor, orada Wallet çalışmaz. Sağ üstteki ••• veya Paylaş simgesine dokun, sonra „Safari'de aç“ seçeneğini seç.",
  "inapp.android": "Bu uygulama sayfayı kendi penceresinde açıyor, orada Wallet çalışmaz. Sağ üstteki ⋮ simgesine dokun, sonra „Chrome'da aç“ veya „Tarayıcıda aç“ seçeneğini seç.",
- "inapp.chrome": "Chrome'da aç"
+ "inapp.chrome": "Chrome'da aç",
+ "kiosk.locked_tomorrow": "Damga zaten alındı. Bir sonraki damga yarın saat {0} itibarıyla mümkün.",
+ "kiosk.locked_date": "Damga zaten alındı. Bir sonraki damga {0} tarihinde saat {1} itibarıyla mümkün."
 }

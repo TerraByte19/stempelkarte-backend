@@ -160,8 +160,25 @@ public class KioskService {
                 .map(ScanLog::getScannedAt)
                 .filter(letzter -> letzter != null && letzter.plus(sperre).isAfter(jetzt))
                 .ifPresent(letzter -> {
-                    String ab = UHR.format(letzter.plus(sperre).atZone(BERLIN));
-                    throw new Ablehnung(Texts.t(lang, "kiosk.locked", ab), null);
+                    throw new Ablehnung(sperrText(lang, letzter.plus(sperre), jetzt), null);
                 });
+    }
+
+    private static final DateTimeFormatter DATUM = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+
+    /**
+     * "ab 01:00 Uhr" allein las der Kunde bei 24 Stunden Sperre als "jetzt":
+     * die Uhrzeit war die von heute (Kiosk-Test 12.12.). Deshalb mit Tag,
+     * sobald der naechste Stempel nicht mehr heute geht: morgen, sonst das
+     * Datum. Gezaehlt in der Zeit des Ladens - alle Laeden laufen auf Berlin.
+     */
+    static String sperrText(String lang, Instant ab, Instant jetzt) {
+        java.time.ZonedDateTime abZeit = ab.atZone(BERLIN);
+        long tage = java.time.temporal.ChronoUnit.DAYS.between(
+                jetzt.atZone(BERLIN).toLocalDate(), abZeit.toLocalDate());
+        String uhr = UHR.format(abZeit);
+        if (tage <= 0) return Texts.t(lang, "kiosk.locked", uhr);
+        if (tage == 1) return Texts.t(lang, "kiosk.locked_tomorrow", uhr);
+        return Texts.t(lang, "kiosk.locked_date", DATUM.format(abZeit), uhr);
     }
 }

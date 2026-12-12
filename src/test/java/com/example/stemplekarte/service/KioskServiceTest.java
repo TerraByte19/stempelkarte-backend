@@ -185,6 +185,47 @@ class KioskServiceTest {
         verify(ccRepo, never()).sperrePerKundeUndKarte(any(), any());
     }
 
+    /**
+     * Kiosk-Test 12.12.: bei 24 Stunden Sperre stand "ab 01:00 Uhr" - die
+     * Uhrzeit von jetzt, ohne Tag; der Kunde las "sofort". Jetzt mit "morgen"
+     * bzw. Datum, gezaehlt nach dem Kalendertag in Berlin.
+     */
+    @Test
+    void sperrzeit_ueberMitternacht_nenntDenTag() {
+        Instant abends = Instant.parse("2026-11-05T22:30:00Z");          // 23:30 Berlin
+        // gleicher Tag: nur die Uhrzeit
+        assertThat(KioskService.sperrText("de", Instant.parse("2026-11-05T22:50:00Z"), abends))
+                .isEqualTo("Schon gestempelt. Der nächste Stempel geht ab 23:50 Uhr.");
+        // 30 Minuten spaeter ist in Berlin schon morgen (UTC noch heute)
+        assertThat(KioskService.sperrText("de", Instant.parse("2026-11-05T23:00:00Z"), abends))
+                .isEqualTo("Schon gestempelt. Der nächste Stempel geht morgen ab 00:00 Uhr.");
+        // 24 Stunden: morgen, gleiche Uhrzeit
+        assertThat(KioskService.sperrText("en", abends.plus(Duration.ofHours(24)), abends))
+                .isEqualTo("Already stamped. The next stamp is possible tomorrow from 23:30.");
+        // laenger: Datum
+        assertThat(KioskService.sperrText("de", abends.plus(Duration.ofHours(48)), abends))
+                .isEqualTo("Schon gestempelt. Der nächste Stempel geht am 07.11.2026 ab 23:30 Uhr.");
+        // kurz nach Mitternacht Berlin (UTC noch Vortag): 01:00 desselben Tages ist "heute"
+        assertThat(KioskService.sperrText("de", Instant.parse("2026-11-06T00:00:00Z"),
+                Instant.parse("2026-11-05T23:10:00Z")))
+                .isEqualTo("Schon gestempelt. Der nächste Stempel geht ab 01:00 Uhr.");
+        assertThat(KioskService.sperrText("tr", abends.plus(Duration.ofHours(24)), abends))
+                .isEqualTo(Texts.t("tr", "kiosk.locked_tomorrow", "23:30")).contains("yarın");
+        assertThat(KioskService.sperrText("ar", abends.plus(Duration.ofHours(24)), abends)).contains("غدًا");
+    }
+
+    @Test
+    void sperre24Stunden_amPruefen_sagtMorgen() {
+        when(shop.getKioskSperreStunden()).thenReturn(24);
+        karte(3);
+        ScanLog letzter = mock(ScanLog.class);
+        when(letzter.getScannedAt()).thenReturn(JETZT.minus(Duration.ofMinutes(5)));
+        when(logRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(eq("SHOP-1"), eq("CUST-1"), anyString()))
+                .thenReturn(Optional.of(letzter));
+        assertThatThrownBy(() -> dienst.pruefe(shop, QR, JETZT))
+                .hasMessage(Texts.t("tr", "kiosk.locked_tomorrow", "10:55"));
+    }
+
     @Test
     void stempeln_inDerSperrzeit_keinStempel() {
         karte(3);

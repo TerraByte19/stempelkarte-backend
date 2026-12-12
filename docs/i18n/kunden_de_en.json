@@ -1146,5 +1146,13 @@
  "inapp.chrome": {
   "de": "In Chrome öffnen",
   "en": "Open in Chrome"
+ },
+ "kiosk.locked_tomorrow": {
+  "de": "Schon gestempelt. Der nächste Stempel geht morgen ab {0} Uhr.",
+  "en": "Already stamped. The next stamp is possible tomorrow from {0}."
+ },
+ "kiosk.locked_date": {
+  "de": "Schon gestempelt. Der nächste Stempel geht am {0} ab {1} Uhr.",
+  "en": "Already stamped. The next stamp is possible on {0} from {1}."
  }
 }
