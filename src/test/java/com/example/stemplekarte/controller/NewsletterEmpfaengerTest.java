@@ -168,4 +168,29 @@ class NewsletterEmpfaengerTest {
         assertThat(karteA.isMarketingConsent()).isFalse();
         assertThat(karteB.isMarketingConsent()).isFalse();
     }
+
+    /**
+     * Ein-Klick-Abmeldung (RFC 8058): Gmail/Yahoo schicken ein POST an die
+     * Adresse aus List-Unsubscribe, mit "List-Unsubscribe=One-Click" im Rumpf.
+     * Das meldet sofort ab, ohne Rueckfrage. Vorher kannte die Adresse nur GET.
+     */
+    @Test
+    void einKlickAbmeldung_perPost() throws Exception {
+        aufbau();
+        when(ccRepo.findById(karteA.getId())).thenReturn(java.util.Optional.of(karteA));
+        when(ccRepo.findByCustomer_Id(gast.getId())).thenReturn(List.of(karteA, karteB));
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
+                new PublicEmailController(mock(CustomerRepository.class), ccRepo,
+                        mock(CustomerService.class), mock(EmailService.class))).build();
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/mail/unsubscribe")
+                        .queryParam("cc", karteA.getId()).queryParam("t", karteA.getAuthToken())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED)
+                        .content("List-Unsubscribe=One-Click"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+
+        assertThat(karteA.isMarketingConsent()).isFalse();
+        assertThat(karteB.isMarketingConsent()).isFalse();
+    }
 }

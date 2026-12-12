@@ -12,8 +12,9 @@ import java.util.regex.Pattern;
  * Absaetze, Knoepfe und Fuss bleiben, Links stehen ausgeschrieben da
  * (Knopf: "Text:" und darunter die Adresse, im Satz: "Text (Adresse)").
  *
- * <p>Kennt nur das HTML aus EmailService (Tabellen, p, h1, br, a, img) - kein
- * allgemeiner HTML-Umwandler.
+ * <p>Kennt nur das HTML aus EmailService (Tabellen, p, h1, br, a, img, li) -
+ * kein allgemeiner HTML-Umwandler. Entitaeten: dezimal, hexadezimal und die
+ * ueblichen Namen; ein Laden kann sie in Newsletter-Texte kopieren.
  */
 final class MailText {
 
@@ -28,6 +29,29 @@ final class MailText {
     private static final Pattern BLOCK_ENDE = Pattern.compile("(?i)</(?:p|h1|h2|h3|div|tr|table)>");
     private static final Pattern TAG = Pattern.compile("<[^>]*>");
     private static final Pattern ZAHL_ENTITAET = Pattern.compile("&#(\\d{1,7});");
+    private static final Pattern HEX_ENTITAET = Pattern.compile("(?i)&#x([0-9a-f]{1,6});");
+    private static final Pattern LISTE_ANFANG = Pattern.compile("(?i)<li\\b[^>]*>");
+    private static final Pattern PUNKT_ENDE = Pattern.compile("(?i)</li>");
+    private static final Pattern LISTE_ENDE = Pattern.compile("(?i)</(?:ul|ol)>");
+    /** Benannte Entitaeten, die in Mails vorkommen. &amp; fehlt bewusst: kommt zuletzt. */
+    private static final java.util.Map<String, String> NAMEN = java.util.Map.ofEntries(
+            java.util.Map.entry("&nbsp;", " "), java.util.Map.entry("&lt;", "<"),
+            java.util.Map.entry("&gt;", ">"), java.util.Map.entry("&quot;", "\""),
+            java.util.Map.entry("&apos;", "'"), java.util.Map.entry("&euro;", "€"),
+            java.util.Map.entry("&ndash;", "–"), java.util.Map.entry("&mdash;", "—"),
+            java.util.Map.entry("&hellip;", "…"), java.util.Map.entry("&bull;", "•"),
+            java.util.Map.entry("&middot;", "·"), java.util.Map.entry("&copy;", "©"),
+            java.util.Map.entry("&reg;", "®"), java.util.Map.entry("&trade;", "™"),
+            java.util.Map.entry("&laquo;", "«"), java.util.Map.entry("&raquo;", "»"),
+            java.util.Map.entry("&bdquo;", "„"), java.util.Map.entry("&ldquo;", "“"),
+            java.util.Map.entry("&rdquo;", "”"), java.util.Map.entry("&lsquo;", "‘"),
+            java.util.Map.entry("&rsquo;", "’"), java.util.Map.entry("&sbquo;", "‚"),
+            java.util.Map.entry("&auml;", "ä"), java.util.Map.entry("&ouml;", "ö"),
+            java.util.Map.entry("&uuml;", "ü"), java.util.Map.entry("&Auml;", "Ä"),
+            java.util.Map.entry("&Ouml;", "Ö"), java.util.Map.entry("&Uuml;", "Ü"),
+            java.util.Map.entry("&szlig;", "ß"), java.util.Map.entry("&times;", "×"),
+            java.util.Map.entry("&deg;", "°"));
+    private static final Pattern NAME_ENTITAET = Pattern.compile("&[A-Za-z]+;");
     private static final Pattern MEHR_LEER = Pattern.compile("[ \\t\\u00A0]+");
     private static final Pattern VIELE_ZEILEN = Pattern.compile("\\n{3,}");
 
@@ -39,6 +63,10 @@ final class MailText {
         s = s.replaceAll("[\\r\\n\\t]+", " ");
         s = links(s);
         s = UMBRUCH.matcher(s).replaceAll("\n");
+        // Aufzaehlung: jeder Punkt eine Zeile "- ...".
+        s = LISTE_ANFANG.matcher(s).replaceAll("\n- ");
+        s = PUNKT_ENDE.matcher(s).replaceAll("");
+        s = LISTE_ENDE.matcher(s).replaceAll("\n\n");
         s = BLOCK_ENDE.matcher(s).replaceAll("\n\n");
         s = TAG.matcher(s).replaceAll("");
         s = entitaeten(s);
@@ -75,18 +103,30 @@ final class MailText {
         return b.toString();
     }
 
-    /** Die Entitaeten, die EmailService.esc/attr erzeugen, und Zahlen. &amp; zuletzt. */
+    /**
+     * Benannte (NAMEN), dezimale und hexadezimale Entitaeten. &amp; zuletzt,
+     * sonst wuerde aus "&amp;lt;" (so getippt) ein "<". Unbekannte bleiben stehen.
+     */
     private static String entitaeten(String s) {
-        String t = s.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
-                .replace("&quot;", "\"").replace("&#39;", "'");
-        Matcher m = ZAHL_ENTITAET.matcher(t);
+        Matcher n = NAME_ENTITAET.matcher(s);
+        StringBuilder t = new StringBuilder();
+        while (n.find()) {
+            n.appendReplacement(t, Matcher.quoteReplacement(NAMEN.getOrDefault(n.group(), n.group())));
+        }
+        n.appendTail(t);
+        String ohneHex = zeichen(HEX_ENTITAET, t.toString(), 16);
+        return zeichen(ZAHL_ENTITAET, ohneHex, 10).replace("&amp;", "&");
+    }
+
+    private static String zeichen(Pattern muster, String s, int basis) {
+        Matcher m = muster.matcher(s);
         StringBuilder b = new StringBuilder();
         while (m.find()) {
-            int cp = Integer.parseInt(m.group(1));
+            int cp = Integer.parseInt(m.group(1), basis);
             String z = Character.isValidCodePoint(cp) ? new String(Character.toChars(cp)) : m.group();
             m.appendReplacement(b, Matcher.quoteReplacement(z));
         }
         m.appendTail(b);
-        return b.toString().replace("&amp;", "&");
+        return b.toString();
     }
 }

@@ -456,6 +456,32 @@ class SelbstAnmeldungTest {
                 .andExpect(jsonPath("$.agb.zustimmungNoetig").value(false));
     }
 
+    @Autowired private com.example.stemplekarte.service.AgbService agbDienst;
+
+    /**
+     * AGB_VERSION leer (Fassung noch nicht gesetzt): der Haken wird trotzdem
+     * verlangt, gespeichert wird aber keine Zustimmung - es gibt keine Fassung,
+     * der zugestimmt wurde. Der Laden entsteht trotzdem.
+     */
+    @Test
+    void ohneAgbFassung_entstehtDerLadenOhneZustimmung() throws Exception {
+        Object ziel = org.springframework.test.util.AopTestUtils.getTargetObject(service);
+        org.springframework.test.util.ReflectionTestUtils.setField(ziel, "agb",
+                new com.example.stemplekarte.service.AgbService(true, "", shops));
+        try {
+            String e = email();
+            anmelden("Ohne Fassung", e, "de", neueIp()).andExpect(status().isOk());
+            String antwort = bestaetigen(token(e)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            Shop s = shops.findById(json.readTree(antwort).path("shopId").asText()).orElseThrow();
+            assertThat(s.getAgbAkzeptiertVon()).isNull();
+            assertThat(s.getAgbAkzeptiertAm()).isNull();
+            assertThat(s.hatAgbAkzeptiert("2026-12-01")).isFalse();
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(ziel, "agb", agbDienst);
+        }
+    }
+
     @Test
     void passwortWirdBeimBestaetigenGeprueft() throws Exception {
         String e = email();

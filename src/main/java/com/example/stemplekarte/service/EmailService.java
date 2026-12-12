@@ -34,8 +34,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * so läuft die App auch ohne fertiges Brevo-Setup.
  *
  * BRANDING: Mails, die im Namen eines Ladens verschickt werden
- * (Bestätigung, Newsletter, "Karte voll"), zeigen automatisch das
- * Hero-Bild und Logo des Ladens im Mail-Header, falls vorhanden.
+ * (Bestätigung, Newsletter, "Karte voll"), zeigen das Logo des Ladens und
+ * ein Markenband in den Farben des Kartendesigns. Kein Hero-Bild mehr: das
+ * ist der Wallet-Streifen (1125x369) und in einer Mail ein angeschnittenes
+ * Logo.
+ *
+ * Im Log stehen Empfaenger nur gekuerzt (LogMaske), Betreffzeilen ja.
  */
 @Service
 public class EmailService {
@@ -249,7 +253,7 @@ public class EmailService {
                         + Texts.t(lang, "mail.unsubscribe", esc(shopName)) + "</a>"
         );
 
-        return send(e.email(), lang, shopName, replyTo, inhalt.subject(), html);
+        return send(e.email(), lang, shopName, replyTo, inhalt.subject(), html, e.unsubscribeUrl());
     }
 
     /**
@@ -605,18 +609,31 @@ public class EmailService {
      *         "versendet" zu melden.
      */
     private boolean send(String to, String lang, String ladenName, String replyTo, String subject, String html) {
+        return send(to, lang, ladenName, replyTo, subject, html, null);
+    }
+
+    /**
+     * abmeldeUrl: nur Newsletter. Dann List-Unsubscribe (RFC 2369) und, bei
+     * https, List-Unsubscribe-Post (RFC 8058, Ein-Klick): Gmail und Yahoo
+     * verlangen das fuer Werbemails und zeigen dann "Abmelden" oben in der
+     * Mail. Der Mailanbieter schickt ein POST an dieselbe Adresse
+     * (PublicEmailController#unsubscribe), das ohne Rueckfrage abmeldet.
+     */
+    private boolean send(String to, String lang, String ladenName, String replyTo, String subject, String html,
+                         String abmeldeUrl) {
+        String an = LogMaske.mail(to);
         if (!enabled) {
-            log.info("MAIL deaktiviert (MAIL_ENABLED=false) — würde senden an {}: '{}'", to, subject);
+            log.info("MAIL deaktiviert (MAIL_ENABLED=false) — würde senden an {}: '{}'", an, subject);
             return false;
         }
         if (from == null || from.isBlank()) {
-            log.warn("MAIL_FROM fehlt — Mail an {} nicht gesendet", to);
+            log.warn("MAIL_FROM fehlt — Mail an {} nicht gesendet", an);
             return false;
         }
         // Globales Tages-Limit prüfen (Schutz fürs Mail-Kontingent).
         if (!reserveDailySlot()) {
             log.error("TAGES-MAILLIMIT erreicht ({}/{}) — Mail an {} NICHT gesendet: '{}'",
-                    dailyLimit, dailyLimit, to, subject);
+                    dailyLimit, dailyLimit, an, subject);
             return false;
         }
         try {
@@ -624,16 +641,32 @@ public class EmailService {
             MimeMessageHelper h = new MimeMessageHelper(msg, "UTF-8");
             h.setFrom(new InternetAddress(from, absenderName(lang, ladenName), "UTF-8"));
             h.setTo(to);
-            String antwort = (replyTo != null && !replyTo.isBlank()) ? replyTo : antwortAn;
+            // MAIL_REPLY_TO leer gesetzt (statt weggelassen) ergibt "": dann info@, nicht gar keins.
+            String standard = (antwortAn != null && !antwortAn.isBlank()) ? antwortAn : STANDARD_ANTWORT_AN;
+            String antwort = (replyTo != null && !replyTo.isBlank()) ? replyTo : standard;
             if (antwort != null && !antwort.isBlank()) h.setReplyTo(antwort.strip());
             h.setSubject(subject);
             msg.setContent(textUndHtml(html));
+            abmeldeKoepfe(msg, abmeldeUrl);
             mailSender.send(msg);
-            log.info("Mail gesendet an {}: '{}'", to, subject);
+            log.info("Mail gesendet an {}: '{}'", an, subject);
             return true;
         } catch (MessagingException | UnsupportedEncodingException | MailException e) {
-            log.error("Mail-Versand an {} fehlgeschlagen: {}", to, e.getMessage());
+            // Die Meldung des Mailservers nennt die Adresse oft selbst: auch sie gekuerzt.
+            log.error("Mail-Versand an {} fehlgeschlagen: {} {}", an, e.getClass().getSimpleName(),
+                    LogMaske.text(e.getMessage()));
             return false;
+        }
+    }
+
+    /** List-Unsubscribe-Koepfe, siehe send. Ohne Adresse: nichts. */
+    static void abmeldeKoepfe(MimeMessage msg, String abmeldeUrl) throws MessagingException {
+        if (abmeldeUrl == null || abmeldeUrl.isBlank()) return;
+        String url = abmeldeUrl.strip();
+        msg.setHeader("List-Unsubscribe", "<" + url + ">");
+        // Ein-Klick nur ueber https (RFC 8058).
+        if (url.startsWith("https://")) {
+            msg.setHeader("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
         }
     }
 

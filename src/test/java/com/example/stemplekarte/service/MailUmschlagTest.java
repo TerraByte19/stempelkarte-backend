@@ -164,4 +164,84 @@ class MailUmschlagTest {
                 + "https://x.test/n <Name> 'x'\n");
         assertThat(MailText.ausHtml(null)).isEmpty();
     }
+
+    /** Hex- und benannte Entitaeten (vom Laden in den Newsletter kopiert), Aufzaehlungen. */
+    @Test
+    void mailText_hexUndNamenUndListen() {
+        String html = "<p>Preis: 5&nbsp;&euro; &ndash; nur heute &mdash; &hellip; &#x2764;&#xFE0F; &#X41; "
+                + "&quot;Top&quot; &bdquo;gut&ldquo; &amp;lt; &unbekannt;</p>"
+                + "<ul><li>Kaffee</li><li style=\"x\">Kuchen &amp; Tee</li></ul><p>Ende</p>";
+        assertThat(MailText.ausHtml(html)).isEqualTo(
+                "Preis: 5 € – nur heute — … ❤️ A \"Top\" „gut“ &lt; &unbekannt;\n\n"
+                        + "- Kaffee\n- Kuchen & Tee\n\nEnde\n");
+    }
+
+    /** Arabischer Laden: Absendername roh als RFC 2047 (=?UTF-8?...?=), gelesen wieder Arabisch. */
+    @Test
+    void arabischerAbsender_rohKodiert() throws Exception {
+        bereit();
+        Shop s = Shop.create("laden@test.de", "hash", "مقهى النور", 3);
+        s.setLanguage("ar");
+        mailer.sendNewsletterMail(s, null,
+                new EmailService.NewsletterInhalt("جديد", null, "نص", List.of(), false, null, null),
+                new EmailService.NewsletterEmpfaenger("gast@test.de", 1, 10, null,
+                        "https://stampit-app.de/mail/unsubscribe?cc=1&t=2", null));
+        MimeMessage m = gesendet();
+        m.saveChanges();
+        ByteArrayOutputStream roh = new ByteArrayOutputStream();
+        m.writeTo(roh);
+        String quelle = roh.toString(StandardCharsets.US_ASCII);
+        assertThat(quelle).containsPattern("(?m)^From: =\\?UTF-8\\?[BQ]\\?")
+                .contains("<noreply@stampit-app.de>");
+        // Kopfzeilen sind reines ASCII, kein rohes Arabisch.
+        String koepfe = quelle.substring(0, quelle.indexOf("\r\n\r\n"));
+        assertThat(koepfe.chars().allMatch(c -> c < 128)).isTrue();
+        // Der Newsletter nimmt die Sprache aus Texts.sprache(shop); hier zaehlt der arabische Name.
+        assertThat(absender(m)).startsWith("مقهى النور").endsWith("Stampit");
+    }
+
+    /** MAIL_REPLY_TO leer gesetzt: trotzdem info@, nicht ohne Reply-To. */
+    @Test
+    void leeresReplyTo_faelltAufInfoZurueck() throws Exception {
+        bereit();
+        ReflectionTestUtils.setField(mailer, "antwortAn", "");
+        mailer.sendLoeschungMail("laden@test.de", "Café Mocca", "01.01.2027", EmailService.AboBeiLoeschung.KEINS);
+        assertThat(antwortAn(gesendet())).isEqualTo("info@stampit-app.de");
+    }
+
+    /** Newsletter: Abmelden oben in der Mail (Gmail, Yahoo), Ein-Klick per POST. */
+    @Test
+    void newsletter_hatListUnsubscribe_andereMailsNicht() throws Exception {
+        bereit();
+        mailer.sendNewsletterMail(laden("de"), null,
+                new EmailService.NewsletterInhalt("Neu", null, "Text", List.of(), false, null, null),
+                new EmailService.NewsletterEmpfaenger("gast@test.de", 1, 10, null,
+                        "https://karte.stampit-app.de/mail/unsubscribe?cc=CC-1&t=T-2", null));
+        MimeMessage m = gesendet();
+        assertThat(m.getHeader("List-Unsubscribe", null))
+                .isEqualTo("<https://karte.stampit-app.de/mail/unsubscribe?cc=CC-1&t=T-2>");
+        assertThat(m.getHeader("List-Unsubscribe-Post", null)).isEqualTo("List-Unsubscribe=One-Click");
+
+        MimeMessage bestaetigung = bestaetigungOhneReset();
+        assertThat(bestaetigung.getHeader("List-Unsubscribe")).isNull();
+    }
+
+    @Test
+    void abmeldeKoepfe_einKlickNurMitHttps() throws Exception {
+        MimeMessage m = new JavaMailSenderImpl().createMimeMessage();
+        EmailService.abmeldeKoepfe(m, "http://localhost:8080/mail/unsubscribe?cc=1&t=2");
+        assertThat(m.getHeader("List-Unsubscribe", null)).isEqualTo("<http://localhost:8080/mail/unsubscribe?cc=1&t=2>");
+        assertThat(m.getHeader("List-Unsubscribe-Post")).isNull();
+        MimeMessage ohne = new JavaMailSenderImpl().createMimeMessage();
+        EmailService.abmeldeKoepfe(ohne, " ");
+        assertThat(ohne.getHeader("List-Unsubscribe")).isNull();
+    }
+
+    private MimeMessage bestaetigungOhneReset() throws Exception {
+        org.mockito.Mockito.clearInvocations(sender);
+        Customer k = Customer.create("Max", "kunde@example.com");
+        k.requireNewConfirmation();
+        mailer.sendConfirmationMail(k, laden("de"), "CARD-1", null);
+        return gesendet();
+    }
 }

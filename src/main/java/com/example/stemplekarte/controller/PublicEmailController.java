@@ -263,7 +263,12 @@ public class PublicEmailController {
     }
 
     // ── 4. Vom Newsletter eines Ladens abmelden ──────────────────────────
-    @GetMapping("/unsubscribe")
+    // GET: Link in der Mail. POST: Ein-Klick-Abmeldung des Mailanbieters
+    // (Kopf List-Unsubscribe-Post, RFC 8058, EmailService#abmeldeKoepfe) -
+    // dieselbe Adresse, cc und t stehen in der URL, ohne Rueckfrage.
+    @RequestMapping(value = "/unsubscribe", method = {
+            org.springframework.web.bind.annotation.RequestMethod.GET,
+            org.springframework.web.bind.annotation.RequestMethod.POST})
     public ResponseEntity<String> unsubscribe(@RequestParam("cc") String customerCardId,
                                               @RequestParam("t") String authToken) {
         return customerCardRepository.findById(customerCardId)
