@@ -274,5 +274,6 @@
  "mail.nz_login": "Sayfa tarayıcıda açılır. Orada oturumun açık değilse “Giriş yap”a dokun, sonra “Profil”i aç (telefonda “Daha fazla” altında).",
  "page.delete_request_title": "Kartı ve verileri sil",
  "page.delete_request_text": "Düğmeye dokun. Sana bağlantı içeren bir e-posta göndereceğiz. Neyin silineceğini orada seçersin. Ondan önce hiçbir şey silinmez.",
- "page.delete_request_button": "Bana e-posta gönder"
+ "page.delete_request_button": "Bana e-posta gönder",
+ "mail.sender_via": "{0}, Stampit üzerinden"
 }

@@ -369,6 +369,7 @@ public final class Texts {
         m.put("page.delete_request_title", "Karte und Daten löschen");
         m.put("page.delete_request_text", "Tippe auf den Knopf. Dann schicken wir dir eine E-Mail mit einem Link. Dort wählst du aus, was gelöscht wird. Vorher wird nichts gelöscht.");
         m.put("page.delete_request_button", "E-Mail anfordern");
+        m.put("mail.sender_via", "{0} über Stampit");
         return Map.copyOf(m);
     }
 
@@ -650,6 +651,7 @@ public final class Texts {
         m.put("page.delete_request_title", "Delete card and data");
         m.put("page.delete_request_text", "Tap the button. We will then send you an email with a link. There you choose what is deleted. Nothing is deleted before that.");
         m.put("page.delete_request_button", "Send me the email");
+        m.put("mail.sender_via", "{0} via Stampit");
         return Map.copyOf(m);
     }
 
@@ -931,6 +933,7 @@ public final class Texts {
         m.put("page.delete_request_title", "حذف البطاقة والبيانات");
         m.put("page.delete_request_text", "اضغط على الزر، وسنرسل لك بريدًا إلكترونيًا يحتوي على رابط. هناك تختار ما سيتم حذفه. قبل ذلك لن يُحذف أي شيء.");
         m.put("page.delete_request_button", "أرسلوا لي البريد الإلكتروني");
+        m.put("mail.sender_via", "{0} عبر Stampit");
         return Map.copyOf(m);
     }
 
@@ -1212,6 +1215,7 @@ public final class Texts {
         m.put("page.delete_request_title", "Kartı ve verileri sil");
         m.put("page.delete_request_text", "Düğmeye dokun. Sana bağlantı içeren bir e-posta göndereceğiz. Neyin silineceğini orada seçersin. Ondan önce hiçbir şey silinmez.");
         m.put("page.delete_request_button", "Bana e-posta gönder");
+        m.put("mail.sender_via", "{0}, Stampit üzerinden");
         return Map.copyOf(m);
     }
 }

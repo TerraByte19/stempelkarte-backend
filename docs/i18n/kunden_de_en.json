@@ -1102,5 +1102,9 @@
  "page.delete_request_button": {
   "de": "E-Mail anfordern",
   "en": "Send me the email"
+ },
+ "mail.sender_via": {
+  "de": "{0} über Stampit",
+  "en": "{0} via Stampit"
  }
 }

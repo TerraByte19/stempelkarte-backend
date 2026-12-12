@@ -169,6 +169,8 @@ stempelkarte:
   mail:
     enabled: ${MAIL_ENABLED:false}
     from: ${MAIL_FROM:}
+    # Reply-To jeder Mail, die nicht selbst eins setzt (Newsletter: der Laden).
+    reply-to: ${MAIL_REPLY_TO:info@stampit-app.de}
 
   apple:
     pass-type-identifier: ${APPLE_PASS_TYPE_ID:pass.com.cafeespresso.stempelkarte}

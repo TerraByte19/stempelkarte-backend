@@ -28,7 +28,7 @@ class LoeschMailTextTest {
                 "https://app.test/dashboard", "https://app.test/profil", exportInApp)).isTrue();
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
-        return new String[]{fang.getValue().getSubject(), (String) fang.getValue().getContent()};
+        return new String[]{fang.getValue().getSubject(), MailTeile.html(fang.getValue())};
     }
 
     @Test
@@ -69,7 +69,7 @@ class LoeschMailTextTest {
         mailer.sendDeletionMail(kunde, "SHOP-1");
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
-        assertThat((String) fang.getValue().getContent()).contains(gueltig)
+        assertThat(MailTeile.html(fang.getValue())).contains(gueltig)
                 .contains(kunde.getDeleteToken()).contains("s=SHOP-1").contains("l=" + sprache);
     }
 }

@@ -42,7 +42,7 @@ class KontoLoeschMailTextTest {
         assertThat(mailer.sendLoeschungMail("laden@test.invalid", "Café <Nord>", "31.12.2026", abo)).isTrue();
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
-        return (String) fang.getValue().getContent();
+        return MailTeile.html(fang.getValue());
     }
 
     @Test

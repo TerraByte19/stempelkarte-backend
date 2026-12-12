@@ -160,15 +160,15 @@ class LadenNameMailTest {
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
         MimeMessage msg = fang.getValue();
-        String html = (String) msg.getContent();
+        String html = MailTeile.html(msg);
         String absender = ((InternetAddress) msg.getFrom()[0]).getPersonal();
 
         assertThat(msg.getSubject()).doesNotContain("evil.example").contains("evil example/x");
-        assertThat(absender).isEqualTo("Konto gesperrt: evil example/x");
+        assertThat(absender).isEqualTo("Konto gesperrt: evil example/x über Stampit");
         assertThat(html).doesNotContain("evil.example").contains("evil example/x");
     }
 
-    /** Laden vom Admin: Betreff, Absender und Text tragen den Namen wie vorher. */
+    /** Laden vom Admin: Betreff, Absender ("... über Stampit") und Text tragen den Namen wie vorher. */
     @Test
     void bestaetigungsMail_vomAdminAngelegt_nameUnveraendert() throws Exception {
         JavaMailSender sender = mock(JavaMailSender.class);
@@ -188,9 +188,9 @@ class LadenNameMailTest {
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
         MimeMessage msg = fang.getValue();
-        String html = (String) msg.getContent();
+        String html = MailTeile.html(msg);
         assertThat(msg.getSubject()).contains(name);
-        assertThat(((InternetAddress) msg.getFrom()[0]).getPersonal()).isEqualTo(name);
+        assertThat(((InternetAddress) msg.getFrom()[0]).getPersonal()).isEqualTo(name + " über Stampit");
         assertThat(html).contains("No.1 Döner &amp; Grill am Hauptbahnhof Nordausgang");
     }
 
@@ -210,7 +210,7 @@ class LadenNameMailTest {
         mailer.sendZahlungMail("b@test.de", "No.1 Döner", true,
                 EmailService.ZahlungMail.FEHLGESCHLAGEN, "08.12.2026", "https://app.test/profil");
         verify(sender, org.mockito.Mockito.times(2)).send(fang.capture());
-        assertThat((String) fang.getAllValues().get(0).getContent()).contains("Hallo No.1 Döner,");
-        assertThat((String) fang.getAllValues().get(1).getContent()).contains("Hallo No 1 Döner,");
+        assertThat(MailTeile.html(fang.getAllValues().get(0))).contains("Hallo No.1 Döner,");
+        assertThat(MailTeile.html(fang.getAllValues().get(1))).contains("Hallo No 1 Döner,");
     }
 }

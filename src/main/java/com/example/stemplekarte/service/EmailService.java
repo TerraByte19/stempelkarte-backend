@@ -5,7 +5,9 @@ import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.Shop;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
+import jakarta.mail.internet.MimeMultipart;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,8 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Versendet alle E-Mails der Plattform über SMTP (z.B. Brevo).
  *
  * Absender-Adresse = MAIL_FROM (zentral, bei Brevo verifiziert).
- * Absender-Name    = Laden-Name (der Kunde sieht "Café Mocca").
- * Reply-To         = E-Mail des Ladens (Antworten landen beim Laden).
+ * Absender-Name    = "Café Mocca über Stampit" (Mails eines Ladens), sonst "Stampit".
+ * Reply-To         = info@stampit-app.de; der Newsletter setzt die E-Mail des Ladens.
+ * Jede Mail hat neben dem HTML einen Klartext-Teil (send).
  *
  * Solange MAIL_ENABLED=false ist, wird nur geloggt statt gesendet —
  * so läuft die App auch ohne fertiges Brevo-Setup.
@@ -52,6 +55,15 @@ public class EmailService {
 
     @Value("${stempelkarte.mail.from:}")
     private String from;
+
+    /** Reply-To jeder Mail, die nicht selbst eins setzt (send). */
+    static final String STANDARD_ANTWORT_AN = "info@stampit-app.de";
+
+    @Value("${stempelkarte.mail.reply-to:" + STANDARD_ANTWORT_AN + "}")
+    private String antwortAn = STANDARD_ANTWORT_AN;
+
+    /** Absender-Name von Systemmails ohne Laden. */
+    static final String STAMPIT = "Stampit";
 
     @Value("${stempelkarte.base-url:http://localhost:8080}")
     private String baseUrl;
@@ -113,7 +125,7 @@ public class EmailService {
 
         // Kunde ohne E-Mail: die Platzhalter-Adresse nie anschreiben.
         if (customer.isOhneMail()) return;
-        send(customer.getEmail(), shopName, null,
+        send(customer.getEmail(), lang, shopName, null,
                 Texts.t(lang, "mail.confirm_subject", shopName), html);
     }
 
@@ -171,8 +183,7 @@ public class EmailService {
         );
 
         if (customer.isOhneMail()) return;
-        send(customer.getEmail(), "Stampit", null,
-                Texts.t(lang, "mail.delete_subject"), html);
+        send(customer.getEmail(), Texts.t(lang, "mail.delete_subject"), html);
     }
 
     // ── 3. Newsletter / Werbe-Mail eines Ladens ──────────────────────────
@@ -238,7 +249,7 @@ public class EmailService {
                         + Texts.t(lang, "mail.unsubscribe", esc(shopName)) + "</a>"
         );
 
-        return send(e.email(), shopName, replyTo, inhalt.subject(), html);
+        return send(e.email(), lang, shopName, replyTo, inhalt.subject(), html);
     }
 
     /**
@@ -348,7 +359,7 @@ public class EmailService {
                         + knopfBlock(zahlungMoeglich ? "Zahlung einrichten" : "Zum Dashboard", url, STAMPIT_FARBE)
                         + (zahlungMoeglich ? textBlock(null, ANMELDE_HINWEIS) : ""),
                 null);
-        return send(shop.getEmail(), "Stampit", null, betreff, html);
+        return send(shop.getEmail(), betreff, html);
     }
 
     // ── 5. Zahlung per Lastschrift: Mails an den Laden ────────────────────
@@ -429,7 +440,7 @@ public class EmailService {
         String html = seite(Texts.STANDARD, null, ueberschrift,
                 textBlock(ueberschrift, text) + knopfBlock(knopf, preisUrl, STAMPIT_FARBE)
                         + textBlock(null, ANMELDE_HINWEIS), null);
-        return send(an, "Stampit", null, betreff, html);
+        return send(an, betreff, html);
     }
 
     // ── 6. Loeschung nach Vertragsende (LadenLoeschService) ──────────────
@@ -462,7 +473,7 @@ public class EmailService {
                 + "Dann wird nichts gelöscht. " + ANMELDE_HINWEIS;
         String html = seite(Texts.STANDARD, null, ueberschrift,
                 textBlock(ueberschrift, text) + knopfBlock("Zum Dashboard", dashboardUrl, STAMPIT_FARBE), null);
-        return send(shop.getEmail(), "Stampit", null, betreff, html);
+        return send(shop.getEmail(), betreff, html);
     }
 
     /**
@@ -484,7 +495,7 @@ public class EmailService {
                 textBlock(ueberschrift, text) + knopfBlock(Texts.t(lang, "mail.nz_button"), preisUrl, STAMPIT_FARBE)
                         + textBlock(null, Texts.t(lang, "mail.nz_login")),
                 null);
-        return send(shop.getEmail(), "Stampit", null, Texts.t(lang, "mail.nz_subject", loeschDatum), html);
+        return send(shop.getEmail(), Texts.t(lang, "mail.nz_subject", loeschDatum), html);
     }
 
     /**
@@ -498,7 +509,7 @@ public class EmailService {
             return false;
         }
         String html = seite(Texts.STANDARD, null, betreff, textBlock(betreff, esc(text)), null);
-        return send(an.strip(), "Stampit", null, betreff, html);
+        return send(an.strip(), betreff, html);
     }
 
     // ── 7. Selbst-Anmeldung (SelbstAnmeldungService) ──────────────────────
@@ -522,7 +533,7 @@ public class EmailService {
         String text = t.text().replace("{1}", String.valueOf(stundenGueltig));
         String html = seite(l, null, t.ueberschrift(),
                 textBlock(t.ueberschrift(), text) + knopfBlock(t.knopf(), link, STAMPIT_FARBE), null);
-        return send(an, "Stampit", null, t.betreff(), html);
+        return send(an, t.betreff(), html);
     }
 
     /** Was beim Antrag "Konto loeschen" mit dem Stripe-Abo geschah. */
@@ -561,18 +572,39 @@ public class EmailService {
                 + "War das ein Versehen? Bis dahin können wir die Löschung rückgängig machen. "
                 + "Antworte einfach auf diese Mail oder schreib an info@stampit-app.de.";
         String html = seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null);
-        return send(an, "Stampit", null, "Dein Stampit-Konto wird gelöscht", html);
+        return send(an, "Dein Stampit-Konto wird gelöscht", html);
     }
 
     // ── intern ────────────────────────────────────────────────────────────
 
+    /** Systemmail ohne Laden: Absender "Stampit", Antworten an info@. */
+    private boolean send(String to, String subject, String html) {
+        return send(to, null, null, null, subject, html);
+    }
+
     /**
-     * Gibt true zurueck, wenn der Mailserver die Mail angenommen hat.
-     * false heisst: nicht rausgegangen (deaktiviert, Limit, Fehler) — der
-     * Aufrufer kann das dem Laden ehrlich anzeigen statt stillschweigend
-     * "versendet" zu melden.
+     * Zentraler Versand, fuer jede Mail gleich (gegen den Junk-Ordner von
+     * Outlook, Dezember 2026):
+     * <ul>
+     *   <li>Neben dem HTML immer ein Klartext-Teil aus demselben Inhalt
+     *       (multipart/alternative, MailText). Reine HTML-Mails werten
+     *       Spamfilter ab.</li>
+     *   <li>Absender-Name "Laden über Stampit" in der Sprache der Mail
+     *       (absenderName). Nur der Laden-Name sah fuer Outlook aus wie
+     *       ein fremder Absender auf unserer Adresse.</li>
+     *   <li>Reply-To info@stampit-app.de (stempelkarte.mail.reply-to), ausser
+     *       die Mail setzt bewusst ein eigenes (Newsletter: der Laden).</li>
+     * </ul>
+     *
+     * @param lang      Sprache der Mail, nur fuer den Absender-Namen
+     * @param ladenName Mail im Namen eines Ladens, null = Systemmail
+     * @param replyTo   null = Standard (info@)
+     * @return true, wenn der Mailserver die Mail angenommen hat. false heisst:
+     *         nicht rausgegangen (deaktiviert, Limit, Fehler) - der Aufrufer
+     *         kann das dem Laden ehrlich anzeigen statt stillschweigend
+     *         "versendet" zu melden.
      */
-    private boolean send(String to, String fromName, String replyTo, String subject, String html) {
+    private boolean send(String to, String lang, String ladenName, String replyTo, String subject, String html) {
         if (!enabled) {
             log.info("MAIL deaktiviert (MAIL_ENABLED=false) — würde senden an {}: '{}'", to, subject);
             return false;
@@ -590,11 +622,12 @@ public class EmailService {
         try {
             MimeMessage msg = mailSender.createMimeMessage();
             MimeMessageHelper h = new MimeMessageHelper(msg, "UTF-8");
-            h.setFrom(new InternetAddress(from, fromName));
+            h.setFrom(new InternetAddress(from, absenderName(lang, ladenName), "UTF-8"));
             h.setTo(to);
-            if (replyTo != null && !replyTo.isBlank()) h.setReplyTo(replyTo);
+            String antwort = (replyTo != null && !replyTo.isBlank()) ? replyTo : antwortAn;
+            if (antwort != null && !antwort.isBlank()) h.setReplyTo(antwort.strip());
             h.setSubject(subject);
-            h.setText(html, true);
+            msg.setContent(textUndHtml(html));
             mailSender.send(msg);
             log.info("Mail gesendet an {}: '{}'", to, subject);
             return true;
@@ -602,6 +635,30 @@ public class EmailService {
             log.error("Mail-Versand an {} fehlgeschlagen: {}", to, e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * multipart/alternative: erst Klartext, dann HTML. Der letzte Teil ist
+     * der bevorzugte, Mail-Programme zeigen also das HTML.
+     */
+    static MimeMultipart textUndHtml(String html) throws MessagingException {
+        MimeMultipart teile = new MimeMultipart("alternative");
+        MimeBodyPart text = new MimeBodyPart();
+        text.setText(MailText.ausHtml(html), "UTF-8");
+        MimeBodyPart htmlTeil = new MimeBodyPart();
+        htmlTeil.setContent(html, "text/html; charset=UTF-8");
+        teile.addBodyPart(text);
+        teile.addBodyPart(htmlTeil);
+        return teile;
+    }
+
+    /**
+     * Absender-Name: "Café Mocca über Stampit" (Sprache der Mail), ohne Laden
+     * nur "Stampit". Der Name kommt schon entschaerft (LadenNameMail).
+     */
+    static String absenderName(String lang, String ladenName) {
+        if (ladenName == null || ladenName.isBlank() || STAMPIT.equals(ladenName.strip())) return STAMPIT;
+        return Texts.t(lang, "mail.sender_via", ladenName.strip());
     }
 
     /**

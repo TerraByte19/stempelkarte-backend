@@ -52,7 +52,7 @@ class MailVorlageTest {
 
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
-        return (String) fang.getValue().getContent();
+        return MailTeile.html(fang.getValue());
     }
 
     private EmailService.NewsletterEmpfaenger gast(int stempel, int benoetigt) {

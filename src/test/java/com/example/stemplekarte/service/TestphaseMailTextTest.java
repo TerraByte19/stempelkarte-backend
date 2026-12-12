@@ -35,7 +35,7 @@ class TestphaseMailTextTest {
         assertThat(mailer.sendTestphaseMail(shop, ENDE, art, preisText, "https://app.test/dashboard")).isTrue();
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
-        return (String) fang.getValue().getContent();
+        return MailTeile.html(fang.getValue());
     }
 
     @Test
@@ -68,7 +68,7 @@ class TestphaseMailTextTest {
     private String gesendet() throws Exception {
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
-        return (String) fang.getValue().getContent();
+        return MailTeile.html(fang.getValue());
     }
 
     private void bereit() {
@@ -149,7 +149,7 @@ class TestphaseMailTextTest {
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
         assertThat(fang.getValue().getAllRecipients()[0].toString()).isEqualTo("chef@test.de");
-        assertThat((String) fang.getValue().getContent()).contains("Text &lt;b&gt;");
+        assertThat(MailTeile.html(fang.getValue())).contains("Text &lt;b&gt;");
     }
 
     /** Frueher ging der Hinweis ohne Adresse an MAIL_FROM - die liest keiner. Er steht jetzt im Admin-Panel. */
@@ -189,7 +189,7 @@ class TestphaseMailTextTest {
         int anzahl = EmailService.TestMail.values().length + EmailService.ZahlungMail.values().length;
         verify(sender, org.mockito.Mockito.times(anzahl)).send(fang.capture());
         for (MimeMessage m : fang.getAllValues()) {
-            String h = (String) m.getContent();
+            String h = MailTeile.html(m);
             assertThat(h).as(m.getSubject()).doesNotContain("in der App").doesNotContain("/dashboard")
                     .contains("href=\"https://app.test/profil\" style=\"display:inline-block")
                     .contains("Bist du dort nicht angemeldet, tippe auf „Anmelden“");
@@ -229,7 +229,7 @@ class TestphaseMailTextTest {
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
         String betreff = fang.getValue().getSubject();
-        return betreff + " | " + fang.getValue().getContent();
+        return betreff + " | " + MailTeile.html(fang.getValue());
     }
 
     /** Fehler: "dein Gratis-Monat ist seit dem ... vorbei" an einen Laden, der nie einen hatte. */

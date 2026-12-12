@@ -45,7 +45,7 @@ class AnmeldeMailTest {
     void bestaetigungAufTuerkischMitLinkUndOhneFlex() throws Exception {
         MimeMessage m = senden("tr", EmailService.AnmeldeMail.BESTAETIGEN,
                 "https://app.test/anmeldung/bestaetigen?token=abc");
-        String html = (String) m.getContent();
+        String html = MailTeile.html(m);
         assertThat(m.getSubject()).contains("onayla");
         assertThat(html).contains("href=\"https://app.test/anmeldung/bestaetigen?token=abc\"");
         assertThat(html).contains("Merhaba,");
@@ -57,7 +57,7 @@ class AnmeldeMailTest {
     @Test
     void schonKontoAufDeutschFuehrtZumLogin() throws Exception {
         MimeMessage m = senden("xx", EmailService.AnmeldeMail.SCHON_KONTO, "https://app.test/login");
-        String html = (String) m.getContent();
+        String html = MailTeile.html(m);
         assertThat(m.getSubject()).isEqualTo("Du hast schon ein Konto bei Stampit");
         assertThat(html).contains("href=\"https://app.test/login\"").contains("info@stampit-app.de");
         assertThat(m.getSubject() + html).doesNotContain("—");
@@ -65,7 +65,7 @@ class AnmeldeMailTest {
 
     @Test
     void arabischLaeuftVonRechts() throws Exception {
-        String html = (String) senden("ar", EmailService.AnmeldeMail.BESTAETIGEN, "https://app.test/x").getContent();
+        String html = MailTeile.html(senden("ar", EmailService.AnmeldeMail.BESTAETIGEN, "https://app.test/x"));
         assertThat(html).contains("dir=\"rtl\"");
     }
 

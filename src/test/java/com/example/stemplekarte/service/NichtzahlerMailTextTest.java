@@ -36,7 +36,7 @@ class NichtzahlerMailTextTest {
         assertThat(senden(sprache, exportInApp)).isTrue();
         var fang = org.mockito.ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(fang.capture());
-        return new String[]{fang.getValue().getSubject(), (String) fang.getValue().getContent()};
+        return new String[]{fang.getValue().getSubject(), MailTeile.html(fang.getValue())};
     }
 
     @ParameterizedTest
