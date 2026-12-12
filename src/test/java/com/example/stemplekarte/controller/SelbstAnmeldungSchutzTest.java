@@ -108,7 +108,7 @@ class SelbstAnmeldungSchutzTest {
 
     private ResultActions anmelden(String email, String... header) throws Exception {
         var r = post("/api/public/anmeldung").contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("name", "Schutzladen", "email", email, "language", "de")));
+                .content(json.writeValueAsString(Map.of("name", "Schutzladen", "email", email, "language", "de", "zustimmung", true)));
         for (int i = 0; i < header.length; i += 2) r.header(header[i], header[i + 1]);
         return mvc.perform(r);
     }
@@ -169,11 +169,11 @@ class SelbstAnmeldungSchutzTest {
         Instant start = Instant.now();
         for (int i = 0; i < SelbstAnmeldungService.JE_IP_UND_TAG; i++) {
             Instant t = start.plus(Duration.ofMinutes(13L * i));
-            if (i % 2 == 0) service.anmelden("Netzladen", email(), "de", ip, t);
+            if (i % 2 == 0) service.anmelden("Netzladen", email(), "de", true, ip, t);
             else service.erneut(email(), ip, t);
         }
         Instant spaeter = start.plus(Duration.ofHours(8));
-        assertThatThrownBy(() -> service.anmelden("Netzladen", email(), "de", ip, spaeter))
+        assertThatThrownBy(() -> service.anmelden("Netzladen", email(), "de", true, ip, spaeter))
                 .isInstanceOfSatisfying(AnmeldeFehler.class, f -> {
                     assertThat(f.status()).isEqualTo(429);
                     assertThat(f.code()).isEqualTo("IP_TAG");
@@ -181,7 +181,7 @@ class SelbstAnmeldungSchutzTest {
                             .doesNotContain("Minuten");
                 });
         // Einen Tag nach der ersten Anfrage geht es wieder.
-        service.anmelden("Netzladen", email(), "de", ip, start.plus(Duration.ofHours(25)));
+        service.anmelden("Netzladen", email(), "de", true, ip, start.plus(Duration.ofHours(25)));
     }
 
     @Test
@@ -262,7 +262,7 @@ class SelbstAnmeldungSchutzTest {
     void keineMailWennDieTransaktionZurueckrollt() throws Exception {
         String e = email();
         new TransactionTemplate(tx).executeWithoutResult(s -> {
-            service.anmelden("Rollback", e, "de", SelbstAnmeldungTest.neueIp(), Instant.now());
+            service.anmelden("Rollback", e, "de", true, SelbstAnmeldungTest.neueIp(), Instant.now());
             s.setRollbackOnly();
         });
         verify(mail, after(500).never()).sendAnmeldeMail(eq(e), anyString(), any(), anyString(), anyInt());

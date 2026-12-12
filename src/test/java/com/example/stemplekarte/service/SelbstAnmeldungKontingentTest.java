@@ -36,7 +36,7 @@ class SelbstAnmeldungKontingentTest {
 
     private SelbstAnmeldungService dienst(int proTag) {
         SelbstAnmeldungService s = new SelbstAnmeldungService(anmeldungen, shops, mock(ShopService.class),
-                mock(JwtService.class), mail, Runnable::run, true, "https://app.test", proTag,
+                mock(JwtService.class), mail, mock(AgbService.class), Runnable::run, true, "https://app.test", proTag,
                 SelbstAnmeldungService.JE_IP_UND_TAG);
         ReflectionTestUtils.setField(s, "betreiber", betreiber);
         return s;
@@ -49,12 +49,12 @@ class SelbstAnmeldungKontingentTest {
         when(mail.sendAnmeldeMail(anyString(), anyString(), any(), anyString(), any(Integer.class))).thenReturn(true);
         SelbstAnmeldungService s = dienst(1);
 
-        s.anmelden("Erster", "neu1@test.invalid", "de", "10.0.0.1", Instant.now());
+        s.anmelden("Erster", "neu1@test.invalid", "de", true, "10.0.0.1", Instant.now());
         verify(mail).sendAnmeldeMail(eq("neu1@test.invalid"), anyString(),
                 eq(EmailService.AnmeldeMail.BESTAETIGEN), anyString(), eq(48));
 
         for (String e : new String[]{"neu2@test.invalid", "alt@test.invalid"}) {
-            assertThatThrownBy(() -> s.anmelden("Zweiter", e, "de", "10.0.0.2", Instant.now()))
+            assertThatThrownBy(() -> s.anmelden("Zweiter", e, "de", true, "10.0.0.2", Instant.now()))
                     .isInstanceOfSatisfying(AnmeldeFehler.class, f -> {
                         assertThat(f.status()).isEqualTo(503);
                         assertThat(f.code()).isEqualTo("MAIL");

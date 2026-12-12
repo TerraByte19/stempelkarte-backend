@@ -121,6 +121,7 @@ public class SelbstAnmeldungService {
     private final ShopService shopService;
     private final JwtService jwtService;
     private final EmailService mail;
+    private final AgbService agb;
     private final Executor versand;
     private final boolean aktiv;
     private final String frontendUrl;
@@ -147,6 +148,7 @@ public class SelbstAnmeldungService {
 
     public SelbstAnmeldungService(SelbstAnmeldungRepository anmeldungen, ShopRepository shops,
                                   ShopService shopService, JwtService jwtService, EmailService mail,
+                                  AgbService agb,
                                   @Qualifier("applicationTaskExecutor") Executor versand,
                                   @Value("${stempelkarte.selbst-anmeldung.aktiv:false}") boolean aktiv,
                                   @Value("${FRONTEND_URL:https://stempelkarte-frontend.vercel.app}") String frontendUrl,
@@ -157,6 +159,7 @@ public class SelbstAnmeldungService {
         this.shopService = shopService;
         this.jwtService = jwtService;
         this.mail = mail;
+        this.agb = agb;
         this.versand = versand;
         this.aktiv = aktiv;
         String erste = frontendUrl.split(",")[0].trim();
@@ -170,15 +173,21 @@ public class SelbstAnmeldungService {
     // ── Anmelden ────────────────────────────────────────────────────────
 
     /**
-     * Formular abgeschickt. Wirft AnmeldeFehler (404 aus, 400 Eingabe,
-     * 429 zu oft, 503 Tageskontingent leer). Kein Fehler = die Mail ist nach
-     * dem Commit unterwegs.
+     * Formular abgeschickt. Wirft AnmeldeFehler (404 aus, 400 Eingabe oder
+     * ohne Zustimmung, 429 zu oft, 503 Tageskontingent leer). Kein Fehler =
+     * die Mail ist nach dem Commit unterwegs.
+     *
+     * @param zustimmung Haken im Formular: AGB und AVV zugestimmt,
+     *                   Datenschutzerklaerung zur Kenntnis genommen. Pflicht.
+     *                   Die Fassung (AGB_VERSION) und der Zeitpunkt landen in
+     *                   der offenen Anmeldung und beim Bestaetigen am Laden.
      */
     @Transactional
-    public void anmelden(String name, String email, String lang, String ip, Instant jetzt) {
+    public void anmelden(String name, String email, String lang, boolean zustimmung, String ip, Instant jetzt) {
         pruefeAktiv();
         String n = name(name);
         String e = email(email);
+        if (!zustimmung) throw ohneZustimmung();
         String sprache = Texts.norm(lang);
         drossel(anmeldenJeIp, ip, jetzt);
         ipTag(ip, jetzt);
@@ -220,6 +229,7 @@ public class SelbstAnmeldungService {
             a.daten(n, sprache);
             a.neuerLink(tokenHash(token), jetzt);
         }
+        a.zugestimmt(agb.version(), jetzt);
         a.mailGesendet(jetzt);
         anmeldungen.save(a);
         nachCommit(e, sprache, EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token, sprache));
@@ -292,6 +302,7 @@ public class SelbstAnmeldungService {
         // Tarif bleibt der Standard: Kette (KETTE) gibt es nur ueber den Admin.
         shop.setLanguage(Texts.norm(a.getLanguage()));
         shop.setSelbstAngemeldetAm(jetzt);
+        agbUebernehmen(a, shop);
         shops.save(shop);
         try {
             // Jetzt schreiben, nicht erst beim Commit: legt der Admin den Laden
@@ -349,6 +360,27 @@ public class SelbstAnmeldungService {
             throw kontoGibtEs();
         }
         return a;
+    }
+
+    /**
+     * Zustimmung aus dem Formular an den Laden: derselbe Nachweis wie nach
+     * dem AGB-Dialog (Fassung, Zeitpunkt des Hakens, E-Mail des Inhabers).
+     * Ist die Fassung inzwischen eine andere, fragt der Dialog nach dem
+     * Login neu (AgbService). Ohne Fassung beim Haken (AGB_VERSION leer)
+     * gibt es nichts, dem zugestimmt wurde - dann bleibt der Laden ohne.
+     */
+    private static void agbUebernehmen(SelbstAnmeldung a, Shop shop) {
+        if (a.getAgbVersion() == null || a.getZugestimmtAm() == null) {
+            log.warn("[ANMELDUNG] Laden {} ohne gespeicherte AGB-Fassung (AGB_VERSION leer beim Anmelden)",
+                    shop.getId());
+            return;
+        }
+        shop.agbAkzeptieren(a.getAgbVersion(), a.getEmail(), a.getZugestimmtAm());
+    }
+
+    private static AnmeldeFehler ohneZustimmung() {
+        return new AnmeldeFehler(400, "ZUSTIMMUNG",
+                "Bitte stimme den AGB und dem AVV zu und bestätige, dass du die Datenschutzerklärung gelesen hast.");
     }
 
     private void pruefeAktiv() {

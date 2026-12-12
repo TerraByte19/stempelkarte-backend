@@ -47,7 +47,9 @@ public class SelbstAnmeldungController {
     // website = Honigtopf, wie im Kontaktformular: nur Bots fuellen es aus.
     // Kein Passwort: das legt erst fest, wer den Link aus dem Postfach oeffnet
     // (siehe SelbstAnmeldungService). Ein mitgeschicktes Feld wird ignoriert.
-    public record AnmeldenRequest(String name, String email, String language, String website) {}
+    // zustimmung = Haken "AGB und AVV, Datenschutz gelesen", Pflicht (400 ZUSTIMMUNG).
+    public record AnmeldenRequest(String name, String email, String language, String website,
+                                  Boolean zustimmung) {}
 
     public record ErneutRequest(String email) {}
 
@@ -62,7 +64,8 @@ public class SelbstAnmeldungController {
     }
 
     @Operation(summary = "Anmelden: schickt eine Mail mit Bestaetigungs-Link",
-            description = "Antwortet immer gleich, auch wenn es die E-Mail schon gibt.")
+            description = "Antwortet immer gleich, auch wenn es die E-Mail schon gibt. "
+                    + "zustimmung=true (AGB, AVV, Datenschutz) ist Pflicht, sonst 400 ZUSTIMMUNG.")
     @PostMapping
     public Map<String, Object> anmelden(@RequestBody AnmeldenRequest req, HttpServletRequest http) {
         if (req.website() != null && !req.website().isBlank()) {
@@ -72,7 +75,8 @@ public class SelbstAnmeldungController {
             log.info("[ANMELDUNG] verworfen (Honigtopf)");
             return Map.of("ok", true);
         }
-        service.anmelden(req.name(), req.email(), req.language(), ClientIp.von(http), Instant.now());
+        service.anmelden(req.name(), req.email(), req.language(), Boolean.TRUE.equals(req.zustimmung()),
+                ClientIp.von(http), Instant.now());
         return Map.of("ok", true);
     }
 

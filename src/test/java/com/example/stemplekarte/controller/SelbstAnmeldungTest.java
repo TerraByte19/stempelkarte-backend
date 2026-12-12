@@ -60,12 +60,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   <li>Nie eine Kette: Tarif bleibt der Standard.</li>
  *   <li>Mails gehen erst nach dem Commit raus. Ist das Tageskontingent
  *       leer, sagt das Formular es ehrlich (503, SelbstAnmeldungKontingentTest).</li>
+ *   <li>Ohne Haken (AGB, AVV, Datenschutz) keine Anmeldung. Mit Haken hat der
+ *       neue Laden der aktuellen AGB-Fassung zugestimmt, wie im AGB-Dialog.</li>
  * </ul>
  */
 @SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:selbstanmeldung;DB_CLOSE_DELAY=-1",
         "stempelkarte.selbst-anmeldung.aktiv=true",
         "stempelkarte.gratis-monat-schluessel=test-geheimnis",
         "stempelkarte.selbst-anmeldung.mails-pro-tag=1000",
+        "stempelkarte.agb.pflicht=true",
+        "stempelkarte.agb.version=2026-12-01",
         "FRONTEND_URL=https://app.test"})
 @AutoConfigureMockMvc
 class SelbstAnmeldungTest {
@@ -121,7 +125,7 @@ class SelbstAnmeldungTest {
         return mvc.perform(post("/api/public/anmeldung").header("X-Forwarded-For", ip)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(java.util.Map.of(
-                        "name", name, "email", email, "language", lang))));
+                        "name", name, "email", email, "language", lang, "zustimmung", true))));
     }
 
     /** Link aus der letzten Bestaetigungs-Mail an diese Adresse. */
@@ -326,7 +330,8 @@ class SelbstAnmeldungTest {
         mvc.perform(post("/api/public/anmeldung").header("X-Forwarded-For", neueIp())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(java.util.Map.of(
-                                "name", "Echter Laden", "email", e, "password", "fremdes-pw-1", "language", "de"))))
+                                "name", "Echter Laden", "email", e, "password", "fremdes-pw-1", "language", "de",
+                                "zustimmung", true))))
                 .andExpect(status().isOk());
         String neuesterLink = token(e);
 
@@ -381,6 +386,49 @@ class SelbstAnmeldungTest {
                 .andExpect(jsonPath("$.fehler").value("EMAIL"));
         anmelden("Laden", "a@b", "de", neueIp()).andExpect(status().isBadRequest());
         verify(mail, after(300).never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
+    }
+
+    @Test
+    void ohneZustimmungKeineAnmeldung() throws Exception {
+        for (String body : new String[]{
+                "{\"name\":\"Laden\",\"email\":\"%s\",\"language\":\"de\"}",
+                "{\"name\":\"Laden\",\"email\":\"%s\",\"language\":\"de\",\"zustimmung\":false}"}) {
+            String e = email();
+            mvc.perform(post("/api/public/anmeldung").header("X-Forwarded-For", neueIp())
+                            .contentType(MediaType.APPLICATION_JSON).content(body.formatted(e)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fehler").value("ZUSTIMMUNG"));
+            assertThat(anmeldungen.findByEmail(e)).isEmpty();
+        }
+        verify(mail, after(300).never()).sendAnmeldeMail(anyString(), anyString(), any(), anyString(), anyInt());
+    }
+
+    /**
+     * Der Haken im Formular ist dieselbe Zustimmung wie im AGB-Dialog: der neue
+     * Laden hat die aktuelle Fassung akzeptiert (Zeitpunkt = Haken, Login =
+     * seine E-Mail), der Dialog kommt nicht, und im Admin steht er nicht unter
+     * "noch nicht zugestimmt".
+     */
+    @Test
+    void zustimmungImFormularGiltAlsAgbZustimmung() throws Exception {
+        String e = email();
+        anmelden("Haken Laden", e, "de", neueIp()).andExpect(status().isOk());
+        SelbstAnmeldung offen = anmeldungen.findByEmail(e).orElseThrow();
+        assertThat(offen.getAgbVersion()).isEqualTo("2026-12-01");
+        assertThat(offen.getZugestimmtAm()).isNotNull();
+
+        String antwort = bestaetigen(token(e)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode a = json.readTree(antwort);
+        Shop s = shops.findById(a.path("shopId").asText()).orElseThrow();
+        assertThat(s.hatAgbAkzeptiert("2026-12-01")).isTrue();
+        assertThat(s.getAgbAkzeptiertVon()).isEqualTo(e);
+        assertThat(s.getAgbAkzeptiertAm()).isEqualTo(offen.getZugestimmtAm());
+
+        mvc.perform(get("/api/shop/me").header("Authorization", "Bearer " + a.path("token").asText()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.agb.akzeptiert").value(true))
+                .andExpect(jsonPath("$.agb.zustimmungNoetig").value(false));
     }
 
     @Test
