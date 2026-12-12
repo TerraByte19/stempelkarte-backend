@@ -114,7 +114,12 @@ public class PassTemplateGenerator {
             if (notBlank(card.getWelcomeColorForeground())) fg = card.getWelcomeColorForeground();
             if (notBlank(card.getWelcomeColorLabel())) label = card.getWelcomeColorLabel();
         }
-        return new String[] { bg, fg, label };
+        // Alte Werte mit Leerzeichen (' #8C0A0D') oder Unsinn: getrimmt bzw.
+        // Standard, sonst nimmt Apple still seine eigene Farbe (Farbe).
+        return new String[] {
+                com.example.stemplekarte.model.Farbe.oder(bg, "#3C3489"),
+                com.example.stemplekarte.model.Farbe.oder(fg, "#FFFFFF"),
+                com.example.stemplekarte.model.Farbe.oder(label, "#FAC875") };
     }
 
     // Apple erwartet icon.png / @2x / @3x - dieselbe Reihenfolge in beiden Feldern.

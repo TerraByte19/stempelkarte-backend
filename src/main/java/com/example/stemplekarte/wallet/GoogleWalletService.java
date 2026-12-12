@@ -950,6 +950,7 @@ public class GoogleWalletService {
     }
 
     private String safeColor(String c) {
-        return (c != null && c.startsWith("#")) ? c : "#3C3489";
+        // Getrimmt und geprueft (Farbe): ' #8C0A0D' aus alten Daten nimmt Google sonst nicht.
+        return com.example.stemplekarte.model.Farbe.oder(c, "#3C3489");
     }
 }

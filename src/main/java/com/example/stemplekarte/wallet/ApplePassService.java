@@ -899,15 +899,16 @@ public class ApplePassService {
                 : rewardText;
     }
 
-    private String hexToRgb(String hex) {
-        if (hex == null || !hex.startsWith("#")) return hex;
-        try {
-            int r = Integer.parseInt(hex.substring(1, 3), 16);
-            int g = Integer.parseInt(hex.substring(3, 5), 16);
-            int b = Integer.parseInt(hex.substring(5, 7), 16);
-            return "rgb(%d,%d,%d)".formatted(r, g, b);
-        } catch (Exception e) {
-            return hex;
-        }
+    /**
+     * #RRGGBB -> rgb(r,g,b), wie Apple es verlangt. Getrimmt und geprueft:
+     * ' #8C0A0D' aus der Datenbank ging frueher roh in den Pass, Apple nahm
+     * dann still seine Standardfarbe. Unsinn wird zur Kartenfarbe von Stampit.
+     */
+    static String hexToRgb(String hex) {
+        String f = com.example.stemplekarte.model.Farbe.oder(hex, "#3C3489");
+        int r = Integer.parseInt(f.substring(1, 3), 16);
+        int g = Integer.parseInt(f.substring(3, 5), 16);
+        int b = Integer.parseInt(f.substring(5, 7), 16);
+        return "rgb(%d,%d,%d)".formatted(r, g, b);
     }
 }

@@ -554,7 +554,9 @@ public class LandingController {
      * eine Hex-Farbe, oder es gilt der Standardwert.
      */
     static String safeCssColor(String c) {
-        return (c != null && c.matches("#[0-9A-Fa-f]{3,8}")) ? c : "#3C3489";
+        // Getrimmt: alte Werte wie ' #8C0A0D' (siehe model.Farbe) faerbten sonst die Seite lila.
+        String f = c != null ? c.strip() : null;
+        return (f != null && f.matches("#[0-9A-Fa-f]{3,8}")) ? f : "#3C3489";
     }
 
     static String escapeHtml(String s) {

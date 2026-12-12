@@ -483,9 +483,13 @@ public class Shop {
                        String colorForeground, String colorLabel) {
         if (name != null && !name.isBlank()) this.name = name;
         if (logoUrl != null) this.logoUrl = logoUrl;
-        if (colorBackground != null) this.colorBackground = colorBackground;
-        if (colorForeground != null) this.colorForeground = colorForeground;
-        if (colorLabel != null) this.colorLabel = colorLabel;
+        // Getrimmt und geprueft wie bei der Karte (Farbe#pruefe): neue Karten erben diese Farben.
+        String bg = Farbe.pruefe(colorBackground);
+        String fg = Farbe.pruefe(colorForeground);
+        String label = Farbe.pruefe(colorLabel);
+        if (bg != null) this.colorBackground = bg;
+        if (fg != null) this.colorForeground = fg;
+        if (label != null) this.colorLabel = label;
         this.updatedAt = Instant.now();
     }
 

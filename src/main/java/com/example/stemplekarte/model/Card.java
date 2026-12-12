@@ -418,9 +418,9 @@ public class Card {
         if (titel != null) this.welcomeTitle = leerZuNull(titel);
         if (hinweis != null) this.welcomeHint = leerZuNull(hinweis);
         if (bildUrl != null) this.welcomeImageUrl = leerZuNull(bildUrl);
-        if (bg != null) this.welcomeColorBackground = leerZuNull(bg);
-        if (fg != null) this.welcomeColorForeground = leerZuNull(fg);
-        if (label != null) this.welcomeColorLabel = leerZuNull(label);
+        if (bg != null) this.welcomeColorBackground = leerZuNull(bg.strip());
+        if (fg != null) this.welcomeColorForeground = leerZuNull(fg.strip());
+        if (label != null) this.welcomeColorLabel = leerZuNull(label.strip());
     }
 
     /** null = unveraendert (aelterer Client schickt das Feld nicht). */
@@ -454,10 +454,15 @@ public class Card {
         if (emptyStampStyle != null) this.emptyStampStyle = emptyStampStyle;
     }
 
+    /** null oder leer = unveraendert; sonst getrimmt und geprueft (Farbe#pruefe, 400 bei Unsinn). */
     public void updateColors(String colorBackground, String colorForeground, String colorLabel) {
-        if (colorBackground != null) this.colorBackground = colorBackground;
-        if (colorForeground != null) this.colorForeground = colorForeground;
-        if (colorLabel != null) this.colorLabel = colorLabel;
+        // Erst alle pruefen, dann setzen: eine falsche dritte Farbe laesst die Karte ganz unberuehrt.
+        String bg = Farbe.pruefe(colorBackground);
+        String fg = Farbe.pruefe(colorForeground);
+        String label = Farbe.pruefe(colorLabel);
+        if (bg != null) this.colorBackground = bg;
+        if (fg != null) this.colorForeground = fg;
+        if (label != null) this.colorLabel = label;
     }
 
     public void setName(String name) { this.name = name; }
