@@ -564,9 +564,9 @@ public class ApplePassService {
      * den Automaten (AutoNachrichtTyp.STUFE), nicht ueber dieses Feld.
      */
     private void statusFeld(PKGenericPassBuilder pass, Card card, CustomerCard cc) {
-        com.example.stemplekarte.service.Stufen.Stufe s = com.example.stemplekarte.service.Stufen.von(card, cc);
-        if (s == null) return;
         String lang = Texts.sprache(cc.getCustomer(), card.getShop());
+        com.example.stemplekarte.service.Stufen.Stufe s = com.example.stemplekarte.service.Stufen.von(lang, card, cc);
+        if (s == null) return;
         pass.backFieldBuilder(PKField.builder()
                 .key("status").label(Texts.t(lang, "pass.status_label"))
                 .value(com.example.stemplekarte.service.Stufen.text(

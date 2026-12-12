@@ -1665,7 +1665,7 @@ public class LandingController {
 
     /** Status-Zeile (Bronze, Silber, Gold) auf der Kartenseite, nur bei Karten mit Stufen. */
     static String stufenZeile(String lang, Card card, CustomerCard cc) {
-        com.example.stemplekarte.service.Stufen.Stufe s = com.example.stemplekarte.service.Stufen.von(card, cc);
+        com.example.stemplekarte.service.Stufen.Stufe s = com.example.stemplekarte.service.Stufen.von(lang, card, cc);
         if (s == null) return "";
         return "<div class='stufe' style='margin-top:14px;text-align:center;font-size:14px;opacity:.9'>"
                 + t(lang, "card.status") + "<b>"

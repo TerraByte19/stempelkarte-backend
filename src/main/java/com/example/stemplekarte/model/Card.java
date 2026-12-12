@@ -381,6 +381,15 @@ public class Card {
                 stufe3Name != null ? stufe3Name : STUFEN_STANDARD[2]};
     }
 
+    /**
+     * Die drei Namen roh, null = der Laden hat den Standard behalten. Fuer
+     * Kundenseite und Wallet (service.Stufen#namen): nur der Standard wird
+     * in die Sprache des Kunden uebersetzt, eigene Namen bleiben wie getippt.
+     */
+    public String[] getStufenNamenEigen() {
+        return new String[]{stufe1Name, stufe2Name, stufe3Name};
+    }
+
     public int getStufe2Ab() { return stufe2Ab != null && stufe2Ab > 0 ? stufe2Ab : STUFE2_AB_STANDARD; }
 
     /** Immer ueber Stufe 2, auch wenn die Spalte Unsinn traegt. */

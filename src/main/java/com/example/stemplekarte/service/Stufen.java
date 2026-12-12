@@ -26,8 +26,32 @@ public final class Stufen {
         return vonBesuchen(card, besuche(card, cc));
     }
 
+    /**
+     * Wie oben, aber fuer den Kunden: Standardnamen in seiner Sprache.
+     * Live-Fund 12.12.: Bronze/Silber/Gold standen auf Englisch, Tuerkisch
+     * und Arabisch deutsch in Pass, Google-Karte und Kundenseite.
+     */
+    public static Stufe von(String lang, Card card, CustomerCard cc) {
+        if (card == null || cc == null || !card.isStufenAktiv()) return null;
+        return vonBesuchen(namen(lang, card), card, besuche(card, cc));
+    }
+
+    /** Eigene Namen wie getippt, behaltene Standardnamen uebersetzt (tier.default_1..3). */
+    public static String[] namen(String lang, Card card) {
+        String[] eigen = card.getStufenNamenEigen();
+        String[] out = new String[3];
+        for (int i = 0; i < 3; i++) {
+            out[i] = eigen[i] != null ? eigen[i]
+                    : com.example.stemplekarte.i18n.Texts.t(lang, "tier.default_" + (i + 1));
+        }
+        return out;
+    }
+
     public static Stufe vonBesuchen(Card card, int besuche) {
-        String[] namen = card.getStufenNamen();
+        return vonBesuchen(card.getStufenNamen(), card, besuche);
+    }
+
+    private static Stufe vonBesuchen(String[] namen, Card card, int besuche) {
         int ab2 = card.getStufe2Ab(), ab3 = card.getStufe3Ab();
         if (besuche >= ab3) return new Stufe(3, namen[2], ab3, null, null);
         if (besuche >= ab2) return new Stufe(2, namen[1], ab2, namen[2], ab3);

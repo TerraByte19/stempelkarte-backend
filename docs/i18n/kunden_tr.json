@@ -275,5 +275,8 @@
  "page.delete_request_title": "Kartı ve verileri sil",
  "page.delete_request_text": "Düğmeye dokun. Sana bağlantı içeren bir e-posta göndereceğiz. Neyin silineceğini orada seçersin. Ondan önce hiçbir şey silinmez.",
  "page.delete_request_button": "Bana e-posta gönder",
- "mail.sender_via": "{0}, Stampit üzerinden"
+ "mail.sender_via": "{0}, Stampit üzerinden",
+ "tier.default_1": "Bronz",
+ "tier.default_2": "Gümüş",
+ "tier.default_3": "Altın"
 }

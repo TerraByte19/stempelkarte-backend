@@ -1106,5 +1106,17 @@
  "mail.sender_via": {
   "de": "{0} über Stampit",
   "en": "{0} via Stampit"
+ },
+ "tier.default_1": {
+  "de": "Bronze",
+  "en": "Bronze"
+ },
+ "tier.default_2": {
+  "de": "Silber",
+  "en": "Silver"
+ },
+ "tier.default_3": {
+  "de": "Gold",
+  "en": "Gold"
  }
 }

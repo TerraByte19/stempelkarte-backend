@@ -65,6 +65,27 @@ class StufenTest {
         assertThat(card.getStufenNamen()).containsExactly("Fan", "Stammgast", "Legende");
     }
 
+    /**
+     * Live-Fund 12.12.: Standardnamen standen auf en/tr/ar deutsch in Pass,
+     * Google-Karte und Kundenseite. Jetzt in der Sprache des Kunden - aber
+     * nur, solange der Laden den Standard behalten hat.
+     */
+    @Test
+    void standardnamen_inDerSpracheDesKunden_eigeneBleibenWieGetippt() {
+        card.updateStufen(true, null, null, 10, null, 25);
+        assertThat(Stufen.text("en", Stufen.von("en", card, karte(12)), 12))
+                .isEqualTo("Silver · 13 more visits until Gold");
+        assertThat(Stufen.von("tr", card, karte(0)).name()).isEqualTo("Bronz");
+        assertThat(Stufen.von("tr", card, karte(0)).naechsteName()).isEqualTo("Gümüş");
+        assertThat(Stufen.von("ar", card, karte(30)).name()).isEqualTo("ذهبي");
+        assertThat(Stufen.von("de", card, karte(10)).name()).isEqualTo("Silber");
+
+        card.updateStufen(true, "Fan", null, 10, "Legende", 25);
+        assertThat(Stufen.namen("en", card)).containsExactly("Fan", "Silver", "Legende");
+        // Dashboard und Zielgruppen bleiben bei den deutschen Namen.
+        assertThat(Stufen.von(card, karte(10)).name()).isEqualTo("Silber");
+    }
+
     @Test
     void stufe3_immerUeberStufe2() {
         card.updateStufen(true, null, null, 30, null, 20);

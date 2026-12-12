@@ -771,7 +771,7 @@ public class GoogleWalletService {
             module.add(new TextModuleData().setId("heute").setHeader(Texts.t(lang, "gw.today")).setBody(heute));
         }
         // Stufe (Bronze, Silber, Gold), nur bei Karten mit Stufen.
-        com.example.stemplekarte.service.Stufen.Stufe stufe = com.example.stemplekarte.service.Stufen.von(card, cc);
+        com.example.stemplekarte.service.Stufen.Stufe stufe = com.example.stemplekarte.service.Stufen.von(lang, card, cc);
         if (stufe != null) {
             module.add(new TextModuleData().setId("status").setHeader(Texts.t(lang, "gw.status"))
                     .setBody(com.example.stemplekarte.service.Stufen.text(
