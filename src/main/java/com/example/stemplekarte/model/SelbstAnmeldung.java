@@ -72,16 +72,6 @@ public class SelbstAnmeldung {
     @Column(name = "shop_id", length = 64)
     private String shopId;
 
-    // Zustimmung im Formular (Haken: AGB und AVV, Datenschutz gelesen). Die
-    // Fassung ist AGB_VERSION zum Zeitpunkt des Hakens, leer = keine gesetzt.
-    // Beim Bestaetigen wandert sie an den Laden (Shop.agbAkzeptieren), wie
-    // eine Zustimmung im AGB-Dialog.
-    @Column(name = "agb_version", length = 40)
-    private String agbVersion;
-
-    @Column(name = "zugestimmt_am")
-    private Instant zugestimmtAm;
-
     protected SelbstAnmeldung() {}
 
     public static SelbstAnmeldung neu(String email, String name, String language,
@@ -121,12 +111,6 @@ public class SelbstAnmeldung {
         this.letzteMailAm = jetzt;
     }
 
-    /** Haken im Formular. Erneute Anmeldung: es zaehlt der letzte. */
-    public void zugestimmt(String agbVersion, Instant jetzt) {
-        this.agbVersion = agbVersion == null || agbVersion.isBlank() ? null : agbVersion;
-        this.zugestimmtAm = jetzt;
-    }
-
     public void bestaetigt(String shopId, Instant jetzt) {
         this.shopId = shopId;
         this.bestaetigtAm = jetzt;
@@ -149,6 +133,4 @@ public class SelbstAnmeldung {
     public Instant getLetzteMailAm() { return letzteMailAm; }
     public Instant getBestaetigtAm() { return bestaetigtAm; }
     public String getShopId() { return shopId; }
-    public String getAgbVersion() { return agbVersion; }
-    public Instant getZugestimmtAm() { return zugestimmtAm; }
 }

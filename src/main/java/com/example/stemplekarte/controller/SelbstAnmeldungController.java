@@ -55,7 +55,9 @@ public class SelbstAnmeldungController {
 
     public record LinkRequest(String token) {}
 
-    public record BestaetigenRequest(String token, String password) {}
+    // zustimmung = derselbe Haken noch einmal hinter dem Link. Pflicht (400
+    // ZUSTIMMUNG), und nur dieser wird gespeichert: erst hier ist die E-Mail bewiesen.
+    public record BestaetigenRequest(String token, String password, Boolean zustimmung) {}
 
     @Operation(summary = "Ist die Selbst-Anmeldung eingeschaltet?")
     @GetMapping
@@ -96,11 +98,12 @@ public class SelbstAnmeldungController {
     }
 
     @Operation(summary = "Link bestaetigen und Passwort festlegen: legt den Laden an und meldet ihn an",
-            description = "Antwort wie beim Login (token, shopId, name, rolle).")
+            description = "Antwort wie beim Login (token, shopId, name, rolle). zustimmung=true "
+                    + "(AGB, AVV, Datenschutz) ist Pflicht und wird als AGB-Zustimmung gespeichert.")
     @PostMapping("/bestaetigen")
     public Map<String, Object> bestaetigen(@RequestBody BestaetigenRequest req, HttpServletRequest http) {
         SelbstAnmeldungService.Bestaetigt b = service.bestaetigen(req.token(), req.password(),
-                ClientIp.von(http), Instant.now());
+                Boolean.TRUE.equals(req.zustimmung()), ClientIp.von(http), Instant.now());
         return Map.of("token", b.token(), "shopId", b.shopId(), "name", b.name(),
                 "rolle", "SHOP", "gratisMonat", b.gratisMonat());
     }

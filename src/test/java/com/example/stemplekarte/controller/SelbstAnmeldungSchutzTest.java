@@ -239,7 +239,7 @@ class SelbstAnmeldungSchutzTest {
         String t = token(e);
         mvc.perform(post("/api/public/anmeldung/bestaetigen").header("X-Forwarded-For", SelbstAnmeldungTest.neueIp())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("token", t, "password", "geheim123"))))
+                        .content(json.writeValueAsString(Map.of("token", t, "password", "geheim123", "zustimmung", true))))
                 .andExpect(status().isOk());
     }
 
@@ -308,7 +308,7 @@ class SelbstAnmeldungSchutzTest {
         Runnable tab = () -> {
             try {
                 start.await(5, TimeUnit.SECONDS);
-                ergebnisse.add(service.bestaetigen(t, "geheim123", SelbstAnmeldungTest.neueIp(), Instant.now()));
+                ergebnisse.add(service.bestaetigen(t, "geheim123", true, SelbstAnmeldungTest.neueIp(), Instant.now()));
             } catch (Throwable ex) {
                 ergebnisse.add(ex);
             }

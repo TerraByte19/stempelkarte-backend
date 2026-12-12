@@ -178,9 +178,10 @@ public class SelbstAnmeldungService {
      * die Mail ist nach dem Commit unterwegs.
      *
      * @param zustimmung Haken im Formular: AGB und AVV zugestimmt,
-     *                   Datenschutzerklaerung zur Kenntnis genommen. Pflicht.
-     *                   Die Fassung (AGB_VERSION) und der Zeitpunkt landen in
-     *                   der offenen Anmeldung und beim Bestaetigen am Laden.
+     *                   Datenschutzerklaerung zur Kenntnis genommen. Pflicht,
+     *                   gespeichert wird er aber nicht: die E-Mail ist hier
+     *                   noch nicht bestaetigt, jeder kann eine fremde Adresse
+     *                   eintippen. Es zaehlt der Haken beim Bestaetigen.
      */
     @Transactional
     public void anmelden(String name, String email, String lang, boolean zustimmung, String ip, Instant jetzt) {
@@ -229,7 +230,6 @@ public class SelbstAnmeldungService {
             a.daten(n, sprache);
             a.neuerLink(tokenHash(token), jetzt);
         }
-        a.zugestimmt(agb.version(), jetzt);
         a.mailGesendet(jetzt);
         anmeldungen.save(a);
         nachCommit(e, sprache, EmailService.AnmeldeMail.BESTAETIGEN, bestaetigenLink(token, sprache));
@@ -281,17 +281,23 @@ public class SelbstAnmeldungService {
 
     /**
      * Klick auf den Link und Passwort festgelegt: Laden anlegen und gleich
-     * anmelden. Fehler: 400 UNGUELTIG oder PASSWORT, 410 ABGELAUFEN,
-     * 409 SCHON_BESTAETIGT oder KONTO_GIBT_ES.
+     * anmelden. Fehler: 400 UNGUELTIG, PASSWORT oder ZUSTIMMUNG,
+     * 410 ABGELAUFEN, 409 SCHON_BESTAETIGT oder KONTO_GIBT_ES.
+     *
+     * @param zustimmung Haken auf der Seite hinter dem Link (AGB, AVV,
+     *                   Datenschutz). Pflicht. Erst hier ist klar, dass der
+     *                   Inhaber des Postfachs zustimmt - deshalb wird diese
+     *                   Zustimmung am Laden gespeichert, mit Zeitpunkt jetzt.
      */
     @Transactional
-    public Bestaetigt bestaetigen(String token, String passwort, String ip, Instant jetzt) {
+    public Bestaetigt bestaetigen(String token, String passwort, boolean zustimmung, String ip, Instant jetzt) {
         pruefeAktiv();
         drossel(bestaetigenJeIp, ip, jetzt);
         // Mit Zeilensperre: zwei Tabs laufen nacheinander, der zweite sieht
         // danach "schon bestaetigt".
         SelbstAnmeldung a = offen(token, jetzt, true);
         pruefePasswort(passwort);
+        if (!zustimmung) throw ohneZustimmung();
         ShopService.Anlage anlage;
         try {
             anlage = shopService.anlegen(a.getEmail(), passwort, a.getName(), MAX_TOKENS);
@@ -302,7 +308,7 @@ public class SelbstAnmeldungService {
         // Tarif bleibt der Standard: Kette (KETTE) gibt es nur ueber den Admin.
         shop.setLanguage(Texts.norm(a.getLanguage()));
         shop.setSelbstAngemeldetAm(jetzt);
-        agbUebernehmen(a, shop);
+        agbZustimmen(shop, a.getEmail(), jetzt);
         shops.save(shop);
         try {
             // Jetzt schreiben, nicht erst beim Commit: legt der Admin den Laden
@@ -363,19 +369,19 @@ public class SelbstAnmeldungService {
     }
 
     /**
-     * Zustimmung aus dem Formular an den Laden: derselbe Nachweis wie nach
-     * dem AGB-Dialog (Fassung, Zeitpunkt des Hakens, E-Mail des Inhabers).
-     * Ist die Fassung inzwischen eine andere, fragt der Dialog nach dem
-     * Login neu (AgbService). Ohne Fassung beim Haken (AGB_VERSION leer)
-     * gibt es nichts, dem zugestimmt wurde - dann bleibt der Laden ohne.
+     * Haken beim Bestaetigen = AGB-Zustimmung des Ladens: derselbe Nachweis
+     * wie nach dem AGB-Dialog (aktuelle Fassung, Zeitpunkt, E-Mail des
+     * Inhabers, die er gerade mit dem Link bewiesen hat). Ohne Fassung
+     * (AGB_VERSION leer) gibt es nichts, dem zugestimmt wurde - dann bleibt
+     * der Laden ohne, und der Dialog fragt, sobald eine gesetzt ist.
      */
-    private static void agbUebernehmen(SelbstAnmeldung a, Shop shop) {
-        if (a.getAgbVersion() == null || a.getZugestimmtAm() == null) {
-            log.warn("[ANMELDUNG] Laden {} ohne gespeicherte AGB-Fassung (AGB_VERSION leer beim Anmelden)",
-                    shop.getId());
+    private void agbZustimmen(Shop shop, String email, Instant jetzt) {
+        String version = agb.version();
+        if (version == null || version.isBlank()) {
+            log.warn("[ANMELDUNG] Laden {} ohne AGB-Fassung angelegt (AGB_VERSION leer)", shop.getId());
             return;
         }
-        shop.agbAkzeptieren(a.getAgbVersion(), a.getEmail(), a.getZugestimmtAm());
+        shop.agbAkzeptieren(version, email, jetzt);
     }
 
     private static AnmeldeFehler ohneZustimmung() {

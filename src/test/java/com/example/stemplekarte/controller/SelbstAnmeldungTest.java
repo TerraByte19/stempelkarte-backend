@@ -60,8 +60,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   <li>Nie eine Kette: Tarif bleibt der Standard.</li>
  *   <li>Mails gehen erst nach dem Commit raus. Ist das Tageskontingent
  *       leer, sagt das Formular es ehrlich (503, SelbstAnmeldungKontingentTest).</li>
- *   <li>Ohne Haken (AGB, AVV, Datenschutz) keine Anmeldung. Mit Haken hat der
- *       neue Laden der aktuellen AGB-Fassung zugestimmt, wie im AGB-Dialog.</li>
+ *   <li>Ohne Haken (AGB, AVV, Datenschutz) keine Anmeldung und keine
+ *       Bestaetigung. Gespeichert wird der Haken beim Bestaetigen: der neue
+ *       Laden hat der aktuellen AGB-Fassung zugestimmt, wie im AGB-Dialog.</li>
  * </ul>
  */
 @SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:selbstanmeldung;DB_CLOSE_DELAY=-1",
@@ -146,7 +147,8 @@ class SelbstAnmeldungTest {
     private ResultActions bestaetigen(String token, String passwort) throws Exception {
         return mvc.perform(post("/api/public/anmeldung/bestaetigen").header("X-Forwarded-For", neueIp())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(java.util.Map.of("token", token, "password", passwort))));
+                .content(json.writeValueAsString(java.util.Map.of("token", token, "password", passwort,
+                        "zustimmung", true))));
     }
 
     private ResultActions login(String email, String passwort) throws Exception {
@@ -404,26 +406,49 @@ class SelbstAnmeldungTest {
     }
 
     /**
-     * Der Haken im Formular ist dieselbe Zustimmung wie im AGB-Dialog: der neue
-     * Laden hat die aktuelle Fassung akzeptiert (Zeitpunkt = Haken, Login =
-     * seine E-Mail), der Dialog kommt nicht, und im Admin steht er nicht unter
-     * "noch nicht zugestimmt".
+     * Gespeichert wird der Haken hinter dem Link, nicht der im Formular: ins
+     * Formular kann jeder eine fremde Adresse tippen, erst der Link beweist
+     * das Postfach. Ohne Haken dort kein Laden, und der Link gilt weiter.
      */
     @Test
-    void zustimmungImFormularGiltAlsAgbZustimmung() throws Exception {
+    void bestaetigenOhneZustimmungLegtKeinenLadenAn() throws Exception {
+        String e = email();
+        anmelden("Ohne Haken", e, "de", neueIp()).andExpect(status().isOk());
+        String t = token(e);
+        for (String body : new String[]{
+                "{\"token\":\"%s\",\"password\":\"geheim123\"}",
+                "{\"token\":\"%s\",\"password\":\"geheim123\",\"zustimmung\":false}"}) {
+            mvc.perform(post("/api/public/anmeldung/bestaetigen").header("X-Forwarded-For", neueIp())
+                            .contentType(MediaType.APPLICATION_JSON).content(body.formatted(t)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fehler").value("ZUSTIMMUNG"));
+        }
+        assertThat(shops.existsByEmail(e)).isFalse();
+        bestaetigen(t).andExpect(status().isOk());
+    }
+
+    /**
+     * Der Haken beim Bestaetigen ist dieselbe Zustimmung wie im AGB-Dialog: der
+     * neue Laden hat die aktuelle Fassung akzeptiert (Zeitpunkt = Bestaetigung,
+     * Login = seine gerade bewiesene E-Mail), der Dialog kommt nicht, und im
+     * Admin steht er nicht unter "noch nicht zugestimmt".
+     */
+    @Test
+    void zustimmungBeimBestaetigenGiltAlsAgbZustimmung() throws Exception {
         String e = email();
         anmelden("Haken Laden", e, "de", neueIp()).andExpect(status().isOk());
-        SelbstAnmeldung offen = anmeldungen.findByEmail(e).orElseThrow();
-        assertThat(offen.getAgbVersion()).isEqualTo("2026-12-01");
-        assertThat(offen.getZugestimmtAm()).isNotNull();
-
-        String antwort = bestaetigen(token(e)).andExpect(status().isOk())
+        String t = token(e);
+        Instant vorher = Instant.now();
+        Thread.sleep(5);
+        String antwort = bestaetigen(t).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
+        Instant nachher = Instant.now();
         JsonNode a = json.readTree(antwort);
         Shop s = shops.findById(a.path("shopId").asText()).orElseThrow();
         assertThat(s.hatAgbAkzeptiert("2026-12-01")).isTrue();
         assertThat(s.getAgbAkzeptiertVon()).isEqualTo(e);
-        assertThat(s.getAgbAkzeptiertAm()).isEqualTo(offen.getZugestimmtAm());
+        // Zeitpunkt der Bestaetigung, nicht des Formulars.
+        assertThat(s.getAgbAkzeptiertAm()).isAfter(vorher).isBeforeOrEqualTo(nachher);
 
         mvc.perform(get("/api/shop/me").header("Authorization", "Bearer " + a.path("token").asText()))
                 .andExpect(status().isOk())
