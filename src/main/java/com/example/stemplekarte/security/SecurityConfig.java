@@ -118,6 +118,9 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health").permitAll()
+                        // robots.txt (static/): "alles verbieten". Vorher 403 - Suchmaschinen
+                        // werten das nicht als Verbot, Kundenseiten duerfen nie in den Index.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/robots.txt").permitAll()
                         .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
                         .requestMatchers("/api/shop/card-logos/**").permitAll()
                         .requestMatchers("/api/shop/card-heroes/**").permitAll()

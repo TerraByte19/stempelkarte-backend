@@ -30,6 +30,14 @@ class KurzLinkZugangTest {
         assertThat(kurz.getContentAsString()).isEqualTo(lang.getContentAsString());
     }
 
+    /** Live-Fund 12.12.: robots.txt kam als 403, Kundenseiten sollen nie in den Suchindex. */
+    @Test
+    void robotsTxt_verbietetAlles() throws Exception {
+        var antwort = mockMvc.perform(get("/robots.txt")).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(antwort.getContentAsString()).contains("User-agent: *").contains("Disallow: /");
+        assertThat(antwort.getContentType()).startsWith("text/plain");
+    }
+
     @Test
     void sonstBleibtDieWurzelZu() throws Exception {
         mockMvc.perform(get("/irgendwas")).andExpect(status().isForbidden());

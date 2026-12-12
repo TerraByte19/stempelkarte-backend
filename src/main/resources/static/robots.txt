@@ -1,0 +1,3 @@
+# Kundenseiten (karte.stampit-app.de) und API: nichts davon gehoert in eine Suchmaschine.
+User-agent: *
+Disallow: /
