@@ -86,6 +86,32 @@ class StufenTest {
         assertThat(Stufen.von(card, karte(10)).name()).isEqualTo("Silber");
     }
 
+    // Fable-Pruefung 12.12.: das Dashboard speichert die vorgefuellten Namen
+    // Bronze/Silber/Gold mit. Uebersetzt wurde nur bei null, Kunden sahen deutsch.
+    @Test
+    void gespeicherteStandardnamen_geltenWieStandard() {
+        card.updateStufen(true, "Bronze", " silber ", 10, "GOLD", 25);
+        assertThat(Stufen.namen("en", card)).containsExactly("Bronze", "Silver", "Gold");
+        assertThat(Stufen.namen("tr", card)).containsExactly("Bronz", "Gümüş", "Altın");
+        assertThat(Stufen.von("ar", card, karte(30)).name()).isEqualTo("ذهبي");
+        // Standardname an anderer Stelle ist eine eigene Wahl und bleibt.
+        card.updateStufen(true, "Gold", null, 10, null, 25);
+        assertThat(Stufen.namen("en", card)[0]).isEqualTo("Gold");
+        assertThat(Stufen.namen("tr", card)[0]).isEqualTo("Gold");
+    }
+
+    @Test
+    void speichern_standardnamenWerdenNull() {
+        Stufen.Einstellung e = Stufen.pruefe("Bronze", " Silber ", 10, "gold", 25);
+        assertThat(e.name1()).isNull();
+        assertThat(e.name2()).isNull();
+        assertThat(e.name3()).isNull();
+        Stufen.Einstellung eigen = Stufen.pruefe("Gold", "Silber Plus", 10, "Bronze", 25);
+        assertThat(eigen.name1()).isEqualTo("Gold");
+        assertThat(eigen.name2()).isEqualTo("Silber Plus");
+        assertThat(eigen.name3()).isEqualTo("Bronze");
+    }
+
     @Test
     void stufe3_immerUeberStufe2() {
         card.updateStufen(true, null, null, 30, null, 20);

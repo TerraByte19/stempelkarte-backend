@@ -36,15 +36,25 @@ public final class Stufen {
         return vonBesuchen(namen(lang, card), card, besuche(card, cc));
     }
 
-    /** Eigene Namen wie getippt, behaltene Standardnamen uebersetzt (tier.default_1..3). */
+    /**
+     * Eigene Namen wie getippt, behaltene Standardnamen uebersetzt (tier.default_1..3).
+     * Das Dashboard fuellt die Felder mit Bronze/Silber/Gold vor und speichert sie
+     * mit; solche gespeicherten Standardnamen gelten wie null (Fable-Pruefung 12.12.:
+     * die einzige Live-Karte mit Stufen hat sie so in der Datenbank).
+     */
     public static String[] namen(String lang, Card card) {
         String[] eigen = card.getStufenNamenEigen();
         String[] out = new String[3];
         for (int i = 0; i < 3; i++) {
-            out[i] = eigen[i] != null ? eigen[i]
-                    : com.example.stemplekarte.i18n.Texts.t(lang, "tier.default_" + (i + 1));
+            out[i] = istStandard(eigen[i], i) ? com.example.stemplekarte.i18n.Texts.t(lang, "tier.default_" + (i + 1))
+                    : eigen[i];
         }
         return out;
+    }
+
+    /** null, leer oder der Standardname dieser Stufe (ohne Gross/Klein, ohne Leerzeichen am Rand). */
+    static boolean istStandard(String name, int i) {
+        return name == null || name.isBlank() || name.trim().equalsIgnoreCase(Card.STUFEN_STANDARD[i]);
     }
 
     public static Stufe vonBesuchen(Card card, int besuche) {
@@ -93,15 +103,16 @@ public final class Stufen {
         if (ab3 <= ab2) {
             throw new IllegalArgumentException("Stufe 3 muss später kommen als Stufe 2");
         }
-        return new Einstellung(name(name1), name(name2), ab2, name(name3), ab3);
+        return new Einstellung(name(name1, 0), name(name2, 1), ab2, name(name3, 2), ab3);
     }
 
-    private static String name(String roh) {
+    /** Bereinigt; der unveraenderte Standardname wird null, damit er beim Kunden uebersetzt wird. */
+    private static String name(String roh, int i) {
         if (roh == null) return null;
         String s = roh.replaceAll("\\p{Cntrl}", " ").replaceAll(" {2,}", " ").trim();
         if (s.length() > NAME_MAX) {
             throw new IllegalArgumentException("Ein Stufenname darf höchstens " + NAME_MAX + " Zeichen haben");
         }
-        return s.isEmpty() ? null : s;
+        return istStandard(s, i) ? null : s;
     }
 }
