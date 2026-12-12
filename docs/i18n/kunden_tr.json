@@ -203,7 +203,7 @@
  "signup.apple_close": "Giriş yapılıyor. Bu pencereyi kapatabilirsin.",
  "signup.oder": "veya e-posta ile",
  "signup.direct_text": "Tek dokunuşla kartın hazır. Kayıt yok, e-posta yok.",
- "signup.text_schnell": "Tek dokunuşla damga kartın direkt cüzdanında.",
+ "signup.text_schnell": "Kaydol ve damga kartını cüzdanına ekle.",
  "signup.text_gift_schnell": "Kartı cüzdanına ekle. Kasada göster, hediye senin. Sonra damga toplamaya başlarsın.",
  "nfc.off_title": "NFC kapalı",
  "nfc.off_text": "Lütfen QR kodu kullan.",
@@ -278,5 +278,12 @@
  "mail.sender_via": "{0}, Stampit üzerinden",
  "tier.default_1": "Bronz",
  "tier.default_2": "Gümüş",
- "tier.default_3": "Altın"
+ "tier.default_3": "Altın",
+ "legal.privacy": "Gizlilik",
+ "legal.imprint": "Künye",
+ "legal.signup_hint": "Verilerin hakkında:",
+ "inapp.title": "Apple/Google Wallet için lütfen sayfayı tarayıcıda aç",
+ "inapp.ios": "Bu uygulama sayfayı kendi penceresinde açıyor, orada Wallet çalışmaz. Sağ üstteki ••• veya Paylaş simgesine dokun, sonra „Safari'de aç“ seçeneğini seç.",
+ "inapp.android": "Bu uygulama sayfayı kendi penceresinde açıyor, orada Wallet çalışmaz. Sağ üstteki ⋮ simgesine dokun, sonra „Chrome'da aç“ veya „Tarayıcıda aç“ seçeneğini seç.",
+ "inapp.chrome": "Chrome'da aç"
 }

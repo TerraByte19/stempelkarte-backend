@@ -297,7 +297,7 @@ public final class Texts {
         m.put("signup.apple_close", "Anmeldung läuft. Du kannst dieses Fenster schließen.");
         m.put("signup.oder", "oder mit E-Mail");
         m.put("signup.direct_text", "Ein Tipp, und deine Karte ist da. Ohne Anmeldung, ohne E-Mail.");
-        m.put("signup.text_schnell", "Einmal tippen, und die Stempelkarte ist direkt in deiner Wallet.");
+        m.put("signup.text_schnell", "Melde dich an und hol dir die Stempelkarte in deine Wallet.");
         m.put("signup.text_gift_schnell", "Hol dir die Karte in die Wallet. Zeig sie an der Kasse, und das Geschenk gehört dir. Danach sammelst du Stempel.");
         m.put("nfc.off_title", "NFC ist abgeschaltet");
         m.put("nfc.off_text", "Bitte den QR-Code benutzen.");
@@ -373,6 +373,13 @@ public final class Texts {
         m.put("tier.default_1", "Bronze");
         m.put("tier.default_2", "Silber");
         m.put("tier.default_3", "Gold");
+        m.put("legal.privacy", "Datenschutz");
+        m.put("legal.imprint", "Impressum");
+        m.put("legal.signup_hint", "Infos zu deinen Daten:");
+        m.put("inapp.title", "Für Apple/Google Wallet bitte im Browser öffnen");
+        m.put("inapp.ios", "Diese App zeigt die Seite in einem eigenen Fenster, dort geht die Wallet nicht. Tippe oben rechts auf ••• oder auf Teilen und dann auf „In Safari öffnen“.");
+        m.put("inapp.android", "Diese App zeigt die Seite in einem eigenen Fenster, dort geht die Wallet nicht. Tippe oben rechts auf ⋮ und dann auf „In Chrome öffnen“ oder „Im Browser öffnen“.");
+        m.put("inapp.chrome", "In Chrome öffnen");
         return Map.copyOf(m);
     }
 
@@ -582,7 +589,7 @@ public final class Texts {
         m.put("signup.apple_close", "Signing you in. You can close this window.");
         m.put("signup.oder", "or with email");
         m.put("signup.direct_text", "One tap and your card is ready. No sign-up, no email.");
-        m.put("signup.text_schnell", "One tap and the stamp card is straight in your wallet.");
+        m.put("signup.text_schnell", "Sign up and get the stamp card into your wallet.");
         m.put("signup.text_gift_schnell", "Get the card into your wallet. Show it at the till and the gift is yours. After that you collect stamps.");
         m.put("nfc.off_title", "NFC is switched off");
         m.put("nfc.off_text", "Please use the QR code.");
@@ -658,6 +665,13 @@ public final class Texts {
         m.put("tier.default_1", "Bronze");
         m.put("tier.default_2", "Silver");
         m.put("tier.default_3", "Gold");
+        m.put("legal.privacy", "Privacy policy");
+        m.put("legal.imprint", "Legal notice");
+        m.put("legal.signup_hint", "About your data:");
+        m.put("inapp.title", "For Apple/Google Wallet, please open this page in your browser");
+        m.put("inapp.ios", "This app shows the page in its own window, where Wallet does not work. Tap ••• or Share at the top right, then “Open in Safari”.");
+        m.put("inapp.android", "This app shows the page in its own window, where Wallet does not work. Tap ⋮ at the top right, then “Open in Chrome” or “Open in browser”.");
+        m.put("inapp.chrome", "Open in Chrome");
         return Map.copyOf(m);
     }
 
@@ -867,7 +881,7 @@ public final class Texts {
         m.put("signup.apple_close", "جارٍ تسجيل الدخول. يمكنك إغلاق هذه النافذة.");
         m.put("signup.oder", "أو عبر البريد الإلكتروني");
         m.put("signup.direct_text", "ضغطة واحدة وبطاقتك جاهزة. بدون تسجيل وبدون بريد إلكتروني.");
-        m.put("signup.text_schnell", "نقرة واحدة وتصبح بطاقة الأختام مباشرة في محفظتك.");
+        m.put("signup.text_schnell", "سجّل واحصل على بطاقة الأختام في محفظتك.");
         m.put("signup.text_gift_schnell", "أضِف البطاقة إلى محفظتك. أظهرها عند الكاشير والهدية لك. بعد ذلك تبدأ بجمع الأختام.");
         m.put("nfc.off_title", "خدمة NFC متوقفة");
         m.put("nfc.off_text", "يرجى استخدام رمز QR.");
@@ -943,6 +957,13 @@ public final class Texts {
         m.put("tier.default_1", "برونزي");
         m.put("tier.default_2", "فضي");
         m.put("tier.default_3", "ذهبي");
+        m.put("legal.privacy", "الخصوصية");
+        m.put("legal.imprint", "بيانات الناشر");
+        m.put("legal.signup_hint", "معلومات عن بياناتك:");
+        m.put("inapp.title", "لاستخدام Apple/Google Wallet يُرجى فتح الصفحة في المتصفح");
+        m.put("inapp.ios", "هذا التطبيق يعرض الصفحة في نافذته الخاصة، والمحفظة لا تعمل هناك. اضغط على ••• أو على مشاركة في الأعلى، ثم على «فتح في Safari».");
+        m.put("inapp.android", "هذا التطبيق يعرض الصفحة في نافذته الخاصة، والمحفظة لا تعمل هناك. اضغط على ⋮ في الأعلى، ثم على «فتح في Chrome» أو «فتح في المتصفح».");
+        m.put("inapp.chrome", "فتح في Chrome");
         return Map.copyOf(m);
     }
 
@@ -1152,7 +1173,7 @@ public final class Texts {
         m.put("signup.apple_close", "Giriş yapılıyor. Bu pencereyi kapatabilirsin.");
         m.put("signup.oder", "veya e-posta ile");
         m.put("signup.direct_text", "Tek dokunuşla kartın hazır. Kayıt yok, e-posta yok.");
-        m.put("signup.text_schnell", "Tek dokunuşla damga kartın direkt cüzdanında.");
+        m.put("signup.text_schnell", "Kaydol ve damga kartını cüzdanına ekle.");
         m.put("signup.text_gift_schnell", "Kartı cüzdanına ekle. Kasada göster, hediye senin. Sonra damga toplamaya başlarsın.");
         m.put("nfc.off_title", "NFC kapalı");
         m.put("nfc.off_text", "Lütfen QR kodu kullan.");
@@ -1228,6 +1249,13 @@ public final class Texts {
         m.put("tier.default_1", "Bronz");
         m.put("tier.default_2", "Gümüş");
         m.put("tier.default_3", "Altın");
+        m.put("legal.privacy", "Gizlilik");
+        m.put("legal.imprint", "Künye");
+        m.put("legal.signup_hint", "Verilerin hakkında:");
+        m.put("inapp.title", "Apple/Google Wallet için lütfen sayfayı tarayıcıda aç");
+        m.put("inapp.ios", "Bu uygulama sayfayı kendi penceresinde açıyor, orada Wallet çalışmaz. Sağ üstteki ••• veya Paylaş simgesine dokun, sonra „Safari'de aç“ seçeneğini seç.");
+        m.put("inapp.android", "Bu uygulama sayfayı kendi penceresinde açıyor, orada Wallet çalışmaz. Sağ üstteki ⋮ simgesine dokun, sonra „Chrome'da aç“ veya „Tarayıcıda aç“ seçeneğini seç.");
+        m.put("inapp.chrome", "Chrome'da aç");
         return Map.copyOf(m);
     }
 }

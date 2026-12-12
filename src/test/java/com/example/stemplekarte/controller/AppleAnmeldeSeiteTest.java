@@ -106,7 +106,7 @@ class AppleAnmeldeSeiteTest {
                 .contains("function pflichtFehlt()").contains("if (pflichtZeigen()) return");
         assertThat(html.indexOf("id='sperre'")).isLessThan(html.indexOf("class='oder'"));
         // Der Text verlangt nicht mehr Name und E-Mail.
-        assertThat(html).contains("Einmal tippen, und die Stempelkarte ist direkt in deiner Wallet.")
+        assertThat(html).contains("Melde dich an und hol dir die Stempelkarte in deine Wallet.")
                 .doesNotContain("Trag deinen Namen");
         assertThat(controller.newCustomerPage("CARD-1", "tr").getBody())
                 .contains("appleid/1/tr_TR/appleid.auth.js");

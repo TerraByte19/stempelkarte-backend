@@ -454,7 +454,9 @@ public class LandingController {
                         window.addEventListener('pageshow', check);
                         window.addEventListener('online', check);
 
-                        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+                        // iPadOS-Safari meldet sich als Mac ("Macintosh"); erkennbar nur am Touch.
+                        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+                                || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
                         const isAndroid = /Android/.test(navigator.userAgent);
                         const appleBtn = document.getElementById('apple-btn');
                         const googleBtn = document.getElementById('google-btn');
@@ -483,7 +485,7 @@ public class LandingController {
                                 t(lang, "card.google") + "</a>",
                 stufenZeile(lang, card, cc) + bewertungsLink(lang, card.getShop())
                         + demoBlock(lang, card, customerId, cardId)
-                        + sprachenLeiste(lang, "/karte/" + customerId + "/" + cardId),
+                        + rechtsZeile(lang) + sprachenLeiste(lang, "/karte/" + customerId + "/" + cardId),
                 // Die beiden IDs stehen in JS-Zeichenketten. toJsString
                 // liefert sie inklusive Anfuehrungszeichen - im Vorlagentext
                 // stehen an dieser Stelle deshalb KEINE.
@@ -497,7 +499,7 @@ public class LandingController {
         return ResponseEntity.ok()
                 .header("Cache-Control", "no-store, no-cache, must-revalidate")
                 .header("Pragma", "no-cache")
-                .body(mitKontrast(html, bgColor, card.getShop().getNameColor()));
+                .body(kundenSeite(html, lang, bgColor, card.getShop().getNameColor()));
     }
 
     /** Die Zeile unter dem Punktestand. Ohne Praemie steht dort kein
@@ -878,7 +880,9 @@ public class LandingController {
                             window.addEventListener('pageshow', check);
                             window.addEventListener('online', check);
 
-                            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+                            // iPadOS-Safari meldet sich als Mac ("Macintosh"); erkennbar nur am Touch.
+                        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+                                || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
                             const isAndroid = /Android/.test(navigator.userAgent);
                             const appleBtn = document.getElementById('apple-btn');
                             const googleBtn = document.getElementById('google-btn');
@@ -906,7 +910,7 @@ public class LandingController {
                                     t(lang, "card.google") + "</a>",
                     stufenZeile(lang, card, cc) + bewertungsLink(lang, card.getShop())
                         + demoBlock(lang, card, customerId, cardId)
-                        + sprachenLeiste(lang, "/karte/" + customerId + "/" + cardId),
+                        + rechtsZeile(lang) + sprachenLeiste(lang, "/karte/" + customerId + "/" + cardId),
                     // Parameter fuer das JS: custId, cId, threshold, rewardText (als JS-String), stamps
                     toJsString(customerId), toJsString(cardId), threshold,
                     toJsString(card.getRewardText()), stamps,
@@ -930,7 +934,7 @@ public class LandingController {
             // der pageshow/visibilitychange-Handler ziehen den Stand live nach.
             return ResponseEntity.ok()
                     .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "no-cache")
-                    .body(mitKontrast(html, bgColor, card.getShop().getNameColor()));
+                    .body(kundenSeite(html, lang, bgColor, card.getShop().getNameColor()));
 
         } catch (Exception e) {
             return karteNichtGefunden(langParam, e);
@@ -990,7 +994,7 @@ public class LandingController {
             if (card.getShop().isAnmeldungOhneMail()) {
                 return ResponseEntity.ok()
                         .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "no-cache")
-                        .body(mitKontrast(direktSeite(lang, explizit, card, cardId, shopName, bgColor, logoUrl),
+                        .body(kundenSeite(direktSeite(lang, explizit, card, cardId, shopName, bgColor, logoUrl), lang,
                                 bgColor, card.getShop().getNameColor()));
             }
 
@@ -1307,7 +1311,7 @@ public class LandingController {
                     toJsString(cardId)
             );
 
-            return ResponseEntity.ok(mitKontrast(html, bgColor, card.getShop().getNameColor()));
+            return ResponseEntity.ok(kundenSeite(html, lang, bgColor, card.getShop().getNameColor()));
         } catch (Exception e) {
             return karteNichtGefunden(langParam, e);
         }
@@ -1433,7 +1437,7 @@ public class LandingController {
                 escapeHtml(shopName),
                 t(lang, "signup.headline"), t(lang, "signup.direct_text"),
                 t(lang, "signup.button"),
-                bewertungsLink(lang, card.getShop()),
+                bewertungsLink(lang, card.getShop()) + rechtsZeile(lang),
                 sprachenLeiste(lang, com.example.stemplekarte.config.KundenLink.anmeldePfad(cardId)),
                 toJsString(cardId), explizit != null ? toJsString(explizit) : "null",
                 toJsString(t(lang, "signup.err_generic")));
@@ -1537,10 +1541,10 @@ public class LandingController {
                                 t(lang, "card.google") + "</a>",
                 stufenZeile(lang, card, cc) + bewertungsLink(lang, card.getShop())
                         + demoBlock(lang, card, customerId, cardId)
-                        + sprachenLeiste(lang, "/karte/" + customerId + "/" + cardId)
+                        + rechtsZeile(lang) + sprachenLeiste(lang, "/karte/" + customerId + "/" + cardId)
         );
         log.info("Landing-Mitgliedskarte geladen: customerCard={} card={} besuche={}", cc.getId(), cardId, besuche);
-        return ResponseEntity.ok(mitKontrast(html, bgColor, card.getShop().getNameColor()));
+        return ResponseEntity.ok(kundenSeite(html, lang, bgColor, card.getShop().getNameColor()));
     }
 
     /**
@@ -1628,10 +1632,10 @@ public class LandingController {
                                 t(lang, "card.google") + "</a>",
                 stufenZeile(lang, card, cc) + bewertungsLink(lang, card.getShop())
                         + demoBlock(lang, card, customerId, cardId)
-                        + sprachenLeiste(lang, "/karte/" + customerId + "/" + cardId)
+                        + rechtsZeile(lang) + sprachenLeiste(lang, "/karte/" + customerId + "/" + cardId)
         );
         log.info("Landing-10er-Karte geladen: customerCard={} card={} rest={}", cc.getId(), cardId, rest);
-        return ResponseEntity.ok(mitKontrast(html, bgColor, card.getShop().getNameColor()));
+        return ResponseEntity.ok(kundenSeite(html, lang, bgColor, card.getShop().getNameColor()));
     }
 
     /**
@@ -1732,6 +1736,75 @@ public class LandingController {
         return sb.append("</div>").toString();
     }
 
+    /** Website mit Datenschutz und Impressum. Die Rechtstexte gibt es nur dort und nur auf Deutsch. */
+    static final String WEBSITE = "https://www.stampit-app.de";
+
+    private static String rechtsLinks(String lang) {
+        String stil = "color:inherit;text-decoration:underline";
+        return "<a href='" + WEBSITE + "/datenschutz' target='_blank' rel='noopener' hreflang='de' style='" + stil + "'>"
+                + t(lang, "legal.privacy") + "</a> · "
+                + "<a href='" + WEBSITE + "/impressum' target='_blank' rel='noopener' hreflang='de' style='" + stil + "'>"
+                + t(lang, "legal.imprint") + "</a>";
+    }
+
+    /** "Datenschutz · Impressum" unten auf den Kundenseiten. */
+    static String rechtsZeile(String lang) {
+        return "<div class='recht' style='margin-top:14px;text-align:center;font-size:12px;opacity:.8'>"
+                + rechtsLinks(lang) + "</div>";
+    }
+
+    /** Unter dem Knopf der Anmeldung: "Infos zu deinen Daten: Datenschutz · Impressum". */
+    static String datenZeile(String lang) {
+        return "<div class='recht' style='text-align:center;font-size:12px;opacity:.85;line-height:1.5'>"
+                + t(lang, "legal.signup_hint") + " " + rechtsLinks(lang) + "</div>";
+    }
+
+    /** Kundenseite fertig machen: Hinweis fuer In-App-Browser, dann Farben (mitKontrast). */
+    static String kundenSeite(String html, String lang, String bgColor, String nameColor) {
+        return mitKontrast(html.replaceFirst("<div class=\"card\">",
+                java.util.regex.Matcher.quoteReplacement("<div class=\"card\">" + inAppHinweis(lang))),
+                bgColor, nameColor);
+    }
+
+    /**
+     * Instagram, Facebook, WhatsApp oeffnen Links im eigenen Fenster (WebView).
+     * Dort geht weder Apple Wallet (pkpass) noch "Weiter mit Google" (Google
+     * sperrt eingebettete Fenster). Live-Fund 12.12.: Kunden tippten und es
+     * passierte nichts. Die Erkennung laeuft im Browser (navigator.userAgent),
+     * damit die Seite fuer alle gleich aus dem Server kommt. Im In-App-Fenster:
+     * Hinweis oben, Google-Knopf weg, "Karte holen" per E-Mail wird der
+     * Hauptknopf. Android bekommt zusaetzlich einen Link "In Chrome oeffnen".
+     */
+    static String inAppHinweis(String lang) {
+        return "<div id='inapp' role='note' style='display:none;margin-bottom:18px;padding:12px 14px;border-radius:12px;"
+                + "background:#FFF4CE;color:#4A3B00;font-size:13px;line-height:1.5;text-align:start'>"
+                + "<div style='font-weight:700;margin-bottom:4px'>" + t(lang, "inapp.title") + "</div>"
+                + "<div id='inapp-ios' style='display:none'>" + t(lang, "inapp.ios") + "</div>"
+                + "<div id='inapp-android' style='display:none'>" + t(lang, "inapp.android") + "</div>"
+                + "<a id='inapp-chrome' href='#' style='display:none;margin-top:8px;padding:8px 12px;border-radius:8px;"
+                + "background:#4A3B00;color:#fff;text-decoration:none;font-weight:600'>" + t(lang, "inapp.chrome") + "</a>"
+                + "</div>"
+                + "<script>(function () {"
+                + " var ua = navigator.userAgent || '';"
+                + " var android = /Android/.test(ua);"
+                + " var inApp = /Instagram|FBAN|FBAV|FB_IAB|WhatsApp/.test(ua) || (android && /; wv\\)/.test(ua));"
+                + " if (!inApp) return;"
+                + " document.documentElement.classList.add('inapp');"
+                + " document.getElementById('inapp').style.display = 'block';"
+                + " var ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);"
+                + " document.getElementById(ios ? 'inapp-ios' : 'inapp-android').style.display = 'block';"
+                + " if (android) { var a = document.getElementById('inapp-chrome');"
+                + " a.href = 'intent://' + location.host + location.pathname + location.search"
+                + " + '#Intent;scheme=https;package=com.android.chrome;end';"
+                + " a.style.display = 'inline-block'; }"
+                // Anmeldung: ohne Google-Knopf (und ohne Apple) bliebe nur die Trennzeile stehen.
+                + " document.addEventListener('DOMContentLoaded', function () {"
+                + " if (!document.getElementById('appleid-signin')) {"
+                + " var s = document.querySelector('.sozial'); if (s) s.style.display = 'none'; }"
+                + " var k = document.querySelector('.btn.zweit'); if (k) k.classList.remove('zweit'); });"
+                + " })();</script>";
+    }
+
     /** Ist Google oder Apple eingerichtet? Dann stehen die zwei Knoepfe oben. */
     boolean sozialAktiv() {
         return (googleAnmeldung != null && googleAnmeldung.aktiv())
@@ -1752,10 +1825,13 @@ public class LandingController {
         String felder = anmeldeFelder(lang, card.getShop()) + "\n";
         String haken = "<label class=\"consent\"><input type=\"checkbox\" id=\"consent\" /><span>"
                 + t(lang, "signup.consent", escapeHtml(shopName)) + "</span></label>\n";
+        // Name und E-Mail werden abgefragt: der Hinweis auf Datenschutz und
+        // Impressum steht deshalb direkt unter dem Knopf (Live-Fund 12.12.).
         if (!sozialAktiv()) {
-            return name + email + felder + haken + karteHolenKnopf(lang, "btn");
+            return name + email + felder + haken + karteHolenKnopf(lang, "btn") + datenZeile(lang);
         }
-        return felder + haken + sozialBlock(lang) + "\n" + name + email + karteHolenKnopf(lang, "btn zweit");
+        return felder + haken + sozialBlock(lang) + "\n" + name + email + karteHolenKnopf(lang, "btn zweit")
+                + datenZeile(lang);
     }
 
     private static String karteHolenKnopf(String lang, String klassen) {
@@ -1792,7 +1868,9 @@ public class LandingController {
      * Skript laedt - das steht darum NACH dem Knopf. Ohne Skript bleibt 280.
      */
     private String googleKnopf(String lang) {
-        return "<div id='g_id_onload' data-client_id='" + escapeHtml(googleAnmeldung.clientId())
+        // Im In-App-Fenster (inAppHinweis setzt html.inapp) sperrt Google die Anmeldung: Knopf weg.
+        return "<style>html.inapp .g_id_signin, html.inapp #g_id_onload { display: none !important; }</style>"
+                + "<div id='g_id_onload' data-client_id='" + escapeHtml(googleAnmeldung.clientId())
                 + "' data-callback='onGoogleCredential' data-auto_prompt='false' data-context='signup'></div>"
                 + "<div class='g_id_signin' data-type='standard' data-size='large' data-width='280' data-shape='pill' "
                 + "data-text='continue_with' data-logo_alignment='center' data-locale='" + Texts.norm(lang) + "'></div>"
