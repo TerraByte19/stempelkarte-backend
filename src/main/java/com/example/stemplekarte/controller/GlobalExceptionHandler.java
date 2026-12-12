@@ -58,6 +58,19 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", "Ungültige Eingabe"));
     }
 
+    // Pflicht-Parameter fehlt (z. B. POST /mail/unsubscribe ohne t) oder hat den
+    // falschen Typ: Fehler des Aufrufers, 400 ohne Stacktrace. Vorher landete das
+    // im generischen Handler unten als 500 mit ERROR im Log (Retest 12.12.).
+    // JSON fest gesetzt, damit die Antwort nicht am Accept-Kopf scheitert.
+    @ExceptionHandler({org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<Map<String, String>> handleParameter(Exception e) {
+        log.debug("Ungueltiger Parameter: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("error", "Ungültige Eingabe"));
+    }
+
     // Testphase samt Schonfrist vorbei (gesperrt): 402 mit code, damit das
     // Frontend den Sperr-Hinweis zeigen kann. Bewusst NICHT 403: darauf loggt das Frontend
     // (src/api.js) den Laden aus.

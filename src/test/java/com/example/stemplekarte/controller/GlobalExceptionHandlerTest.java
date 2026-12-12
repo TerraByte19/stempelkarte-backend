@@ -12,6 +12,7 @@ import org.springframework.web.context.request.async.AsyncRequestNotUsableExcept
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,6 +25,16 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/weg")
         String weg() throws Exception {
             throw new AsyncRequestNotUsableException("ServletOutputStream failed to write: Broken pipe");
+        }
+
+        @org.springframework.web.bind.annotation.PostMapping("/pflicht")
+        String pflicht(@org.springframework.web.bind.annotation.RequestParam("t") String t) {
+            return "ok";
+        }
+
+        @GetMapping("/zahl")
+        String zahl(@org.springframework.web.bind.annotation.RequestParam("n") int n) {
+            return "ok";
         }
 
         @GetMapping("/kaputt")
@@ -41,6 +52,16 @@ class GlobalExceptionHandlerTest {
         assertThat(r.getResponse().getContentAsString()).isEmpty();
         assertThat(r.getResponse().getContentType()).isNull();
         assertThat(r.getModelAndView()).isNull();
+        assertThat(log).doesNotContain("Unerwarteter Fehler").doesNotContain("ERROR");
+    }
+
+    // Retest 12.12.: POST /mail/unsubscribe ohne t gab 500 mit Stacktrace.
+    @Test
+    void fehlenderParameter_400_ohneFehlerImLog(CapturedOutput log) throws Exception {
+        mvc.perform(post("/pflicht")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Ungültige Eingabe"));
+        mvc.perform(get("/zahl").param("n", "abc")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Ungültige Eingabe"));
         assertThat(log).doesNotContain("Unerwarteter Fehler").doesNotContain("ERROR");
     }
 

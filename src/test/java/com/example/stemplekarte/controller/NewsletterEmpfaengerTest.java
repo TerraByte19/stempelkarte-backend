@@ -193,4 +193,17 @@ class NewsletterEmpfaengerTest {
         assertThat(karteA.isMarketingConsent()).isFalse();
         assertThat(karteB.isMarketingConsent()).isFalse();
     }
+
+    /** Retest 12.12.: POST ohne t gab 500 (fehlender Parameter im generischen Handler). */
+    @Test
+    void abmeldungOhneToken_400() throws Exception {
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
+                new PublicEmailController(mock(CustomerRepository.class), ccRepo,
+                        mock(CustomerService.class), mock(EmailService.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/mail/unsubscribe").queryParam("cc", "CC-1"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+    }
 }
