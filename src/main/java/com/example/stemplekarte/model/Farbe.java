@@ -34,6 +34,16 @@ public final class Farbe {
         throw new IllegalArgumentException("Farbe muss im Format #RRGGBB sein");
     }
 
+    /**
+     * Fuer optionale Farben im Apple-Pass: null oder leer bleibt null (das Feld
+     * fehlt im Pass, Apple nimmt seine eigene Farbe - so war es vor 19ad268),
+     * gueltig getrimmt, nur Unsinn faellt auf den Standard. Wirft nie.
+     */
+    public static String optional(String wert, String standard) {
+        if (wert == null || wert.isBlank()) return null;
+        return oder(wert, standard);
+    }
+
     /** Fuer das Lesen: gueltiger Wert getrimmt, sonst der Standard. Wirft nie. */
     public static String oder(String wert, String standard) {
         try {

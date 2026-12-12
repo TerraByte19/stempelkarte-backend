@@ -904,7 +904,9 @@ public class ApplePassService {
      * ' #8C0A0D' aus der Datenbank ging frueher roh in den Pass, Apple nahm
      * dann still seine Standardfarbe. Unsinn wird zur Kartenfarbe von Stampit.
      */
+    /** null oder leer = null (Feld fehlt im Pass, Apple-Standard); Unsinn = Standardlila. */
     static String hexToRgb(String hex) {
+        if (hex == null || hex.isBlank()) return null;
         String f = com.example.stemplekarte.model.Farbe.oder(hex, "#3C3489");
         int r = Integer.parseInt(f.substring(1, 3), 16);
         int g = Integer.parseInt(f.substring(3, 5), 16);

@@ -33,7 +33,9 @@ class FarbeMitLeerzeichenTest {
         assertThat(ApplePassService.hexToRgb("#8c0a0d \n")).isEqualTo("rgb(140,10,13)");
         assertThat(ApplePassService.hexToRgb("rot")).isEqualTo("rgb(60,52,137)");
         assertThat(ApplePassService.hexToRgb("#12")).isEqualTo("rgb(60,52,137)");
-        assertThat(ApplePassService.hexToRgb(null)).isEqualTo("rgb(60,52,137)");
+        // leer = kein Feld im Pass, Apple nimmt seine Farbe (wie vor 19ad268)
+        assertThat(ApplePassService.hexToRgb(null)).isNull();
+        assertThat(ApplePassService.hexToRgb("  ")).isNull();
     }
 
     @Test
@@ -48,6 +50,26 @@ class FarbeMitLeerzeichenTest {
 
         assertThat(farben[2]).isEqualTo("#8C0A0D");
         assertThat(farben[1]).isEqualTo("#FFFFFF");
+    }
+
+    // Nach 19ad268 bekam eine Live-Karte mit color_label = '' ploetzlich
+    // #FAC875; vorher fehlte labelColor und Apple nahm seine Standardfarbe.
+    @Test
+    void leereFarben_fehlenImPass_nurUnsinnFaelltAufDenStandard() {
+        Shop shop = mock(Shop.class);
+        when(shop.getColorLabel()).thenReturn("");
+        Card card = Card.create(shop, "Kaffee", "Kaffee", 10, "1 Kaffee gratis");
+        ReflectionTestUtils.setField(card, "colorLabel", "");
+        CustomerCard cc = CustomerCard.create(mock(Customer.class), card);
+
+        String[] farben = PassTemplateGenerator.passFarben(card, shop, cc);
+        assertThat(farben[2]).isNull();
+        assertThat(ApplePassService.hexToRgb(farben[2])).isNull();
+
+        ReflectionTestUtils.setField(card, "colorLabel", "gelb");
+        assertThat(PassTemplateGenerator.passFarben(card, shop, cc)[2]).isEqualTo("#FAC875");
+        assertThat(Farbe.optional("  ", "#FAC875")).isNull();
+        assertThat(Farbe.optional(" #8C0A0D", "#FAC875")).isEqualTo("#8C0A0D");
     }
 
     @Test
