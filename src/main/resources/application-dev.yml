@@ -15,3 +15,10 @@ spring:
 
 stempelkarte:
   base-url: http://192.168.178.163:8080
+
+# API-Doku lokal an (in application.yml standardmaessig aus).
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_AKTIV:true}
+  swagger-ui:
+    enabled: ${SWAGGER_AKTIV:true}

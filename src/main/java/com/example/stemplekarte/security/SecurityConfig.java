@@ -32,6 +32,11 @@ public class SecurityConfig {
     @Value("${FRONTEND_URL:https://stempelkarte-frontend.vercel.app}")
     private String frontendUrl;
 
+    // Vorschau-Builds bei Vercel: Komma-Liste von Mustern (CORS_VORSCHAU), z. B.
+    // https://stempelkarte-frontend-*-meinteam.vercel.app. Leer = keine.
+    @Value("${stempelkarte.cors.vorschau:}")
+    private String corsVorschau;
+
     // Schluessel der Abo-Automatik (Render: ADMIN_API_KEY). Leer = Zugang aus.
     @Value("${stempelkarte.admin-api-key:}")
     private String adminApiKey;
@@ -70,18 +75,18 @@ public class SecurityConfig {
                 // https://localhost. Anmeldung laeuft ueber den Token im
                 // Kopf, nicht ueber Cookies - mehr braucht es nicht.
                 "capacitor://localhost",
-                "https://localhost"
+                "https://localhost",
+                // Produktions-Adresse des Frontends bei Vercel (gehoert uns)
+                "https://stempelkarte-frontend.vercel.app"
         ));
 
-        // Pattern-basierte Origins: deckt automatisch alle Subdomains von
-        // stampit-app.de (z.B. www., app., zukünftige Subdomains) sowie
-        // alle Vercel-Deployments (Produktion + Preview-Builds) ab,
-        // ohne dass bei neuen Domains/Deployments der Code geändert werden muss.
-        config.setAllowedOriginPatterns(List.of(
-                "https://*.stampit-app.de",
-                "https://stampit-app.de",
-                "https://*.vercel.app"
-        ));
+        // Muster: alle Subdomains von stampit-app.de (www., app., karte. ...).
+        // Frueher stand hier auch "https://*.vercel.app" - mit Credentials.
+        // Jeder kann sich ein Projekt auf vercel.app anlegen und haette damit
+        // aus dem Browser eines angemeldeten Ladens heraus unsere API rufen
+        // duerfen (Live-Pruefung 12.12.). Vorschau-Builds nur noch ueber
+        // CORS_VORSCHAU, am besten mit dem Team-Namen am Ende des Musters.
+        config.setAllowedOriginPatterns(erlaubteMuster(corsVorschau));
 
         config.addAllowedHeader("*");
         config.addAllowedMethod("*");
@@ -90,6 +95,19 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;
+    }
+
+    /** Feste Muster plus die aus CORS_VORSCHAU; leere Eintraege fallen weg. */
+    static List<String> erlaubteMuster(String vorschau) {
+        List<String> muster = new java.util.ArrayList<>(List.of(
+                "https://*.stampit-app.de",
+                "https://stampit-app.de"));
+        if (vorschau != null) {
+            for (String m : vorschau.split(",")) {
+                if (!m.isBlank()) muster.add(m.strip());
+            }
+        }
+        return muster;
     }
 
     @Bean

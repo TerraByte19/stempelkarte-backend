@@ -154,6 +154,11 @@ stempelkarte:
     aktiv: ${SELBST_ANMELDUNG_AKTIV:false}
     mails-pro-tag: ${SELBST_ANMELDUNG_MAILS_PRO_TAG:50}
     pro-ip-tag: ${SELBST_ANMELDUNG_PRO_IP_TAG:25}
+  # Vorschau-Builds des Frontends, die die API rufen duerfen (SecurityConfig).
+  # Komma-Liste von Mustern, z. B. https://stempelkarte-frontend-*-meinteam.vercel.app.
+  # Leer (Standard) = keine; frueher war jedes *.vercel.app erlaubt.
+  cors:
+    vorschau: ${CORS_VORSCHAU:}
   upload-path: ${UPLOAD_PATH:./uploads}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   # Adresse, die Kunden sehen (QR, Aufkleber, Mails). Leer = base-url. Siehe config.KundenLink.
@@ -212,6 +217,15 @@ stempelkarte:
     team-id: ${APPLE_TEAM_ID:ABCDE12345}
     auth-key-path: ${APNS_KEY_PATH:./certs/AuthKey.p8}
     use-sandbox: ${APNS_SANDBOX:false}
+
+# ── API-Doku (springdoc: /v3/api-docs, /swagger-ui) ────────────────────
+# SWAGGER_AKTIV=false (Standard): aus, der Server listet nicht oeffentlich jeden
+# Endpunkt auf. Lokal (Profil dev) an. In Produktion nur bei Bedarf einschalten.
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_AKTIV:false}
+  swagger-ui:
+    enabled: ${SWAGGER_AKTIV:false}
 
 cloudinary:
   cloud-name: ${CLOUDINARY_CLOUD_NAME:dzu73ui9i}

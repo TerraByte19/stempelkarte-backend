@@ -55,7 +55,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.url=jdbc:h2:mem:zahlungtest;DB_CLOSE_DELAY=-1",
         "stempelkarte.stripe.webhook-secret=" + ZahlungTest.GEHEIM,
         "stempelkarte.stripe.betreiber-mail=betreiber@test.invalid",
-        "FRONTEND_URL=https://app.test.invalid, https://zwei.test.invalid"
+        "FRONTEND_URL=https://app.test.invalid, https://zwei.test.invalid",
+        // Vorschau-Build, den CORS durchlaesst (CORS_VORSCHAU), der aber keine Rueckkehr-Adresse ist.
+        "stempelkarte.cors.vorschau=https://vorschau.vercel.app"
 })
 @AutoConfigureMockMvc
 class ZahlungTest {

@@ -19,8 +19,9 @@ Tests laufen dort also NICHT - was hier rot ist, geht trotzdem live.
 
 **Ein Deploy ist nicht bestaetigt, nur weil `actuator/health` antwortet.**
 Das beweist bloss, dass ein Prozess laeuft, nicht welcher Commit. Zum
-Pruefen etwas nehmen, das der neue Stand hat und der alte nicht: einen
-neuen Endpunkt in `/v3/api-docs`, oder ein neues Feld in einer Antwort.
+Pruefen etwas nehmen, das der neue Stand hat und der alte nicht: ein neues
+Feld in einer Antwort, oder einen neuen Endpunkt (alt 404/403, neu nicht).
+`/v3/api-docs` ist in Produktion aus (seit 12.12., nur mit `SWAGGER_AKTIV=true`).
 Render braucht regelmaessig 10-20 Minuten.
 
 ## Datenbank
