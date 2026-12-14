@@ -98,6 +98,20 @@ public class Customer {
         return c;
     }
 
+    /**
+     * Erfundener Kunde der Testkarte (CustomerCard#vorschau). Wird nie
+     * gespeichert; die Adresse ist reserviert und nie zustellbar.
+     */
+    public static Customer vorschau(String name, String lang) {
+        Customer c = new Customer();
+        c.id = "VORSCHAU-KUNDE";
+        c.name = name;
+        c.email = "vorschau@stampit.invalid";
+        c.language = lang;
+        c.createdAt = Instant.now();
+        return c;
+    }
+
     /** Kunde ohne echte E-Mail-Adresse - nie anschreiben. */
     public boolean isOhneMail() {
         return email != null && email.endsWith(OHNE_MAIL_ENDUNG);

@@ -198,6 +198,30 @@ public class PassTemplateGenerator {
         return passDir;
     }
 
+    /**
+     * Vorlagen-Ordner einer Testkarte (ApplePassService#generateVorschau)
+     * nach dem Signieren wegraeumen. Loescht nur einen Ordner
+     * "pass-templates/VORSCHAU-*.pass" direkt unter dem Upload-Pfad - nie den
+     * einer echten Kundenkarte, auch nicht bei einem falschen Aufruf.
+     */
+    public void vorschauVorlageLoeschen(String passDir) {
+        if (passDir == null) return;
+        Path ordner = Paths.get(passDir).toAbsolutePath().normalize();
+        Path basis = Paths.get(uploadPath, "pass-templates").toAbsolutePath().normalize();
+        String name = ordner.getFileName() != null ? ordner.getFileName().toString() : "";
+        if (!basis.equals(ordner.getParent())
+                || !CustomerCard.istVorschauSerial(name) || !name.endsWith(".pass")) {
+            log.warn("[WALLET] VORSCHAU-VORLAGE nicht geloescht, unerwarteter Ordner: {}", passDir);
+            return;
+        }
+        try (var dateien = Files.list(ordner)) {
+            for (Path p : (Iterable<Path>) dateien::iterator) Files.deleteIfExists(p);
+            Files.deleteIfExists(ordner);
+        } catch (IOException e) {
+            log.warn("[WALLET] VORSCHAU-VORLAGE nicht geloescht: {} ({})", passDir, e.toString());
+        }
+    }
+
     /** Grau der ungueltigen Karte (ApplePassService#entwertetPass). */
     public static final String ENTWERTET_FARBE = "#8E8E93";
 

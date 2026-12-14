@@ -189,6 +189,46 @@ public class CustomerCard {
         return cc;
     }
 
+    /**
+     * Seriennummer der Testkarte, die ein Laden aus dem Karten-Editor in sein
+     * eigenes Wallet legt (wallet.WalletVorschau). Echte Kundenkarten heissen
+     * "CC-..." - eine Verwechslung ist ausgeschlossen, und die
+     * Apple-Schnittstelle (AppleWalletWebService) lehnt jede Seriennummer mit
+     * diesem Anfang ab.
+     */
+    public static final String VORSCHAU_PRAEFIX = "VORSCHAU-";
+
+    /**
+     * Testkarte fuer die Wallet-Vorschau eines Ladens. Wird NIE gespeichert:
+     * kein Kunde, kein Eintrag, keine Statistik, keine Mitteilung. Je Karte
+     * dieselbe Seriennummer - drueckt der Laden den Knopf noch einmal,
+     * ersetzt das Wallet die alte Testkarte, statt eine zweite abzulegen.
+     */
+    public static CustomerCard vorschau(Customer kunde, Card card, int stempel, long punkteX100, int paketRest) {
+        CustomerCard cc = new CustomerCard();
+        cc.id = VORSCHAU_PRAEFIX + card.getId();
+        cc.customer = kunde;
+        cc.card = card;
+        cc.stamps = Math.max(0, stempel);
+        cc.totalRewards = 0;
+        cc.pointsX100 = Math.max(0, punkteX100);
+        cc.paketRest = Math.max(0, paketRest);
+        cc.authToken = UUID.randomUUID().toString().replace("-", "");
+        cc.createdAt = Instant.now();
+        cc.updatedAt = cc.createdAt;
+        cc.googleGeholt = false;
+        return cc;
+    }
+
+    /** Testkarte aus dem Karten-Editor (siehe {@link #vorschau})? */
+    public boolean istVorschau() {
+        return istVorschauSerial(id);
+    }
+
+    public static boolean istVorschauSerial(String serial) {
+        return serial != null && serial.startsWith(VORSCHAU_PRAEFIX);
+    }
+
     /** null = unbekannt (Karte von vor dieser Spalte), siehe Feld. */
     public Boolean getGoogleGeholt() { return googleGeholt; }
     public Instant getGoogleAltlastAm() { return googleAltlastAm; }

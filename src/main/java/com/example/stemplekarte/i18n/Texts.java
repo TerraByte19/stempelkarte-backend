@@ -382,6 +382,12 @@ public final class Texts {
         m.put("inapp.chrome", "In Chrome öffnen");
         m.put("kiosk.locked_tomorrow", "Schon gestempelt. Der nächste Stempel geht morgen ab {0} Uhr.");
         m.put("kiosk.locked_date", "Schon gestempelt. Der nächste Stempel geht am {0} ab {1} Uhr.");
+        m.put("pass.preview_name", "TEST · Max Muster");
+        m.put("pass.preview_description", "TEST: {0}");
+        m.put("pass.preview_label", "TEST - NUR VORSCHAU");
+        m.put("pass.preview_text", "Diese Karte zeigt dir nur, wie deine Kunden die Karte sehen. Sie sammelt keine Stempel, bekommt keine Updates und zählt nirgends mit. Du kannst sie jederzeit löschen. Neues Design testen: im Karten-Editor noch einmal „In meinem Wallet testen“ drücken.");
+        m.put("preview.expired_title", "Link abgelaufen");
+        m.put("preview.expired_text", "Der Link zur Testkarte gilt nur 10 Minuten. Drück im Karten-Editor noch einmal „In meinem Wallet testen“.");
         return Map.copyOf(m);
     }
 
@@ -676,6 +682,12 @@ public final class Texts {
         m.put("inapp.chrome", "Open in Chrome");
         m.put("kiosk.locked_tomorrow", "Already stamped. The next stamp is possible tomorrow from {0}.");
         m.put("kiosk.locked_date", "Already stamped. The next stamp is possible on {0} from {1}.");
+        m.put("pass.preview_name", "TEST · Max Sample");
+        m.put("pass.preview_description", "TEST: {0}");
+        m.put("pass.preview_label", "TEST - PREVIEW ONLY");
+        m.put("pass.preview_text", "This card only shows you how your customers see the card. It collects no stamps, gets no updates and is not counted anywhere. You can delete it at any time. To test a new design, press \"Test in my wallet\" again in the card editor.");
+        m.put("preview.expired_title", "Link expired");
+        m.put("preview.expired_text", "The link to the test card is only valid for 10 minutes. Press \"Test in my wallet\" again in the card editor.");
         return Map.copyOf(m);
     }
 
@@ -970,6 +982,12 @@ public final class Texts {
         m.put("inapp.chrome", "فتح في Chrome");
         m.put("kiosk.locked_tomorrow", "تم الختم بالفعل. الختم التالي ممكن غدًا ابتداءً من الساعة {0}.");
         m.put("kiosk.locked_date", "تم الختم بالفعل. الختم التالي ممكن يوم {0} ابتداءً من الساعة {1}.");
+        m.put("pass.preview_name", "تجربة · أحمد علي");
+        m.put("pass.preview_description", "تجربة: {0}");
+        m.put("pass.preview_label", "تجربة - معاينة فقط");
+        m.put("pass.preview_text", "تعرض لك هذه البطاقة فقط كيف يرى عملاؤك البطاقة. لا تجمع أختامًا ولا تتلقى تحديثات ولا تُحتسب في أي مكان. يمكنك حذفها في أي وقت. لتجربة تصميم جديد اضغط مرة أخرى على \"جرّب في محفظتي\" في محرر البطاقات.");
+        m.put("preview.expired_title", "انتهت صلاحية الرابط");
+        m.put("preview.expired_text", "رابط بطاقة التجربة صالح لمدة 10 دقائق فقط. اضغط مرة أخرى على \"جرّب في محفظتي\" في محرر البطاقات.");
         return Map.copyOf(m);
     }
 
@@ -1264,6 +1282,12 @@ public final class Texts {
         m.put("inapp.chrome", "Chrome'da aç");
         m.put("kiosk.locked_tomorrow", "Damga zaten alındı. Bir sonraki damga yarın saat {0} itibarıyla mümkün.");
         m.put("kiosk.locked_date", "Damga zaten alındı. Bir sonraki damga {0} tarihinde saat {1} itibarıyla mümkün.");
+        m.put("pass.preview_name", "TEST · Ali Örnek");
+        m.put("pass.preview_description", "TEST: {0}");
+        m.put("pass.preview_label", "TEST - SADECE ÖNİZLEME");
+        m.put("pass.preview_text", "Bu kart sana yalnızca müşterilerinin kartı nasıl gördüğünü gösterir. Damga toplamaz, güncelleme almaz ve hiçbir yerde sayılmaz. İstediğin zaman silebilirsin. Yeni bir tasarımı denemek için kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bas.");
+        m.put("preview.expired_title", "Bağlantının süresi doldu");
+        m.put("preview.expired_text", "Test kartı bağlantısı yalnızca 10 dakika geçerlidir. Kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bas.");
         return Map.copyOf(m);
     }
 }

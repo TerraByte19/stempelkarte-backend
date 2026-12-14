@@ -334,6 +334,14 @@ public class AppleWalletWebService {
     }
 
     private boolean isAuthenticated(HttpServletRequest request, String serial) {
+        // Testkarte aus dem Karten-Editor (WalletVorschau): sie hat keinen
+        // webServiceURL, ein iPhone fragt hier also nie nach ihr. Kommt doch
+        // eine Anfrage, ist sie gebastelt - ablehnen, bevor irgendetwas
+        // nachgeschlagen oder gespeichert wird.
+        if (CustomerCard.istVorschauSerial(serial)) {
+            log.warn("[WALLET] VORSCHAU-ABGELEHNT serial={} grund=TESTKARTE_OHNE_ANMELDUNG", serial);
+            return false;
+        }
         String header = request.getHeader("Authorization");
         if (header == null || !header.startsWith("ApplePass ")) {
             log.warn("[WALLET] AUTH-FEHLT serial={} header={}", serial,

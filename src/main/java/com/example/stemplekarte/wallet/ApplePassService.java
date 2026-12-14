@@ -259,6 +259,75 @@ public class ApplePassService {
                 .createSignedAndZippedPkPassArchive(pass, template, signingInfo);
     }
 
+    // Je Testkarte nur ein Bau zur Zeit: die Vorlage liegt in einem Ordner je
+    // Seriennummer, zwei gleichzeitige Baue (zwei Tabs) schrieben sonst
+    // durcheinander.
+    private final Map<String, Object> vorschauSperren = new ConcurrentHashMap<>();
+
+    /**
+     * Testkarte, die der Laden aus dem Karten-Editor in sein eigenes Wallet
+     * legt (WalletVorschau). Gebaut wie der echte Pass - dieselbe Vorlage,
+     * dieselben Felder, dieselbe Signatur -, mit diesen Unterschieden:
+     *
+     * - KEIN webServiceURL und KEIN authenticationToken: das iPhone meldet
+     *   sich nirgends an und fragt nie nach Updates. Wer das Design aendert,
+     *   drueckt den Knopf noch einmal; gleiche Seriennummer = das Wallet
+     *   ersetzt die alte Testkarte.
+     * - Keine Orte: die Karte soll nicht jedes Mal am eigenen Tresen auf dem
+     *   Sperrbildschirm auftauchen.
+     * - Sichtbar als TEST markiert (Kundenname, Beschreibung, Rueckseite);
+     *   statt des Links zur Kartenseite steht dort der Hinweis.
+     * - Kein Zwischenspeicher, die Vorlage wird danach geloescht.
+     */
+    public byte[] generateVorschau(CustomerCard vorschau) throws Exception {
+        if (signingInfo == null) {
+            throw new IllegalStateException("Apple Wallet Zertifikate nicht konfiguriert.");
+        }
+        if (vorschau == null || !vorschau.istVorschau()) {
+            throw new IllegalArgumentException("Keine Testkarte");
+        }
+        synchronized (vorschauSperren.computeIfAbsent(vorschau.getId(), k -> new Object())) {
+            String templatePath = templateGenerator.generateTemplate(vorschau);
+            try {
+                PKPass pass = vorschauPass(vorschau);
+                return new PKFileBasedSigningUtil()
+                        .createSignedAndZippedPkPassArchive(pass, new PKPassTemplateFolder(templatePath), signingInfo);
+            } finally {
+                templateGenerator.vorschauVorlageLoeschen(templatePath);
+            }
+        }
+    }
+
+    /** Das PKPass-Objekt der Testkarte, ohne Signatur. Paketsichtbar fuer den Test. */
+    PKPass vorschauPass(CustomerCard vorschau) {
+        Card card = vorschau.getCard();
+        Shop shop = card.getShop();
+        String lang = Texts.sprache(vorschau.getCustomer(), shop);
+        String walletStyle = (card.getWalletStyle() != null && !card.getWalletStyle().isBlank())
+                ? card.getWalletStyle() : shop.getWalletStyle();
+        String[] farben = PassTemplateGenerator.passFarben(card, shop, vorschau);
+        PKBarcode barcode = PKBarcode.builder()
+                .format(PKBarcodeFormat.PKBarcodeFormatQR)
+                .message(com.example.stemplekarte.service.QrPayload.fuer(vorschau))
+                .messageEncoding(StandardCharsets.UTF_8)
+                .build();
+        return PKPass.builder()
+                .formatVersion(1)
+                .passTypeIdentifier(props.apple().passTypeIdentifier())
+                .teamIdentifier(props.apple().teamIdentifier())
+                .organizationName(shop.getName())
+                .serialNumber(vorschau.getId())
+                .description(Texts.t(lang, "pass.preview_description", card.getName()))
+                .logoText(logoTextFuer(card))
+                .foregroundColor(hexToRgb(farben[1]))
+                .backgroundColor(hexToRgb(farben[0]))
+                .labelColor(hexToRgb(farben[2]))
+                .sharingProhibited(true)
+                .barcodes(List.of(barcode))
+                .pass(baueFelder(card, vorschau, "grid".equalsIgnoreCase(walletStyle)))
+                .build();
+    }
+
     /**
      * Letzter Stand einer geloeschten Kundenkarte (Grabstein). authToken ist
      * der Token, den das iPhone gerade geschickt hat und der gegen den Hash
@@ -537,7 +606,8 @@ public class ApplePassService {
                 ? java.time.format.DateTimeFormatter.ofPattern("MM/yyyy")
                         .format(cc.getCreatedAt().atZone(java.time.ZoneId.of("Europe/Berlin")))
                 : "";
-        String nummer = cc.getId() != null && cc.getId().startsWith("CC-") ? cc.getId().substring(3) : cc.getId();
+        String nummer = cc.istVorschau() ? "TEST"
+                : cc.getId() != null && cc.getId().startsWith("CC-") ? cc.getId().substring(3) : cc.getId();
         String lang = Texts.sprache(cc.getCustomer(), cc.getCard() != null ? cc.getCard().getShop() : null);
         PKGenericPassBuilder pass = PKGenericPass.builder()
                 .passType(PKPassType.PKStoreCard)
@@ -593,9 +663,16 @@ public class ApplePassService {
      * bekommen es erst mit ihrem naechsten Update.
      */
     private void kartenLinkFeld(PKGenericPassBuilder pass, Card card, CustomerCard cc) {
+        String lang = Texts.sprache(cc.getCustomer(), card.getShop());
+        // Testkarte: es gibt keine Kartenseite, dafuer steht hier, was sie ist.
+        if (cc.istVorschau()) {
+            pass.backFieldBuilder(PKField.builder()
+                    .key("vorschau").label(Texts.t(lang, "pass.preview_label"))
+                    .value(Texts.t(lang, "pass.preview_text")));
+            return;
+        }
         String url = kartenLink(cc);
         if (url == null) return;
-        String lang = Texts.sprache(cc.getCustomer(), card.getShop());
         pass.backFieldBuilder(PKField.builder()
                 .key("karte-link").label(Texts.t(lang, "pass.card_link_label"))
                 .value(url)
@@ -605,7 +682,7 @@ public class ApplePassService {
 
     /** Adresse der Kartenseite oder null, wenn Kunde, Karte oder Serveradresse fehlen. */
     private String kartenLink(CustomerCard cc) {
-        if (cc.getCustomer() == null || cc.getCard() == null) return null;
+        if (cc.getCustomer() == null || cc.getCard() == null || cc.istVorschau()) return null;
         return com.example.stemplekarte.config.KundenLink.kartenseite(
                 props.baseUrl(), cc.getCustomer().getId(), cc.getCard().getId());
     }

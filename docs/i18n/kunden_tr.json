@@ -287,5 +287,11 @@
  "inapp.android": "Bu uygulama sayfayı kendi penceresinde açıyor, orada Wallet çalışmaz. Sağ üstteki ⋮ simgesine dokun, sonra „Chrome'da aç“ veya „Tarayıcıda aç“ seçeneğini seç.",
  "inapp.chrome": "Chrome'da aç",
  "kiosk.locked_tomorrow": "Damga zaten alındı. Bir sonraki damga yarın saat {0} itibarıyla mümkün.",
- "kiosk.locked_date": "Damga zaten alındı. Bir sonraki damga {0} tarihinde saat {1} itibarıyla mümkün."
+ "kiosk.locked_date": "Damga zaten alındı. Bir sonraki damga {0} tarihinde saat {1} itibarıyla mümkün.",
+ "pass.preview_name": "TEST · Ali Örnek",
+ "pass.preview_description": "TEST: {0}",
+ "pass.preview_label": "TEST - SADECE ÖNİZLEME",
+ "pass.preview_text": "Bu kart sana yalnızca müşterilerinin kartı nasıl gördüğünü gösterir. Damga toplamaz, güncelleme almaz ve hiçbir yerde sayılmaz. İstediğin zaman silebilirsin. Yeni bir tasarımı denemek için kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bas.",
+ "preview.expired_title": "Bağlantının süresi doldu",
+ "preview.expired_text": "Test kartı bağlantısı yalnızca 10 dakika geçerlidir. Kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bas."
 }

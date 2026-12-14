@@ -581,6 +581,37 @@ public class Card {
 
     public String getWalletName() { return walletName; }
 
+    /**
+     * Kopie fuer die Testkarte im Wallet des Ladens (wallet.WalletVorschau).
+     *
+     * Ein neues Objekt, das JPA nie gesehen hat: der Editor setzt darauf sein
+     * ungespeichertes Design, und nichts davon kann in der Datenbank landen.
+     * Am geladenen Eintrag selbst zu aendern waere gefaehrlich - jede spaetere
+     * Transaktion im selben Ablauf schriebe die Aenderung mit.
+     *
+     * Feld fuer Feld per Reflexion, damit ein spaeter neues Feld nicht
+     * vergessen wird (CardVorschauKopieTest prueft es). Der Laden wird durch
+     * den angemeldeten ersetzt: dasselbe Konto (geprueft), aber fertig
+     * geladen - das Feld shop ist LAZY und ausserhalb einer Transaktion nicht
+     * lesbar.
+     */
+    public Card vorschauKopie(Shop laden) {
+        if (laden == null || shop == null || !java.util.Objects.equals(laden.getId(), shop.getId())) {
+            throw new IllegalArgumentException("Karte gehoert nicht zu diesem Shop");
+        }
+        Card kopie = new Card();
+        try {
+            for (java.lang.reflect.Field f : Card.class.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                f.set(kopie, f.get(this));
+            }
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("Karte nicht kopierbar", e);
+        }
+        kopie.shop = laden;
+        return kopie;
+    }
+
     /** Was im Apple-Pass neben dem Logo steht: eigener Kartenname, sonst der Ladenname. */
     public String walletNameOderLaden() {
         return walletName != null && !walletName.isBlank() ? walletName : shop.getName();

@@ -1154,5 +1154,29 @@
  "kiosk.locked_date": {
   "de": "Schon gestempelt. Der nächste Stempel geht am {0} ab {1} Uhr.",
   "en": "Already stamped. The next stamp is possible on {0} from {1}."
+ },
+ "pass.preview_name": {
+  "de": "TEST · Max Muster",
+  "en": "TEST · Max Sample"
+ },
+ "pass.preview_description": {
+  "de": "TEST: {0}",
+  "en": "TEST: {0}"
+ },
+ "pass.preview_label": {
+  "de": "TEST - NUR VORSCHAU",
+  "en": "TEST - PREVIEW ONLY"
+ },
+ "pass.preview_text": {
+  "de": "Diese Karte zeigt dir nur, wie deine Kunden die Karte sehen. Sie sammelt keine Stempel, bekommt keine Updates und zählt nirgends mit. Du kannst sie jederzeit löschen. Neues Design testen: im Karten-Editor noch einmal „In meinem Wallet testen“ drücken.",
+  "en": "This card only shows you how your customers see the card. It collects no stamps, gets no updates and is not counted anywhere. You can delete it at any time. To test a new design, press \"Test in my wallet\" again in the card editor."
+ },
+ "preview.expired_title": {
+  "de": "Link abgelaufen",
+  "en": "Link expired"
+ },
+ "preview.expired_text": {
+  "de": "Der Link zur Testkarte gilt nur 10 Minuten. Drück im Karten-Editor noch einmal „In meinem Wallet testen“.",
+  "en": "The link to the test card is only valid for 10 minutes. Press \"Test in my wallet\" again in the card editor."
  }
 }

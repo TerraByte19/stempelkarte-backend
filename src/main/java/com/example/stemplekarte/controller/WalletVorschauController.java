@@ -1,0 +1,79 @@
+package com.example.stemplekarte.controller;
+
+import com.example.stemplekarte.i18n.Texts;
+import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.security.JwtAuthFilter;
+import com.example.stemplekarte.wallet.WalletVorschau;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+
+/**
+ * "In meinem Wallet testen" (WalletVorschau).
+ *
+ * POST unter /api/shop/** - nur mit Laden-Login (Rolle SHOP: Inhaber und
+ * Support-Zugang des Betreibers). Unterkonten der Filialen (FILIALE) und
+ * Kunden kommen nicht heran (SecurityConfig).
+ *
+ * GET unter /api/public/** ohne Login: das Handy oeffnet den Link aus dem
+ * Editor oder dem QR-Code. Er ist zufaellig, gilt zehn Minuten und zeigt nur
+ * das Design der Karte mit einem erfundenen Kunden.
+ */
+@Tag(name = "Wallet-Vorschau", description = "Testkarte mit dem aktuellen Design ins eigene Wallet")
+@RestController
+public class WalletVorschauController {
+
+    private final WalletVorschau vorschau;
+
+    public WalletVorschauController(WalletVorschau vorschau) {
+        this.vorschau = vorschau;
+    }
+
+    private static Shop laden(Authentication auth) {
+        return ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).shop();
+    }
+
+    @Operation(summary = "Apple-Testkarte bauen",
+            description = "Design aus dem Editor (auch ungespeichert) im Body. Antwort: Link zum .pkpass, "
+                    + "10 Minuten gueltig. Hoechstens 5 je Minute und 30 je Stunde und Laden.")
+    @PostMapping("/api/shop/cards/{cardId}/wallet-vorschau/apple")
+    public WalletVorschau.Link apple(@PathVariable String cardId,
+                                    @RequestBody(required = false) WalletVorschau.Design design,
+                                    Authentication auth) throws Exception {
+        return vorschau.apple(laden(auth), cardId, design, Instant.now());
+    }
+
+    @Operation(summary = "Testkarte abholen (ohne Login)",
+            description = "Apple: der .pkpass (application/vnd.apple.pkpass). Abgelaufen: Hinweisseite (404).")
+    @GetMapping(WalletVorschau.PFAD + "{token}")
+    public ResponseEntity<?> abholen(@PathVariable String token) {
+        var abholung = vorschau.abholen(token, Instant.now()).orElse(null);
+        if (abholung == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .cacheControl(CacheControl.noStore())
+                    .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
+                    .body(HinweisSeite.html(Texts.STANDARD, Texts.t(Texts.STANDARD, "preview.expired_title"),
+                            Texts.t(Texts.STANDARD, "preview.expired_text"), null, false, ""));
+        }
+        // Wie der echte Pass (CustomerController#applePass): mit diesem Typ
+        // oeffnet Safari auf dem iPhone direkt "Zu Apple Wallet hinzufuegen".
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/vnd.apple.pkpass"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + abholung.dateiname() + "\"")
+                .cacheControl(CacheControl.noStore())
+                .body(abholung.pkpass());
+    }
+}
