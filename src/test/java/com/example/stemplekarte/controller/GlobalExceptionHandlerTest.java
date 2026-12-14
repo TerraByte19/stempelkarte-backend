@@ -37,10 +37,33 @@ class GlobalExceptionHandlerTest {
             return "ok";
         }
 
-        // Abbruch, der nicht als AsyncRequestNotUsableException ankommt
+        // Abbruch, der nicht als AsyncRequestNotUsableException ankommt,
+        // nachdem schon etwas gesendet ist
         @GetMapping("/abbruch")
-        String abbruch() {
+        String abbruch(jakarta.servlet.http.HttpServletResponse res) throws java.io.IOException {
+            res.getWriter().write("teil");
+            res.flushBuffer();
             throw new RuntimeException(new java.io.IOException("Broken pipe"));
+        }
+
+        // Postgres-Neustart mitten in einer normalen JSON-Anfrage
+        @GetMapping("/db-eof")
+        String dbEof() {
+            throw new org.springframework.dao.DataAccessResourceFailureException("DB weg",
+                    new java.sql.SQLException("I/O error", new java.io.EOFException()));
+        }
+
+        @GetMapping("/db-pipe")
+        String dbPipe() {
+            throw new org.springframework.dao.DataAccessResourceFailureException("DB weg",
+                    new java.sql.SQLException("I/O error", new java.net.SocketException("Broken pipe")));
+        }
+
+        // SSE angefangen, aber noch nichts gesendet
+        @GetMapping("/sse-kaputt")
+        String sseKaputt(jakarta.servlet.http.HttpServletResponse res) {
+            res.setContentType("text/event-stream");
+            throw new RuntimeException("Stream kaputt");
         }
 
         @GetMapping("/kaputt")
@@ -63,10 +86,29 @@ class GlobalExceptionHandlerTest {
 
     // Render-Log 11.12.: Abbruch als Ursache verpackt landete im generischen Handler.
     @Test
-    void abbruchAlsUrsache_keineAntwort_keinFehlerImLog(CapturedOutput log) throws Exception {
+    void abbruchBeiLaufenderAntwort_keinZweiterSchreibversuch_keinFehlerImLog(CapturedOutput log) throws Exception {
         var r = mvc.perform(get("/abbruch")).andReturn();
-        assertThat(r.getResponse().getContentAsString()).isEmpty();
+        assertThat(r.getResponse().getContentAsString()).isEqualTo("teil");
         assertThat(log).doesNotContain("Unerwarteter Fehler").doesNotContain("ERROR");
+    }
+
+    // Pruefung 14.12.: der Abbruch-Helfer durchsucht die ganze Ursachenkette.
+    // Eine abgebrochene DB-Verbindung ist kein getrennter Browser: 500 und ERROR.
+    @Test
+    void dbVerbindungWeg_bleibt500UndError(CapturedOutput log) throws Exception {
+        mvc.perform(get("/db-eof")).andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error").value("Ein interner Fehler ist aufgetreten."));
+        mvc.perform(get("/db-pipe")).andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error").value("Ein interner Fehler ist aufgetreten."));
+        assertThat(log).contains("Unerwarteter Fehler").contains("ERROR").contains("DB weg");
+    }
+
+    @Test
+    void sseNochNichtsGesendet_500OhneRumpf(CapturedOutput log) throws Exception {
+        var r = mvc.perform(get("/sse-kaputt")).andExpect(status().isInternalServerError()).andReturn();
+        assertThat(r.getResponse().getContentAsString()).isEmpty();
+        assertThat(log).contains("Unerwarteter Fehler").contains("Stream kaputt")
+                .doesNotContain("HttpMessageNotWritableException");
     }
 
     // Retest 12.12.: POST /mail/unsubscribe ohne t gab 500 mit Stacktrace.

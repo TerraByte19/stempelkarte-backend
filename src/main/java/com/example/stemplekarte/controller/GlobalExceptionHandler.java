@@ -1,5 +1,7 @@
 package com.example.stemplekarte.controller;
 
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -159,23 +161,34 @@ public class GlobalExceptionHandler {
     // Alles Unerwartete: intern mit Stacktrace loggen, nach aussen NUR eine
     // generische Meldung — keine internen Details / e.getMessage() mehr leaken.
     //
-    // Zwei Ausnahmen (Render-Log 11.12., Kunde schliesst die Kartenseite):
-    // - Abbruch durch den Browser, der nicht als AsyncRequestNotUsableException
-    //   ankommt (ClientAbortException, IOException "Broken pipe"/"Connection
-    //   reset", auch als Ursache verpackt): wie oben nur DEBUG, keine Antwort.
-    // - Antwort laeuft schon (SSE-Stream text/event-stream, bereits gesendet):
-    //   eine JSON-Map passt da nicht mehr hinein, Spring warf dann zusaetzlich
-    //   HttpMessageNotWritableException ("No converter ... Map1 with preset
-    //   Content-Type 'text/event-stream'"). Der Fehler bleibt ERROR, aber
-    //   ohne zweiten Schreibversuch.
+    // Sonderfall laufende Antwort (SSE-Stream text/event-stream, schon etwas
+    // gesendet, asynchrone Anfrage; Render-Log 11.12., Kunde schliesst die
+    // Kartenseite):
+    // - Abbruch durch den Browser (ClientAbortException, "Broken pipe",
+    //   "Connection reset", auch verpackt): nur DEBUG, keine Antwort.
+    // - Sonst bleibt es ERROR, aber ohne JSON: eine Map passt nicht in den
+    //   Stream, Spring warf dann zusaetzlich HttpMessageNotWritableException
+    //   ("No converter ... Map1 with preset Content-Type 'text/event-stream'").
+    //   Ist noch nichts gesendet, wenigstens Status 500 - EventSource gibt bei
+    //   nicht-200 auf statt endlos neu zu verbinden, das Polling laeuft weiter.
+    // Die Abbruch-Pruefung NUR hier: der Helfer durchsucht die ganze
+    // Ursachenkette. Bricht mitten in einer normalen Anfrage die DB-Verbindung
+    // ab (SQLException mit Ursache EOFException / "Broken pipe", Postgres-
+    // Neustart), waere das sonst ein leises 200 mit leerem Rumpf statt 500.
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, String>> handleGeneric(Exception e, HttpServletResponse response) {
-        if (DisconnectedClientHelper.isClientDisconnectedException(e)) {
+    public ResponseEntity<Map<String, String>> handleGeneric(Exception e, HttpServletRequest request,
+                                                             HttpServletResponse response) {
+        boolean streamLaeuft = antwortLaeuftSchon(response);
+        if ((streamLaeuft || istAsynchron(request))
+                && DisconnectedClientHelper.isClientDisconnectedException(e)) {
             log.debug("Verbindung vom Browser getrennt: {}", e.toString());
             return null;
         }
         log.error("Unerwarteter Fehler", e);
-        if (antwortLaeuftSchon(response)) {
+        if (streamLaeuft) {
+            if (!response.isCommitted()) {
+                response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            }
             return null;
         }
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -186,5 +199,9 @@ public class GlobalExceptionHandler {
         String typ = response.getContentType();
         return response.isCommitted()
                 || (typ != null && typ.startsWith(MediaType.TEXT_EVENT_STREAM_VALUE));
+    }
+
+    private static boolean istAsynchron(HttpServletRequest request) {
+        return request.getDispatcherType() == DispatcherType.ASYNC || request.isAsyncStarted();
     }
 }
