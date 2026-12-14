@@ -37,6 +37,12 @@ class GlobalExceptionHandlerTest {
             return "ok";
         }
 
+        // Abbruch, der nicht als AsyncRequestNotUsableException ankommt
+        @GetMapping("/abbruch")
+        String abbruch() {
+            throw new RuntimeException(new java.io.IOException("Broken pipe"));
+        }
+
         @GetMapping("/kaputt")
         String kaputt() {
             throw new RuntimeException("geheimes Detail");
@@ -52,6 +58,14 @@ class GlobalExceptionHandlerTest {
         assertThat(r.getResponse().getContentAsString()).isEmpty();
         assertThat(r.getResponse().getContentType()).isNull();
         assertThat(r.getModelAndView()).isNull();
+        assertThat(log).doesNotContain("Unerwarteter Fehler").doesNotContain("ERROR");
+    }
+
+    // Render-Log 11.12.: Abbruch als Ursache verpackt landete im generischen Handler.
+    @Test
+    void abbruchAlsUrsache_keineAntwort_keinFehlerImLog(CapturedOutput log) throws Exception {
+        var r = mvc.perform(get("/abbruch")).andReturn();
+        assertThat(r.getResponse().getContentAsString()).isEmpty();
         assertThat(log).doesNotContain("Unerwarteter Fehler").doesNotContain("ERROR");
     }
 

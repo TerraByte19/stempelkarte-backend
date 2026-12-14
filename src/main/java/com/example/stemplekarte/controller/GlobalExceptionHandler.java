@@ -1,5 +1,6 @@
 package com.example.stemplekarte.controller;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.util.DisconnectedClientHelper;
 
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -156,10 +158,33 @@ public class GlobalExceptionHandler {
 
     // Alles Unerwartete: intern mit Stacktrace loggen, nach aussen NUR eine
     // generische Meldung — keine internen Details / e.getMessage() mehr leaken.
+    //
+    // Zwei Ausnahmen (Render-Log 11.12., Kunde schliesst die Kartenseite):
+    // - Abbruch durch den Browser, der nicht als AsyncRequestNotUsableException
+    //   ankommt (ClientAbortException, IOException "Broken pipe"/"Connection
+    //   reset", auch als Ursache verpackt): wie oben nur DEBUG, keine Antwort.
+    // - Antwort laeuft schon (SSE-Stream text/event-stream, bereits gesendet):
+    //   eine JSON-Map passt da nicht mehr hinein, Spring warf dann zusaetzlich
+    //   HttpMessageNotWritableException ("No converter ... Map1 with preset
+    //   Content-Type 'text/event-stream'"). Der Fehler bleibt ERROR, aber
+    //   ohne zweiten Schreibversuch.
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, String>> handleGeneric(Exception e) {
+    public ResponseEntity<Map<String, String>> handleGeneric(Exception e, HttpServletResponse response) {
+        if (DisconnectedClientHelper.isClientDisconnectedException(e)) {
+            log.debug("Verbindung vom Browser getrennt: {}", e.toString());
+            return null;
+        }
         log.error("Unerwarteter Fehler", e);
+        if (antwortLaeuftSchon(response)) {
+            return null;
+        }
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Map.of("error", "Ein interner Fehler ist aufgetreten."));
+    }
+
+    private static boolean antwortLaeuftSchon(HttpServletResponse response) {
+        String typ = response.getContentType();
+        return response.isCommitted()
+                || (typ != null && typ.startsWith(MediaType.TEXT_EVENT_STREAM_VALUE));
     }
 }
