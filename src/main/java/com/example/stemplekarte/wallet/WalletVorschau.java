@@ -105,6 +105,7 @@ public class WalletVorschau {
     private final CardService cardService;
     private final RewardService rewardService;
     private final ApplePassService apple;
+    private final GoogleWalletService google;
     private final AppProperties props;
 
     private final Map<String, Eintrag> links = new ConcurrentHashMap<>();
@@ -113,10 +114,11 @@ public class WalletVorschau {
     private final SecureRandom zufall = new SecureRandom();
 
     public WalletVorschau(CardService cardService, RewardService rewardService,
-                          ApplePassService apple, AppProperties props) {
+                          ApplePassService apple, GoogleWalletService google, AppProperties props) {
         this.cardService = cardService;
         this.rewardService = rewardService;
         this.apple = apple;
+        this.google = google;
         this.props = props;
     }
 
@@ -136,6 +138,29 @@ public class WalletVorschau {
         log.info("[WALLET] VORSCHAU-APPLE laden={} karte={} bytes={} dauerMs={}",
                 laden.getId(), gespeichert.getId(), pass.length, (System.nanoTime() - t0) / 1_000_000L);
         return ablegen(new Abholung(pass, dateiname(laden), null), jetzt);
+    }
+
+    // ── Google ──────────────────────────────────────────────────────────
+
+    /**
+     * Testkarte fuer Google Wallet: eigene Klasse und eigenes Objekt
+     * (GoogleWalletService#vorschauSaveUrl), die Laden-Klasse bleibt
+     * unberuehrt. Der Link fuehrt per Weiterleitung zu Google - der
+     * Google-Link selbst ist fuer einen QR-Code am Rechner viel zu lang.
+     */
+    public Link google(Shop laden, String cardId, Design design, Instant jetzt) {
+        Card gespeichert = gespeicherteKarte(laden, cardId);
+        Card karte = vorschauKarte(gespeichert, laden, design);
+        if (!google.istBereit()) {
+            throw new IllegalStateException("Google Wallet ist auf dem Server gerade nicht eingerichtet.");
+        }
+        drosseln(laden, jetzt);
+        CustomerCard test = testKarte(karte, sprache(design), rewardService.list(gespeichert));
+        long t0 = System.nanoTime();
+        String url = google.vorschauSaveUrl(test);
+        log.info("[WALLET] VORSCHAU-GOOGLE laden={} karte={} dauerMs={}",
+                laden.getId(), gespeichert.getId(), (System.nanoTime() - t0) / 1_000_000L);
+        return ablegen(new Abholung(null, null, url), jetzt);
     }
 
     // ── Abholen (ohne Login) ────────────────────────────────────────────

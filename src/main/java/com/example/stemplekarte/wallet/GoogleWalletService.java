@@ -356,6 +356,11 @@ public class GoogleWalletService {
             log.error("Google Wallet Fehler im Lifecycle: {}", e.getMessage());
         }
 
+        return saveLink(objectId, classId);
+    }
+
+    /** Der signierte "Zu Google Wallet"-Link fuer ein Objekt (nur id und classId). */
+    private String saveLink(String objectId, String classId) {
         PrivateKey privateKey = credentials.getPrivateKey();
 
         Map<String, Object> loyaltyObject = Map.of(
@@ -380,6 +385,46 @@ public class GoogleWalletService {
                 .issuedAt(new Date())
                 .signWith(privateKey, Jwts.SIG.RS256)
                 .compact();
+    }
+
+    /**
+     * Klasse der Testkarte aus dem Karten-Editor (WalletVorschau): eine eigene
+     * je Karte, nie die Laden-Klasse "shop_...". Die teilen sich alle echten
+     * Karten des Ladens - ein ungespeichertes Design daran stuende sofort bei
+     * jedem Kunden. Klassen lassen sich bei Google nicht loeschen; es bleibt
+     * also eine kleine Klasse je Karte, die nur Testkarten tragen.
+     */
+    String vorschauClassIdFor(Card card) {
+        return props.google().issuerId() + ".vorschau_" + card.getId().replace("-", "_");
+    }
+
+    /**
+     * Testkarte aus dem Karten-Editor fuer Google Wallet: eigene Klasse
+     * (vorschauClassIdFor) mit dem Design aus dem Editor, eigenes Objekt
+     * "VORSCHAU_<karte>", dann der Speichern-Link.
+     *
+     * Beruehrt nichts Echtes: keine Laden-Klasse, keine Kundenkarte, nicht
+     * den Merker google_geholt und nicht GOOGLE_ALTKARTEN_STOPPEN_AKTIV - hier
+     * wird nichts gelesen oder gespeichert. Fehler gehen an den Aufrufer
+     * (der Laden sieht sie sofort), statt wie beim Kunden nur im Log.
+     */
+    public String vorschauSaveUrl(CustomerCard vorschau) {
+        if (!istBereit()) {
+            throw new IllegalStateException("Google Wallet ist auf dem Server gerade nicht eingerichtet.");
+        }
+        if (vorschau == null || !vorschau.istVorschau()) {
+            throw new IllegalArgumentException("Keine Testkarte");
+        }
+        String classId = vorschauClassIdFor(vorschau.getCard());
+        String objectId = objectIdFor(vorschau);
+        try {
+            createOrUpdateClass(vorschau.getCard(), classId);
+            createOrUpdateObject(vorschau, classId, objectId);
+        } catch (Exception e) {
+            log.warn("[GOOGLE] VORSCHAU-FEHLER klasse={} objekt={} grund={}", classId, objectId, e.getMessage());
+            throw new IllegalStateException("Google Wallet hat die Testkarte gerade nicht angenommen. Bitte gleich noch einmal.");
+        }
+        return saveLink(objectId, classId);
     }
 
     /**
@@ -763,6 +808,12 @@ public class GoogleWalletService {
                             .setString(card.getRewardText()));
         }
 
+        // Testkarte aus dem Editor: zuerst der Hinweis, was sie ist.
+        if (cc.istVorschau()) {
+            module.add(new TextModuleData().setId("vorschau")
+                    .setHeader(Texts.t(lang, "pass.preview_label"))
+                    .setBody(Texts.t(lang, "pass.preview_text")));
+        }
         // Tagesangebot als Textbaustein, nur solange es gilt. Die Mitteilung
         // dazu kommt ueber die Kampagne; abgelaufen faellt der Baustein beim
         // naechsten Objekt-Update von selbst weg (module wird komplett gesetzt).
@@ -871,6 +922,8 @@ public class GoogleWalletService {
      */
     static LinksModuleData kartenLinks(CustomerCard cc, String baseUrl, String lang) {
         if (cc.getCustomer() == null || cc.getCard() == null) return null;
+        // Testkarte: es gibt keine Kartenseite, der Link fuehrte ins Leere.
+        if (cc.istVorschau()) return null;
         String url = com.example.stemplekarte.config.KundenLink.kartenseite(
                 baseUrl, cc.getCustomer().getId(), cc.getCard().getId());
         if (url == null) return null;

@@ -69,6 +69,7 @@ class WalletVorschauTest {
     private final ObjectMapper json = new ObjectMapper();
     private final CardService cardService = mock(CardService.class);
     private final RewardService rewardService = mock(RewardService.class);
+    private final GoogleWalletService google = mock(GoogleWalletService.class);
     private ApplePassService apple;
     private WalletVorschau vorschau;
     private Shop laden;
@@ -96,7 +97,7 @@ class WalletVorschauTest {
         X509Certificate zertifikat = new JcaX509CertificateConverter().getCertificate(holder);
         apple.signingInfo(new PKSigningInformation(zertifikat, schluessel.getPrivate(), zertifikat));
 
-        vorschau = new WalletVorschau(cardService, rewardService, apple, props);
+        vorschau = new WalletVorschau(cardService, rewardService, apple, google, props);
 
         laden = Shop.create("vorschau@test.invalid", "hash", "Café Mokka", 3);
         karte = Card.create(laden, "Kaffeekarte", "x", 10, "Gratis Kaffee");
@@ -242,6 +243,44 @@ class WalletVorschauTest {
         JsonNode p = passJson(vorschau.apple(laden, karte.getId(), en, jetzt));
         assertThat(p.path("storeCard").path("auxiliaryFields").get(0).path("value").asText())
                 .isEqualTo("TEST · Max Sample");
+    }
+
+    // ── Google ──────────────────────────────────────────────────────────
+
+    @Test
+    void google_linkLeitetWeiter_undTestkarteTraegtDasDesign() {
+        when(google.istBereit()).thenReturn(true);
+        org.mockito.ArgumentCaptor<CustomerCard> test = org.mockito.ArgumentCaptor.forClass(CustomerCard.class);
+        when(google.vorschauSaveUrl(test.capture())).thenReturn("https://pay.google.com/gp/v/save/abc");
+
+        WalletVorschau.Link link = vorschau.google(laden, karte.getId(), design("#102030", "#FFFFFF", "#FFFFFF"), jetzt);
+
+        String token = link.url().substring(link.url().lastIndexOf('/') + 1);
+        assertThat(vorschau.abholen(token, jetzt).orElseThrow().googleUrl())
+                .isEqualTo("https://pay.google.com/gp/v/save/abc");
+        assertThat(test.getValue().getId()).isEqualTo("VORSCHAU-" + karte.getId());
+        assertThat(test.getValue().getCard().getColorBackground()).isEqualTo("#102030");
+        assertThat(test.getValue().getCard().getName()).isEqualTo("Testname");
+        assertThat(karte.getColorBackground()).isNotEqualTo("#102030");
+    }
+
+    @Test
+    void google_nichtEingerichtet_503_undKeineDrossel() {
+        when(google.istBereit()).thenReturn(false);
+        for (int i = 0; i < 10; i++) {
+            assertThatThrownBy(() -> vorschau.google(laden, karte.getId(), null, jetzt))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+        verify(google, never()).vorschauSaveUrl(any());
+    }
+
+    @Test
+    void appleUndGoogle_teilenSichDieDrossel() throws Exception {
+        when(google.istBereit()).thenReturn(true);
+        when(google.vorschauSaveUrl(any())).thenReturn("https://pay.google.com/gp/v/save/abc");
+        for (int i = 0; i < WalletVorschau.MAX_JE_MINUTE; i++) vorschau.google(laden, karte.getId(), null, jetzt);
+        assertThatThrownBy(() -> vorschau.apple(laden, karte.getId(), null, jetzt))
+                .isInstanceOf(ResponseStatusException.class);
     }
 
     // ── Pruefen wie beim Speichern ──────────────────────────────────────

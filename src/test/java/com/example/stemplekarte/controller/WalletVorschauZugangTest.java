@@ -87,6 +87,21 @@ class WalletVorschauZugangTest {
     }
 
     @Test
+    void google_ohneEinrichtung503_filiale403() throws Exception {
+        Shop shop = laden("G");
+        Card card = cards.save(Card.create(shop, "K", "x", 10, "R"));
+        String pfad = "/api/shop/cards/" + card.getId() + "/wallet-vorschau/google";
+        mockMvc.perform(post(pfad).header("Authorization", "Bearer " + jwt.generateToken(shop.getId(), shop.getEmail()))
+                        .contentType(MediaType.APPLICATION_JSON).content(DESIGN))
+                .andExpect(status().isServiceUnavailable());
+        mockMvc.perform(post(pfad).header("Authorization", "Bearer " + jwt.generateFilialToken("FZ-1", shop.getId(), 1))
+                        .contentType(MediaType.APPLICATION_JSON).content(DESIGN))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(pfad).contentType(MediaType.APPLICATION_JSON).content(DESIGN))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void fremdeKarte_400_vorDemBau() throws Exception {
         Shop eigener = laden("D");
         Card fremde = cards.save(Card.create(laden("E"), "K", "x", 10, "R"));

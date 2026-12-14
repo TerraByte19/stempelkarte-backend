@@ -56,8 +56,19 @@ public class WalletVorschauController {
         return vorschau.apple(laden(auth), cardId, design, Instant.now());
     }
 
+    @Operation(summary = "Google-Testkarte bauen",
+            description = "Wie apple, aber eigene Google-Klasse je Karte (nie die des Ladens). "
+                    + "Antwort: Link, der zu Google weiterleitet, 10 Minuten gueltig.")
+    @PostMapping("/api/shop/cards/{cardId}/wallet-vorschau/google")
+    public WalletVorschau.Link google(@PathVariable String cardId,
+                                     @RequestBody(required = false) WalletVorschau.Design design,
+                                     Authentication auth) {
+        return vorschau.google(laden(auth), cardId, design, Instant.now());
+    }
+
     @Operation(summary = "Testkarte abholen (ohne Login)",
-            description = "Apple: der .pkpass (application/vnd.apple.pkpass). Abgelaufen: Hinweisseite (404).")
+            description = "Apple: der .pkpass (application/vnd.apple.pkpass). Google: Weiterleitung "
+                    + "zu pay.google.com. Abgelaufen: Hinweisseite (404).")
     @GetMapping(WalletVorschau.PFAD + "{token}")
     public ResponseEntity<?> abholen(@PathVariable String token) {
         var abholung = vorschau.abholen(token, Instant.now()).orElse(null);
@@ -67,6 +78,12 @@ public class WalletVorschauController {
                     .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
                     .body(HinweisSeite.html(Texts.STANDARD, Texts.t(Texts.STANDARD, "preview.expired_title"),
                             Texts.t(Texts.STANDARD, "preview.expired_text"), null, false, ""));
+        }
+        if (abholung.googleUrl() != null) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .cacheControl(CacheControl.noStore())
+                    .location(java.net.URI.create(abholung.googleUrl()))
+                    .build();
         }
         // Wie der echte Pass (CustomerController#applePass): mit diesem Typ
         // oeffnet Safari auf dem iPhone direkt "Zu Apple Wallet hinzufuegen".
