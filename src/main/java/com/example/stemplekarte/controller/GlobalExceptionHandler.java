@@ -153,6 +153,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", e.getMessage()));
     }
 
+    @ExceptionHandler(com.example.stemplekarte.service.AnmeldungAbgelehnt.class)
+    public ResponseEntity<Map<String, String>> handleAnmeldung(com.example.stemplekarte.service.AnmeldungAbgelehnt e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("error", e.getMessage(), "code", e.getCode()));
+    }
+
     @ExceptionHandler(ZuVieleVersuche.class)
     public ResponseEntity<Map<String, Object>> handleZuVieleVersuche(ZuVieleVersuche e) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)

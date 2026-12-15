@@ -4,6 +4,7 @@ import com.example.stemplekarte.security.ClientIp;
 import com.example.stemplekarte.model.FilialZugang;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.security.LoginAttemptService;
+import com.example.stemplekarte.service.AnmeldungAbgelehnt;
 import com.example.stemplekarte.service.FilialZugangService;
 import com.example.stemplekarte.service.FilialenService;
 import com.example.stemplekarte.service.ShopService;
@@ -72,9 +73,15 @@ public class AuthController {
             throw new ZuVieleVersuche(Math.max(1, loginAttemptService.wartenSekunden(ip, req.email())));
         }
 
-        AuthResponse antwort = req.email().contains("@")
-                ? ladenLogin(req)
-                : filialLogin(req);
+        AuthResponse antwort;
+        try {
+            antwort = req.email().contains("@") ? ladenLogin(req) : filialLogin(req);
+        } catch (AnmeldungAbgelehnt e) {
+            // Passwort war richtig, also kein Rateversuch: sonst sperrt sich
+            // ein abgeschalteter Laden beim Nachsehen auch noch aus.
+            loginAttemptService.versuchErfolgreich(ip, req.email());
+            throw e;
+        }
         loginAttemptService.versuchErfolgreich(ip, req.email());
         return antwort;
     }
