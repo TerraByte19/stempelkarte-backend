@@ -23,18 +23,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * Nachweis der Zustimmung: bleibt, solange der Laden besteht, und geht drei
- * Jahre nach dessen Loeschung. Zeilen ohne Laden bekommen beim Lauf den
- * Vermerk "jetzt".
+ * Nachweis der Zustimmung: bleibt, solange der Laden besteht, und geht mit
+ * Ablauf des dritten Kalenderjahres nach dessen Loeschung (§§ 195, 199 BGB).
+ * Zeilen ohne Laden bekommen beim Lauf den Vermerk "jetzt".
  */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nachweisloeschtest;DB_CLOSE_DELAY=-1")
 @ExtendWith(OutputCaptureExtension.class)
 class ZustimmungNachweisLoeschServiceTest {
 
-    // 15.12.2026, 4:20 Uhr Berlin. Laden geloescht am 15.12.2023 = faellig,
-    // am 16.12.2023 nicht. Grenze = 16.12.2023 0:00 Berlin (Winterzeit) = 15.12. 23:00 UTC.
+    // 15.12.2026, 4:20 Uhr Berlin. Laden geloescht 2022 = faellig (ab 1.1.2026),
+    // geloescht 2023 erst ab 1.1.2027. Grenze = 1.1.2023 0:00 Berlin = 31.12.2022 23:00 UTC.
     private static final Instant JETZT = Instant.parse("2026-12-15T03:20:00Z");
-    private static final Instant GRENZE = Instant.parse("2023-12-15T23:00:00Z");
+    private static final Instant GRENZE = Instant.parse("2022-12-31T23:00:00Z");
 
     @Autowired private ZustimmungNachweisRepository repo;
     @Autowired private ShopRepository shops;
@@ -107,25 +107,31 @@ class ZustimmungNachweisLoeschServiceTest {
 
     @Test
     void genauAnDerGrenze() {
+        // 31.12.2022 23:59:59 Berlin: Jahr 2022, faellig. 1.1.2023 0:00 Berlin: Jahr 2023, noch nicht.
         String alt = geloeschtAm(GRENZE.minusMillis(1));
         String bleibt = geloeschtAm(GRENZE);
+        String dezember2023 = geloeschtAm(Instant.parse("2023-12-15T10:00:00Z"));
         String juenger = geloeschtAm(Instant.parse("2025-06-01T10:00:00Z"));
 
         assertThat(dienst(true, 500).lauf(JETZT)).isEqualTo(1);
 
         assertThat(repo.existsById(alt)).isFalse();
         assertThat(repo.existsById(bleibt)).isTrue();
+        assertThat(repo.existsById(dezember2023)).isTrue();
         assertThat(repo.existsById(juenger)).isTrue();
-        // Am naechsten Morgen ist der 16.12.2023 dran.
-        assertThat(dienst(true, 500).lauf(Instant.parse("2026-12-16T03:20:00Z"))).isEqualTo(1);
+        // Silvester 23:59 Berlin: noch nichts.
+        assertThat(dienst(true, 500).lauf(Instant.parse("2026-12-31T22:59:00Z"))).isZero();
+        // 1.1.2027 0:00 Berlin: das ganze Jahr 2023 ist dran, 2025 nicht.
+        assertThat(dienst(true, 500).lauf(Instant.parse("2026-12-31T23:00:00Z"))).isEqualTo(2);
         assertThat(repo.existsById(bleibt)).isFalse();
+        assertThat(repo.existsById(dezember2023)).isFalse();
         assertThat(repo.existsById(juenger)).isTrue();
     }
 
     @Test
     void schalterAus_nichtsGeloescht_nurAnzahlImLog(CapturedOutput log) {
-        String alt1 = geloeschtAm(Instant.parse("2023-01-01T12:00:00Z"));
-        String alt2 = geloeschtAm(Instant.parse("2022-05-01T12:00:00Z"));
+        String alt1 = geloeschtAm(Instant.parse("2022-06-01T12:00:00Z"));
+        String alt2 = geloeschtAm(Instant.parse("2021-05-01T12:00:00Z"));
 
         assertThat(dienst(false, 500).lauf(JETZT)).isZero();
         assertThat(ausgeliefert.lauf(JETZT)).isZero();
@@ -140,9 +146,9 @@ class ZustimmungNachweisLoeschServiceTest {
     @Test
     void abWerkAus_startLogSagtAus(CapturedOutput log) {
         dienst(false, 500);
-        assertThat(log.getAll()).contains("[NACHWEIS] Loeschung 3 Jahre nach Loeschung des Ladens: AUS");
+        assertThat(log.getAll()).contains("[NACHWEIS] Loeschung mit Ablauf des 3. Kalenderjahres nach Loeschung des Ladens: AUS");
         dienst(true, 500);
-        assertThat(log.getAll()).contains("[NACHWEIS] Loeschung 3 Jahre nach Loeschung des Ladens: AKTIV");
+        assertThat(log.getAll()).contains("[NACHWEIS] Loeschung mit Ablauf des 3. Kalenderjahres nach Loeschung des Ladens: AKTIV");
     }
 
     @Test

@@ -162,7 +162,8 @@ stempelkarte:
     max-pro-lauf: ${SCANNER_MESSUNG_LOESCHUNG_MAX_PRO_LAUF:20000}
   # ── Nachweis der Zustimmung zu AGB/AVV (service.ZustimmungNachweisLoeschService) ──
   # Tabelle zustimmung_nachweis. Beim Loeschen eines Ladens bekommen seine
-  # Zeilen laden_geloescht_am; drei Jahre danach (§ 195 BGB) gehen sie.
+  # Zeilen laden_geloescht_am; mit Ablauf des dritten Kalenderjahres danach
+  # (§§ 195, 199 BGB, also ab 1.1. des vierten Jahres) gehen sie.
   # ZUSTIMMUNG_NACHWEIS_LOESCHUNG_AKTIV=false (Standard): nur Trockenlauf, loggt
   # [NACHWEIS] mit der Anzahl. true = loeschen, taeglich 4:20 Uhr. Mehr als
   # ZUSTIMMUNG_NACHWEIS_LOESCHUNG_MAX_PRO_LAUF auf einmal = Notbremse, nichts

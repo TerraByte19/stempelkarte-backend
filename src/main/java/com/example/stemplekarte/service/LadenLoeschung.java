@@ -54,7 +54,7 @@ import java.util.function.Function;
  *       Laden-ID und Ladenname).</li>
  *   <li>Nachweise der Zustimmung zu AGB und AVV (zustimmung_nachweis):
  *       bekommen hier laden_geloescht_am, ZustimmungNachweisLoeschService
- *       loescht sie drei Jahre danach (§ 195 BGB).</li>
+ *       loescht sie mit Ablauf des dritten Kalenderjahres danach (§§ 195, 199 BGB).</li>
  * </ul>
  */
 @Service
@@ -253,7 +253,7 @@ public class LadenLoeschung {
         stimmen.findByShop(shop).ifPresent(stimmen::delete);
         // Mitteilungen des Betreibers an genau diesen Laden (an alle bleiben).
         int mitteilungenWeg = mitteilungen.loescheVonLaden(shopId);
-        // Nachweis der Zustimmung bleibt, ab jetzt laufen die drei Jahre.
+        // Nachweis der Zustimmung bleibt, ab jetzt laeuft die Frist (ZustimmungNachweisLoeschService).
         nachweise.markiereLadenGeloescht(shopId, Instant.now());
 
         // Kunden, die nur hier eine Karte hatten. Wer noch bei einem anderen

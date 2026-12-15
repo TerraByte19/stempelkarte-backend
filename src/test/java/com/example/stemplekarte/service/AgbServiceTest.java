@@ -214,7 +214,7 @@ class AgbServiceTest {
         assertThat(z.getEmail()).isEqualTo("inhaber@laden.de");
         assertThat(z.getSprache()).isEqualTo("tr");
         assertThat(z.getHakenText()).isEqualTo(ZustimmungTexte.LOGIN_DIALOG.get("tr") + "\n"
-                + ZustimmungTexte.UNTERNEHMER.get("tr"));
+                + ZustimmungTexte.UNTERNEHMER_DIALOG.get("tr"));
         assertThat(z.getUnternehmer()).isTrue();
         assertThat(z.getInhaber()).isEqualTo("Ali Yilmaz");
         assertThat(z.getZeitpunkt()).isEqualTo(JETZT);

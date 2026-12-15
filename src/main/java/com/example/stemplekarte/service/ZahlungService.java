@@ -598,6 +598,11 @@ public class ZahlungService {
                 return;
             }
             log.warn("[ZAHLUNG] Preis des neuen Abos nicht geprueft: laden={} fehler={}", shop.getId(), e.getMessage());
+            hinweise.melden("PREIS_ABGLEICH", shop.getId(), shop.getName(),
+                    "Abo-Preis nicht geprüft: " + LadenNameMail.fuer(shop),
+                    "Bei " + LadenNameMail.fuer(shop) + " (" + shop.getId() + ") wurde ein Abo eingerichtet. Ob sein Preis "
+                            + "zum aktuellen Preis passt, ließ sich bei Stripe nicht prüfen (" + e.getMessage()
+                            + "). Bitte das Abo in Stripe ansehen. Umgestellt wird nichts (AGB § 5 Abs. 4).");
         } catch (RuntimeException e) {
             log.warn("[ZAHLUNG] Preis des neuen Abos nicht geprueft: laden={} fehler={}", shop.getId(), e.getMessage());
         }

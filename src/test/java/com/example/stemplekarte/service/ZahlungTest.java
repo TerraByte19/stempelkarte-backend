@@ -3002,6 +3002,20 @@ class ZahlungTest {
     }
 
     @Test
+    void neuesAbo_pruefungScheitertAnStripe_betreiberBekommtHinweis_nichtsUmgestellt() {
+        String aboId = nr("sub");
+        Shop s = eingerichtet(aboId, nr("cus"), "active");
+        stripe.fehlerBeimGet.put("/v1/subscriptions/" + aboId, new StripeFehler(500, "api_error", "kaputt"));
+        stripe.aufrufe.clear();
+
+        zahlung.neuesAboPruefen(s.getId());
+
+        assertThat(aboUmgestellt(aboId)).isFalse();
+        assertThat(hinweisListe.findAll()).anyMatch(h -> s.getId().equals(h.getShopId())
+                && "PREIS_ABGLEICH".equals(h.getArt()) && h.getText().contains("nicht prüfen"));
+    }
+
+    @Test
     void neuesAbo_mitFilialen_neuerFilialeNichtNachgezogen() {
         // Bezahlseite ohne Filialen, inzwischen hat der Admin eine weitere Filiale erlaubt.
         Shop s = laden();

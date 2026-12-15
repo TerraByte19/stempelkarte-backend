@@ -22,6 +22,8 @@ class ZustimmungTexteTest {
                         + "Vertragssprache ist Deutsch, beide Texte gibt es nur auf Deutsch.");
         assertThat(ZustimmungTexte.UNTERNEHMER.get("de")).isEqualTo(
                 "Ich melde meinen Laden als Unternehmer an, nicht als Privatperson.");
+        assertThat(ZustimmungTexte.UNTERNEHMER_DIALOG.get("de")).isEqualTo(
+                "Ich führe meinen Laden als Unternehmer, nicht als Privatperson.");
         assertThat(ZustimmungTexte.LOGIN_DIALOG.get("de")).isEqualTo(
                 "Ich stimme den AGB und dem Vertrag zur Auftragsverarbeitung (AVV) zu. "
                         + "Sie gelten ab heute für meinen Laden.");
@@ -30,7 +32,7 @@ class ZustimmungTexteTest {
     @Test
     void jederSatzInAllenVierSprachen_ohneGeviertstrich() {
         for (Map<String, String> saetze : List.of(ZustimmungTexte.AGB_AVV, ZustimmungTexte.UNTERNEHMER,
-                ZustimmungTexte.LOGIN_DIALOG)) {
+                ZustimmungTexte.UNTERNEHMER_DIALOG, ZustimmungTexte.LOGIN_DIALOG)) {
             assertThat(saetze.keySet()).containsExactlyInAnyOrder("de", "en", "ar", "tr");
             saetze.values().forEach(t -> assertThat(t).isNotBlank().doesNotContain("—"));
         }
@@ -39,7 +41,7 @@ class ZustimmungTexteTest {
     @Test
     void unbekannteSpracheIstDeutsch() {
         assertThat(ZustimmungTexte.loginDialog("fr"))
-                .isEqualTo(ZustimmungTexte.LOGIN_DIALOG.get("de") + "\n" + ZustimmungTexte.UNTERNEHMER.get("de"));
+                .isEqualTo(ZustimmungTexte.LOGIN_DIALOG.get("de") + "\n" + ZustimmungTexte.UNTERNEHMER_DIALOG.get("de"));
         assertThat(ZustimmungTexte.anmeldung(null))
                 .isEqualTo(ZustimmungTexte.AGB_AVV.get("de") + "\n" + ZustimmungTexte.UNTERNEHMER.get("de"));
     }

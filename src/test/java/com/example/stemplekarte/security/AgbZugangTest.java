@@ -85,7 +85,7 @@ class AgbZugangTest {
         assertThat(n.get(0).getHakenText())
                 .isEqualTo("Ich stimme den AGB und dem Vertrag zur Auftragsverarbeitung (AVV) zu. "
                         + "Sie gelten ab heute für meinen Laden.\n"
-                        + "Ich melde meinen Laden als Unternehmer an, nicht als Privatperson.");
+                        + "Ich führe meinen Laden als Unternehmer, nicht als Privatperson.");
         assertThat(n.get(0).getUnternehmer()).isTrue();
         assertThat(n.get(0).getEmail()).isEqualTo(s.getEmail());
         assertThat(n.get(0).getSprache()).isEqualTo("de");
