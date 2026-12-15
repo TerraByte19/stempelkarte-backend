@@ -14,6 +14,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -122,6 +123,7 @@ class GuthabenAuffaelligTest extends GuthabenTestBasis {
 
     @Autowired private GuthabenErsatz ersatz;
     @Autowired private TeamService team;
+    @Autowired private GuthabenVerlauf verlauf;
     @Autowired private com.example.stemplekarte.repository.StaffTokenRepository staff;
 
     /** TeamService nimmt die echte Uhr, deshalb laeuft die Mail hier "morgen". */
@@ -156,25 +158,45 @@ class GuthabenAuffaelligTest extends GuthabenTestBasis {
                 LocalDate.of(2028, 6, 1), erwartet);
     }
 
-    /** Den Knopf hat jeder Laden. Wer kein Guthaben nutzt, bekommt keine Mail darueber; wer noch welches offen hat, schon. */
+    private Shop abschalten(Shop s) {
+        s.setGuthabenAktiv(false);
+        return shops.save(s);
+    }
+
+    /**
+     * Den Knopf "Alle Geraete abmelden" und die Adresse der Grenzen hat jeder
+     * Laden. Wer Guthaben nie genutzt hat, bekommt darueber keine Mail, im
+     * Verlauf steht es trotzdem. Nach dem Abschalten kommt sie weiter, solange
+     * noch Geld auf Karten oder in Gutscheinen liegt.
+     */
     @Test
-    void alleGeraeteAbgemeldet_mailNurWennDerLadenGuthabenNutzt() {
+    void mailNurWennDerLadenGuthabenNutzt() {
         antwortet(true);
-        Shop ohne = laden("Nur Stempel"), rest = laden("Aus, Karte offen"), gutschein = laden("Aus, Gutschein offen");
+        Shop nie = abschalten(laden("Nie Guthaben")), an = laden("Freigeschaltet");
+        Shop rest = laden("Aus, Karte offen"), gutschein = laden("Aus, Gutschein offen");
         karte(rest);
         karte(gutschein);
         kunde(rest, 1000);
         gutscheine.ausstellen(1000, key(), an(gutschein, "Theke"));
-        for (Shop s : List.of(ohne, rest, gutschein)) {
-            s.setGuthabenAktiv(false);
-            shops.save(s);
+        rest = abschalten(rest);
+        gutschein = abschalten(gutschein);
+        for (Shop s : List.of(nie, an, rest, gutschein)) {
             staff.save(com.example.stemplekarte.model.StaffToken.create(s, "Theke"));
             team.alleAbmelden(s, "Dashboard");
+            guthaben.tagesgrenzeSetzen(s, null, GuthabenTagesgrenze.MIN_CENTS);
+            guthaben.tagesgrenzeSetzen(s, null, 200_000L);
+            assertThat(verlauf.seite(s, 0).items()).extracting(z -> z.art())
+                    .containsExactlyInAnyOrder("GERAETE_ABGEMELDET", "GRENZE_LADEN", "GRENZE_LADEN");
         }
         auffaellig.lauf(Instant.now().plus(java.time.Duration.ofDays(1)));
-        mails(ohne, 0);
-        mails(rest, 1);
-        mails(gutschein, 1);
+        for (Shop s : List.of(nie, an, rest, gutschein)) {
+            int erwartet = s == nie ? 0 : 1;
+            mails(s, erwartet);
+            verify(mail, times(erwartet)).sendGrenzeErhoehtMail(eq(s.getEmail()), any(), eq(true),
+                    eq(GuthabenTagesgrenze.MIN_CENTS), eq(200_000L));
+        }
+        verify(mail, never()).sendTagesgrenzeMail(eq(nie.getEmail()), any(), any(), anyLong(), anyLong());
+        verify(mail, never()).sendLadengrenzeMail(eq(nie.getEmail()), any(), anyLong(), anyLong());
     }
 
     /** Kontingent leer oder Mailserver weg: nichts geht verloren, aber es wird auch nicht gehaemmert. */

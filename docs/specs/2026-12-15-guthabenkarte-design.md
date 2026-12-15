@@ -187,9 +187,10 @@ Geräte abgemeldet", je Gerät
 - In der Übersicht heute und die sechs Tage davor, dazu ein Kennzeichen an
   Buchung und Gutschein.
 - Mail an den Inhaber um 7:10 Uhr für gestern, nur wenn es etwas gab: Gerät,
-  Anzahl, Summe, keine Kundendaten. Eine Abmeldung allein löst sie nur aus, wenn
-  der Laden Guthaben nutzt (Schalter an, Karten oder Gutscheine offen): den Knopf
-  hat jeder Laden. Erst vormerken, dann senden: zwei Läufe
+  Anzahl, Summe, keine Kundendaten. Nur an Läden, die Guthaben nutzen
+  (`GuthabenNutzung`: freigeschaltet, oder noch Konten oder offene Gutscheine),
+  ebenso die Mail "Grenze erhöht". Abmelden kann jeder Laden; der Verlauf hält es
+  bei allen fest. Erst vormerken, dann senden: zwei Läufe
   ergeben eine Mail. Nimmt der Mailserver sie nicht an oder ist das
   Tageskontingent leer, kommt es am nächsten Morgen mit, höchstens sieben Tage
   zurück. Ein Versuch am Tag.
