@@ -1,0 +1,32 @@
+<div class="papier" id="papier">
+  <div class="bogen unten" aria-hidden="true"><div class="blatt">{{druckUnten}}</div></div>
+  <div class="bogen oben" aria-hidden="true"><div class="schatten"><div class="blatt">{{druckOben}}</div></div></div>
+  <button type="button" class="auf" id="auf">
+    <span class="siegel" aria-hidden="true">{{siegel}}</span>
+    <span class="auf-worte"><span class="auf-titel">{{t:for_you}}</span> <span class="auf-hinweis">{{t:unwrap}}</span></span>
+  </button>
+  <div class="papier-sprachen">{{sprachen}}</div>
+</div>
+<div class="ecke links" aria-hidden="true"><div class="blatt">{{druckLinks}}</div><div class="falz"></div></div>
+<div class="ecke rechts" aria-hidden="true"><div class="blatt">{{druckRechts}}</div><div class="falz"></div></div>
+<main class="innen">
+  {{worte}}
+  <div class="karte">
+    <div class="karte-kopf">{{logo}}<div class="karte-laden shop-name"><bdi>{{laden}}</bdi></div></div>
+    {{bild}}
+    <div class="karte-fuss">
+      <div class="karte-wort">{{t:balance}}</div>
+      <div class="karte-betrag">{{betrag}}</div>
+      <div class="karte-bis">{{gueltig}}</div>
+    </div>
+  </div>
+  <noscript><p class="meldung">{{t:noscript}}</p></noscript>
+  <button type="button" class="knopf" id="einloesen">{{t:pack}}</button>
+  <div class="meldung" id="meldung" role="alert" hidden></div>
+  <div class="hinweise">
+    <p>{{t:once}}</p>
+    <p>{{t:cash}}</p>
+    <p class="klein leise">{{anbieter}}</p>
+  </div>
+  {{fuss}}
+</main>

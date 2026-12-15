@@ -1,0 +1,32 @@
+<main class="innen">
+  {{inapp}}
+  <div class="karte">
+    <div class="karte-kopf">{{logo}}<div class="karte-laden shop-name"><bdi>{{laden}}</bdi></div></div>
+    {{bild}}
+    <div class="karte-fuss">
+      <h1 class="karte-wort" style="font-weight:400;letter-spacing:0">{{t:balance}}</h1>
+      <div class="karte-betrag"><bdi dir="ltr" class="geld" id="stand" style="display:inline-block">{{stand}}</bdi></div>
+      <div class="karte-bis" id="bis">{{gueltig}}</div>
+    </div>
+  </div>
+  <p class="nur-vorleser" id="ansage" role="status"></p>
+  <p class="neu" id="willkommen" hidden>{{t:card_new}}</p>
+  <div class="wallet knoepfe">
+    <a class="knopf" id="apple-btn" href="{{apple}}">{{appleText}}</a>
+    {{google}}
+    <p class="klein leise" id="am-rechner" hidden>{{t:card_desktop}}</p>
+  </div>
+{{#inhalt}}
+  <section class="abschnitt drin">{{worte}}</section>
+{{/inhalt}}
+  <section class="abschnitt" id="buchungen-teil"{{ohneBuchungen}}>
+    <h2>{{t:bookings}}</h2>
+    <ul class="buchungen" id="buchungen">{{buchungen}}</ul>
+  </section>
+  <div class="hinweise klein">
+    <p>{{t:cash}}</p>
+    <p class="leise">{{anbieter}}</p>
+  </div>
+  {{bewertung}}
+  {{fuss}}
+</main>

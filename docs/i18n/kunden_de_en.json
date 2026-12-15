@@ -1247,6 +1247,422 @@
   "de": "In Chrome öffnen",
   "en": "Open in Chrome"
  },
+ "guthaben.provider": {
+  "de": "Guthaben bei {0}, gültig bis {1}. Anbieter des Guthabens ist {0}, nicht Stampit.",
+  "en": "Credit at {0}, valid until {1}. The credit is provided by {0}, not by Stampit."
+ },
+ "guthaben.valid": {
+  "de": "Gültig bis {0}",
+  "en": "Valid until {0}"
+ },
+ "guthaben.from": {
+  "de": "von {0}",
+  "en": "from {0}"
+ },
+ "guthaben.choice_tab": {
+  "de": "Gutschein von {0}",
+  "en": "Gift card from {0}"
+ },
+ "guthaben.choice_preview": {
+  "de": "Behalten oder verschenken: Du entscheidest.",
+  "en": "Keep it or give it away: you decide."
+ },
+ "guthaben.choice_title": {
+  "de": "Für wen ist das Guthaben?",
+  "en": "Who is this credit for?"
+ },
+ "guthaben.for_me": {
+  "de": "Für mich",
+  "en": "For me"
+ },
+ "guthaben.for_me_text": {
+  "de": "Karte in mein Wallet",
+  "en": "Card into my wallet"
+ },
+ "guthaben.gift": {
+  "de": "Verschenken",
+  "en": "Give as a gift"
+ },
+ "guthaben.gift_text": {
+  "de": "Nachricht dazu, Link schicken",
+  "en": "Add a message, send the link"
+ },
+ "guthaben.safe_title": {
+  "de": "Bitte kurz lesen",
+  "en": "Please read this first"
+ },
+ "guthaben.safe_1": {
+  "de": "Dieser QR-Code geht nur einmal. Danach ist er für alle anderen wertlos.",
+  "en": "This QR code works only once. After that it is worthless to anyone else."
+ },
+ "guthaben.safe_2": {
+  "de": "Der Geschenk-Link geht auch nur einmal. Schick ihn nur an die Person, die das Geschenk bekommen soll.",
+  "en": "The gift link also works only once. Send it only to the person who should get the gift."
+ },
+ "guthaben.safe_3": {
+  "de": "Falsche Person? Du kannst den Link sperren, solange das Geschenk nicht abgeholt wurde. Dein Geld bleibt erhalten.",
+  "en": "Wrong person? You can block the link as long as the gift has not been collected. Your money stays safe."
+ },
+ "guthaben.safe_4": {
+  "de": "Pass auf deine Karte auf wie auf Bargeld: Wer ihren QR-Code zeigt, kann damit bezahlen.",
+  "en": "Look after your card like cash: whoever shows its QR code can pay with it."
+ },
+ "guthaben.name": {
+  "de": "Dein Name",
+  "en": "Your name"
+ },
+ "guthaben.message": {
+  "de": "Deine Nachricht",
+  "en": "Your message"
+ },
+ "guthaben.optional": {
+  "de": "freiwillig",
+  "en": "optional"
+ },
+ "guthaben.message_example": {
+  "de": "Alles Gute zum Geburtstag!",
+  "en": "Happy birthday!"
+ },
+ "guthaben.count": {
+  "de": "{0} von {1} Zeichen",
+  "en": "{0} of {1} characters"
+ },
+ "guthaben.preview": {
+  "de": "So sieht dein Geschenk aus",
+  "en": "This is what your gift looks like"
+ },
+ "guthaben.create_link": {
+  "de": "Geschenk-Link erstellen",
+  "en": "Create gift link"
+ },
+ "guthaben.back": {
+  "de": "Zurück",
+  "en": "Back"
+ },
+ "guthaben.manage_tab": {
+  "de": "Dein Geschenk",
+  "en": "Your gift"
+ },
+ "guthaben.manage_title": {
+  "de": "Dein Geschenk ist eingepackt",
+  "en": "Your gift is wrapped"
+ },
+ "guthaben.manage_text": {
+  "de": "Schick den Link jetzt an die Person, die es bekommen soll.",
+  "en": "Now send the link to the person who should get it."
+ },
+ "guthaben.link": {
+  "de": "Geschenk-Link",
+  "en": "Gift link"
+ },
+ "guthaben.share": {
+  "de": "Link teilen",
+  "en": "Share link"
+ },
+ "guthaben.whatsapp": {
+  "de": "Per WhatsApp schicken",
+  "en": "Send via WhatsApp"
+ },
+ "guthaben.copy": {
+  "de": "Link kopieren",
+  "en": "Copy link"
+ },
+ "guthaben.copied": {
+  "de": "Link kopiert",
+  "en": "Link copied"
+ },
+ "guthaben.copy_manual": {
+  "de": "Kopieren ging nicht. Halte den Link gedrückt und kopiere ihn von Hand.",
+  "en": "Copying did not work. Press and hold the link to copy it yourself."
+ },
+ "guthaben.share_text": {
+  "de": "Ich hab ein Geschenk für dich. Tippe auf den Link, um es auszupacken:",
+  "en": "I have a gift for you. Tap the link to unwrap it:"
+ },
+ "guthaben.link_missing": {
+  "de": "Der Link ist auf diesem Gerät nicht gespeichert. Erstelle einen neuen. Der alte geht dann nicht mehr.",
+  "en": "The link is not saved on this device. Create a new one. The old one will then stop working."
+ },
+ "guthaben.not_collected": {
+  "de": "Noch nicht abgeholt",
+  "en": "Not collected yet"
+ },
+ "guthaben.wrapped_on": {
+  "de": "Eingepackt am {0}",
+  "en": "Wrapped on {0}"
+ },
+ "guthaben.inside": {
+  "de": "Das steht drin",
+  "en": "What it says"
+ },
+ "guthaben.keep_page": {
+  "de": "Nur auf dieser Seite kannst du den Link sperren. Setz dir am besten ein Lesezeichen.",
+  "en": "You can block the link only on this page. It is best to bookmark it."
+ },
+ "guthaben.collected_title": {
+  "de": "Dein Geschenk wurde abgeholt",
+  "en": "Your gift has been collected"
+ },
+ "guthaben.collected_text": {
+  "de": "Abgeholt am {0}. Du musst nichts mehr tun.",
+  "en": "Collected on {0}. There is nothing left for you to do."
+ },
+ "guthaben.blocked_title": {
+  "de": "Der Link ist gesperrt",
+  "en": "The link is blocked"
+ },
+ "guthaben.blocked_text": {
+  "de": "Niemand kann das Geschenk mehr damit abholen. Dein Geld bleibt erhalten: Erstelle einen neuen Link oder behalte das Guthaben selbst.",
+  "en": "Nobody can collect the gift with it any more. Your money is safe: create a new link or keep the credit yourself."
+ },
+ "guthaben.wrong_title": {
+  "de": "Falsche Person oder Link verloren?",
+  "en": "Wrong person or lost the link?"
+ },
+ "guthaben.block": {
+  "de": "Link sperren",
+  "en": "Block link"
+ },
+ "guthaben.block_ask": {
+  "de": "Link wirklich sperren?",
+  "en": "Really block the link?"
+ },
+ "guthaben.block_text": {
+  "de": "Der Link geht dann nicht mehr. Dein Geld bleibt erhalten.",
+  "en": "The link will stop working. Your money stays safe."
+ },
+ "guthaben.block_yes": {
+  "de": "Ja, sperren",
+  "en": "Yes, block it"
+ },
+ "guthaben.new_link": {
+  "de": "Neuen Link erstellen",
+  "en": "Create new link"
+ },
+ "guthaben.new_link_ask": {
+  "de": "Neuen Link erstellen?",
+  "en": "Create a new link?"
+ },
+ "guthaben.new_link_text": {
+  "de": "Der alte Link geht dann nicht mehr.",
+  "en": "The old link will then stop working."
+ },
+ "guthaben.new_link_yes": {
+  "de": "Ja, neuen Link erstellen",
+  "en": "Yes, create a new link"
+ },
+ "guthaben.keep": {
+  "de": "Doch selbst behalten",
+  "en": "Keep it myself"
+ },
+ "guthaben.keep_ask": {
+  "de": "Guthaben selbst behalten?",
+  "en": "Keep the credit yourself?"
+ },
+ "guthaben.keep_text": {
+  "de": "Der Geschenk-Link geht dann nicht mehr. Das Guthaben kommt auf deine eigene Karte.",
+  "en": "The gift link will stop working. The credit goes onto your own card."
+ },
+ "guthaben.keep_yes": {
+  "de": "Ja, für mich",
+  "en": "Yes, for me"
+ },
+ "guthaben.cancel": {
+  "de": "Abbrechen",
+  "en": "Cancel"
+ },
+ "guthaben.to_card": {
+  "de": "Zu meiner Karte",
+  "en": "Go to my card"
+ },
+ "guthaben.gift_tab": {
+  "de": "Ein Geschenk für dich",
+  "en": "A gift for you"
+ },
+ "guthaben.gift_preview": {
+  "de": "Tippe auf den Link, um es auszupacken.",
+  "en": "Tap the link to unwrap it."
+ },
+ "guthaben.for_you": {
+  "de": "Für dich",
+  "en": "For you"
+ },
+ "guthaben.unwrap": {
+  "de": "Tippen zum Auspacken",
+  "en": "Tap to unwrap"
+ },
+ "guthaben.gift_from": {
+  "de": "Ein Geschenk von {0}",
+  "en": "A gift from {0}"
+ },
+ "guthaben.pack": {
+  "de": "Pack mich in dein Wallet",
+  "en": "Put me in your wallet"
+ },
+ "guthaben.once": {
+  "de": "Der Link geht nur einmal. Hol dir die Karte deshalb auf dein eigenes Handy.",
+  "en": "The link works only once, so collect the card on your own phone."
+ },
+ "guthaben.cash": {
+  "de": "Diese Karte ist wie Bargeld: Wer ihren QR-Code zeigt, kann damit bezahlen.",
+  "en": "This card is like cash: whoever shows its QR code can pay with it."
+ },
+ "guthaben.card_tab": {
+  "de": "Guthabenkarte",
+  "en": "Store credit card"
+ },
+ "guthaben.balance": {
+  "de": "Dein Guthaben",
+  "en": "Your credit"
+ },
+ "guthaben.card_new": {
+  "de": "Die Karte gehört jetzt dir. Leg sie gleich ins Wallet, dann hast du sie an der Kasse dabei.",
+  "en": "The card is yours now. Add it to your wallet right away so you have it at the till."
+ },
+ "guthaben.card_desktop": {
+  "de": "Öffne diese Seite auf deinem Handy, um die Karte ins Wallet zu legen.",
+  "en": "Open this page on your phone to add the card to your wallet."
+ },
+ "guthaben.bookings": {
+  "de": "Letzte Buchungen",
+  "en": "Latest transactions"
+ },
+ "guthaben.type_AUFLADUNG": {
+  "de": "Aufgeladen",
+  "en": "Topped up"
+ },
+ "guthaben.type_ABBUCHUNG": {
+  "de": "Bezahlt",
+  "en": "Paid"
+ },
+ "guthaben.type_STORNO": {
+  "de": "Rücknahme",
+  "en": "Reversal"
+ },
+ "guthaben.type_GUTSCHEIN": {
+  "de": "Gutschein",
+  "en": "Gift card"
+ },
+ "guthaben.reversed": {
+  "de": "zurückgenommen",
+  "en": "reversed"
+ },
+ "guthaben.new_balance": {
+  "de": "Neuer Stand: {0}",
+  "en": "New balance: {0}"
+ },
+ "guthaben.card_expired": {
+  "de": "Dieses Guthaben war bis {0} gültig.",
+  "en": "This credit was valid until {0}."
+ },
+ "guthaben.till_title": {
+  "de": "Diese Karte bekommst du an der Kasse",
+  "en": "You get this card at the till"
+ },
+ "guthaben.till_text": {
+  "de": "Frag bei {0} nach einer Guthabenkarte. Du zahlst dort und bekommst die Karte gleich auf dein Handy.",
+  "en": "Ask for a store credit card at {0}. You pay there and get the card straight on your phone."
+ },
+ "guthaben.used_code_title": {
+  "de": "Dieser QR-Code wurde schon benutzt",
+  "en": "This QR code has already been used"
+ },
+ "guthaben.used_code_text": {
+  "de": "Jeder QR-Code geht nur einmal. Warst du das selbst und hast weder Karte noch Link? Zeig diese Seite an der Kasse bei {0}, dort hilft man dir weiter.",
+  "en": "Every QR code works only once. Was it you, and you have neither card nor link? Show this page at the till at {0} and they will help you."
+ },
+ "guthaben.used_gift_title": {
+  "de": "Dieses Geschenk wurde schon abgeholt",
+  "en": "This gift has already been collected"
+ },
+ "guthaben.used_gift_text": {
+  "de": "Jeder Geschenk-Link geht nur einmal. Warst du das selbst und findest deine Karte nicht? Frag bei {0} nach.",
+  "en": "Every gift link works only once. Was it you, and you cannot find your card? Ask at {0}."
+ },
+ "guthaben.locked_title": {
+  "de": "Dieser Link wurde gesperrt",
+  "en": "This link has been blocked"
+ },
+ "guthaben.locked_text": {
+  "de": "Frag die Person, von der du ihn hast. Sie kann dir einen neuen Link schicken.",
+  "en": "Ask the person who sent it to you. They can send you a new link."
+ },
+ "guthaben.expired_code_title": {
+  "de": "Dieser QR-Code ist abgelaufen",
+  "en": "This QR code has expired"
+ },
+ "guthaben.expired_code_text": {
+  "de": "Er gilt nur 24 Stunden. Lass dir an der Kasse bei {0} einen neuen zeigen. Dein Geld ist nicht weg.",
+  "en": "It is valid for only 24 hours. Ask for a new one at the till at {0}. Your money is not lost."
+ },
+ "guthaben.expired_gift_title": {
+  "de": "Dieses Geschenk ist abgelaufen",
+  "en": "This gift has expired"
+ },
+ "guthaben.expired_gift_text": {
+  "de": "Das Guthaben bei {0} war bis {1} gültig.",
+  "en": "The credit at {0} was valid until {1}."
+ },
+ "guthaben.unknown_title": {
+  "de": "Diesen Link gibt es nicht",
+  "en": "This link does not exist"
+ },
+ "guthaben.unknown_text": {
+  "de": "Vielleicht fehlt ein Stück, oder es gibt inzwischen einen neuen Link. Öffne ihn noch einmal aus der Nachricht oder frag nach einem neuen.",
+  "en": "Part of it may be missing, or there may be a newer link by now. Open it again from the message or ask for a new one."
+ },
+ "guthaben.busy_title": {
+  "de": "Gerade kommen zu viele Anfragen",
+  "en": "Too many requests right now"
+ },
+ "guthaben.busy_text": {
+  "de": "Warte ein paar Minuten und lade die Seite dann neu. Am Guthaben ändert das nichts.",
+  "en": "Wait a few minutes, then reload the page. This does not change the credit."
+ },
+ "guthaben.server_title": {
+  "de": "Die Seite lädt gerade nicht",
+  "en": "The page cannot load right now"
+ },
+ "guthaben.server_text": {
+  "de": "Versuch es in ein paar Minuten noch einmal. Am Guthaben ändert das nichts.",
+  "en": "Try again in a few minutes. This does not change the credit."
+ },
+ "guthaben.reload": {
+  "de": "Seite neu laden",
+  "en": "Reload page"
+ },
+ "guthaben.js_offline": {
+  "de": "Kein Netz. Es ist noch nichts passiert. Versuch es noch einmal, sobald du wieder Internet hast.",
+  "en": "No connection. Nothing has happened yet. Try again once you are back online."
+ },
+ "guthaben.js_unclear": {
+  "de": "Wir wissen nicht, ob es geklappt hat. Lade die Seite neu, dann siehst du den aktuellen Stand.",
+  "en": "We do not know whether it worked. Reload the page to see the current status."
+ },
+ "guthaben.js_busy": {
+  "de": "Das waren zu viele Versuche. Warte ein paar Minuten, dann geht es wieder.",
+  "en": "Too many attempts. Wait a few minutes, then it will work again."
+ },
+ "guthaben.js_input": {
+  "de": "Bitte prüfe Name und Nachricht. Es ist noch nichts passiert.",
+  "en": "Please check name and message. Nothing has happened yet."
+ },
+ "guthaben.js_wait": {
+  "de": "Einen Moment",
+  "en": "One moment"
+ },
+ "guthaben.noscript": {
+  "de": "Für die Knöpfe braucht dein Browser JavaScript. Schalte es ein und lade die Seite neu.",
+  "en": "The buttons need JavaScript. Turn it on in your browser and reload the page."
+ },
+ "guthaben.delete_shop": {
+  "de": "Achtung: Bei {0} hast du noch {1} Guthaben. Mit dem Löschen ist es weg.",
+  "en": "Careful: you still have {1} of credit at {0}. It is gone once you delete."
+ },
+ "guthaben.delete_all": {
+  "de": "Achtung: Du hast noch {0} Guthaben. Mit dem Löschen ist es weg.",
+  "en": "Careful: you still have {0} of credit. It is gone once you delete."
+ },
  "kiosk.locked_tomorrow": {
   "de": "Schon gestempelt. Der nächste Stempel geht morgen ab {0} Uhr.",
   "en": "Already stamped. The next stamp is possible tomorrow from {0}."
