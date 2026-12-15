@@ -6,6 +6,7 @@ import com.example.stemplekarte.service.GutscheinService;
 import com.example.stemplekarte.service.GutscheinService.Eingeloest;
 import com.example.stemplekarte.service.GutscheinService.NeuerLink;
 import com.example.stemplekarte.service.GutscheinService.Verschenkt;
+import com.example.stemplekarte.service.GutscheinService.Wiederholung;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,15 +45,19 @@ public class GutscheinKundenController {
         this.gutscheine = gutscheine;
     }
 
-    public record SpracheRequest(String language) {}
-    public record VerschenkenRequest(String vonName, String nachricht, String language) {}
+    /**
+     * wiederholung ist freiwillig (aeltere offene Seiten schicken sie nicht).
+     * Sie steht im Rumpf, nie in der Adresse: Adressen landen in Protokollen.
+     */
+    public record EinloesenRequest(String language, Wiederholung wiederholung) {}
+    public record VerschenkenRequest(String vonName, String nachricht, String language, Wiederholung wiederholung) {}
 
     @Operation(summary = "Gutschein selbst behalten")
     @PostMapping("/g/{kassenToken}/fuer-mich")
     public ResponseEntity<Eingeloest> fuerMich(@PathVariable String kassenToken,
-                                               @RequestBody(required = false) SpracheRequest req,
+                                               @RequestBody(required = false) EinloesenRequest req,
                                                HttpServletRequest http) {
-        return antwort(http, () -> gutscheine.fuerMich(kassenToken, sprache(req)));
+        return antwort(http, () -> gutscheine.fuerMich(kassenToken, sprache(req), wiederholung(req)));
     }
 
     @Operation(summary = "Gutschein verschenken")
@@ -61,7 +66,8 @@ public class GutscheinKundenController {
                                                   @RequestBody(required = false) VerschenkenRequest req,
                                                   HttpServletRequest http) {
         return antwort(http, () -> gutscheine.verschenken(kassenToken,
-                req != null ? req.vonName() : null, req != null ? req.nachricht() : null));
+                req != null ? req.vonName() : null, req != null ? req.nachricht() : null,
+                oderKeine(req != null ? req.wiederholung() : null)));
     }
 
     @Operation(summary = "Geschenk-Link sperren, das Geld bleibt")
@@ -79,20 +85,26 @@ public class GutscheinKundenController {
     @Operation(summary = "Geschenk doch selbst behalten")
     @PostMapping("/g/verwalten/{token}/fuer-mich")
     public ResponseEntity<Eingeloest> verwaltungFuerMich(@PathVariable String token,
-                                                         @RequestBody(required = false) SpracheRequest req,
+                                                         @RequestBody(required = false) EinloesenRequest req,
                                                          HttpServletRequest http) {
-        return antwort(http, () -> gutscheine.verwaltungFuerMich(token, sprache(req)));
+        return antwort(http, () -> gutscheine.verwaltungFuerMich(token, sprache(req), wiederholung(req)));
     }
 
     @Operation(summary = "Geschenk einlösen")
     @PostMapping("/geschenk/{token}/einloesen")
     public ResponseEntity<Eingeloest> einloesen(@PathVariable String token,
-                                                @RequestBody(required = false) SpracheRequest req,
+                                                @RequestBody(required = false) EinloesenRequest req,
                                                 HttpServletRequest http) {
-        return antwort(http, () -> gutscheine.einloesen(token, sprache(req)));
+        return antwort(http, () -> gutscheine.einloesen(token, sprache(req), wiederholung(req)));
     }
 
-    private static String sprache(SpracheRequest req) { return req != null ? req.language() : null; }
+    private static String sprache(EinloesenRequest req) { return req != null ? req.language() : null; }
+
+    private static Wiederholung wiederholung(EinloesenRequest req) {
+        return oderKeine(req != null ? req.wiederholung() : null);
+    }
+
+    private static Wiederholung oderKeine(Wiederholung w) { return w != null ? w : Wiederholung.KEINE; }
 
     private <T> ResponseEntity<T> antwort(HttpServletRequest http, Supplier<T> arbeit) {
         try {

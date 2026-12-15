@@ -409,6 +409,8 @@
  "guthaben.reload": "Sayfayı yenile",
  "guthaben.js_offline": "İnternet yok. Henüz hiçbir şey olmadı. Bağlantın gelince tekrar dene.",
  "guthaben.js_unclear": "İşlemin tamamlanıp tamamlanmadığını bilmiyoruz. Güncel durumu görmek için sayfayı yenile.",
+ "guthaben.js_again": "Yanıt gelmedi. Yine de işlem tamamlanmış olabilir. Tekrar dene, hiçbir şey iki kez yapılmaz.",
+ "guthaben.retry": "Tekrar dene",
  "guthaben.js_busy": "Çok fazla deneme oldu. Birkaç dakika bekle, sonra yine çalışır.",
  "guthaben.js_input": "Lütfen adı ve mesajı kontrol et. Henüz hiçbir şey olmadı.",
  "guthaben.js_wait": "Bir saniye",

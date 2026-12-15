@@ -2,8 +2,11 @@
 <main class="innen">
   <div class="zettel">
     <div class="siegel" aria-hidden="true">{{siegel}}</div>
-    <h1>{{ueberschrift}}</h1>
-    <p>{{text}}</p>
+    <div class="meldung" id="meldung" role="alert" hidden></div>
+    <div id="inhalt">
+      <h1>{{ueberschrift}}</h1>
+      <p>{{text}}</p>
+    </div>
 {{#neuLaden}}
     <button type="button" class="knopf" id="neu-laden">{{t:reload}}</button>
 {{/neuLaden}}

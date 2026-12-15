@@ -21,6 +21,11 @@ import java.util.UUID;
  * verwendet" sagen statt "gibt es nicht". Ein neuer Code oder Link
  * ueberschreibt den alten Hash, der alte ist damit sofort tot.
  *
+ * Dazu wiederholHash: ging die Antwort auf "Fuer mich", "Verschenken" oder
+ * "Einloesen" verloren, weist sich derselbe Browser damit aus und bekommt das
+ * Ergebnis noch einmal. Gilt immer nur fuer den letzten Wechsel - jeder
+ * weitere setzt oder leert ihn.
+ *
  * Die Wechsel selbst macht GutscheinService, unter Zeilensperre. Hier steht
  * nur, was sich bei einem Wechsel zusammen aendern muss.
  */
@@ -102,6 +107,14 @@ public class Gutschein {
     @Column(name = "idempotenz_key", nullable = false, length = 80)
     private String idempotenzKey;
 
+    /** Hash aus Vorgang und Wiederhol-Schluessel des Browsers (GutscheinToken.wiederholHash). */
+    @Column(name = "wiederhol_hash", length = 64)
+    private String wiederholHash;
+
+    /** Der wievielte Versuch die Links zuletzt ausgestellt hat, nur beim Verschenken. */
+    @Column(name = "wiederhol_versuch")
+    private Integer wiederholVersuch;
+
     @Version
     private Long version;
 
@@ -138,36 +151,57 @@ public class Gutschein {
         this.nachricht = null;
         this.verschenktAm = null;
         this.gesperrtAm = null;
+        wiederholung(null, null);
     }
 
-    public void verschenken(String geschenkHash, String verwaltungsHash, String vonName, String nachricht, Instant am) {
+    private void wiederholung(String hash, Integer versuch) {
+        this.wiederholHash = hash;
+        this.wiederholVersuch = versuch;
+    }
+
+    public void verschenken(String geschenkHash, String verwaltungsHash, String vonName, String nachricht, Instant am,
+                            String wiederholHash, int versuch) {
         this.status = GutscheinStatus.VERSCHENKT;
         this.geschenkHash = geschenkHash;
         this.verwaltungsHash = verwaltungsHash;
         this.vonName = vonName;
         this.nachricht = nachricht;
         this.verschenktAm = am;
+        wiederholung(wiederholHash, versuch);
+    }
+
+    /**
+     * Antwort auf "Verschenken" ging verloren: neue Links, die alten sind tot.
+     * Name, Nachricht und Zeitpunkt bleiben die des ersten Mals.
+     */
+    public void linksErneut(String geschenkHash, String verwaltungsHash, int versuch) {
+        this.geschenkHash = geschenkHash;
+        this.verwaltungsHash = verwaltungsHash;
+        this.wiederholVersuch = versuch;
     }
 
     /** Nur der Link ist tot, das Geld bleibt. */
     public void sperren(Instant am) {
         this.status = GutscheinStatus.GESPERRT;
         this.gesperrtAm = am;
+        wiederholung(null, null);
     }
 
     public void neuerGeschenkLink(String hash) {
         this.status = GutscheinStatus.VERSCHENKT;
         this.geschenkHash = hash;
         this.gesperrtAm = null;
+        wiederholung(null, null);
     }
 
     /** Name und Nachricht sind ins Konto gewandert und stehen hier nicht mehr. */
-    public void eingeloest(String customerCardId, Instant am) {
+    public void eingeloest(String customerCardId, Instant am, String wiederholHash) {
         this.status = GutscheinStatus.EINGELOEST;
         this.customerCardId = customerCardId;
         this.eingeloestAm = am;
         this.vonName = null;
         this.nachricht = null;
+        wiederholung(wiederholHash, null);
     }
 
     /**
@@ -182,6 +216,7 @@ public class Gutschein {
         this.kassenCodeBis = null;
         this.geschenkHash = null;
         this.verwaltungsHash = null;
+        wiederholung(null, null);
     }
 
     public boolean abgelaufen(LocalDate heute) { return heute.isAfter(gueltigBis); }
@@ -208,4 +243,6 @@ public class Gutschein {
     public Instant getStorniertAm() { return storniertAm; }
     public String getStorniertVon() { return storniertVon; }
     public String getIdempotenzKey() { return idempotenzKey; }
+    public String getWiederholHash() { return wiederholHash; }
+    public int getWiederholVersuch() { return wiederholVersuch == null ? 0 : wiederholVersuch; }
 }

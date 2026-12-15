@@ -72,7 +72,8 @@ speichert, schriebe den alten Stand zurueck. Deshalb:
   `kassen_code_bis`, `von_name` (40), `nachricht` (300), `gueltig_bis`,
   `staff_label`, `ort_id`, `customer_card_id`, `created_at`, `verschenkt_am`,
   `eingeloest_am`, `gesperrt_am`, `storniert_am`, `storniert_von`,
-  `idempotenz_key` (unique je Laden), `@Version`.
+  `idempotenz_key` (unique je Laden), `wiederhol_hash` (SHA-256, nullable),
+  `wiederhol_versuch` (nullable), `@Version`.
 
 `status` und `art` sind einfacher Text ohne CHECK-Regel (Converter statt
 `@Enumerated`): Hibernate legt sonst eine Werteliste an, die `ddl-auto: update`
@@ -153,6 +154,31 @@ OFFEN --stornieren--> STORNIERT
   `/karte/{customerId}/{cardId}`. Die Seite merkt sich die Adresse im Browser:
   oeffnet derselbe Browser den verbrauchten Link noch einmal, geht es zur Karte.
   Alle anderen sehen nur "Dieses Geschenk wurde schon abgeholt".
+- **Antwort verloren** (Funkloch, Abbruch nach 25 Sekunden): der Gutschein ist
+  verbraucht, aber niemand kennt die Adresse der Karte. Dagegen der
+  Wiederhol-Schluessel: der Browser erzeugt vor dem Senden 32 Byte Zufall, legt
+  sie zuerst in `localStorage` ab und schickt sie im Rumpf mit, nie in einer
+  Adresse und nie im Log. Gespeichert wird nur `wiederhol_hash` = SHA-256 aus
+  Vorgang und Schluessel, verglichen in konstanter Zeit.
+  - Gleicher Schluessel, gleicher Gutschein, gleicher Vorgang: "Fuer mich",
+    "Doch selbst nehmen" und Einloesen liefern dieselbe Kartenadresse und
+    schreiben nichts. "Verschenken" stellt neue Links aus, die alten sind tot;
+    Name, Nachricht und Zeitpunkt bleiben die der ersten Anfrage. Nur solange
+    das Geschenk nicht abgeholt und der Gutschein nicht abgelaufen ist.
+  - `versuch` zaehlt je Schluessel hoch. Beim Verschenken verliert ein aelterer
+    Versuch gegen einen neueren (410): eine abgebrochene Anfrage kann den Server
+    erst nach ihrer Wiederholung erreichen und darf dann nicht die Links toeten,
+    die der Kunde schon verschickt hat.
+  - Gueltig 24 Stunden ab dem ersten Mal, eine Wiederholung verlaengert nicht.
+    Jeder weitere Wechsel (sperren, neuer Link, neuer Code, Storno, Abholen)
+    macht ihn ungueltig. Ohne, mit falschem oder unlesbarem Schluessel: 410 wie
+    sonst.
+  - Die Seite fragt nach unklarem Ausgang einmal von selbst nach, danach ueber
+    einen Knopf. Wird ein verbrauchter Link neu geladen und ist noch ein
+    Schluessel offen, holt ihr Skript das Ergebnis per POST ab. Ist der
+    Gutschein beim Neuladen noch OFFEN, kam nichts an: der Kunde waehlt neu.
+  - Nach dem Erfolg loescht die Seite den Schluessel, den Geschenk-Link, sobald
+    sie sieht, dass das Geschenk abgeholt ist.
 - Karte verloren, bevor sie im Wallet war: Personal (nicht AUSHILFE) kann zu
   einer Guthabenkarte den Link der Kartenseite als QR zeigen.
 - Guthabenkarten lassen sich nicht ueber die oeffentliche Anmeldeseite holen:
@@ -196,6 +222,8 @@ POSTs (JSON, offen, je IP gedrosselt wie `DIREKT_DROSSEL`):
 `POST /g/verwalten/{t}/sperren`; `POST /g/verwalten/{t}/neuer-link` ->
 `{geschenkUrl}`; `POST /g/verwalten/{t}/fuer-mich` -> `{url}`;
 `POST /geschenk/{t}/einloesen {language}` -> `{url}`.
+Die drei mit `{url}` und `verschenken` nehmen dazu freiwillig
+`wiederholung: {schluessel, versuch}` (siehe "Antwort verloren").
 Unbekannter Token 404, verbraucht/gesperrt/abgelaufen 410 mit `code`
 (`VERWENDET`, `GESPERRT`, `ABGELAUFEN`).
 

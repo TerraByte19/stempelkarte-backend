@@ -45,6 +45,8 @@ import java.util.Optional;
  * - Geld verschwindet nie: ein toter oder verlorener Link laesst sich immer
  *   durch einen neuen Code ersetzen, solange nicht eingeloest wurde.
  * - Tokens stehen nur in der Antwort, nie im Log und nie in der Datenbank.
+ * - Ging die Antwort verloren, bekommt derselbe Browser mit seinem
+ *   Wiederhol-Schluessel dasselbe Ergebnis noch einmal (siehe Wiederholung).
  *
  * Nichts ausser dem Ausstellen fragt nach Schalter oder Testphase.
  */
@@ -173,6 +175,29 @@ public class GutscheinService {
     public record Verschenkt(String geschenkUrl, String verwaltungsUrl) {}
 
     public record NeuerLink(String geschenkUrl) {}
+
+    /**
+     * Ausweis fuer den Fall, dass die Antwort verloren geht: 32 Byte Zufall,
+     * die der Browser VOR dem Senden erzeugt und sich merkt. Ohne ihn waere
+     * der Gutschein verbraucht, und der Kunde kaeme nur ueber den Laden an
+     * sein Geld.
+     *
+     * versuch zaehlt mit: eine abgebrochene Anfrage kann den Server erst nach
+     * ihrer Wiederholung erreichen und darf dann nicht die Links toeten, die
+     * der Kunde schon verschickt hat.
+     */
+    public record Wiederholung(String schluessel, int versuch) {
+        public static final Wiederholung KEINE = new Wiederholung(null, 0);
+
+        /** Der Schluessel taucht in keinem Log auf, auch nicht ueber einen Umweg. */
+        @Override
+        public String toString() { return "Wiederholung[versuch=" + versuch + "]"; }
+    }
+
+    private static final String FUER_MICH = "fuer-mich";
+    private static final String VERSCHENKEN = "verschenken";
+    private static final String SELBST = "verwalten-fuer-mich";
+    private static final String EINLOESEN = "einloesen";
 
     // ── Kasse ───────────────────────────────────────────────────────────
 
@@ -380,25 +405,50 @@ public class GutscheinService {
 
     /** Der Kaeufer behaelt den Gutschein selbst. */
     public Eingeloest fuerMich(String kassenToken, String language) {
+        return fuerMich(kassenToken, language, Wiederholung.KEINE);
+    }
+
+    public Eingeloest fuerMich(String kassenToken, String language, Wiederholung w) {
+        String wh = GutscheinToken.wiederholHash(FUER_MICH, w.schluessel());
         return tx.schreiben(() -> {
             Gutschein g = gesperrt(gutscheine.sperrePerKassenHash(GutscheinToken.hash(kassenToken)));
+            Eingeloest schon = schonEingeloest(g, wh);
+            if (schon != null) return GuthabenTx.Ergebnis.von(schon);
             pruefe(grundKasse(g));
-            return einloesen(g, language, null, null);
+            return einloesen(g, language, null, null, wh);
         });
     }
 
     /** Verbraucht den Kassen-Code und erzeugt Geschenk-Link und Verwaltungs-Link. */
     public Verschenkt verschenken(String kassenToken, String vonName, String nachricht) {
+        return verschenken(kassenToken, vonName, nachricht, Wiederholung.KEINE);
+    }
+
+    /**
+     * Wiederholt: neue Links, weil von den alten nur Hashes da sind. Nur
+     * solange das Geschenk noch da liegt, und mit Name und Nachricht vom
+     * ersten Mal.
+     */
+    public Verschenkt verschenken(String kassenToken, String vonName, String nachricht, Wiederholung w) {
+        String wh = GutscheinToken.wiederholHash(VERSCHENKEN, w.schluessel());
         String von = sauber(vonName, GuthabenKonto.VON_MAX, "Der Name", false);
         String text = sauber(nachricht, GuthabenKonto.NACHRICHT_MAX, "Die Nachricht", true);
         return tx.schreiben(() -> {
             Gutschein g = gesperrt(gutscheine.sperrePerKassenHash(GutscheinToken.hash(kassenToken)));
-            pruefe(grundKasse(g));
+            boolean nochmal = g.getStatus() == GutscheinStatus.VERSCHENKT && !g.abgelaufen(heute())
+                    && darfWiederholen(g, wh, g.getVerschenktAm()) && w.versuch() >= g.getWiederholVersuch();
+            if (!nochmal) pruefe(grundKasse(g));
             String geschenk = GutscheinToken.neu();
             String verwaltung = GutscheinToken.neu();
-            g.verschenken(GutscheinToken.hash(geschenk), GutscheinToken.hash(verwaltung), von, text, jetzt());
+            if (nochmal) {
+                g.linksErneut(GutscheinToken.hash(geschenk), GutscheinToken.hash(verwaltung), w.versuch());
+            } else {
+                g.verschenken(GutscheinToken.hash(geschenk), GutscheinToken.hash(verwaltung), von, text, jetzt(),
+                        wh, w.versuch());
+            }
             gutscheine.saveAndFlush(g);
-            log.info("[GUTSCHEIN] verschenkt id={} laden={}", g.getId(), g.getShopId());
+            log.info("[GUTSCHEIN] {} id={} laden={}", nochmal ? "verschenkt, Antwort wiederholt" : "verschenkt",
+                    g.getId(), g.getShopId());
             return GuthabenTx.Ergebnis.von(new Verschenkt(geschenkUrl(geschenk),
                     basis() + "/g/verwalten/" + verwaltung));
         });
@@ -435,19 +485,34 @@ public class GutscheinService {
      * die waren fuer jemand anderen gedacht.
      */
     public Eingeloest verwaltungFuerMich(String verwaltungsToken, String language) {
+        return verwaltungFuerMich(verwaltungsToken, language, Wiederholung.KEINE);
+    }
+
+    public Eingeloest verwaltungFuerMich(String verwaltungsToken, String language, Wiederholung w) {
+        String wh = GutscheinToken.wiederholHash(SELBST, w.schluessel());
         return tx.schreiben(() -> {
-            Gutschein g = zumVerwalten(verwaltungsToken);
+            Gutschein g = gesperrt(gutscheine.sperrePerVerwaltungsHash(GutscheinToken.hash(verwaltungsToken)));
+            Eingeloest schon = schonEingeloest(g, wh);
+            if (schon != null) return GuthabenTx.Ergebnis.von(schon);
+            pruefe(grundVerwalten(g));
             if (g.abgelaufen(heute())) throw new Vorbei(Grund.ABGELAUFEN);
-            return einloesen(g, language, null, null);
+            return einloesen(g, language, null, null, wh);
         });
     }
 
     /** "Pack mich in dein Wallet". */
     public Eingeloest einloesen(String geschenkToken, String language) {
+        return einloesen(geschenkToken, language, Wiederholung.KEINE);
+    }
+
+    public Eingeloest einloesen(String geschenkToken, String language, Wiederholung w) {
+        String wh = GutscheinToken.wiederholHash(EINLOESEN, w.schluessel());
         return tx.schreiben(() -> {
             Gutschein g = gesperrt(gutscheine.sperrePerGeschenkHash(GutscheinToken.hash(geschenkToken)));
+            Eingeloest schon = schonEingeloest(g, wh);
+            if (schon != null) return GuthabenTx.Ergebnis.von(schon);
             pruefe(grundGeschenk(g));
-            return einloesen(g, language, g.getNachricht(), g.getVonName());
+            return einloesen(g, language, g.getNachricht(), g.getVonName(), wh);
         });
     }
 
@@ -457,7 +522,8 @@ public class GutscheinService {
      * Karten ohne Anmeldung ausgibt - das Geld ist bezahlt. Kein
      * Willkommensgeschenk, keine Werbe-Einwilligung, kein "Kunde wirbt Kunde".
      */
-    private GuthabenTx.Ergebnis<Eingeloest> einloesen(Gutschein g, String language, String nachricht, String von) {
+    private GuthabenTx.Ergebnis<Eingeloest> einloesen(Gutschein g, String language, String nachricht, String von,
+                                                      String wiederholHash) {
         Card card = karten.findById(g.getCardId()).orElseThrow(GutscheinService::unbekannt);
         Customer kunde = Customer.createOhneMail();
         String sprache = Texts.gewaehlt(language);
@@ -465,17 +531,38 @@ public class GutscheinService {
         kunde = kunden.save(kunde);
         CustomerCard cc = kundenkarten.save(CustomerCard.create(kunde, card));
         GuthabenBuchung b = guthaben.eroeffnen(cc, g, nachricht, von);
-        g.eingeloest(cc.getId(), b.getCreatedAt());
+        g.eingeloest(cc.getId(), b.getCreatedAt(), wiederholHash);
         gutscheine.saveAndFlush(g);
         log.info("[GUTSCHEIN] eingeloest id={} laden={} karte={}", g.getId(), g.getShopId(), cc.getId());
         webhook(card.getShop(), "voucher.redeemed", WebhookService.daten("voucherId", g.getId(),
                 "customerId", kunde.getId(), "cardId", card.getId(), "customerCardId", cc.getId(),
                 "bookingId", b.getId(), "amountCents", g.getBetragCents(), "balanceCents", b.getStandDanachCents()));
-        return new GuthabenTx.Ergebnis<>(new Eingeloest("/karte/" + kunde.getId() + "/" + card.getId()),
-                () -> guthaben.melden(b));
+        return new GuthabenTx.Ergebnis<>(kartenadresse(cc), () -> guthaben.melden(b));
     }
 
     // ── Helfer ──────────────────────────────────────────────────────────
+
+    private static Eingeloest kartenadresse(CustomerCard cc) {
+        return new Eingeloest("/karte/" + cc.getCustomer().getId() + "/" + cc.getCard().getId());
+    }
+
+    /**
+     * Dieselbe Karte noch einmal, wenn dieser Browser sie eben selbst geholt
+     * hat. Schreibt nichts: keine zweite Karte, keine Buchung, kein Push.
+     * Null = keine Wiederholung, dann gilt, was immer gilt.
+     */
+    private Eingeloest schonEingeloest(Gutschein g, String wiederholHash) {
+        if (g.getStatus() != GutscheinStatus.EINGELOEST || g.getCustomerCardId() == null
+                || !darfWiederholen(g, wiederholHash, g.getEingeloestAm())) return null;
+        Eingeloest e = kundenkarten.findById(g.getCustomerCardId()).map(GutscheinService::kartenadresse).orElse(null);
+        if (e != null) log.info("[GUTSCHEIN] eingeloest, Antwort wiederholt id={} laden={}", g.getId(), g.getShopId());
+        return e;
+    }
+
+    private boolean darfWiederholen(Gutschein g, String wiederholHash, Instant seit) {
+        return GutscheinToken.gleich(g.getWiederholHash(), wiederholHash)
+                && !jetzt().isAfter(seit.plus(GuthabenRegeln.WIEDERHOL_FRIST));
+    }
 
     /** Der Kassen-Code ist nach "Fuer mich" und nach "Verschenken" verbraucht, egal was danach kommt. */
     private Grund grundKasse(Gutschein g) {
@@ -489,13 +576,17 @@ public class GutscheinService {
         return g.abgelaufen(heute()) ? Grund.ABGELAUFEN : null;
     }
 
+    private static Grund grundVerwalten(Gutschein g) {
+        return g.getStatus() == GutscheinStatus.EINGELOEST ? Grund.VERWENDET : null;
+    }
+
     private static void pruefe(Grund grund) {
         if (grund != null) throw new Vorbei(grund);
     }
 
     private Gutschein zumVerwalten(String token) {
         Gutschein g = gesperrt(gutscheine.sperrePerVerwaltungsHash(GutscheinToken.hash(token)));
-        if (g.getStatus() == GutscheinStatus.EINGELOEST) throw new Vorbei(Grund.VERWENDET);
+        pruefe(grundVerwalten(g));
         return g;
     }
 

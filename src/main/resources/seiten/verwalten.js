@@ -5,6 +5,8 @@ if (ausAdresse) {
   history.replaceState(null, '', location.pathname + location.search)
 }
 if (!istGeschenk(link)) link = ''
+// Abgeholt: der Link ist wertlos, also weg damit.
+if (D.abgeholt && gemerkt().geschenk) merke({ geschenk: undefined })
 
 if ($('mit-link')) {
   $('mit-link').hidden = !link
@@ -54,9 +56,16 @@ document.querySelectorAll('[data-frage]').forEach(knopf => {
 })
 
 async function neuerLink(knopf) {
+  // Geht die Antwort verloren, ist der alte Link womoeglich tot: nicht weiter
+  // anbieten. Die Seite bietet dann beim Neuladen einen neuen an.
+  const alt = gemerkt().geschenk
+  merke({ geschenk: undefined })
   const j = await sende(knopf, 'neuer-link')
-  if (!j) return
-  if (!istGeschenk(j.geschenkUrl)) { melde(T.unklar, true); return }
+  if (!j) {
+    if (ausgang !== 'unklar') merke({ geschenk: alt })
+    return
+  }
+  if (!istGeschenk(j.geschenkUrl)) { melde(T.unklar, T.neuLaden, neuLaden); return }
   if (!merke({ geschenk: j.geschenkUrl })) location.hash = 'g=' + encodeURIComponent(j.geschenkUrl)
   location.reload()
 }
@@ -65,18 +74,18 @@ bei('neu-direkt', neuerLink)
 bei('neu-fehlt', neuerLink)
 bei('neu-ja', neuerLink)
 bei('sperren-ja', async k => {
-  if (await sende(k, 'sperren')) { merke({ geschenk: '' }); location.reload() }
+  if (await sende(k, 'sperren')) { merke({ geschenk: undefined }); location.reload() }
 })
 bei('selbst-ja', async k => {
-  const j = await sende(k, 'fuer-mich', { language: D.sprache })
-  if (j) { merke({ geschenk: '' }); zurKarte(j.url) }
+  const j = await sende(k, 'fuer-mich', { language: D.sprache }, true)
+  if (j) zurKarte(j)
 })
 
 const karte = gemerkt().karte
 if ($('zur-karte') && istKarte(karte)) {
   $('zur-karte').href = karte
   $('zur-karte').hidden = false
-}
+} else if (D.abgeholt) holeNach()
 
 // Zurueck aus WhatsApp: hat sich der Stand geaendert? Nur nachsehen, GET aendert nichts.
 document.addEventListener('visibilitychange', async () => {

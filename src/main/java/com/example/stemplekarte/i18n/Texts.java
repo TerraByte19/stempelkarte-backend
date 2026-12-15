@@ -503,6 +503,8 @@ public final class Texts {
         m.put("guthaben.reload", "Seite neu laden");
         m.put("guthaben.js_offline", "Kein Netz. Es ist noch nichts passiert. Versuch es noch einmal, sobald du wieder Internet hast.");
         m.put("guthaben.js_unclear", "Wir wissen nicht, ob es geklappt hat. Lade die Seite neu, dann siehst du den aktuellen Stand.");
+        m.put("guthaben.js_again", "Es kam keine Antwort zurück. Vielleicht hat es trotzdem geklappt. Versuch es noch einmal, es passiert nichts doppelt.");
+        m.put("guthaben.retry", "Noch einmal versuchen");
         m.put("guthaben.js_busy", "Das waren zu viele Versuche. Warte ein paar Minuten, dann geht es wieder.");
         m.put("guthaben.js_input", "Bitte prüfe Name und Nachricht. Es ist noch nichts passiert.");
         m.put("guthaben.js_wait", "Einen Moment");
@@ -933,6 +935,8 @@ public final class Texts {
         m.put("guthaben.reload", "Reload page");
         m.put("guthaben.js_offline", "No connection. Nothing has happened yet. Try again once you are back online.");
         m.put("guthaben.js_unclear", "We do not know whether it worked. Reload the page to see the current status.");
+        m.put("guthaben.js_again", "We got no answer. It may have worked anyway. Try again, nothing will happen twice.");
+        m.put("guthaben.retry", "Try again");
         m.put("guthaben.js_busy", "Too many attempts. Wait a few minutes, then it will work again.");
         m.put("guthaben.js_input", "Please check name and message. Nothing has happened yet.");
         m.put("guthaben.js_wait", "One moment");
@@ -1363,6 +1367,8 @@ public final class Texts {
         m.put("guthaben.reload", "إعادة تحميل الصفحة");
         m.put("guthaben.js_offline", "لا يوجد اتصال. لم يحدث أي شيء بعد. حاول مرة أخرى عندما يعود الإنترنت.");
         m.put("guthaben.js_unclear", "لا نعرف إن كانت العملية قد نجحت. أعد تحميل الصفحة لترى الوضع الحالي.");
+        m.put("guthaben.js_again", "لم يصلنا رد. ربما نجحت العملية رغم ذلك. حاول مرة أخرى، ولن يحدث أي شيء مرتين.");
+        m.put("guthaben.retry", "حاول مرة أخرى");
         m.put("guthaben.js_busy", "محاولات كثيرة جدًا. انتظر بضع دقائق ثم حاول مرة أخرى.");
         m.put("guthaben.js_input", "تحقق من الاسم والرسالة من فضلك. لم يحدث أي شيء بعد.");
         m.put("guthaben.js_wait", "لحظة من فضلك");
@@ -1793,6 +1799,8 @@ public final class Texts {
         m.put("guthaben.reload", "Sayfayı yenile");
         m.put("guthaben.js_offline", "İnternet yok. Henüz hiçbir şey olmadı. Bağlantın gelince tekrar dene.");
         m.put("guthaben.js_unclear", "İşlemin tamamlanıp tamamlanmadığını bilmiyoruz. Güncel durumu görmek için sayfayı yenile.");
+        m.put("guthaben.js_again", "Yanıt gelmedi. Yine de işlem tamamlanmış olabilir. Tekrar dene, hiçbir şey iki kez yapılmaz.");
+        m.put("guthaben.retry", "Tekrar dene");
         m.put("guthaben.js_busy", "Çok fazla deneme oldu. Birkaç dakika bekle, sonra yine çalışır.");
         m.put("guthaben.js_input", "Lütfen adı ve mesajı kontrol et. Henüz hiçbir şey olmadı.");
         m.put("guthaben.js_wait", "Bir saniye");

@@ -1,7 +1,7 @@
 const wahl = $('wahl'), formular = $('formular')
 $('fuer-mich').addEventListener('click', async e => {
-  const j = await sende(e.currentTarget, 'fuer-mich', { language: D.sprache })
-  if (j) zurKarte(j.url)
+  const j = await sende(e.currentTarget, 'fuer-mich', { language: D.sprache }, true)
+  if (j) zurKarte(j)
 })
 $('verschenken').addEventListener('click', () => {
   if (laeuft) return
@@ -41,15 +41,6 @@ nachricht.addEventListener('input', zeichne)
 formular.addEventListener('submit', async e => {
   e.preventDefault()
   const j = await sende($('erstellen'), 'verschenken',
-    { vonName: name.value, nachricht: nachricht.value, language: D.sprache })
-  if (!j) return
-  // Auf dieser Adresse bleiben: localStorage gilt je Adresse, und der Server
-  // nennt seine eigene. Der Geschenk-Link steht nur in dieser Antwort.
-  let ziel = ''
-  try { ziel = new URL(j.verwaltungsUrl, location.href).pathname } catch (x) {}
-  if (!istVerwaltung(ziel) || !istGeschenk(j.geschenkUrl)) { melde(T.unklar, true); return }
-  merke({ verwalten: ziel })
-  const da = merke({ geschenk: j.geschenkUrl }, merkName(ziel))
-  // Ohne Speicher reist er hinter dem #: das schickt der Browser nie an den Server.
-  location.replace(mitSprache(ziel) + (da ? '' : '#g=' + encodeURIComponent(j.geschenkUrl)))
+    { vonName: name.value, nachricht: nachricht.value, language: D.sprache }, true)
+  if (j) zurVerwaltung(j)
 })
