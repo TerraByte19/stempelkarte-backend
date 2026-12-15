@@ -211,6 +211,83 @@ class LoginAttemptServiceTest {
         assertThat(s.adminVersuchBeginnen("198.51.100.1", T0 + 300_000L)).as("Filial-Login namens admin").isZero();
     }
 
+    private static final long TAG = 24 * 60 * MIN;
+
+    /** Kommt diese Adresse trotz Angriff auf das Konto sofort durch? */
+    private static boolean giltAlsBekannt(LoginAttemptService s, String ip, String konto, long jetzt) {
+        verteilt(s, konto, 300, jetzt - 300_000L);
+        return s.versuchBeginnen(ip, konto, jetzt);
+    }
+
+    /** Die 30 Tage stehen in der Datenschutzerklaerung. */
+    @Test
+    void bekannteAdresse_gilt30TageNachDerLetztenAnmeldung() {
+        assertThat(LoginAttemptService.BEKANNT_MS).isEqualTo(30 * TAG);
+
+        LoginAttemptService s = new LoginAttemptService();
+        s.versuchErfolgreich("203.0.113.8", "opfer@x.de", T0);
+        assertThat(giltAlsBekannt(s, "203.0.113.8", "opfer@x.de", T0 + 30 * TAG - 1)).isTrue();
+
+        // Ohne Aufraeumlauf: die Frist gilt auch, wenn er gerade noch nicht dran war.
+        LoginAttemptService t = new LoginAttemptService();
+        t.versuchErfolgreich("203.0.113.8", "opfer@x.de", T0);
+        assertThat(giltAlsBekannt(t, "203.0.113.8", "opfer@x.de", T0 + 30 * TAG)).isFalse();
+
+        // Eine neue Anmeldung verlaengert, ein Versuch ohne Erfolg nicht.
+        LoginAttemptService u = new LoginAttemptService();
+        u.versuchErfolgreich("203.0.113.8", "opfer@x.de", T0);
+        u.versuchErfolgreich("203.0.113.8", "opfer@x.de", T0 + 20 * TAG);
+        u.versuchBeginnen("203.0.113.8", "opfer@x.de", T0 + 40 * TAG);
+        assertThat(giltAlsBekannt(u, "203.0.113.8", "opfer@x.de", T0 + 49 * TAG)).isTrue();
+        assertThat(giltAlsBekannt(u, "203.0.113.8", "opfer@x.de", T0 + 50 * TAG)).isFalse();
+    }
+
+    @Test
+    void aufraeumen_wirftAbgelaufenesWegUndNurDas() {
+        LoginAttemptService s = new LoginAttemptService();
+        s.versuchErfolgreich("203.0.113.8", "a@x.de", T0);
+        s.versuchBeginnen("203.0.113.9", "b@x.de", T0); // zwei Fenster und ein Druck
+        s.aufraeumen(T0 + 10 * MIN - 1);
+        assertThat(s.alleEintraege()).isEqualTo(4);
+        s.aufraeumen(T0 + 10 * MIN);
+        assertThat(s.alleEintraege()).as("Fenster vorbei").isEqualTo(2);
+        s.aufraeumen(T0 + 60 * MIN);
+        assertThat(s.alleEintraege()).as("Konto eine Stunde ruhig").isEqualTo(1);
+        s.aufraeumen(T0 + 30 * TAG - 1);
+        assertThat(s.alleEintraege()).as("noch bekannt").isEqualTo(1);
+        s.aufraeumen(T0 + 30 * TAG);
+        assertThat(s.alleEintraege()).isZero();
+    }
+
+    /** Zaehler von "Konto loeschen": eine laufende Sperre bleibt, danach ist alles weg. */
+    @Test
+    void aufraeumen_auchBeimKontoLoeschen() {
+        LoginAttemptService s = new LoginAttemptService();
+        long jetzt = System.currentTimeMillis();
+        for (int i = 0; i < 10; i++) s.loginFailed("SHOP-1");
+        s.loginFailed("SHOP-2");
+        s.aufraeumen(jetzt + 9 * MIN);
+        assertThat(s.alleEintraege()).isEqualTo(2);
+        assertThat(s.isBlocked("SHOP-1")).isTrue();
+        s.aufraeumen(jetzt + 11 * MIN);
+        assertThat(s.alleEintraege()).as("Sperre vorbei, SHOP-2 zaehlt noch").isEqualTo(1);
+        s.aufraeumen(jetzt + 61 * MIN);
+        assertThat(s.alleEintraege()).isZero();
+    }
+
+    @Test
+    void neuesPasswort_vergisstDieAdressenDiesesKontos() {
+        LoginAttemptService s = new LoginAttemptService();
+        for (String ip : new String[]{"203.0.113.8", "203.0.113.9"}) {
+            s.versuchErfolgreich(ip, "opfer@x.de", T0);
+            s.versuchErfolgreich(ip, "anderer@x.de", T0);
+        }
+        s.passwortGeaendert(" Opfer@X.de ");
+        assertThat(giltAlsBekannt(s, "203.0.113.8", "opfer@x.de", T0 + TAG)).isFalse();
+        assertThat(giltAlsBekannt(s, "203.0.113.9", "opfer@x.de", T0 + TAG)).isFalse();
+        assertThat(giltAlsBekannt(s, "203.0.113.8", "anderer@x.de", T0 + TAG)).isTrue();
+    }
+
     @Test
     void speicher_istBegrenzt_undDerAngegriffeneBleibtGezaehlt() {
         LoginAttemptService s = new LoginAttemptService();

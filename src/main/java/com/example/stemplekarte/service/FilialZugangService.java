@@ -9,10 +9,14 @@ import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.ShopOrtRepository;
 import com.example.stemplekarte.repository.StaffTokenRepository;
 import com.example.stemplekarte.security.JwtService;
+import com.example.stemplekarte.security.LoginAttemptService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -42,6 +46,9 @@ public class FilialZugangService {
     private final JwtService jwtService;
     // Fuer unbekannte Benutzernamen, Grund siehe ShopService.platzhalterHash.
     private final String platzhalterHash;
+    // Vorbelegt, damit Tests den Dienst von Hand bauen koennen.
+    @Autowired
+    private LoginAttemptService versuche = new LoginAttemptService();
 
     public FilialZugangService(FilialZugangRepository zugaenge, ShopOrtRepository orte,
                                StaffTokenRepository staffTokens,
@@ -127,7 +134,23 @@ public class FilialZugangService {
         FilialZugang z = eigener(shop, id);
         pruefePasswort(passwort);
         z.neuesPasswort(passwordEncoder.encode(passwort));
-        return zugaenge.save(z);
+        FilialZugang gespeichert = zugaenge.save(z);
+        nachCommit(() -> versuche.passwortGeaendert(z.getBenutzername()));
+        return gespeichert;
+    }
+
+    /** Bis zum Commit gilt noch das alte Passwort, und bei einem Rollback bleibt es dabei. */
+    private static void nachCommit(Runnable r) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            r.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                r.run();
+            }
+        });
     }
 
     @Transactional

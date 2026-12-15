@@ -995,6 +995,7 @@ public class AdminController {
                     java.time.Instant.now()) == 0) {
                 throw new RuntimeException("Shop nicht gefunden");
             }
+            shopRepo.findById(req.shopId()).ifPresent(s -> versuche.passwortGeaendert(s.getEmail()));
             return ResponseEntity.ok(Map.of("message", "Passwort geaendert"));
         } catch (Exception e) {
             return ResponseEntity.status(400).body(Map.of("error", e.getMessage()));

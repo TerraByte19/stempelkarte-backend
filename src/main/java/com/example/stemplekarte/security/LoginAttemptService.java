@@ -2,6 +2,7 @@ package com.example.stemplekarte.security;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -110,6 +111,11 @@ public class LoginAttemptService {
     /** Ab so vielen Fehlversuchen am Admin-Login bekommt der Betreiber einen Hinweis. */
     static final int ADMIN_HINWEIS_AB = 20;
     static final int MAX_EINTRAEGE = 20_000;
+    /**
+     * So lange nach der letzten erfolgreichen Anmeldung gilt eine Adresse noch
+     * als bekannt. Die Zahl steht in der Datenschutzerklaerung - nur zusammen aendern.
+     */
+    static final long BEKANNT_MS = 30 * 24 * 60 * 60_000L;
 
     private record Fenster(int anzahl, long endet) {}
 
@@ -119,17 +125,20 @@ public class LoginAttemptService {
     private final Map<String, Fenster> logins = begrenzt();
     private final Map<String, Druck> druck = begrenzt();
     /** Konto + Adresse, von der das Passwort schon einmal stimmte. Nur im Speicher: Adressen sind Personendaten. */
-    private final Map<String, Boolean> bekannt = begrenzt();
+    private final Map<Bekannt, Long> bekannt = begrenzt();
+
+    /** Wert in der Map: Zeitpunkt der letzten erfolgreichen Anmeldung. */
+    private record Bekannt(String netz, String konto) {}
 
     /**
      * Feste Obergrenze, der am laengsten unbenutzte Eintrag fliegt raus. Ein
      * Konto, das gerade angegriffen wird, wird staendig benutzt und bleibt
      * deshalb - wer es hinausdraengen will, braucht zehntausende Versuche.
      */
-    private static <V> Map<String, V> begrenzt() {
+    private static <K, V> Map<K, V> begrenzt() {
         return new java.util.LinkedHashMap<>(16, 0.75f, true) {
             @Override
-            protected boolean removeEldestEntry(Map.Entry<String, V> aeltester) {
+            protected boolean removeEldestEntry(Map.Entry<K, V> aeltester) {
                 return size() > MAX_EINTRAEGE;
             }
         };
@@ -186,6 +195,36 @@ public class LoginAttemptService {
 
     synchronized void versuchErfolgreich(String ip, String konto, long jetzt) {
         erfolgreich(ip, sauber(konto), jetzt);
+    }
+
+    /**
+     * Neues Passwort: wer das alte kannte, gilt nicht mehr als bekannt. Erst
+     * aufrufen, wenn das neue gespeichert ist - sonst macht sich eine Anmeldung
+     * mit dem alten gleich wieder bekannt.
+     */
+    public synchronized void passwortGeaendert(String konto) {
+        String k = sauber(konto);
+        bekannt.keySet().removeIf(b -> b.konto().equals(k));
+    }
+
+    /**
+     * Abgelaufenes regelmaessig wegwerfen. Gueltig ist es schon vorher nicht
+     * mehr, aber Adressen sind Personendaten und sollen nicht liegen bleiben,
+     * bis zufaellig wieder jemand danach fragt. Hoechstens ein paar zehntausend
+     * Eintraege im Speicher: der Login wartet darauf nur Millisekunden.
+     */
+    @Scheduled(fixedDelay = 15 * 60_000, initialDelay = 15 * 60_000)
+    public void aufraeumen() {
+        aufraeumen(System.currentTimeMillis());
+    }
+
+    synchronized void aufraeumen(long jetzt) {
+        logins.values().removeIf(f -> jetzt >= f.endet());
+        druck.values().removeIf(d -> jetzt - d.zuletzt() >= RUHE_MS);
+        bekannt.values().removeIf(seit -> jetzt - seit >= BEKANNT_MS);
+        // "Konto loeschen": Sperre vorbei, oder eine Stunde nach dem ersten Fehler keine zehn erreicht.
+        byIp.values().removeIf(a -> a.blockedUntil() > 0
+                ? jetzt >= a.blockedUntil() : jetzt - a.firstAttempt() >= RUHE_MS);
     }
 
     // Admin-Login: ein Konto, eigene Regel, keine gemeinsame Grenze mit den Laeden.
@@ -267,7 +306,12 @@ public class LoginAttemptService {
     /** Konto unter Druck, und diese Adresse ist ihm fremd. */
     private boolean wartetMit(Regel r, String netz, String konto, long jetzt) {
         Druck d = druckAuf(konto, jetzt);
-        return d != null && d.fehler() >= r.frei() && bekannt.get(kontoSchluessel(netz, konto)) == null;
+        return d != null && d.fehler() >= r.frei() && !istBekannt(netz, konto, jetzt);
+    }
+
+    private boolean istBekannt(String netz, String konto, long jetzt) {
+        Long seit = bekannt.get(new Bekannt(netz, konto));
+        return seit != null && jetzt - seit < BEKANNT_MS;
     }
 
     private Druck druckAuf(String konto, long jetzt) {
@@ -287,7 +331,7 @@ public class LoginAttemptService {
     private void erfolgreich(String netz, String konto, long jetzt) {
         String k = kontoSchluessel(netz, konto);
         logins.remove(k);
-        bekannt.put(k, Boolean.TRUE);
+        bekannt.put(new Bekannt(netz, konto), jetzt);
         logins.computeIfPresent(ipSchluessel(netz),
                 (key, f) -> f.anzahl() <= 1 ? null : new Fenster(f.anzahl() - 1, f.endet()));
         Druck d = druckAuf(konto, jetzt);
@@ -316,6 +360,9 @@ public class LoginAttemptService {
 
     /** Nur fuer Tests. */
     synchronized int eintraege() { return Math.max(logins.size(), Math.max(druck.size(), bekannt.size())); }
+
+    /** Nur fuer Tests: alles, was gerade im Speicher liegt. */
+    synchronized int alleEintraege() { return logins.size() + druck.size() + bekannt.size() + byIp.size(); }
 
     private static String ipSchluessel(String netz) {
         return "ip|" + netz;
