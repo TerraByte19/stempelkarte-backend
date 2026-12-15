@@ -71,8 +71,11 @@ import java.util.concurrent.atomic.AtomicLong;
  *       Hoechstens MAX_GLEICHZEITIG Laeden gleichzeitig in diesem Schritt,
  *       ohne Warten. Grenzen: HOECHSTDAUER und MAX_BYTES (bei jedem
  *       Schreiben geprueft). Vorher wird Platz vorgemerkt: frei muss
- *       mindestens alles schon Vorgemerkte + MAX_BYTES + Reserve sein.
- *       Hoechstens MAX_DATEIEN Temp-Dateien gleichzeitig (Bau und Senden).
+ *       mindestens alles schon Vorgemerkte + MAX_BYTES + Reserve sein. Die
+ *       Vormerkung bleibt bis die Datei weg ist, auch beim Senden: das
+ *       begrenzt die Platte. Bewusst keine feste Zahl an Dateien - die
+ *       Sende-Phase steuert der Client, ein paar langsame Laeden duerften
+ *       sonst den Export fuer alle sperren.
  *       Wird die ZIP nicht fertig: 503 mit Text, Datei weg.</li>
  *   <li>Die Datei geht in Bloecken an den Client, mit Content-Length. Die
  *       HOECHSTDAUER gilt ab dem Start fuer alles: wird sie beim Senden
@@ -107,16 +110,21 @@ public class DatenExportController {
     /** Gleichzeitig erstellte Exporte ueber alle Laeden (Hikari-Pool: Standard 10 Verbindungen). */
     public static final int MAX_GLEICHZEITIG = 2;
     /**
-     * Temp-Dateien, die gleichzeitig existieren duerfen (im Bau oder beim
-     * Senden). Begrenzt den Plattenbedarf auf hoechstens MAX_DATEIEN * MAX_BYTES.
+     * Mindestdurchsatz beim Senden: kommen in einem Fenster von
+     * MIN_FENSTER weniger als MIN_BYTES_JE_FENSTER beim Client an, bricht der
+     * Export ab. Haelt Slow-Reader davon ab, Datei und Vormerkung bis zur
+     * HOECHSTDAUER festzuhalten.
      */
-    public static final int MAX_DATEIEN = 4;
+    public static final Duration MIN_FENSTER = Duration.ofSeconds(60);
+    public static final long MIN_BYTES_JE_FENSTER = 64 * 1024;
     public static final Duration HOECHSTDAUER = Duration.ofMinutes(10);
     /** Groesste ZIP. Ein Laden mit 100.000 Kunden und einer Million Scans liegt weit darunter. */
     public static final long MAX_BYTES = 300L * 1024 * 1024;
     /** So viel muss im Temp-Ordner frei bleiben, zusaetzlich zur groessten ZIP. */
     static final long RESERVE_BYTES = 100L * 1024 * 1024;
     private static final int BLOCK = 64 * 1024;
+    /** Kleinere Bloecke beim Senden, damit der Durchsatz fein genug gemessen wird. */
+    private static final int SENDE_BLOCK = 16 * 1024;
 
     public static final String ZU_OFT =
             "Du hast deine Daten in der letzten Stunde schon mehrmals heruntergeladen. Bitte versuch es später noch einmal.";
@@ -139,7 +147,6 @@ public class DatenExportController {
     private final Drossel versuche = new Drossel(MAX_VERSUCHE_JE_STUNDE, Duration.ofHours(1));
     private final Semaphore plaetze = new Semaphore(MAX_GLEICHZEITIG);
     private final Set<String> laufend = ConcurrentHashMap.newKeySet();
-    private final Semaphore dateien = new Semaphore(MAX_DATEIEN);
     /**
      * Bytes, die laufende Exporte fuer sich vorgemerkt haben: im Bau
      * MAX_BYTES, danach die echte Groesse, bis die Datei geloescht ist.
@@ -152,6 +159,8 @@ public class DatenExportController {
 
     // Fuer Tests verstellbar.
     Duration hoechstdauer = HOECHSTDAUER;
+    Duration minFenster = MIN_FENSTER;
+    long minBytesJeFenster = MIN_BYTES_JE_FENSTER;
     long maxBytes = MAX_BYTES;
     long reserveBytes = RESERVE_BYTES;
     Path tempOrdner = null;   // null = java.io.tmpdir
@@ -182,7 +191,6 @@ public class DatenExportController {
             throw new Abgelehnt(HttpStatus.TOO_MANY_REQUESTS, BESCHAEFTIGT, GRUND_BESCHAEFTIGT);
         }
         Temp datei = null;
-        boolean dateiPlatz = false;
         try {
             Instant jetzt = Instant.now();
             if (fertige.voll(shop.getId(), jetzt)) {
@@ -194,9 +202,6 @@ public class DatenExportController {
                 throw new Abgelehnt(HttpStatus.TOO_MANY_REQUESTS, ZU_OFT, GRUND_ZU_OFT);
             }
             long frist = System.nanoTime() + hoechstdauer.toNanos();
-            // Platz fuer eine Datei, die ueber das Senden hinaus bleibt (langsamer Client).
-            dateiPlatz = dateien.tryAcquire();
-            if (!dateiPlatz) throw new Abgelehnt(HttpStatus.TOO_MANY_REQUESTS, BESCHAEFTIGT, GRUND_BESCHAEFTIGT);
 
             // Fehler bis hier (auch aus dem Dienst) kommen, bevor ein ZIP-Kopf
             // gesetzt ist: kein reset() noetig, das die CORS-Koepfe mit
@@ -214,7 +219,6 @@ public class DatenExportController {
             }
         } finally {
             if (datei != null) loeschen(datei);
-            if (dateiPlatz) dateien.release();
             laufend.remove(shop.getId());
         }
     }
@@ -365,7 +369,9 @@ public class DatenExportController {
         long gesendet = 0;
         try (InputStream in = Files.newInputStream(datei)) {
             OutputStream out = antwort.getOutputStream();
-            byte[] puffer = new byte[BLOCK];
+            byte[] puffer = new byte[SENDE_BLOCK];
+            long fensterStart = System.nanoTime();
+            long imFenster = 0;
             int n;
             while ((n = in.read(puffer)) > 0) {
                 if (System.nanoTime() - frist > 0) {
@@ -375,6 +381,17 @@ public class DatenExportController {
                 }
                 out.write(puffer, 0, n);
                 gesendet += n;
+                imFenster += n;
+                long jetzt = System.nanoTime();
+                if (jetzt - fensterStart >= minFenster.toNanos()) {
+                    if (imFenster < minBytesJeFenster) {
+                        log.warn("[EXPORT] Laden {}: Client liest zu langsam ({} Bytes in {} s), nach {} Bytes "
+                                + "abgebrochen", shopId, imFenster, (jetzt - fensterStart) / 1_000_000_000L, gesendet);
+                        return false;
+                    }
+                    fensterStart = jetzt;
+                    imFenster = 0;
+                }
             }
             out.flush();
             return true;

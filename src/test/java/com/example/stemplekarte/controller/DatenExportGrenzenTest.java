@@ -304,7 +304,7 @@ class DatenExportGrenzenTest {
      * Antwort, die beim Senden schon den naechsten Export startet: so liegen
      * mehrere fertige Dateien gleichzeitig in der Sende-Phase.
      */
-    private MockHttpServletResponse kette(int tiefe, List<Throwable> fehler, List<Long> vorgemerkt) {
+    private MockHttpServletResponse kette(int tiefe, int bis, List<Throwable> fehler, List<Long> vorgemerkt) {
         return new MockHttpServletResponse() {
             boolean weiter = true;
 
@@ -316,11 +316,11 @@ class DatenExportGrenzenTest {
                     @Override public void setWriteListener(WriteListener l) { }
                     @Override public void write(int b) throws IOException { echt.write(b); }
                     @Override public void write(byte[] b, int off, int len) throws IOException {
-                        if (weiter) {
+                        if (weiter && tiefe < bis) {
                             weiter = false;
                             vorgemerkt.add(controller.reserviertBytes());
                             try {
-                                controller().export(auth(laden()), null, kette(tiefe + 1, fehler, vorgemerkt));
+                                controller().export(auth(laden()), null, kette(tiefe + 1, bis, fehler, vorgemerkt));
                             } catch (Throwable t) {
                                 fehler.add(t);
                             }
@@ -333,17 +333,16 @@ class DatenExportGrenzenTest {
     }
 
     @Test
-    void hoechstensVierDateienGleichzeitig_auchBeimSenden() throws Exception {
+    void vieleDateienBeimSenden_keineFesteGrenze_vormerkungMitEchterGroesse() throws Exception {
         List<Throwable> fehler = new ArrayList<>();
         List<Long> vorgemerkt = new ArrayList<>();
-        MockHttpServletResponse erste = kette(1, fehler, vorgemerkt);
+        MockHttpServletResponse erste = kette(1, 8, fehler, vorgemerkt);
         controller().export(auth(laden()), null, erste);
-        // 4 Dateien in der Sende-Phase, der 5. Export bekommt 429.
-        assertThat(fehler).hasSize(1);
-        assertThat(((ResponseStatusException) fehler.get(0)).getReason()).isEqualTo(DatenExportController.BESCHAEFTIGT);
-        assertThat(vorgemerkt).hasSize(DatenExportController.MAX_DATEIEN);
+        // 8 Dateien gleichzeitig in der Sende-Phase: keine Zahl-Grenze, nur der Platz zaehlt.
+        assertThat(fehler).isEmpty();
+        assertThat(vorgemerkt).hasSize(7);
         // Fertige Dateien sind mit ihrer echten Groesse (9 Bytes) vorgemerkt, nicht mit MAX_BYTES.
-        assertThat(vorgemerkt.get(DatenExportController.MAX_DATEIEN - 1)).isEqualTo(9L * DatenExportController.MAX_DATEIEN);
+        assertThat(vorgemerkt.get(6)).isEqualTo(9L * 7);
         assertThat(controller.reserviertBytes()).isZero();
         assertThat(tempDateien()).isZero();
         assertThat(erste.getContentAsString()).isEqualTo("ZIPINHALT");
@@ -475,5 +474,46 @@ class DatenExportGrenzenTest {
         mvc.perform(get("/api/shop/daten/export").principal(auth(a)))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.grund").value(DatenExportController.GRUND_ZU_OFT));
+    }
+
+    @Test
+    void langsamerClient_unterMindestdurchsatz_brichtAb() throws Exception {
+        Shop a = laden();
+        controller().minFenster = Duration.ofMillis(100);
+        controller.minBytesJeFenster = 1024 * 1024;
+        dienst.verhalten = (s, out) -> {
+            out.write(new byte[200 * 1024]);
+            return new DatenExportService.Ergebnis(0, List.of(), true);
+        };
+        List<Integer> geschrieben = new ArrayList<>();
+        for (int i = 0; i < DatenExportController.MAX_JE_STUNDE + 1; i++) {
+            MockHttpServletResponse langsam = new MockHttpServletResponse() {
+                @Override
+                public ServletOutputStream getOutputStream() {
+                    return new ServletOutputStream() {
+                        @Override public boolean isReady() { return true; }
+                        @Override public void setWriteListener(WriteListener l) { }
+                        @Override public void write(int b) { }
+                        @Override public void write(byte[] b, int off, int len) {
+                            geschrieben.add(len);
+                            try {
+                                Thread.sleep(60);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        }
+                    };
+                }
+            };
+            controller.export(auth(a), null, langsam);
+        }
+        // Je Export nach ein bis zwei Bloecken Abbruch, nie die ganze Datei (13 Bloecke).
+        int exporte = DatenExportController.MAX_JE_STUNDE + 1;
+        assertThat(geschrieben.size()).isBetween(exporte, 2 * exporte);
+        assertThat(controller.reserviertBytes()).isZero();
+        assertThat(tempDateien()).isZero();
+        // Abgebrochen zaehlt nicht als fertig: der naechste Export geht noch.
+        controller.minBytesJeFenster = 0;
+        export(a);
     }
 }
