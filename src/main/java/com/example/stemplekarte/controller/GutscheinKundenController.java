@@ -1,0 +1,99 @@
+package com.example.stemplekarte.controller;
+
+import com.example.stemplekarte.security.ClientIp;
+import com.example.stemplekarte.service.Drossel;
+import com.example.stemplekarte.service.GutscheinService;
+import com.example.stemplekarte.service.GutscheinService.Eingeloest;
+import com.example.stemplekarte.service.GutscheinService.NeuerLink;
+import com.example.stemplekarte.service.GutscheinService.Verschenkt;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.function.Supplier;
+
+/**
+ * Was der Kunde mit einem Gutschein-Link tut. Offen: der Schluessel im Pfad
+ * ist der Ausweis. Nur POST - die Seiten dazu (GET) aendern nie etwas.
+ *
+ * Gedrosselt je Adresse wie die Anmeldung ohne E-Mail: im Laden kommen viele
+ * Kunden ueber dasselbe WLAN. Erraten laesst sich ein Schluessel auch ohne
+ * Drossel nicht (256 Bit), sie schuetzt die Datenbank.
+ *
+ * Der Schluessel steht im Pfad, deshalb wird der Pfad hier nie geloggt.
+ */
+@Tag(name = "Gutschein (Kunde)", description = "Gutschein behalten, verschenken, sperren, einlösen")
+@RestController
+public class GutscheinKundenController {
+
+    private final GutscheinService gutscheine;
+    private final Drossel drossel = new Drossel(60, Duration.ofMinutes(10));
+
+    public GutscheinKundenController(GutscheinService gutscheine) {
+        this.gutscheine = gutscheine;
+    }
+
+    public record SpracheRequest(String language) {}
+    public record VerschenkenRequest(String vonName, String nachricht, String language) {}
+
+    @Operation(summary = "Gutschein selbst behalten")
+    @PostMapping("/g/{kassenToken}/fuer-mich")
+    public ResponseEntity<Eingeloest> fuerMich(@PathVariable String kassenToken,
+                                               @RequestBody(required = false) SpracheRequest req,
+                                               HttpServletRequest http) {
+        return antwort(http, () -> gutscheine.fuerMich(kassenToken, sprache(req)));
+    }
+
+    @Operation(summary = "Gutschein verschenken")
+    @PostMapping("/g/{kassenToken}/verschenken")
+    public ResponseEntity<Verschenkt> verschenken(@PathVariable String kassenToken,
+                                                  @RequestBody(required = false) VerschenkenRequest req,
+                                                  HttpServletRequest http) {
+        return antwort(http, () -> gutscheine.verschenken(kassenToken,
+                req != null ? req.vonName() : null, req != null ? req.nachricht() : null));
+    }
+
+    @Operation(summary = "Geschenk-Link sperren, das Geld bleibt")
+    @PostMapping("/g/verwalten/{token}/sperren")
+    public ResponseEntity<Map<String, String>> sperren(@PathVariable String token, HttpServletRequest http) {
+        return antwort(http, () -> Map.of("status", gutscheine.sperren(token).status().name()));
+    }
+
+    @Operation(summary = "Neuer Geschenk-Link, der alte ist tot")
+    @PostMapping("/g/verwalten/{token}/neuer-link")
+    public ResponseEntity<NeuerLink> neuerLink(@PathVariable String token, HttpServletRequest http) {
+        return antwort(http, () -> gutscheine.neuerLink(token));
+    }
+
+    @Operation(summary = "Geschenk doch selbst behalten")
+    @PostMapping("/g/verwalten/{token}/fuer-mich")
+    public ResponseEntity<Eingeloest> verwaltungFuerMich(@PathVariable String token,
+                                                         @RequestBody(required = false) SpracheRequest req,
+                                                         HttpServletRequest http) {
+        return antwort(http, () -> gutscheine.verwaltungFuerMich(token, sprache(req)));
+    }
+
+    @Operation(summary = "Geschenk einlösen")
+    @PostMapping("/geschenk/{token}/einloesen")
+    public ResponseEntity<Eingeloest> einloesen(@PathVariable String token,
+                                                @RequestBody(required = false) SpracheRequest req,
+                                                HttpServletRequest http) {
+        return antwort(http, () -> gutscheine.einloesen(token, sprache(req)));
+    }
+
+    private static String sprache(SpracheRequest req) { return req != null ? req.language() : null; }
+
+    private <T> ResponseEntity<T> antwort(HttpServletRequest http, Supplier<T> arbeit) {
+        drossel.pruefe(ClientIp.von(http), Instant.now());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(arbeit.get());
+    }
+}

@@ -1,0 +1,188 @@
+package com.example.stemplekarte.model;
+
+import jakarta.persistence.*;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+/**
+ * Ein an der Kasse verkaufter Gutschein, solange er noch keine Karte ist.
+ * Erst das Einloesen legt Kunde, Kundenkarte, Konto und Buchung an.
+ *
+ * Drei Schluessel, von jedem steht nur der SHA-256 in der Datenbank:
+ * - kassenHash: der QR-Code auf dem Scanner, 24 Stunden gueltig.
+ * - geschenkHash: der Link fuer den Beschenkten.
+ * - verwaltungsHash: die Seite des Kaeufers (teilen, sperren, neuer Link).
+ * Wer die Datenbank liest, kann damit nichts einloesen. Dafuer laesst sich
+ * ein verlorener Link nicht wieder anzeigen, nur durch einen neuen ersetzen.
+ *
+ * Nach dem Verbrauch bleiben die Hashes stehen: nur so kann die Seite "schon
+ * verwendet" sagen statt "gibt es nicht". Ein neuer Code oder Link
+ * ueberschreibt den alten Hash, der alte ist damit sofort tot.
+ *
+ * Die Wechsel selbst macht GutscheinService, unter Zeilensperre. Hier steht
+ * nur, was sich bei einem Wechsel zusammen aendern muss.
+ */
+@Entity
+@Table(name = "gutscheine",
+        uniqueConstraints = @UniqueConstraint(name = "uk_gutschein_key", columnNames = {"shop_id", "idempotenz_key"}),
+        indexes = @Index(name = "idx_gutschein_shop", columnList = "shop_id, created_at"))
+public class Gutschein {
+
+    @Id
+    @Column(length = 64)
+    private String id;
+
+    @Column(name = "shop_id", nullable = false, length = 64)
+    private String shopId;
+
+    @Column(name = "card_id", nullable = false, length = 64)
+    private String cardId;
+
+    @Column(name = "betrag_cents", nullable = false)
+    private long betragCents;
+
+    // columnDefinition: siehe GuthabenBuchung.art.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 16, columnDefinition = "varchar(16)")
+    private GutscheinStatus status;
+
+    @Column(name = "kassen_hash", length = 64, unique = true)
+    private String kassenHash;
+
+    @Column(name = "geschenk_hash", length = 64, unique = true)
+    private String geschenkHash;
+
+    @Column(name = "verwaltungs_hash", length = 64, unique = true)
+    private String verwaltungsHash;
+
+    @Column(name = "kassen_code_bis")
+    private Instant kassenCodeBis;
+
+    @Column(name = "von_name", length = GuthabenKonto.VON_MAX)
+    private String vonName;
+
+    @Column(name = "nachricht", length = GuthabenKonto.NACHRICHT_MAX)
+    private String nachricht;
+
+    /** 31.12. des dritten Jahres nach dem VERKAUF, auch wenn er spaeter abgeholt wird. */
+    @Column(name = "gueltig_bis", nullable = false)
+    private LocalDate gueltigBis;
+
+    @Column(name = "staff_label")
+    private String staffLabel;
+
+    @Column(name = "ort_id", length = 64)
+    private String ortId;
+
+    /** Die Karte, die beim Einloesen entstand. */
+    @Column(name = "customer_card_id", length = 64)
+    private String customerCardId;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Column(name = "verschenkt_am")
+    private Instant verschenktAm;
+
+    @Column(name = "eingeloest_am")
+    private Instant eingeloestAm;
+
+    @Column(name = "gesperrt_am")
+    private Instant gesperrtAm;
+
+    @Column(name = "idempotenz_key", nullable = false, length = 80)
+    private String idempotenzKey;
+
+    @Version
+    private Long version;
+
+    protected Gutschein() {}
+
+    public static Gutschein ausstellen(Card card, long betragCents, LocalDate gueltigBis, String staffLabel,
+                                       String ortId, String idempotenzKey, Instant am) {
+        Gutschein g = new Gutschein();
+        g.id = "GS-" + UUID.randomUUID();
+        g.shopId = card.getShop().getId();
+        g.cardId = card.getId();
+        g.betragCents = betragCents;
+        g.status = GutscheinStatus.OFFEN;
+        g.gueltigBis = gueltigBis;
+        g.staffLabel = staffLabel;
+        g.ortId = ortId;
+        g.idempotenzKey = idempotenzKey;
+        g.createdAt = am;
+        return g;
+    }
+
+    /**
+     * Neuer Kassen-Code. Macht den Gutschein wieder zu einem offenen: alle
+     * alten Links sind danach tot, auch Nachricht und Name sind weg - der
+     * naechste Kaeufer am Tresen darf sie nicht zu sehen bekommen.
+     */
+    public void neuerKassenCode(String hash, Instant bis) {
+        this.kassenHash = hash;
+        this.kassenCodeBis = bis;
+        this.status = GutscheinStatus.OFFEN;
+        this.geschenkHash = null;
+        this.verwaltungsHash = null;
+        this.vonName = null;
+        this.nachricht = null;
+        this.verschenktAm = null;
+        this.gesperrtAm = null;
+    }
+
+    public void verschenken(String geschenkHash, String verwaltungsHash, String vonName, String nachricht, Instant am) {
+        this.status = GutscheinStatus.VERSCHENKT;
+        this.geschenkHash = geschenkHash;
+        this.verwaltungsHash = verwaltungsHash;
+        this.vonName = vonName;
+        this.nachricht = nachricht;
+        this.verschenktAm = am;
+    }
+
+    /** Nur der Link ist tot, das Geld bleibt. */
+    public void sperren(Instant am) {
+        this.status = GutscheinStatus.GESPERRT;
+        this.gesperrtAm = am;
+    }
+
+    public void neuerGeschenkLink(String hash) {
+        this.status = GutscheinStatus.VERSCHENKT;
+        this.geschenkHash = hash;
+        this.gesperrtAm = null;
+    }
+
+    /** Name und Nachricht sind ins Konto gewandert und stehen hier nicht mehr. */
+    public void eingeloest(String customerCardId, Instant am) {
+        this.status = GutscheinStatus.EINGELOEST;
+        this.customerCardId = customerCardId;
+        this.eingeloestAm = am;
+        this.vonName = null;
+        this.nachricht = null;
+    }
+
+    public boolean abgelaufen(LocalDate heute) { return heute.isAfter(gueltigBis); }
+
+    public String getId() { return id; }
+    public String getShopId() { return shopId; }
+    public String getCardId() { return cardId; }
+    public long getBetragCents() { return betragCents; }
+    public GutscheinStatus getStatus() { return status; }
+    public String getKassenHash() { return kassenHash; }
+    public String getGeschenkHash() { return geschenkHash; }
+    public String getVerwaltungsHash() { return verwaltungsHash; }
+    public Instant getKassenCodeBis() { return kassenCodeBis; }
+    public String getVonName() { return vonName; }
+    public String getNachricht() { return nachricht; }
+    public LocalDate getGueltigBis() { return gueltigBis; }
+    public String getStaffLabel() { return staffLabel; }
+    public String getOrtId() { return ortId; }
+    public String getCustomerCardId() { return customerCardId; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getVerschenktAm() { return verschenktAm; }
+    public Instant getEingeloestAm() { return eingeloestAm; }
+    public Instant getGesperrtAm() { return gesperrtAm; }
+    public String getIdempotenzKey() { return idempotenzKey; }
+}

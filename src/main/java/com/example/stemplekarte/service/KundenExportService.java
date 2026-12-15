@@ -170,7 +170,9 @@ public class KundenExportService {
         w.add(ARTEN.get(l)[artIndex(typ)]);
         w.add(janein(z.karteAktiv(), l));
         // Bei Mitglieds- und 10er-Karte zaehlt "stamps" die Besuche.
-        w.add(typ == CardType.POINTS ? "" : String.valueOf(z.stempel()));
+        // Guthabenkarte: ihr Geld steht nicht hier (Spalte "Guthaben" zaehlt
+        // Besuche der 10er-Karte), sondern in der Guthaben-Uebersicht.
+        w.add(typ == CardType.POINTS || typ == CardType.BALANCE ? "" : String.valueOf(z.stempel()));
         w.add(typ == CardType.POINTS ? punkte(z.punkteX100(), f) : "");
         w.add(typ == CardType.PACKAGE ? String.valueOf(z.paketRest() != null ? z.paketRest() : 0) : "");
         w.add(String.valueOf(z.einloesungen()));
@@ -241,6 +243,7 @@ public class KundenExportService {
             case POINTS -> 1;
             case MEMBER -> 2;
             case PACKAGE -> 3;
+            case BALANCE -> 4;
         };
     }
 
@@ -285,10 +288,10 @@ public class KundenExportService {
             "tr", new String[]{"evet", "hayır"},
             "ar", new String[]{"نعم", "لا"});
 
-    /** Reihenfolge wie artIndex: STAMP, POINTS, MEMBER, PACKAGE. */
+    /** Reihenfolge wie artIndex: STAMP, POINTS, MEMBER, PACKAGE, BALANCE. */
     private static final Map<String, String[]> ARTEN = Map.of(
-            "de", new String[]{"Stempelkarte", "Punktekarte", "Mitgliedskarte", "10er-Karte"},
-            "en", new String[]{"Stamp card", "Points card", "Membership card", "Package card"},
-            "tr", new String[]{"Damga kartı", "Puan kartı", "Üyelik kartı", "Paket kartı"},
-            "ar", new String[]{"بطاقة أختام", "بطاقة نقاط", "بطاقة عضوية", "بطاقة باقة"});
+            "de", new String[]{"Stempelkarte", "Punktekarte", "Mitgliedskarte", "10er-Karte", "Guthabenkarte"},
+            "en", new String[]{"Stamp card", "Points card", "Membership card", "Package card", "Balance card"},
+            "tr", new String[]{"Damga kartı", "Puan kartı", "Üyelik kartı", "Paket kartı", "Bakiye kartı"},
+            "ar", new String[]{"بطاقة أختام", "بطاقة نقاط", "بطاقة عضوية", "بطاقة باقة", "بطاقة رصيد"});
 }

@@ -87,6 +87,8 @@ public class DemoService {
         for (Shop shop : shopRepo.findByDemoTrue()) {
             if (!shop.isActive()) continue;
             for (Card c : cardRepo.findByShopAndActiveTrue(shop)) {
+                // Guthaben gibt es nur gegen Geld an der Kasse, nicht zum Ausprobieren.
+                if (c.isBalance()) continue;
                 out.add(new DemoKarte(c.getId(), c.getName(), c.getDescription(), c.getType().name(),
                         shop.getName(), com.example.stemplekarte.config.KundenLink.anmeldung(props.baseUrl(), c.getId())));
             }
@@ -106,7 +108,7 @@ public class DemoService {
         }
         Card card = cardRepo.findById(cardId).orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden"));
         Shop shop = card.getShop();
-        if (shop == null || !shop.isDemo() || !card.isActive()) {
+        if (shop == null || !shop.isDemo() || !card.isActive() || card.isBalance()) {
             throw new IllegalArgumentException("Das geht nur bei einer Demo-Karte");
         }
         CustomerCard cc = customerService.getOrCreateCustomerCard(customerId, cardId);

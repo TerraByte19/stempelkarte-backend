@@ -62,7 +62,22 @@ public class KundenService {
                         boolean welcomePending, boolean apple,
                         String birthday, String phone, String gruppe, String stufe,
                         // 10er-Karte: was vom Paket uebrig ist und wie viele Pakete gekauft wurden; sonst null.
-                        Integer paketRest, Integer paketeGekauft) {}
+                        Integer paketRest, Integer paketeGekauft,
+                        // Guthabenkarte: Stand in Cent; sonst null.
+                        Long standCents) {}
+
+    // Optional: Tests bauen den Dienst ohne Guthaben.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.repository.GuthabenKontoRepository guthabenKonten;
+
+    /** Staende der Guthabenkarten dieser Seite, in einer Abfrage statt einer je Zeile. */
+    private Map<String, Long> staende(List<CustomerCard> karten) {
+        List<String> ids = karten.stream().filter(cc -> cc.getCard().isBalance()).map(CustomerCard::getId).toList();
+        if (guthabenKonten == null || ids.isEmpty()) return Map.of();
+        Map<String, Long> out = new HashMap<>();
+        guthabenKonten.findByCustomerCardIdIn(ids).forEach(k -> out.put(k.getCustomerCardId(), k.getStandCents()));
+        return out;
+    }
 
     public record Seite(List<Kunde> items, int page, int totalPages, long totalItems) {}
 
@@ -92,8 +107,9 @@ public class KundenService {
         if (gruppe == null) {
             Page<CustomerCard> seite = customerCardRepo.findKunden(shop, muster(suche), PageRequest.of(nummer, groesse));
             ToIntFunction<CustomerCard> besuche = besuche(shop, seite.getContent());
+            Map<String, Long> staende = staende(seite.getContent());
             List<Kunde> items = seite.getContent().stream()
-                    .map(cc -> kunde(cc, besuche.applyAsInt(cc), regeln, jetzt)).toList();
+                    .map(cc -> kunde(cc, besuche.applyAsInt(cc), regeln, jetzt, staende)).toList();
             return new Seite(items, seite.getNumber(), seite.getTotalPages(), seite.getTotalElements());
         }
 
@@ -108,8 +124,9 @@ public class KundenService {
         int seiten = (total + groesse - 1) / groesse;
         int von = Math.min(nummer * groesse, total);
         int bis = Math.min(von + groesse, total);
+        Map<String, Long> staende = staende(treffer.subList(von, bis));
         List<Kunde> items = treffer.subList(von, bis).stream()
-                .map(cc -> kunde(cc, besuche.applyAsInt(cc), regeln, jetzt)).toList();
+                .map(cc -> kunde(cc, besuche.applyAsInt(cc), regeln, jetzt, staende)).toList();
         return new Seite(items, nummer, seiten, total);
     }
 
@@ -161,16 +178,19 @@ public class KundenService {
 
     /**
      * Besuche je Kundenkarte. Stempelkarten rechnen aus Stempeln und
-     * Praemien, Punktekarten brauchen das ScanLog - eine Gruppen-Abfrage je
-     * Laden, und nur, wenn ueberhaupt eine Punktekarte in der Liste ist.
+     * Praemien, Punkte- und Guthabenkarten brauchen das ScanLog - eine
+     * Gruppen-Abfrage je Laden, und nur, wenn ueberhaupt eine solche Karte in
+     * der Liste ist.
      */
     private ToIntFunction<CustomerCard> besuche(Shop shop, List<CustomerCard> karten) {
-        boolean punkte = karten.stream().anyMatch(cc -> cc.getCard().isPoints());
-        Map<String, Long> scans = punkte ? scansJeKarte(shop) : Map.of();
-        return cc -> cc.getCard().isPoints()
+        boolean noetig = karten.stream().anyMatch(cc -> ausScanLog(cc.getCard()));
+        Map<String, Long> scans = noetig ? scansJeKarte(shop) : Map.of();
+        return cc -> ausScanLog(cc.getCard())
                 ? klein(scans.getOrDefault(schluessel(cc.getCustomer().getId(), cc.getCard().getId()), 0L))
                 : Kundengruppe.besucheStempelkarte(cc.getCard(), cc);
     }
+
+    private static boolean ausScanLog(Card card) { return card.isPoints() || card.isBalance(); }
 
     private Map<String, Long> scansJeKarte(Shop shop) {
         Map<String, Long> out = new HashMap<>();
@@ -193,13 +213,14 @@ public class KundenService {
     /** Einzelne Zeile (nach der Korrektur): Regeln vom Laden der Karte, Besuche einzeln nachgezaehlt. */
     public Kunde kunde(CustomerCard cc) {
         Card card = cc.getCard();
-        int besuche = card.isPoints()
+        int besuche = ausScanLog(card)
                 ? klein(scanLogRepo.countByCardIdAndCustomerId(card.getId(), cc.getCustomer().getId()))
                 : Kundengruppe.besucheStempelkarte(card, cc);
-        return kunde(cc, besuche, Kundengruppe.Regeln.von(card.getShop()), Instant.now());
+        return kunde(cc, besuche, Kundengruppe.Regeln.von(card.getShop()), Instant.now(), staende(List.of(cc)));
     }
 
-    private Kunde kunde(CustomerCard cc, int besuche, Kundengruppe.Regeln regeln, Instant jetzt) {
+    private Kunde kunde(CustomerCard cc, int besuche, Kundengruppe.Regeln regeln, Instant jetzt,
+                        Map<String, Long> staende) {
         Card card = cc.getCard();
         Instant besuch = cc.getLastVisitAt();
         return new Kunde(cc.getId(), cc.getCustomer().getId(),
@@ -218,7 +239,8 @@ public class KundenService {
                 Kundengruppe.von(cc, besuche, regeln, jetzt).name(),
                 stufenName(card, cc),
                 card.isPackage() ? cc.getPaketRest() : null,
-                card.isPackage() ? cc.getPaketeGekauft() : null);
+                card.isPackage() ? cc.getPaketeGekauft() : null,
+                card.isBalance() ? staende.getOrDefault(cc.getId(), 0L) : null);
     }
 
     /** Bronze, Silber, Gold - oder null, wenn die Karte keine Stufen hat. */
@@ -256,6 +278,9 @@ public class KundenService {
         }
         if (card.isPackage()) {
             throw new IllegalArgumentException("Bei der 10er-Karte korrigierst du das Guthaben, nicht Stempel");
+        }
+        if (card.isBalance()) {
+            throw new IllegalArgumentException("Eine Guthabenkarte hat keine Stempel. Guthaben buchst du im Scanner.");
         }
         if (cc.isWillkommenOffen()) {
             throw new IllegalArgumentException("Die Karte ist noch gesperrt. Erst das Willkommensgeschenk an der Kasse einlösen.");

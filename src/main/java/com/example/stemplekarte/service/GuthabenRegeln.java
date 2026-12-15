@@ -1,0 +1,63 @@
+package com.example.stemplekarte.service;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.regex.Pattern;
+
+/** Grenzen und Fristen der Guthabenkarte, an einer Stelle. Alles in Cent und Berliner Zeit. */
+public final class GuthabenRegeln {
+
+    public static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
+
+    /** Hoechststand je Karte. */
+    public static final long MAX_STAND_CENTS = 25_000;
+    /** Hoechstens so viel Aufladung je Karte und Kalendermonat. */
+    public static final long MAX_MONAT_CENTS = 25_000;
+    public static final long GUTSCHEIN_MIN_CENTS = 100;
+    public static final long GUTSCHEIN_MAX_CENTS = 25_000;
+
+    /** So lange laesst sich die letzte Buchung zuruecknehmen. */
+    public static final Duration STORNO_FRIST = Duration.ofHours(24);
+    /** So lange gilt der QR-Code vom Scanner. */
+    public static final Duration KASSEN_CODE_FRIST = Duration.ofHours(24);
+
+    public static final String KASSEN_HINWEIS = "Bitte auch in deiner Kasse buchen.";
+    /** Jeder Stempelweg, auch aus alten Laden-Apps: 400 mit diesem Text. */
+    public static final String NICHT_STEMPELN =
+            "Das ist eine Guthabenkarte. Bitte Scanner oder App neu laden.";
+    public static final String NUR_AN_DER_KASSE = "Diese Karte bekommst du an der Kasse.";
+
+    public static final DateTimeFormatter DATUM = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+
+    private static final Pattern KEY = Pattern.compile("[A-Za-z0-9-]{16,64}");
+
+    private GuthabenRegeln() {}
+
+    public static LocalDate tag(Instant i) { return i.atZone(ZONE).toLocalDate(); }
+
+    /** Beginn des Kalendermonats in Berlin. */
+    public static Instant monatsanfang(Instant i) {
+        return tag(i).withDayOfMonth(1).atStartOfDay(ZONE).toInstant();
+    }
+
+    /** 31.12. des dritten Jahres nach der Aufladung oder dem Verkauf. */
+    public static LocalDate gueltigBis(Instant i) {
+        return LocalDate.of(tag(i).getYear() + 3, 12, 31);
+    }
+
+    /**
+     * Der Schluessel eines Vorgangs kommt vom Scanner (UUID). Pflicht: ohne
+     * ihn liesse sich eine nach einem Netzfehler wiederholte Anfrage nicht
+     * von einer zweiten Buchung unterscheiden.
+     */
+    static String pruefeKey(String key) {
+        String k = key == null ? "" : key.trim();
+        if (!KEY.matcher(k).matches()) {
+            throw new IllegalArgumentException("Es fehlt die Vorgangsnummer. Bitte Scanner oder App neu laden.");
+        }
+        return k;
+    }
+}

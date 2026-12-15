@@ -177,7 +177,11 @@ public class CustomerCard {
 
     public static CustomerCard create(Customer customer, Card card) {
         CustomerCard cc = new CustomerCard();
-        cc.id = "CC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        // Guthabenkarte: 20 statt 8 Zeichen. Die ID steht im QR-Code und ist dort
+        // der Schluessel zum Geld - 32 Bit waeren dafuer zu wenig, und eine
+        // zufaellig doppelte ID schriebe beim Speichern eine fremde Karte um.
+        int laenge = card != null && card.isBalance() ? 20 : 8;
+        cc.id = "CC-" + UUID.randomUUID().toString().replace("-", "").substring(0, laenge).toUpperCase();
         cc.customer = customer;
         cc.card = card;
         cc.stamps = 0;

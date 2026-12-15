@@ -58,6 +58,8 @@ public interface ScanLogRepository extends JpaRepository<ScanLog, String> {
     List<Object[]> zaehleJeKundenkarte(@Param("shopId") String shopId);
 
     // Dasselbe fuer EINE Karte (nach einer Korrektur in der Kundenliste).
+    long countByCardId(String cardId);
+
     long countByCardIdAndCustomerId(String cardId, String customerId);
 
     // Wie viele UNTERSCHIEDLICHE Kunden haben seit <after> mindestens einmal

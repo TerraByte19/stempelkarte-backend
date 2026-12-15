@@ -197,6 +197,20 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
             + "cc.updatedAt = :jetzt where cc.id = :id and cc.updatedAt < :jetzt")
     int passStillAuffrischen(String id, java.time.Instant jetzt);
 
+    // Nach einer Guthaben-Buchung (GuthabenService): updatedAt hoch, damit das
+    // iPhone den neuen Stand holt; beim Abbuchen zaehlt es auch als Besuch.
+    // Eine UPDATE-Zeile statt laden + speichern, aus demselben Grund wie oben.
+    @Modifying
+    @Query("update CustomerCard cc set cc.lastVisitAt = :jetzt, cc.updatedAt = :jetzt where cc.id = :id")
+    int guthabenBesuch(@org.springframework.data.repository.query.Param("id") String id,
+                       @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
+
+    @Modifying
+    @Query("update CustomerCard cc set cc.lastVisitAt = coalesce(cc.lastVisitAt, cc.updatedAt), "
+            + "cc.updatedAt = :jetzt where cc.id = :id")
+    int guthabenGeaendert(@org.springframework.data.repository.query.Param("id") String id,
+                          @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
+
     // Karte vom Laden deaktiviert (WalletEntwertung#karteDeaktiviert): updatedAt
     // aller Kundenkarten anheben, damit passesUpdatedSince sie meldet und das
     // iPhone den ungueltigen Pass holt. Sonst wie passStillAuffrischen.

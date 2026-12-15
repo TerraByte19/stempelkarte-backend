@@ -111,6 +111,25 @@ public class GlobalExceptionHandler {
                 "code", "KONTO_GESCHUETZT"));
     }
 
+    // Laden loeschen, obwohl Kunden dort noch Guthaben haben: 409 mit Betrag,
+    // der Dialog fragt damit nach.
+    @ExceptionHandler(com.example.stemplekarte.service.GuthabenOffen.class)
+    public ResponseEntity<Map<String, Object>> handleGuthabenOffen(com.example.stemplekarte.service.GuthabenOffen e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", e.getMessage(),
+                "code", com.example.stemplekarte.service.GuthabenOffen.CODE,
+                "offenCents", e.getOffenCents()));
+    }
+
+    // Gutschein-Link verbraucht, gesperrt oder abgelaufen: 410 mit code, den
+    // Text in der Sprache des Kunden setzt die Seite.
+    @ExceptionHandler(com.example.stemplekarte.service.GutscheinService.Vorbei.class)
+    public ResponseEntity<Map<String, String>> handleGutscheinVorbei(com.example.stemplekarte.service.GutscheinService.Vorbei e) {
+        return ResponseEntity.status(HttpStatus.GONE).header("Cache-Control", "no-store").body(Map.of(
+                "error", e.getMessage(),
+                "code", e.getGrund().name()));
+    }
+
     // Stripe nicht erreichbar oder Fehler von Stripe. Die Meldung von Stripe
     // bleibt im Log; nach aussen geht ein allgemeiner Satz. 502: Stripe
     // wiederholt eine Meldung, die so beantwortet wird.

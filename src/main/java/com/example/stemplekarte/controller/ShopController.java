@@ -111,9 +111,11 @@ public class ShopController {
             // Alle eigenen Stempel-Bilder in Reihenfolge; stampIconUrl ist das erste.
             java.util.List<String> stampIconUrls,
             // Name neben dem Logo im Apple-Pass; "" = Ladenname.
-            String walletName
+            String walletName,
+            // Darf der Laden gerade Guthaben verkaufen (beide Schalter an)?
+            boolean guthabenAktiv
     ) {
-        static CardResponse from(Card c) {
+        static CardResponse from(Card c, boolean guthabenAktiv) {
             return new CardResponse(
                     c.getId(), c.getName(), c.getDescription(),
                     c.getRewardThreshold(), c.getRewardText(),
@@ -128,7 +130,8 @@ public class ShopController {
                     c.isPoints() ? c.getPointsRounding().name() : null,
                     c.isPackage() ? c.getPaketEinheit() : null,
                     c.getStampIconListe(),
-                    c.getWalletName() != null ? c.getWalletName() : ""
+                    c.getWalletName() != null ? c.getWalletName() : "",
+                    guthabenAktiv
             );
         }
     }
@@ -179,6 +182,20 @@ public class ShopController {
 
     // Request-Objekt für die Base64 Bild-Uploads vom Frontend
     public record ImageUploadRequest(String base64, String extension) {}
+
+    // Guthabenkarte. Optional wie zahlung: ohne den Dienst (Tests) ist sie aus.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.GuthabenService guthaben;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.GuthabenSchalter guthabenSchalter;
+
+    private boolean guthabenAktiv(Shop shop) {
+        return guthabenSchalter != null && guthabenSchalter.aktiv(shop);
+    }
+
+    private CardResponse antwort(Card card, Shop shop) {
+        return CardResponse.from(card, guthabenAktiv(shop));
+    }
 
     private Shop currentShop(Authentication auth) {
         return ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).shop();
@@ -260,6 +277,7 @@ public class ShopController {
         map.put("adresse", shop.getAdresse());
         // AGB: zustimmungNoetig = Dialog zeigen. Sperrt nichts.
         if (agb != null) map.put("agb", agb.stand(shop));
+        map.put("guthabenAktiv", guthabenAktiv(shop));
         return map;
     }
 
@@ -468,7 +486,7 @@ public class ShopController {
         if (req.stampIconUrl() != null) card.setStampIconUrl(req.stampIconUrl());
 
         cardService.save(card);
-        return CardResponse.from(card);
+        return antwort(card, shop);
     }
 
     @Operation(summary = "Neue Mitgliedskarte erstellen",
@@ -483,7 +501,26 @@ public class ShopController {
         if (req.logoUrl() != null) card.setLogoUrl(req.logoUrl());
         if (req.heroImageUrl() != null) card.setHeroImageUrl(req.heroImageUrl());
         cardService.save(card);
-        return CardResponse.from(card);
+        return antwort(card, shop);
+    }
+
+    public record CreateBalanceCardRequest(
+            @NotBlank String name,
+            @NotBlank String description,
+            String colorBackground, String colorForeground, String colorLabel,
+            String logoUrl, String heroImageUrl
+    ) {}
+
+    @Operation(summary = "Neue Guthabenkarte erstellen",
+            description = "Hoechstens eine aktive je Laden. 404, solange Guthaben fuer den Laden nicht eingeschaltet ist.")
+    @PostMapping("/cards/balance")
+    public CardResponse createBalanceCard(@Valid @RequestBody CreateBalanceCardRequest req, Authentication auth) {
+        Shop shop = currentShop(auth);
+        com.example.stemplekarte.service.BildUrl.pruefe(req.logoUrl(), "logoUrl");
+        com.example.stemplekarte.service.BildUrl.pruefe(req.heroImageUrl(), "heroImageUrl");
+        return antwort(guthaben.karteAnlegen(shop, req.name(), req.description(),
+                new com.example.stemplekarte.service.GuthabenService.KartenDesign(req.colorBackground(),
+                        req.colorForeground(), req.colorLabel(), req.logoUrl(), req.heroImageUrl())), shop);
     }
 
     @Operation(summary = "Neue 10er-Karte erstellen",
@@ -499,14 +536,15 @@ public class ShopController {
         if (req.logoUrl() != null) card.setLogoUrl(req.logoUrl());
         if (req.heroImageUrl() != null) card.setHeroImageUrl(req.heroImageUrl());
         cardService.save(card);
-        return CardResponse.from(card);
+        return antwort(card, shop);
     }
 
     @Operation(summary = "Paketgroesse und Einheit einer 10er-Karte aendern",
             description = "Wirkt nur auf kuenftige Aufladungen; bestehende Guthaben bleiben.")
     @PutMapping("/cards/{cardId}/paket")
     public CardResponse updatePaket(@PathVariable String cardId, @RequestBody PaketRequest req, Authentication auth) {
-        Card card = cardService.getByIdAndShop(cardId, currentShop(auth));
+        Shop shop = currentShop(auth);
+        Card card = cardService.getByIdAndShop(cardId, shop);
         if (!card.isPackage()) {
             throw new IllegalArgumentException("Das ist keine 10er-Karte");
         }
@@ -514,7 +552,7 @@ public class ShopController {
                 com.example.stemplekarte.service.PaketService.pruefe(req.groesse(), req.einheit());
         card.updatePaket(e.groesse(), e.einheit());
         cardService.save(card);
-        return CardResponse.from(card);
+        return antwort(card, shop);
     }
 
     @Operation(summary = "Neue Punktekarte erstellen")
@@ -541,14 +579,14 @@ public class ShopController {
         if (req.logoUrl() != null) card.setLogoUrl(req.logoUrl());
         if (req.heroImageUrl() != null) card.setHeroImageUrl(req.heroImageUrl());
         cardService.save(card);
-        return CardResponse.from(card);
+        return antwort(card, shop);
     }
 
     @Operation(summary = "Alle eigenen Karten auflisten")
     @GetMapping("/cards")
     public List<CardResponse> listCards(Authentication auth) {
         Shop shop = currentShop(auth);
-        return cardService.getByShop(shop).stream().map(CardResponse::from).toList();
+        return cardService.getByShop(shop).stream().map(c -> antwort(c, shop)).toList();
     }
 
     // ── Willkommensgeschenk ─────────────────────────────────────────────
@@ -663,6 +701,13 @@ public class ShopController {
 
     public record NfcResponse(String url, String token) {}
 
+    /** Der NFC-Weg stempelt. Eine Guthabenkarte hat nichts zu stempeln. */
+    private static void keineGuthabenkarte(Card card) {
+        if (card.isBalance()) {
+            throw new IllegalArgumentException("Für die Guthabenkarte gibt es keinen NFC-Link. Guthaben buchst du im Scanner.");
+        }
+    }
+
     static final String NFC_KETTE =
             "Im Tarif Kette bekommt jede Filiale eigene NFC-Karten (unter „NFC-Karten der Filialen“).";
 
@@ -671,6 +716,7 @@ public class ShopController {
     public NfcResponse nfcUrl(@PathVariable String cardId, Authentication auth) {
         Shop shop = currentShop(auth);
         Card card = cardService.getByIdAndShop(cardId, shop);
+        keineGuthabenkarte(card);
         if (card.getNfcToken() == null) {
             // Kette: kein stiller Einzel-Link. Er zaehlte als Hauptstandort,
             // stuende in keiner Filial-Verwaltung und liesse sich nach dem
@@ -691,6 +737,7 @@ public class ShopController {
     public NfcResponse nfcNeu(@PathVariable String cardId, Authentication auth) {
         Shop shop = currentShop(auth);
         Card card = cardService.getByIdAndShop(cardId, shop);
+        keineGuthabenkarte(card);
         // Kette: auch kein neuer Einzel-Link auf Knopfdruck - aus demselben
         // Grund wie oben. Verlorene NFC-Karten sperrt die Kette je Filiale.
         if (com.example.stemplekarte.service.OrteService.kette(shop)) {

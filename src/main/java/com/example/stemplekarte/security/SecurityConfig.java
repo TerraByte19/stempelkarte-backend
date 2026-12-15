@@ -133,6 +133,9 @@ public class SecurityConfig {
                         // durch bis anyRequest().denyAll() und kommt als 403
                         // zurueck, obwohl der Token stimmt.
                         .requestMatchers("/api/points", "/api/points/**").permitAll()
+                        // Guthabenkarte am Scanner: wie /api/points, der
+                        // X-Staff-Token wird im GuthabenController geprueft.
+                        .requestMatchers("/api/guthaben", "/api/guthaben/**").permitAll()
                         .requestMatchers("/api/shop/logos/**").permitAll()
                         .requestMatchers("/api/shop/heroes/**").permitAll()
                         .requestMatchers("/api/shop/stamp-icons/**").permitAll()
@@ -145,6 +148,9 @@ public class SecurityConfig {
                         // NFC-Karte am Tresen: der Kunde weist sich mit seinem
                         // signierten Cookie aus, nicht mit einem Login.
                         .requestMatchers("/t/**").permitAll()
+                        // Gutschein abholen, verschenken, verwalten, einloesen:
+                        // der Kunde weist sich mit dem Schluessel im Link aus.
+                        .requestMatchers("/g/**", "/geschenk/**").permitAll()
                         .requestMatchers("/mail/**").permitAll()
                         // Kontaktformular der Landing-Page
                         .requestMatchers("/api/public/**").permitAll()

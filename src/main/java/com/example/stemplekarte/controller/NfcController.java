@@ -117,7 +117,7 @@ public class NfcController {
         // Mitglieds- und 10er-Karte kamen nach dem NFC-Weg dazu. Bei der
         // 10er-Karte wuerde sich der Kunde selbst einen Besuch abbuchen -
         // bis das eigens gebaut ist, bleibt es beim QR-Scan.
-        if (card.isMember() || card.isPackage()) {
+        if (card.isMember() || card.isPackage() || card.isBalance()) {
             return seite(lang, "nfc.not_here_title", Texts.t(lang, "nfc.show_card_text"), shop, false);
         }
         if (!card.isActive() || !shop.isActive()) {

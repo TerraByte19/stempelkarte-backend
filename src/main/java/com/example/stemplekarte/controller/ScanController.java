@@ -309,7 +309,7 @@ public class ScanController {
                 rewardEarned,
                 rewardEarned ? cc.getCard().getRewardText() : null,
                 paketRest(cc),
-                cc.getCard().isMember() || cc.getCard().isPackage() ? null : cc.getCard().getRewardText()
+                cc.getCard().isMember() || cc.getCard().isPackage() || cc.getCard().isBalance() ? null : cc.getCard().getRewardText()
         );
     }
 

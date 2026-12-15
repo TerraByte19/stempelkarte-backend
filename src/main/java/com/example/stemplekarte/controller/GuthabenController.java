@@ -1,0 +1,188 @@
+package com.example.stemplekarte.controller;
+
+import com.example.stemplekarte.model.StaffToken;
+import com.example.stemplekarte.security.StaffTokenFilter;
+import com.example.stemplekarte.service.FilialenService;
+import com.example.stemplekarte.service.GeoPruefung;
+import com.example.stemplekarte.service.GutscheinService;
+import com.example.stemplekarte.service.GuthabenService;
+import com.example.stemplekarte.service.GuthabenService.GuthabenAntwort;
+import com.example.stemplekarte.service.GuthabenService.Kasse;
+import com.example.stemplekarte.service.KartenGeltung;
+import com.example.stemplekarte.service.StandortPflicht;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Instant;
+import java.util.Map;
+
+/**
+ * Guthabenkarte am Scanner. Alle Routen brauchen den X-Staff-Token-Header,
+ * mit denselben Pruefungen wie PointsController (Tablet nie, Filiale an,
+ * Karte gilt hier, im Laden).
+ *
+ * Schalter und Testphase prueft der Dienst und nicht diese Klasse: dort
+ * kommen sie nach dem Vorgangs-Schluessel, und Abbuchen fragt sie gar nicht.
+ *
+ * Nachsehen (stand, info, Status eines Gutscheins) fragt nicht nach dem Ort,
+ * wie /api/scan/state: der Scanner ruft es ohne Koordinaten auf.
+ */
+@Tag(name = "Guthaben", description = "Guthabenkarte und Gutscheine an der Kasse - braucht X-Staff-Token")
+@RestController
+@RequestMapping("/api/guthaben")
+public class GuthabenController {
+
+    private final GuthabenService guthaben;
+    private final GutscheinService gutscheine;
+    private final GeoPruefung geoPruefung;
+
+    @Autowired(required = false)
+    private FilialenService filialen;
+    @Autowired(required = false)
+    private KartenGeltung kartenGeltung;
+
+    public GuthabenController(GuthabenService guthaben, GutscheinService gutscheine, GeoPruefung geoPruefung) {
+        this.guthaben = guthaben;
+        this.gutscheine = gutscheine;
+        this.geoPruefung = geoPruefung;
+    }
+
+    public record KartenRequest(@NotBlank String qrPayload, Double lat, Double lon) {}
+    public record BuchenRequest(@NotBlank String qrPayload, long amountCents, String idempotencyKey,
+                                Double lat, Double lon) {}
+    public record StornoRequest(@NotBlank String qrPayload, @NotBlank String bookingId, String idempotencyKey,
+                                Double lat, Double lon) {}
+    public record GutscheinRequest(long amountCents, String idempotencyKey, Double lat, Double lon) {}
+    public record OrtRequest(Double lat, Double lon) {}
+
+    @Operation(summary = "Stand einer Guthabenkarte")
+    @PostMapping("/stand")
+    public GuthabenAntwort stand(@Valid @RequestBody KartenRequest req, Authentication auth) {
+        StaffToken staff = staffAus(auth);
+        pruefeKarte(staff, req.qrPayload());
+        return guthaben.stand(req.qrPayload(), kasse(staff, req.lat(), req.lon()));
+    }
+
+    @Operation(summary = "Guthaben aufladen",
+            description = "idempotencyKey (UUID je Vorgang) ist Pflicht. Derselbe Schluessel noch einmal: kein "
+                    + "zweites Aufladen, sondern der aktuelle Stand. Mit anderen Werten: 409.")
+    @PostMapping("/aufladen")
+    public GuthabenAntwort aufladen(@Valid @RequestBody BuchenRequest req, Authentication auth) {
+        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        return guthaben.aufladen(req.qrPayload(), req.amountCents(), req.idempotencyKey(),
+                kasse(staff, req.lat(), req.lon()));
+    }
+
+    @Operation(summary = "Vom Guthaben abbuchen",
+            description = "Geht auch bei ausgeschaltetem Guthaben und nach der Testphase: das Geld gehoert dem Kunden.")
+    @PostMapping("/abbuchen")
+    public GuthabenAntwort abbuchen(@Valid @RequestBody BuchenRequest req, Authentication auth) {
+        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        return guthaben.abbuchen(req.qrPayload(), req.amountCents(), req.idempotencyKey(),
+                kasse(staff, req.lat(), req.lon()));
+    }
+
+    @Operation(summary = "Letzte Buchung zuruecknehmen", description = "Hoechstens 24 Stunden alt. Nicht fuer Aushilfen.")
+    @PostMapping("/storno")
+    public GuthabenAntwort storno(@Valid @RequestBody StornoRequest req, Authentication auth) {
+        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        return guthaben.storno(req.qrPayload(), req.bookingId(), req.idempotencyKey(),
+                kasse(staff, req.lat(), req.lon()));
+    }
+
+    @Operation(summary = "Adresse der Kartenseite", description = "Wenn der Kunde seine Karte verloren hat. Nicht fuer Aushilfen.")
+    @PostMapping("/kartenlink")
+    public Map<String, String> kartenlink(@Valid @RequestBody KartenRequest req, Authentication auth) {
+        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        return Map.of("url", guthaben.kartenlink(req.qrPayload(), kasse(staff, req.lat(), req.lon())));
+    }
+
+    @Operation(summary = "Gibt es hier Guthaben, und in welchen Grenzen?")
+    @GetMapping("/info")
+    public GuthabenService.Info info(Authentication auth) {
+        return guthaben.info(kasse(staffAus(auth), null, null));
+    }
+
+    @Operation(summary = "Gutschein verkaufen",
+            description = "url traegt den Code fuer den Kaeufer, er steht nur in dieser Antwort. Derselbe "
+                    + "idempotencyKey noch einmal: ein neuer Code fuer denselben Gutschein, der alte ist dann tot.")
+    @PostMapping("/gutscheine")
+    public GutscheinService.Ausgestellt ausstellen(@RequestBody GutscheinRequest req, Authentication auth) {
+        StaffToken staff = staffAus(auth);
+        pruefeStandort(staff, req.lat(), req.lon());
+        return gutscheine.ausstellen(req.amountCents(), req.idempotencyKey(), kasse(staff, req.lat(), req.lon()));
+    }
+
+    @Operation(summary = "Stand eines Gutscheins", description = "Ab einem Status ungleich OFFEN ist der QR-Code verbraucht.")
+    @GetMapping("/gutscheine/{id}")
+    public GutscheinService.StatusAntwort gutschein(@PathVariable String id, Authentication auth) {
+        return gutscheine.status(id, staffAus(auth).getShop());
+    }
+
+    @Operation(summary = "Neuer Code fuer einen Gutschein",
+            description = "Alle alten Links sind danach tot. Verschenkte und gesperrte nicht fuer Aushilfen.")
+    @PostMapping("/gutscheine/{id}/neuer-code")
+    public GutscheinService.Ausgestellt neuerCode(@PathVariable String id, @RequestBody(required = false) OrtRequest req,
+                                                  Authentication auth) {
+        StaffToken staff = staffAus(auth);
+        Double lat = req != null ? req.lat() : null;
+        Double lon = req != null ? req.lon() : null;
+        pruefeStandort(staff, lat, lon);
+        return gutscheine.neuerCode(id, kasse(staff, lat, lon));
+    }
+
+    // ── Helfer, wie im PointsController ─────────────────────────────────
+
+    private StaffToken zumBuchen(Authentication auth, String qrPayload, Double lat, Double lon) {
+        StaffToken staff = staffAus(auth);
+        pruefeKarte(staff, qrPayload);
+        pruefeStandort(staff, lat, lon);
+        return staff;
+    }
+
+    private Kasse kasse(StaffToken staff, Double lat, Double lon) {
+        String ort = filialen != null ? filialen.ortFuer(staff, staff.getShop(), lat, lon) : staff.getOrtId();
+        return new Kasse(staff.getShop(), staff.getLabel(), ort, staff.istAushilfe());
+    }
+
+    private void pruefeKarte(StaffToken staff, String qrPayload) {
+        if (kartenGeltung != null) kartenGeltung.pruefe(staff.getShop(), staff.getOrtId(), qrPayload);
+    }
+
+    private void pruefeStandort(StaffToken staff, Double lat, Double lon) {
+        if (!StandortPflicht.darfScannen(staff.getShop(), Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, StandortPflicht.sperrText());
+        }
+        String geoSperre = geoPruefung.sperre(staff.getShop(), staff.getLabel(), lat, lon);
+        if (geoSperre != null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, geoSperre);
+    }
+
+    private StaffToken staffAus(Authentication auth) {
+        if (auth == null || !(auth.getPrincipal() instanceof StaffTokenFilter.StaffPrincipal p)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Kein gueltiger Staff-Token");
+        }
+        StaffToken staff = p.staff();
+        if (staff.istKiosk()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, StaffToken.NUR_PERSONAL_TEXT);
+        }
+        if (filialen != null && filialen.filialeAus(staff, staff.getShop())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, FilialenService.FILIALE_AUS);
+        }
+        if (filialen != null && filialen.standortFehlt(staff, staff.getShop())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, FilialenService.STANDORT_FEHLT);
+        }
+        return staff;
+    }
+}

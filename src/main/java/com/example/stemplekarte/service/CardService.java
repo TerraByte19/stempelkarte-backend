@@ -81,6 +81,10 @@ public class CardService {
 
     void entwertung(com.example.stemplekarte.wallet.WalletEntwertung e) { this.entwertung = e; }
 
+    // Optional wie oben.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GuthabenService guthaben;
+
     /**
      * "Karte loeschen" im Dashboard. Endgueltig: es gibt keinen Weg zurueck,
      * stempeln geht nicht mehr. Die Paesse der Kunden werden ungueltig
@@ -92,6 +96,9 @@ public class CardService {
     public void deactivate(String cardId, Shop shop) {
         Card card = getByIdAndShop(cardId, shop);
         if (!card.isActive()) return;
+        // Mit offenem Kundengeld bleibt die Karte. Haelt bis zum Commit die
+        // Sperre auf dem Laden, sonst rutschte eine Aufladung dazwischen.
+        if (card.isBalance() && guthaben != null) guthaben.pruefeOhneGuthaben(card);
         card.setActive(false);
         cardRepo.save(card);
         if (entwertung != null) entwertung.karteDeaktiviert(card);

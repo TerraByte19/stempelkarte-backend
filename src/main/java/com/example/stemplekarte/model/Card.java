@@ -294,6 +294,17 @@ public class Card {
         return c;
     }
 
+    /**
+     * Guthabenkarte: Schwelle 1 und leerer Praemientext wie bei der
+     * Mitgliedskarte. Der Stand liegt im GuthabenKonto, nicht hier und nicht
+     * auf der Kundenkarte.
+     */
+    public static Card createBalance(Shop shop, String name, String description) {
+        Card c = create(shop, name, description, 1, "");
+        c.type = CardType.BALANCE;
+        return c;
+    }
+
     /** Nie null: ohne eigene Einheit gilt "Besuche". */
     public String getPaketEinheit() {
         return paketEinheit != null ? paketEinheit : PAKET_EINHEIT_STANDARD;
@@ -371,7 +382,7 @@ public class Card {
     // ── Stufen ──────────────────────────────────────────────────────────────
 
     /** Nur Stempelkarten: Punktekarten zaehlen keine Besuche. */
-    public boolean isStufenAktiv() { return Boolean.TRUE.equals(stufenAktiv) && !isPoints(); }
+    public boolean isStufenAktiv() { return Boolean.TRUE.equals(stufenAktiv) && !isPoints() && !isBalance(); }
 
     /** Drei Namen, nie leer. */
     public String[] getStufenNamen() {
@@ -650,6 +661,8 @@ public class Card {
     public boolean isMember() { return getType() == CardType.MEMBER; }
     /** 10er-Karte: Besuche werden vom Paket abgebucht, "stamps" zaehlt sie hoch. */
     public boolean isPackage() { return getType() == CardType.PACKAGE; }
+    /** Guthabenkarte: Stand in Cent im GuthabenKonto. "stamps" bleibt immer 0. */
+    public boolean isBalance() { return getType() == CardType.BALANCE; }
     public Integer getPointsPerEuroX100() { return pointsPerEuroX100; }
     public PointsRounding getPointsRounding() {
         return pointsRounding != null ? pointsRounding : PointsRounding.GENAU;

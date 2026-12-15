@@ -127,6 +127,7 @@ public class PaketService {
         if (!card.getShop().getId().equals(shop.getId())) {
             throw new IllegalArgumentException("Diese Karte gehoert nicht zu deinem Shop");
         }
+        if (card.isBalance()) throw new IllegalArgumentException(GuthabenRegeln.NICHT_STEMPELN);
         if (!card.isActive()) {
             throw new IllegalArgumentException("Diese Karte ist nicht mehr aktiv");
         }

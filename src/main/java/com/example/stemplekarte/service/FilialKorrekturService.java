@@ -78,6 +78,7 @@ public class FilialKorrekturService {
         if (card.isPoints()) hinweis = "Punkte korrigierst du im Scanner.";
         else if (card.isMember()) hinweis = "Eine Mitgliedskarte hat keine Stempel.";
         else if (card.isPackage()) hinweis = "Das Guthaben der 10er-Karte korrigiert die Zentrale.";
+        else if (card.isBalance()) hinweis = "Eine Guthabenkarte hat keine Stempel. Guthaben buchst du im Scanner.";
         else if (cc.isWillkommenOffen()) hinweis = "Erst das Willkommensgeschenk an der Kasse einlösen.";
         return new Ansicht(cc.getId(), card.getName(), cc.getStamps(), card.getRewardThreshold(),
                 hinweis == null, hinweis);

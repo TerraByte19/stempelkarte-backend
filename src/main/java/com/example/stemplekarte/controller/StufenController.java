@@ -55,7 +55,7 @@ public class StufenController {
     @PutMapping
     public Stand einstellen(@PathVariable String cardId, @RequestBody EinstellenRequest req, Authentication auth) {
         Card card = cardService.getByIdAndShop(cardId, currentShop(auth));
-        if (card.isPoints()) {
+        if (!moeglich(card)) {
             throw new IllegalArgumentException("Stufen gibt es nur für Stempelkarten");
         }
         Stufen.Einstellung e = Stufen.pruefe(req.stufe1Name(), req.stufe2Name(), req.stufe2Ab(),
@@ -65,17 +65,19 @@ public class StufenController {
         return stand(card);
     }
 
+    private static boolean moeglich(Card card) { return !card.isPoints() && !card.isBalance(); }
+
     private Stand stand(Card card) {
         String[] namen = card.getStufenNamen();
         int[] ab = {0, card.getStufe2Ab(), card.getStufe3Ab()};
         long[] anzahl = new long[3];
-        if (!card.isPoints()) {
+        if (moeglich(card)) {
             for (CustomerCard cc : customerCardRepo.findByCard(card)) {
                 anzahl[Stufen.vonBesuchen(card, Stufen.besuche(card, cc)).index() - 1]++;
             }
         }
         List<StufeStand> stufen = new ArrayList<>();
         for (int i = 0; i < 3; i++) stufen.add(new StufeStand(i + 1, namen[i], ab[i], anzahl[i]));
-        return new Stand(card.isStufenAktiv(), !card.isPoints(), stufen);
+        return new Stand(card.isStufenAktiv(), moeglich(card), stufen);
     }
 }

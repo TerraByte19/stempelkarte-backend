@@ -81,7 +81,7 @@ public class ApiV1Service {
 
     private static KundenkarteView karte(CustomerCard cc, Kundengruppe.Regeln regeln, java.time.Instant jetzt) {
         Card card = cc.getCard();
-        int besuche = card.isPoints() ? 0 : Kundengruppe.besucheStempelkarte(card, cc);
+        int besuche = card.isPoints() || card.isBalance() ? 0 : Kundengruppe.besucheStempelkarte(card, cc);
         return new KundenkarteView(cc.getId(), card.getId(), card.getName(), card.getType().name(),
                 cc.getStamps(), card.getRewardThreshold(), cc.getTotalRewards(), cc.getPointsX100(),
                 cc.getLastVisitAt() != null ? cc.getLastVisitAt().toString() : null,

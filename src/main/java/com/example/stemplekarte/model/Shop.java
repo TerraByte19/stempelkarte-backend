@@ -273,6 +273,12 @@ public class Shop {
     @Column(name = "demo")
     private Boolean demo;
 
+    // Guthabenkarte fuer diesen Laden, vom Admin. Null = aus. Wirkt nur
+    // zusammen mit GUTHABEN_AKTIV (GuthabenSchalter) und nur auf NEUES Geld:
+    // abbuchen, Stand, Ruecknahme und Gutscheine einloesen gehen immer.
+    @Column(name = "guthaben_aktiv")
+    private Boolean guthabenAktiv;
+
     // Ordner im Admin-Panel (z. B. Kunde, Interessent, Intern). Nur fuer den
     // Betreiber zum Einordnen, wirkt sonst nirgends. Null = ohne Ordner.
     @Column(name = "admin_ordner", length = 40)
@@ -1301,6 +1307,17 @@ public class Shop {
 
     public String getWebhookUrl() { return webhookUrl; }
     public String getWebhookSecret() { return webhookSecret; }
+
+    // ── Guthabenkarte ───────────────────────────────────────────────────
+
+    /** Nur der Schalter des Ladens. Ob es wirklich an ist, sagt GuthabenSchalter.aktiv. */
+    public boolean isGuthabenAktiv() { return Boolean.TRUE.equals(guthabenAktiv); }
+
+    /** Vom Admin. */
+    public void setGuthabenAktiv(boolean an) {
+        this.guthabenAktiv = an;
+        this.updatedAt = Instant.now();
+    }
 
     // ── Demo ────────────────────────────────────────────────────────────
 

@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
  * die doppelte Buchung.
  */
 @Component
-public class WalletNotifier {
+public class WalletNotifier implements com.example.stemplekarte.service.GuthabenMeldung {
 
     private static final Logger log = LoggerFactory.getLogger(WalletNotifier.class);
 
@@ -66,6 +66,17 @@ public class WalletNotifier {
         sicher("SSE-Push", () -> cardEventHub.publishPoints(
                 customerCardId, pointsX100, zielName, fehlendX100));
         walletWege(customerCardId, GoogleWalletService.Meldung.PUNKTE);
+    }
+
+    /**
+     * Nach jeder Guthaben-Buchung, erst nach dem Commit (GuthabenTx). Auch
+     * beim Einloesen eines Gutscheins: dann gibt es meist noch keinen Pass,
+     * und die Wege laufen ins Leere.
+     */
+    @Override
+    public void nachGuthabenAenderung(Aenderung a) {
+        sicher("SSE-Push", () -> cardEventHub.publishBalance(a.customerCardId(), a.standCents()));
+        walletWege(a.customerCardId(), GoogleWalletService.Meldung.KEINE);
     }
 
     private void walletWege(String customerCardId, GoogleWalletService.Meldung meldung) {

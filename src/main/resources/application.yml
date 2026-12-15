@@ -74,6 +74,14 @@ stempelkarte:
   # nicht. Muss zu AVV_FASSUNG im Frontend passen (src/pages/Landing/rechtliches.js).
   avv:
     version: ${AVV_VERSION:}
+  # ── Guthabenkarte und Geschenk-Gutschein (service.GuthabenSchalter) ──
+  # GUTHABEN_AKTIV=false (Standard): niemand kann eine Guthabenkarte anlegen,
+  # aufladen oder einen Gutschein ausstellen, die Endpunkte antworten 404.
+  # true = dazu muss der Laden im Admin-Panel eingeschaltet sein. Abbuchen,
+  # Stand, Ruecknahme und Gutscheine einloesen gehen IMMER: das Geld gehoert
+  # den Kunden. Erst einschalten, wenn der Satz in den AGB steht.
+  guthaben:
+    aktiv: ${GUTHABEN_AKTIV:false}
   # ── Loeschung 30 Tage nach Vertragsende (service.LadenLoeschService) ──
   # LOESCHUNG_AKTIV=false (Standard): nur Trockenlauf, loggt [LOESCHUNG],
   # schickt keine Mail und loescht nichts. true = Mail 7 Tage vorher, dann

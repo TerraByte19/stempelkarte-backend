@@ -124,7 +124,7 @@ public enum Zielgruppe {
             case INAKTIV_30 -> pauseSeit(cc, jetzt, 30);
             case INAKTIV_60 -> pauseSeit(cc, jetzt, 60);
             case INAKTIV_90 -> pauseSeit(cc, jetzt, 90);
-            case EINMAL -> !card.isPoints() && cc.getTotalRewards() == 0 && cc.getStamps() == 1
+            case EINMAL -> !card.isPoints() && !card.isBalance() && cc.getTotalRewards() == 0 && cc.getStamps() == 1
                     && pauseSeit(cc, jetzt, EINMAL_TAGE);
             case STAMM_RUHIG -> cc.getTotalRewards() >= 1 && pauseSeit(cc, jetzt, STAMM_RUHIG_TAGE);
             case PRAEMIE_WARTET -> praemieWartet(card, cc, katalog);
@@ -158,6 +158,9 @@ public enum Zielgruppe {
      * startet die Kampagne nur einmal im Monat.
      */
     private boolean autoFaellig(Card card, CustomerCard cc, Instant jetzt, Function<Card, List<Reward>> katalog) {
+        // Guthabenkarte: keine Stempel, keine Praemie, also auch kein Anlass.
+        // Von Hand (Kampagne an alle) geht weiter, mit Einwilligung.
+        if (card.isBalance()) return false;
         Instant besuch = cc.letzterBesuch();
         if (besuch == null) return false;
         return switch (this) {
@@ -225,7 +228,7 @@ public enum Zielgruppe {
      * nicht da war, bekommt die Erinnerung nach seinem naechsten Besuch.
      */
     private static boolean bewertungFaellig(Card card, CustomerCard cc, Instant jetzt) {
-        if (cc.getBewertungErinnertAm() != null) return false;
+        if (cc.getBewertungErinnertAm() != null || card.isBalance()) return false;
         int ab = card.getShop() != null ? card.getShop().getBewertungErinnerungAb() : 0;
         if (ab <= 0) return false;
         Instant besuch = cc.letzterBesuch();
@@ -244,7 +247,7 @@ public enum Zielgruppe {
     }
 
     private static boolean praemieWartet(Card card, CustomerCard cc, Function<Card, List<Reward>> katalog) {
-        if (card.isMember() || card.isPackage()) return false;
+        if (card.isMember() || card.isPackage() || card.isBalance()) return false;
         if (!card.isPoints()) return cc.getStamps() >= card.getRewardThreshold();
         Reward ziel = RewardService.naechstesZiel(katalog.apply(card), cc.getPointsX100());
         return ziel != null && cc.getPointsX100() >= ziel.getCostPointsX100();

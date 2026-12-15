@@ -59,6 +59,7 @@ public final class Platzhalter {
     }
 
     static String praemie(Card card, CustomerCard cc, Function<Card, List<Reward>> katalog) {
+        if (card.isBalance()) return "";
         if (!card.isPoints()) return card.getRewardText() != null ? card.getRewardText() : "";
         if (katalog == null) return "";
         List<Reward> liste = katalog.apply(card);

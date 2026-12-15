@@ -113,6 +113,7 @@ public class CustomerService {
     public CustomerCard registerOhneMail(String cardId, String language) {
         Card card = cardRepo.findById(cardId)
                 .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden: " + cardId));
+        keineGuthabenkarte(card);
         if (!card.getShop().isAnmeldungOhneMail()) {
             throw new IllegalArgumentException("Bei diesem Laden braucht die Karte eine Anmeldung.");
         }
@@ -155,6 +156,8 @@ public class CustomerService {
                                   String language, boolean bestaetigt) {
         Card card = cardRepo.findById(cardId)
                 .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden: " + cardId));
+        // Vor getOrCreate: sonst entstuende ein Kunde ohne Karte, samt Mail.
+        keineGuthabenkarte(card);
 
         Customer customer = getOrCreate(name, email);
         // Sprache nur, wenn der Kunde sie auf der Seite gewaehlt hat. Ohne
@@ -205,6 +208,14 @@ public class CustomerService {
     }
 
     /**
+     * Eine Guthabenkarte entsteht nur aus einem bezahlten Gutschein
+     * (GutscheinService). Anmelden kann man sich fuer sie nicht.
+     */
+    private static void keineGuthabenkarte(Card card) {
+        if (card.isBalance()) throw new IllegalArgumentException(GuthabenRegeln.NUR_AN_DER_KASSE);
+    }
+
+    /**
      * Die EINZIGE Stelle, an der eine Karte gesperrt wird: nur hier, nur bei
      * einer neu angelegten Kundenkarte. Wer die Karte schon hat - auch eine
      * eingeloeste oder ueber getOrCreateCustomerCard entstandene -, bekommt
@@ -236,6 +247,7 @@ public class CustomerService {
                 .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden: " + cardId));
         CustomerCard cc = customerCardRepo.findByCustomerAndCard(customer, card).orElse(null);
         if (cc != null) return cc;
+        keineGuthabenkarte(card);
         if (!darfNachtraeglichAnlegen(customer, card)) {
             throw new NoSuchElementException("Kunde hat diese Karte nicht");
         }
@@ -280,6 +292,15 @@ public class CustomerService {
 
     void entwertung(com.example.stemplekarte.wallet.WalletEntwertung e) { this.entwertung = e; }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.repository.GuthabenKontoRepository guthabenKonten;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.repository.GuthabenBuchungRepository guthabenBuchungen;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.repository.GutscheinRepository gutscheine;
+
     // Optional wie der Webhook-Dienst: Tests bauen den Dienst ohne dieses Protokoll.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.repository.KorrekturLogRepository korrekturLogRepo;
@@ -297,6 +318,9 @@ public class CustomerService {
      * Tage (Standard 30), dann loescht sie das naechtliche Aufraeumen.
      * Registrierungen von Karten ohne Grabstein gehen sofort. Google-Objekte
      * werden nach dem Commit auf EXPIRED gesetzt.
+     *
+     * Restguthaben geht mit verloren (die Loesch-Seite warnt mit Betrag). Die
+     * Buchungen bleiben fuer den Laden stehen, zeigen aber auf niemanden mehr.
      */
     @Transactional
     public void deleteCustomerData(String customerId) {
@@ -305,6 +329,9 @@ public class CustomerService {
 
         List<CustomerCard> cards = customerCardRepo.findByCustomer(customer);
         kartenLoeschen(cards);
+        if (guthabenBuchungen != null) {
+            guthabenBuchungen.anonymisierenUeberall(customerId, "GELOESCHT-" + java.util.UUID.randomUUID());
+        }
         customerRepo.delete(customer);
 
         log.info("DSGVO-Loeschung: Kunde {} mit {} Karte(n) entfernt", customerId, cards.size());
@@ -370,12 +397,21 @@ public class CustomerService {
         String ersatz = "GELOESCHT-" + java.util.UUID.randomUUID();
         scanLogRepo.anonymisieren(shopId, customerId, ersatz);
         if (pointsBookingRepo != null) pointsBookingRepo.anonymisieren(shopId, customerId, ersatz);
+        if (guthabenBuchungen != null) guthabenBuchungen.anonymisieren(shopId, customerId, ersatz);
 
         log.info("DSGVO-Loeschung: Laden {}, {} Karte(n) eines Kunden entfernt, er hat noch andere", shopId, hier.size());
         return LadenLoeschErgebnis.NUR_LADEN;
     }
 
     private void kartenLoeschen(List<CustomerCard> cards) {
+        // Konten zuerst: eine Buchung an der Kasse haelt die Sperre auf dem
+        // Konto und fasst danach die Kundenkarte an - umgekehrt waere es eine
+        // Verklemmung. Wer danach bucht, findet kein Konto mehr (404).
+        List<String> ids = cards.stream().map(CustomerCard::getId).toList();
+        if (!ids.isEmpty()) {
+            if (guthabenKonten != null) guthabenKonten.loesche(ids);
+            if (gutscheine != null) gutscheine.karteVergessen(ids);
+        }
         // Wallet-Paesse als ungueltig markieren: Grabstein ohne Personendaten,
         // die Registrierungen der Karten mit iPhone bleiben bis zum Ablauf der
         // Frist stehen, sonst kaeme der letzte Stand nie an (WalletEntwertung).
@@ -432,6 +468,10 @@ public class CustomerService {
         if (!card.getShop().getId().equals(shop.getId())) {
             throw new IllegalArgumentException("Diese Karte gehoert nicht zu deinem Shop");
         }
+
+        // Vor "nicht mehr aktiv" und vor dem Anlegen: hier landen Scanner und
+        // Laden-App mit altem Stand, API v1 und NFC. Alle bekommen denselben Text.
+        if (card.isBalance()) throw new IllegalArgumentException(GuthabenRegeln.NICHT_STEMPELN);
 
         if (!card.isActive()) {
             throw new IllegalArgumentException("Diese Karte ist nicht mehr aktiv");
@@ -553,6 +593,7 @@ public class CustomerService {
         if (!card.getShop().getId().equals(shop.getId())) {
             throw new IllegalArgumentException("Diese Karte gehoert nicht zu deinem Shop");
         }
+        if (card.isBalance()) throw new IllegalArgumentException(GuthabenRegeln.NICHT_STEMPELN);
         if (!card.isActive()) {
             throw new IllegalArgumentException("Diese Karte ist nicht mehr aktiv");
         }
@@ -588,6 +629,8 @@ public class CustomerService {
         if (!card.getShop().getId().equals(shop.getId())) {
             throw new IllegalArgumentException("Diese Karte gehoert nicht zu deinem Shop");
         }
+
+        if (card.isBalance()) throw new IllegalArgumentException(GuthabenRegeln.NICHT_STEMPELN);
 
         CustomerCard cc = getOrCreateCustomerCard(customerId, cardId);
         cc.resetAll();

@@ -148,6 +148,25 @@ public class StatsService {
                 continue;
             }
 
+            if (card.isBalance()) {
+                // Guthabenkarte: nur Karten und Besuche. Das Geld zeigt der
+                // Guthaben-Bereich (GuthabenService#uebersicht), hier stuende
+                // es neben Stempelzahlen und saehe wie Umsatz aus.
+                if (card.isActive()) {
+                    Map<String, Object> cardMap = new HashMap<>();
+                    cardMap.put("cardId", card.getId());
+                    cardMap.put("cardName", card.getName());
+                    cardMap.put("type", "BALANCE");
+                    cardMap.put("customerCount", ccs.size());
+                    cardMap.put("totalStamps", 0);
+                    cardMap.put("totalRewards", 0);
+                    cardMap.put("rewardThreshold", 0);
+                    cardMap.put("besuche", scanLogRepo.countByCardId(card.getId()));
+                    perCard.add(cardMap);
+                }
+                continue;
+            }
+
             if (card.isPoints()) {
                 // Stempel-Kennzahlen gelten hier nicht. Frueher lief jede Karte
                 // durch dieselbe Schleife, und weil eine Punktekarte
@@ -302,7 +321,7 @@ public class StatsService {
         // Stempelkarten sah nicht, welche besser laeuft.
         List<Map<String, Object>> topRewardsAll = new ArrayList<>();
         for (Card card : alleKarten) {
-            if (card.isPoints()) continue;
+            if (card.isPoints() || card.isBalance()) continue;
             int n = rewardsByCard.getOrDefault(card.getId(), 0);
             if (n > 0) topRewardsAll.add(praemienZeile(card.getRewardText(), card.getName(), n));
         }

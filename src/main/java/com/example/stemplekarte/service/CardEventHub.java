@@ -66,6 +66,16 @@ public class CardEventHub {
         log.debug("SSE-Push stamps={} an {} Verbindung(en) fuer {}", stamps, list.size(), customerCardId);
     }
 
+    /** Neuen Stand einer Guthabenkarte an alle offenen Kartenseiten pushen (Ereignis "balance"). */
+    public void publishBalance(String customerCardId, long standCents) {
+        List<SseEmitter> list = emitters.get(customerCardId);
+        if (list == null || list.isEmpty()) return;
+        String json = "{\"standCents\":" + standCents + "}";
+        for (SseEmitter emitter : list) {
+            senden(customerCardId, emitter, SseEmitter.event().name("balance").data(json));
+        }
+    }
+
     /**
      * Neuen Punktestand an alle offenen Kartenseiten dieser Karte pushen.
      *
