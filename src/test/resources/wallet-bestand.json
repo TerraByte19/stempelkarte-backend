@@ -1,0 +1,3394 @@
+{
+  "de CC-STEMPEL" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-STEMPEL",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Kaffeekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-STEMPEL",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps-header",
+          "label" : "STEMPEL",
+          "value" : "3/10",
+          "changeMessage" : "Update! Dein Stempelstand: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "stamps-big",
+          "label" : "Stempel bis ↓",
+          "value" : "7"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "BELOHNUNG",
+          "value" : "1 Kaffee"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "KUNDE",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "DEINE KARTE",
+          "value" : "https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL'>Karte öffnen</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Kaffeekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL",
+      "inhalt" : {
+        "accountId" : "CC-STEMPEL",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-STEMPEL"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_STEMPEL",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Karte öffnen",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "3/10"
+          },
+          "label" : "Stempel"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kaffee"
+          },
+          "label" : "Belohnung"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Du hast jetzt 3 von 10 Stempeln.",
+          "header" : "Neuer Stempel bei Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "de CC-VOLL" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-VOLL",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Kaffeekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-VOLL",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps-header",
+          "label" : "STEMPEL",
+          "value" : "10/10",
+          "changeMessage" : "🎉 1 Kaffee verdient! Neue Karte: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "stamps-big",
+          "label" : "BELOHNUNG",
+          "value" : "Bereit! 🎉"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "BELOHNUNG",
+          "value" : "1 Kaffee verfügbar!"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "KUNDE",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "DEINE KARTE",
+          "value" : "https://server.test/karte/CUST-VOLL/CARD-VOLL",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-VOLL/CARD-VOLL'>Karte öffnen</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Kaffeekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL",
+      "inhalt" : {
+        "accountId" : "CC-VOLL",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-VOLL"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_VOLL",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Karte öffnen",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-VOLL/CARD-VOLL"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "10/10"
+          },
+          "label" : "Stempel"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kaffee"
+          },
+          "label" : "Belohnung"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "1 Kaffee verdient! Zeig die Karte beim nächsten Besuch vor.",
+          "header" : "🎉 Karte voll!",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "de CC-GRID" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature", "strip.png", "strip@2x.png", "strip@3x.png" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-GRID",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Rasterkarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-GRID",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps",
+          "label" : "STEMPEL",
+          "value" : "2/8",
+          "changeMessage" : "Update! Dein Stempelstand: %@"
+        } ],
+        "primaryFields" : [ ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "BELOHNUNG",
+          "value" : "1 Kuchen"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "KUNDE",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "DEINE KARTE",
+          "value" : "https://server.test/karte/CUST-GRID/CARD-GRID",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-GRID/CARD-GRID'>Karte öffnen</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Rasterkarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID",
+      "inhalt" : {
+        "accountId" : "CC-GRID",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-GRID"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_GRID",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Karte öffnen",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-GRID/CARD-GRID"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "2/8"
+          },
+          "label" : "Stempel"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kuchen"
+          },
+          "label" : "Belohnung"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Du hast jetzt 2 von 8 Stempeln.",
+          "header" : "Neuer Stempel bei Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "de CC-PUNKTE" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PUNKTE",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Punktekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PUNKTE",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "points-header",
+          "label" : "PUNKTE",
+          "value" : "25,5",
+          "changeMessage" : "Update! Dein Punktestand: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "points-goal",
+          "label" : "Punkte bis ↓",
+          "value" : "24,5"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "NÄCHSTE PRÄMIE",
+          "value" : "Torte"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "KUNDE",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "reward-RW-1",
+          "label" : "Torte",
+          "value" : "50 Punkte"
+        }, {
+          "key" : "rate",
+          "label" : "So sammelst du",
+          "value" : "1 Punkte pro Euro"
+        }, {
+          "key" : "karte-link",
+          "label" : "DEINE KARTE",
+          "value" : "https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE'>Karte öffnen</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Punktekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE",
+      "inhalt" : {
+        "accountId" : "CC-PUNKTE",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PUNKTE"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PUNKTE",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Karte öffnen",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "25,5"
+          },
+          "label" : "Punkte"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "Torte, noch 24,5"
+          },
+          "label" : "Nächste Prämie"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ {
+          "body" : "· Torte - 50 Punkte",
+          "header" : "Prämien",
+          "id" : "katalog"
+        } ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Du hast jetzt 25,5 Punkte.",
+          "header" : "Punkte bei Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "de CC-MITGLIED" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-MITGLIED",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Mitglied",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-MITGLIED",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "visits-header",
+          "label" : "BESUCHE",
+          "value" : "7",
+          "changeMessage" : "Besuch erfasst! Du hast jetzt %@ Besuche"
+        } ],
+        "primaryFields" : [ {
+          "key" : "member-name",
+          "label" : "MITGLIED",
+          "value" : "Maxi Muster"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "member-since",
+          "label" : "MITGLIED SEIT",
+          "value" : "01/2026"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "member-no",
+          "label" : "NR.",
+          "value" : "MITGLIED"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "DEINE KARTE",
+          "value" : "https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED'>Karte öffnen</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Mitglied",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED",
+      "inhalt" : {
+        "accountId" : "CC-MITGLIED",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-MITGLIED"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_MITGLIED",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Karte öffnen",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "7"
+          },
+          "label" : "Besuche"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "01/2026"
+          },
+          "label" : "Mitglied seit"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Schön, dass du da warst! Das war dein 7. Besuch.",
+          "header" : "Besuch bei Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "de CC-PAKET" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PAKET",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Yogakarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PAKET",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "rest-header",
+          "label" : "ÜBRIG",
+          "value" : "4",
+          "changeMessage" : "Abgebucht! Noch %@ Kurse übrig"
+        } ],
+        "primaryFields" : [ {
+          "key" : "rest-big",
+          "label" : "NOCH ÜBRIG",
+          "value" : "4"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "paket",
+          "label" : "PAKET",
+          "value" : "10 Kurse"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "KUNDE",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "DEINE KARTE",
+          "value" : "https://server.test/karte/CUST-PAKET/CARD-PAKET",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PAKET/CARD-PAKET'>Karte öffnen</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Yogakarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET",
+      "inhalt" : {
+        "accountId" : "CC-PAKET",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PAKET"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PAKET",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Karte öffnen",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PAKET/CARD-PAKET"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "4"
+          },
+          "label" : "Übrig"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "10 Kurse"
+          },
+          "label" : "Paket"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Noch 4 Kurse übrig.",
+          "header" : "Abgebucht bei Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "de CC-PAKETLEER" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PAKETLEER",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Yogakarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PAKETLEER",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "rest-header",
+          "label" : "ÜBRIG",
+          "value" : "0",
+          "changeMessage" : "Paket aufgebraucht (%@ übrig). Ein neues Paket gibt's an der Kasse!"
+        } ],
+        "primaryFields" : [ {
+          "key" : "rest-big",
+          "label" : "PAKET",
+          "value" : "Leer"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "paket",
+          "label" : "PAKET",
+          "value" : "10 Besuche"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "KUNDE",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "DEINE KARTE",
+          "value" : "https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER'>Karte öffnen</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Yogakarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER",
+      "inhalt" : {
+        "accountId" : "CC-PAKETLEER",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PAKETLEER"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PAKETLEER",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Karte öffnen",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "0"
+          },
+          "label" : "Übrig"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "10 Besuche"
+          },
+          "label" : "Paket"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Dein Paket ist aufgebraucht. Ein neues gibt's an der Kasse.",
+          "header" : "Abgebucht bei Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "en CC-STEMPEL" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-STEMPEL",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Kaffeekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-STEMPEL",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps-header",
+          "label" : "STAMPS",
+          "value" : "3/10",
+          "changeMessage" : "Update! Your stamps: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "stamps-big",
+          "label" : "Stamps to go ↓",
+          "value" : "7"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "REWARD",
+          "value" : "1 Kaffee"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "CUSTOMER",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "YOUR CARD",
+          "value" : "https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL'>Open card</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Kaffeekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL",
+      "inhalt" : {
+        "accountId" : "CC-STEMPEL",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-STEMPEL"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_STEMPEL",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Open card",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "3/10"
+          },
+          "label" : "Stamps"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kaffee"
+          },
+          "label" : "Reward"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "You now have 3 of 10 stamps.",
+          "header" : "New stamp at Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "en CC-VOLL" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-VOLL",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Kaffeekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-VOLL",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps-header",
+          "label" : "STAMPS",
+          "value" : "10/10",
+          "changeMessage" : "🎉 1 Kaffee earned! New card: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "stamps-big",
+          "label" : "REWARD",
+          "value" : "Ready! 🎉"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "REWARD",
+          "value" : "1 Kaffee available!"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "CUSTOMER",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "YOUR CARD",
+          "value" : "https://server.test/karte/CUST-VOLL/CARD-VOLL",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-VOLL/CARD-VOLL'>Open card</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Kaffeekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL",
+      "inhalt" : {
+        "accountId" : "CC-VOLL",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-VOLL"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_VOLL",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Open card",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-VOLL/CARD-VOLL"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "10/10"
+          },
+          "label" : "Stamps"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kaffee"
+          },
+          "label" : "Reward"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "1 Kaffee earned! Show the card on your next visit.",
+          "header" : "🎉 Card full!",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "en CC-GRID" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature", "strip.png", "strip@2x.png", "strip@3x.png" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-GRID",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Rasterkarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-GRID",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps",
+          "label" : "STAMPS",
+          "value" : "2/8",
+          "changeMessage" : "Update! Your stamps: %@"
+        } ],
+        "primaryFields" : [ ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "REWARD",
+          "value" : "1 Kuchen"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "CUSTOMER",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "YOUR CARD",
+          "value" : "https://server.test/karte/CUST-GRID/CARD-GRID",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-GRID/CARD-GRID'>Open card</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Rasterkarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID",
+      "inhalt" : {
+        "accountId" : "CC-GRID",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-GRID"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_GRID",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Open card",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-GRID/CARD-GRID"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "2/8"
+          },
+          "label" : "Stamps"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kuchen"
+          },
+          "label" : "Reward"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "You now have 2 of 8 stamps.",
+          "header" : "New stamp at Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "en CC-PUNKTE" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PUNKTE",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Punktekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PUNKTE",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "points-header",
+          "label" : "POINTS",
+          "value" : "25,5",
+          "changeMessage" : "Update! Your points: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "points-goal",
+          "label" : "Points to go ↓",
+          "value" : "24,5"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "NEXT REWARD",
+          "value" : "Torte"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "CUSTOMER",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "reward-RW-1",
+          "label" : "Torte",
+          "value" : "50 points"
+        }, {
+          "key" : "rate",
+          "label" : "How you collect",
+          "value" : "1 points per euro"
+        }, {
+          "key" : "karte-link",
+          "label" : "YOUR CARD",
+          "value" : "https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE'>Open card</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Punktekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE",
+      "inhalt" : {
+        "accountId" : "CC-PUNKTE",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PUNKTE"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PUNKTE",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Open card",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "25,5"
+          },
+          "label" : "Points"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "Torte, 24,5 to go"
+          },
+          "label" : "Next reward"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ {
+          "body" : "· Torte - 50 points",
+          "header" : "Rewards",
+          "id" : "katalog"
+        } ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "You now have 25,5 points.",
+          "header" : "Points at Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "en CC-MITGLIED" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-MITGLIED",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Mitglied",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-MITGLIED",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "visits-header",
+          "label" : "VISITS",
+          "value" : "7",
+          "changeMessage" : "Visit counted! You now have %@ visits"
+        } ],
+        "primaryFields" : [ {
+          "key" : "member-name",
+          "label" : "MEMBER",
+          "value" : "Maxi Muster"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "member-since",
+          "label" : "MEMBER SINCE",
+          "value" : "01/2026"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "member-no",
+          "label" : "NO.",
+          "value" : "MITGLIED"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "YOUR CARD",
+          "value" : "https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED'>Open card</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Mitglied",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED",
+      "inhalt" : {
+        "accountId" : "CC-MITGLIED",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-MITGLIED"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_MITGLIED",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Open card",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "7"
+          },
+          "label" : "Visits"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "01/2026"
+          },
+          "label" : "Member since"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Great to see you! That was visit number 7.",
+          "header" : "Visit at Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "en CC-PAKET" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PAKET",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Yogakarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PAKET",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "rest-header",
+          "label" : "LEFT",
+          "value" : "4",
+          "changeMessage" : "Used! %@ Kurse left"
+        } ],
+        "primaryFields" : [ {
+          "key" : "rest-big",
+          "label" : "REMAINING",
+          "value" : "4"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "paket",
+          "label" : "PACKAGE",
+          "value" : "10 Kurse"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "CUSTOMER",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "YOUR CARD",
+          "value" : "https://server.test/karte/CUST-PAKET/CARD-PAKET",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PAKET/CARD-PAKET'>Open card</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Yogakarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET",
+      "inhalt" : {
+        "accountId" : "CC-PAKET",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PAKET"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PAKET",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Open card",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PAKET/CARD-PAKET"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "4"
+          },
+          "label" : "Left"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "10 Kurse"
+          },
+          "label" : "Package"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "4 Kurse left.",
+          "header" : "Used at Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "en CC-PAKETLEER" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PAKETLEER",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Yogakarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PAKETLEER",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "rest-header",
+          "label" : "LEFT",
+          "value" : "0",
+          "changeMessage" : "Package used up (%@ left). Get a new one at the till!"
+        } ],
+        "primaryFields" : [ {
+          "key" : "rest-big",
+          "label" : "PACKAGE",
+          "value" : "Empty"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "paket",
+          "label" : "PACKAGE",
+          "value" : "10 visits"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "CUSTOMER",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "YOUR CARD",
+          "value" : "https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER'>Open card</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Yogakarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER",
+      "inhalt" : {
+        "accountId" : "CC-PAKETLEER",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PAKETLEER"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PAKETLEER",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Open card",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "0"
+          },
+          "label" : "Left"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "10 visits"
+          },
+          "label" : "Package"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Your package is used up. Get a new one at the till.",
+          "header" : "Used at Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "ar CC-STEMPEL" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-STEMPEL",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Kaffeekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-STEMPEL",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps-header",
+          "label" : "الأختام",
+          "value" : "3/10",
+          "changeMessage" : "تحديث! رصيد أختامك: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "stamps-big",
+          "label" : "أختام متبقية ↓",
+          "value" : "7"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "المكافأة",
+          "value" : "1 Kaffee"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "العميل",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "بطاقتك",
+          "value" : "https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL'>افتح البطاقة</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Kaffeekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL",
+      "inhalt" : {
+        "accountId" : "CC-STEMPEL",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-STEMPEL"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_STEMPEL",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "افتح البطاقة",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "3/10"
+          },
+          "label" : "الأختام"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kaffee"
+          },
+          "label" : "المكافأة"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "عدد أختامك الآن 3 من 10.",
+          "header" : "ختم جديد لدى Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "ar CC-VOLL" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-VOLL",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Kaffeekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-VOLL",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps-header",
+          "label" : "الأختام",
+          "value" : "10/10",
+          "changeMessage" : "🎉 ربحت 1 Kaffee! بطاقة جديدة: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "stamps-big",
+          "label" : "المكافأة",
+          "value" : "جاهزة! 🎉"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "المكافأة",
+          "value" : "مكافأتك جاهزة: 1 Kaffee!"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "العميل",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "بطاقتك",
+          "value" : "https://server.test/karte/CUST-VOLL/CARD-VOLL",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-VOLL/CARD-VOLL'>افتح البطاقة</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Kaffeekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL",
+      "inhalt" : {
+        "accountId" : "CC-VOLL",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-VOLL"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_VOLL",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "افتح البطاقة",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-VOLL/CARD-VOLL"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "10/10"
+          },
+          "label" : "الأختام"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kaffee"
+          },
+          "label" : "المكافأة"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "ربحت 1 Kaffee! اعرض البطاقة في زيارتك القادمة.",
+          "header" : "🎉 اكتملت البطاقة!",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "ar CC-GRID" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature", "strip.png", "strip@2x.png", "strip@3x.png" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-GRID",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Rasterkarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-GRID",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps",
+          "label" : "الأختام",
+          "value" : "2/8",
+          "changeMessage" : "تحديث! رصيد أختامك: %@"
+        } ],
+        "primaryFields" : [ ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "المكافأة",
+          "value" : "1 Kuchen"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "العميل",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "بطاقتك",
+          "value" : "https://server.test/karte/CUST-GRID/CARD-GRID",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-GRID/CARD-GRID'>افتح البطاقة</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Rasterkarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID",
+      "inhalt" : {
+        "accountId" : "CC-GRID",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-GRID"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_GRID",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "افتح البطاقة",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-GRID/CARD-GRID"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "2/8"
+          },
+          "label" : "الأختام"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kuchen"
+          },
+          "label" : "المكافأة"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "عدد أختامك الآن 2 من 8.",
+          "header" : "ختم جديد لدى Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "ar CC-PUNKTE" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PUNKTE",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Punktekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PUNKTE",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "points-header",
+          "label" : "النقاط",
+          "value" : "25,5",
+          "changeMessage" : "تحديث! رصيد نقاطك: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "points-goal",
+          "label" : "نقاط متبقية ↓",
+          "value" : "24,5"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "المكافأة التالية",
+          "value" : "Torte"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "العميل",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "reward-RW-1",
+          "label" : "Torte",
+          "value" : "50 نقطة"
+        }, {
+          "key" : "rate",
+          "label" : "طريقة الجمع",
+          "value" : "النقاط لكل يورو: 1"
+        }, {
+          "key" : "karte-link",
+          "label" : "بطاقتك",
+          "value" : "https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE'>افتح البطاقة</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Punktekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE",
+      "inhalt" : {
+        "accountId" : "CC-PUNKTE",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PUNKTE"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PUNKTE",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "افتح البطاقة",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "25,5"
+          },
+          "label" : "النقاط"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "Torte، تبقّى 24,5"
+          },
+          "label" : "المكافأة التالية"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ {
+          "body" : "· Torte - 50 نقطة",
+          "header" : "المكافآت",
+          "id" : "katalog"
+        } ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "رصيد نقاطك الآن: 25,5.",
+          "header" : "نقاطك لدى Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "ar CC-MITGLIED" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-MITGLIED",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Mitglied",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-MITGLIED",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "visits-header",
+          "label" : "الزيارات",
+          "value" : "7",
+          "changeMessage" : "تم تسجيل زيارتك! عدد زياراتك الآن: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "member-name",
+          "label" : "العضو",
+          "value" : "Maxi Muster"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "member-since",
+          "label" : "عضو منذ",
+          "value" : "01/2026"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "member-no",
+          "label" : "رقم",
+          "value" : "MITGLIED"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "بطاقتك",
+          "value" : "https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED'>افتح البطاقة</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Mitglied",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED",
+      "inhalt" : {
+        "accountId" : "CC-MITGLIED",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-MITGLIED"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_MITGLIED",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "افتح البطاقة",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "7"
+          },
+          "label" : "الزيارات"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "01/2026"
+          },
+          "label" : "عضو منذ"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "سعدنا بزيارتك! كانت هذه زيارتك رقم 7.",
+          "header" : "زيارتك لدى Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "ar CC-PAKET" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PAKET",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Yogakarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PAKET",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "rest-header",
+          "label" : "المتبقي",
+          "value" : "4",
+          "changeMessage" : "تم الخصم! بقي لك %@ Kurse"
+        } ],
+        "primaryFields" : [ {
+          "key" : "rest-big",
+          "label" : "الرصيد المتبقي",
+          "value" : "4"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "paket",
+          "label" : "الباقة",
+          "value" : "10 Kurse"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "العميل",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "بطاقتك",
+          "value" : "https://server.test/karte/CUST-PAKET/CARD-PAKET",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PAKET/CARD-PAKET'>افتح البطاقة</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Yogakarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET",
+      "inhalt" : {
+        "accountId" : "CC-PAKET",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PAKET"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PAKET",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "افتح البطاقة",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PAKET/CARD-PAKET"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "4"
+          },
+          "label" : "المتبقي"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "10 Kurse"
+          },
+          "label" : "الباقة"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "المتبقي: 4 Kurse.",
+          "header" : "تم الخصم لدى Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "ar CC-PAKETLEER" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PAKETLEER",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Yogakarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PAKETLEER",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "rest-header",
+          "label" : "المتبقي",
+          "value" : "0",
+          "changeMessage" : "انتهت الباقة (المتبقي %@). احصل على باقة جديدة عند الكاشير!"
+        } ],
+        "primaryFields" : [ {
+          "key" : "rest-big",
+          "label" : "الباقة",
+          "value" : "فارغة"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "paket",
+          "label" : "الباقة",
+          "value" : "10 زيارات"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "العميل",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "بطاقتك",
+          "value" : "https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER'>افتح البطاقة</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Yogakarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER",
+      "inhalt" : {
+        "accountId" : "CC-PAKETLEER",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PAKETLEER"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PAKETLEER",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "افتح البطاقة",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "0"
+          },
+          "label" : "المتبقي"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "10 زيارات"
+          },
+          "label" : "الباقة"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "انتهت باقتك. احصل على باقة جديدة عند الكاشير.",
+          "header" : "تم الخصم لدى Laden Bestand",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "tr CC-STEMPEL" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-STEMPEL",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Kaffeekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-STEMPEL",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps-header",
+          "label" : "DAMGA",
+          "value" : "3/10",
+          "changeMessage" : "Güncelleme! Damga sayın: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "stamps-big",
+          "label" : "Kalan damga ↓",
+          "value" : "7"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "ÖDÜL",
+          "value" : "1 Kaffee"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "MÜŞTERİ",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "KARTIN",
+          "value" : "https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL'>Kartı aç</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Kaffeekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL",
+      "inhalt" : {
+        "accountId" : "CC-STEMPEL",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-STEMPEL"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_STEMPEL",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Kartı aç",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-STEMPEL/CARD-STEMPEL"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "3/10"
+          },
+          "label" : "Damga"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kaffee"
+          },
+          "label" : "Ödül"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_STEMPEL/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Artık 3/10 damgan var.",
+          "header" : "Laden Bestand: Yeni damga",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "tr CC-VOLL" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-VOLL",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Kaffeekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-VOLL",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps-header",
+          "label" : "DAMGA",
+          "value" : "10/10",
+          "changeMessage" : "🎉 1 Kaffee kazandın! Yeni kart: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "stamps-big",
+          "label" : "ÖDÜL",
+          "value" : "Hazır! 🎉"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "ÖDÜL",
+          "value" : "1 Kaffee hazır!"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "MÜŞTERİ",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "KARTIN",
+          "value" : "https://server.test/karte/CUST-VOLL/CARD-VOLL",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-VOLL/CARD-VOLL'>Kartı aç</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Kaffeekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL",
+      "inhalt" : {
+        "accountId" : "CC-VOLL",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-VOLL"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_VOLL",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Kartı aç",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-VOLL/CARD-VOLL"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "10/10"
+          },
+          "label" : "Damga"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kaffee"
+          },
+          "label" : "Ödül"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_VOLL/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "1 Kaffee kazandın! Bir sonraki ziyaretinde kartı göster.",
+          "header" : "🎉 Kart doldu!",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "tr CC-GRID" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature", "strip.png", "strip@2x.png", "strip@3x.png" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-GRID",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Rasterkarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-GRID",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "stamps",
+          "label" : "DAMGA",
+          "value" : "2/8",
+          "changeMessage" : "Güncelleme! Damga sayın: %@"
+        } ],
+        "primaryFields" : [ ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "ÖDÜL",
+          "value" : "1 Kuchen"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "MÜŞTERİ",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "KARTIN",
+          "value" : "https://server.test/karte/CUST-GRID/CARD-GRID",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-GRID/CARD-GRID'>Kartı aç</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Rasterkarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID",
+      "inhalt" : {
+        "accountId" : "CC-GRID",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-GRID"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_GRID",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Kartı aç",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-GRID/CARD-GRID"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "2/8"
+          },
+          "label" : "Damga"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "1 Kuchen"
+          },
+          "label" : "Ödül"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_GRID/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Artık 2/8 damgan var.",
+          "header" : "Laden Bestand: Yeni damga",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "tr CC-PUNKTE" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PUNKTE",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Punktekarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PUNKTE",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "points-header",
+          "label" : "PUAN",
+          "value" : "25,5",
+          "changeMessage" : "Güncelleme! Puanın: %@"
+        } ],
+        "primaryFields" : [ {
+          "key" : "points-goal",
+          "label" : "Kalan puan ↓",
+          "value" : "24,5"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "reward",
+          "label" : "SONRAKİ ÖDÜL",
+          "value" : "Torte"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "MÜŞTERİ",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "reward-RW-1",
+          "label" : "Torte",
+          "value" : "50 puan"
+        }, {
+          "key" : "rate",
+          "label" : "Nasıl toplarsın",
+          "value" : "Euro başına 1 puan"
+        }, {
+          "key" : "karte-link",
+          "label" : "KARTIN",
+          "value" : "https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE'>Kartı aç</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Punktekarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE",
+      "inhalt" : {
+        "accountId" : "CC-PUNKTE",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PUNKTE"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PUNKTE",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Kartı aç",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PUNKTE/CARD-PUNKTE"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "25,5"
+          },
+          "label" : "Puan"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "Torte, 24,5 kaldı"
+          },
+          "label" : "Sonraki ödül"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ {
+          "body" : "· Torte - 50 puan",
+          "header" : "Ödüller",
+          "id" : "katalog"
+        } ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PUNKTE/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Artık 25,5 puanın var.",
+          "header" : "Laden Bestand: Puanların",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "tr CC-MITGLIED" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-MITGLIED",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Mitglied",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-MITGLIED",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "visits-header",
+          "label" : "ZİYARET",
+          "value" : "7",
+          "changeMessage" : "Ziyaret kaydedildi! Artık %@ ziyaretin var"
+        } ],
+        "primaryFields" : [ {
+          "key" : "member-name",
+          "label" : "ÜYE",
+          "value" : "Maxi Muster"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "member-since",
+          "label" : "ÜYELİK TARİHİ",
+          "value" : "01/2026"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "member-no",
+          "label" : "NO.",
+          "value" : "MITGLIED"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "KARTIN",
+          "value" : "https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED'>Kartı aç</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Mitglied",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED",
+      "inhalt" : {
+        "accountId" : "CC-MITGLIED",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-MITGLIED"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_MITGLIED",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Kartı aç",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-MITGLIED/CARD-MITGLIED"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "7"
+          },
+          "label" : "Ziyaretler"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "01/2026"
+          },
+          "label" : "Üyelik tarihi"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_MITGLIED/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Seni gördüğümüze sevindik! Bu, 7. ziyaretindi.",
+          "header" : "Laden Bestand: Ziyaret",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "tr CC-PAKET" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PAKET",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Yogakarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PAKET",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "rest-header",
+          "label" : "KALAN",
+          "value" : "4",
+          "changeMessage" : "Düşüldü! %@ Kurse kaldı"
+        } ],
+        "primaryFields" : [ {
+          "key" : "rest-big",
+          "label" : "KALAN",
+          "value" : "4"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "paket",
+          "label" : "PAKET",
+          "value" : "10 Kurse"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "MÜŞTERİ",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "KARTIN",
+          "value" : "https://server.test/karte/CUST-PAKET/CARD-PAKET",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PAKET/CARD-PAKET'>Kartı aç</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Yogakarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET",
+      "inhalt" : {
+        "accountId" : "CC-PAKET",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PAKET"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PAKET",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Kartı aç",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PAKET/CARD-PAKET"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "4"
+          },
+          "label" : "Kalan"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "10 Kurse"
+          },
+          "label" : "Paket"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKET/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "4 Kurse kaldı.",
+          "header" : "Laden Bestand: Düşüldü",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  },
+  "tr CC-PAKETLEER" : {
+    "appleDateien" : [ "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png", "logo@3x.png", "manifest.json", "pass.json", "signature" ],
+    "applePass" : {
+      "formatVersion" : 1,
+      "serialNumber" : "CC-PAKETLEER",
+      "passTypeIdentifier" : "pass.test.karte",
+      "webServiceURL" : "https://server.test/wallet/",
+      "authenticationToken" : "0123456789abcdef0123456789abcdef",
+      "description" : "Yogakarte",
+      "teamIdentifier" : "TEAM",
+      "organizationName" : "Laden Bestand",
+      "logoText" : "Laden Bestand",
+      "foregroundColor" : "rgb(255,255,255)",
+      "backgroundColor" : "rgb(60,52,137)",
+      "labelColor" : "rgb(250,200,117)",
+      "beacons" : [ ],
+      "locations" : [ ],
+      "barcodes" : [ {
+        "format" : "PKBarcodeFormatQR",
+        "message" : "SK:CC-PAKETLEER",
+        "messageEncoding" : "UTF-8"
+      } ],
+      "storeCard" : {
+        "headerFields" : [ {
+          "key" : "rest-header",
+          "label" : "KALAN",
+          "value" : "0",
+          "changeMessage" : "Paket bitti (%@ kaldı). Yeni paketi kasadan alabilirsin!"
+        } ],
+        "primaryFields" : [ {
+          "key" : "rest-big",
+          "label" : "PAKET",
+          "value" : "Boş"
+        } ],
+        "secondaryFields" : [ {
+          "key" : "paket",
+          "label" : "PAKET",
+          "value" : "10 ziyaret"
+        } ],
+        "auxiliaryFields" : [ {
+          "key" : "name",
+          "label" : "MÜŞTERİ",
+          "value" : "Maxi Muster"
+        } ],
+        "backFields" : [ {
+          "key" : "karte-link",
+          "label" : "KARTIN",
+          "value" : "https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER",
+          "attributedValue" : "<a href='https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER'>Kartı aç</a>"
+        } ]
+      },
+      "associatedStoreIdentifiers" : [ ],
+      "associatedApps" : [ ],
+      "voided" : false,
+      "sharingProhibited" : true
+    },
+    "google" : [ {
+      "was" : "objekt:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER"
+    }, {
+      "was" : "klasse:get",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND"
+    }, {
+      "was" : "klasse:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/338.shop_SHOP_BESTAND",
+      "inhalt" : {
+        "countryCode" : "DE",
+        "hexBackgroundColor" : "#3C3489",
+        "id" : "338.shop_SHOP_BESTAND",
+        "issuerName" : "Laden Bestand",
+        "programName" : "Yogakarte",
+        "reviewStatus" : "underReview"
+      }
+    }, {
+      "was" : "objekt:patch",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER",
+      "inhalt" : {
+        "accountId" : "CC-PAKETLEER",
+        "accountName" : "Maxi Muster",
+        "barcode" : {
+          "alternateText" : "",
+          "type" : "QR_CODE",
+          "value" : "SK:CC-PAKETLEER"
+        },
+        "classId" : "338.shop_SHOP_BESTAND",
+        "id" : "338.CC_PAKETLEER",
+        "linksModuleData" : {
+          "uris" : [ {
+            "description" : "Kartı aç",
+            "id" : "karte",
+            "uri" : "https://server.test/karte/CUST-PAKETLEER/CARD-PAKETLEER"
+          } ]
+        },
+        "loyaltyPoints" : {
+          "balance" : {
+            "string" : "0"
+          },
+          "label" : "Kalan"
+        },
+        "secondaryLoyaltyPoints" : {
+          "balance" : {
+            "string" : "10 ziyaret"
+          },
+          "label" : "Paket"
+        },
+        "state" : "ACTIVE",
+        "textModulesData" : [ ]
+      }
+    }, {
+      "was" : "objekt:addMessage",
+      "url" : "https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/338.CC_PAKETLEER/addMessage",
+      "inhalt" : {
+        "message" : {
+          "body" : "Paketin bitti. Yenisini kasadan alabilirsin.",
+          "header" : "Laden Bestand: Düşüldü",
+          "messageType" : "TEXT_AND_NOTIFY"
+        }
+      }
+    } ]
+  }
+}
