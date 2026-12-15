@@ -115,7 +115,10 @@ public class WalletNotifier implements com.example.stemplekarte.service.Guthaben
         try {
             arbeit.run();
         } catch (Exception e) {
-            log.warn("{} fehlgeschlagen (nicht kritisch): {}", was, e.getMessage());
+            // Nur die Fehlerart: hier ist die Kartenart nicht bekannt, und der
+            // Text koennte bei einer Guthabenkarte Privates enthalten. Genaueres
+            // loggen die Dienste selbst.
+            log.warn("{} fehlgeschlagen (nicht kritisch): {}", was, e.getClass().getSimpleName());
         }
     }
 }

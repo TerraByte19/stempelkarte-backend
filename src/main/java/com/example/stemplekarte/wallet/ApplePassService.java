@@ -182,7 +182,12 @@ public class ApplePassService {
         log.info("[WALLET] PASS-BAU-START serial={} stempel={} updatedAt={}",
                 cc.getId(), cc.getStamps(), updatedAt);
         long t0 = System.nanoTime();
-        byte[] bytes = buildPass(cc);
+        byte[] bytes;
+        try {
+            bytes = buildPass(cc);
+        } catch (Exception e) {
+            throw cc.getCard().isBalance() ? new PassFehler(e) : e;
+        }
         long dauerMs = (System.nanoTime() - t0) / 1_000_000L;
         // Dauert der Bau auffaellig lange, haengt fast immer ein Bild-Abruf
         // (siehe [WALLET] BILD-* aus dem PassTemplateGenerator).
@@ -192,6 +197,27 @@ public class ApplePassService {
         if (passCache.size() >= PASS_CACHE_MAX) passCache.clear();
         passCache.put(cc.getId(), new PassCacheEntry(updatedAt, now, bytes, guthaben));
         return bytes;
+    }
+
+    /**
+     * Fehler beim Bau eines Guthaben-Passes. Die Aufrufer loggen ihn mit
+     * Stacktrace, und der Text der Ursache koennte Pass-Inhalt zitieren, also
+     * die private Nachricht. Deshalb nur die Fehlerarten und die Stelle im
+     * Code, die Ursache selbst haengt nicht daran.
+     */
+    static class PassFehler extends RuntimeException {
+        PassFehler(Exception e) {
+            super(arten(e));
+            Throwable tiefste = e;
+            while (tiefste.getCause() != null) tiefste = tiefste.getCause();
+            setStackTrace(tiefste.getStackTrace());
+        }
+
+        private static String arten(Throwable e) {
+            StringBuilder s = new StringBuilder("Guthaben-Pass nicht gebaut: ").append(e.getClass().getName());
+            for (Throwable u = e.getCause(); u != null; u = u.getCause()) s.append(" <- ").append(u.getClass().getName());
+            return s.toString();
+        }
     }
 
     private byte[] buildPass(CustomerCard cc) throws Exception {

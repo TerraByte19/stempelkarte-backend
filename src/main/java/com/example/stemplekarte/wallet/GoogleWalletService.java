@@ -147,11 +147,17 @@ public class GoogleWalletService {
 
     /**
      * Fehlergrund fuers Log. Googles Fehlertext kann das abgelehnte Feld
-     * zitieren - bei der Guthabenkarte waere das die private Nachricht, dort
-     * steht deshalb nur der Status im Log.
+     * zitieren - bei der Guthabenkarte waere das die private Nachricht. Den
+     * vollen Text gibt es deshalb nur, wenn die Karte sicher keine
+     * Guthabenkarte ist; ist die Karte unbekannt (null), nur Status oder
+     * Fehlerart. Jede Fehlerzeile in dieser Klasse geht hier durch.
      */
     private static String grund(CustomerCard cc, Exception e) {
-        if (cc == null || !cc.getCard().isBalance()) return e.getMessage();
+        return grund(cc == null ? null : cc.getCard(), e);
+    }
+
+    private static String grund(Card card, Exception e) {
+        if (card != null && !card.isBalance()) return e.getMessage();
         return e instanceof com.google.api.client.http.HttpResponseException h
                 ? "HTTP " + h.getStatusCode() : e.getClass().getSimpleName();
     }
@@ -301,7 +307,7 @@ public class GoogleWalletService {
                 log.warn("Google Wallet Objekt nicht abgelaufen gesetzt ({}): {}", e.getStatusCode(), objectId);
             }
         } catch (Exception e) {
-            log.warn("Google Wallet Objekt nicht abgelaufen gesetzt: {} grund={}", objectId, e.getMessage());
+            log.warn("Google Wallet Objekt nicht abgelaufen gesetzt: {} grund={}", objectId, grund((Card) null, e));
         }
         return false;
     }
@@ -366,7 +372,7 @@ public class GoogleWalletService {
             log.warn("Google Wallet Abfrage abgelehnt ({}), aktualisiere trotzdem: {}", e.getStatusCode(), objectId);
             return true;
         } catch (Exception e) {
-            log.warn("Google Wallet Abfrage fehlgeschlagen, aktualisiere trotzdem: {} grund={}", objectId, e.getMessage());
+            log.warn("Google Wallet Abfrage fehlgeschlagen, aktualisiere trotzdem: {} grund={}", objectId, grund(cc, e));
             return true;
         }
     }
@@ -464,7 +470,7 @@ public class GoogleWalletService {
             createOrUpdateClass(vorschau.getCard(), classId);
             createOrUpdateObject(vorschau, classId, objectId);
         } catch (Exception e) {
-            log.warn("[GOOGLE] VORSCHAU-FEHLER klasse={} objekt={} grund={}", classId, objectId, e.getMessage());
+            log.warn("[GOOGLE] VORSCHAU-FEHLER klasse={} objekt={} grund={}", classId, objectId, grund(vorschau, e));
             throw new IllegalStateException("Google Wallet hat die Testkarte gerade nicht angenommen. Bitte gleich noch einmal.");
         }
         return saveLink(objectId, classId);
@@ -516,7 +522,7 @@ public class GoogleWalletService {
             createOrUpdateClass(cc.getCard(), classId);
             updateObject(cc, classId, objectIdFor(cc));
         } catch (Exception e) {
-            log.error("Google Wallet Update Fehler: {}", grund(cc, e));
+            log.error("Google Wallet Update Fehler: {} karte={}", grund(cc, e), customerCardId);
             return;
         }
         // Erst nach dem Objekt: die Mitteilung soll nicht vor dem neuen Stand
@@ -606,7 +612,7 @@ public class GoogleWalletService {
                         meldung, e.getStatusCode(), objectId);
             }
         } catch (Exception e) {
-            log.warn("Google Wallet Mitteilung {} fehlgeschlagen: {}", meldung, e.getMessage());
+            log.warn("Google Wallet Mitteilung {} fehlgeschlagen: {}", meldung, grund(cc, e));
         }
     }
 
@@ -621,8 +627,9 @@ public class GoogleWalletService {
     @Transactional
     public void notifyCardFull(String customerCardId, String rewardText) {
         if (credentials == null || walletClient == null) return;
+        CustomerCard cc = null;
         try {
-            CustomerCard cc = customerCardRepo.findById(customerCardId)
+            cc = customerCardRepo.findById(customerCardId)
                     .orElseThrow(() -> new NoSuchElementException("CustomerCard nicht gefunden: " + customerCardId));
             if (!liegtInGoogleWallet(cc)) return;
             String objectId = objectIdFor(cc);
@@ -640,7 +647,7 @@ public class GoogleWalletService {
 
             log.info("Google Wallet 'Karte voll'-Benachrichtigung gesendet: {}", objectId);
         } catch (Exception e) {
-            log.error("Google Wallet 'Karte voll'-Benachrichtigung Fehler: {}", e.getMessage());
+            log.error("Google Wallet 'Karte voll'-Benachrichtigung Fehler: {} karte={}", grund(cc, e), customerCardId);
         }
     }
 
@@ -652,8 +659,9 @@ public class GoogleWalletService {
     @Transactional
     public void notifyFreigeschaltet(String customerCardId) {
         if (credentials == null || walletClient == null) return;
+        CustomerCard cc = null;
         try {
-            CustomerCard cc = customerCardRepo.findById(customerCardId)
+            cc = customerCardRepo.findById(customerCardId)
                     .orElseThrow(() -> new NoSuchElementException("CustomerCard nicht gefunden: " + customerCardId));
             if (!liegtInGoogleWallet(cc)) return;
             String objectId = objectIdFor(cc);
@@ -672,10 +680,10 @@ public class GoogleWalletService {
         } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
             // 404 = Kunde hat die Karte nie in Google Wallet gelegt. Normalfall.
             if (e.getStatusCode() != 404) {
-                log.error("Google Wallet 'Freigeschaltet' Fehler: {}", e.getMessage());
+                log.error("Google Wallet 'Freigeschaltet' Fehler: {} karte={}", grund(cc, e), customerCardId);
             }
         } catch (Exception e) {
-            log.error("Google Wallet 'Freigeschaltet' Fehler: {}", e.getMessage());
+            log.error("Google Wallet 'Freigeschaltet' Fehler: {} karte={}", grund(cc, e), customerCardId);
         }
     }
 
@@ -696,8 +704,9 @@ public class GoogleWalletService {
     @Transactional
     public void sendeNachricht(String customerCardId, String titel, String text, String kennung) {
         if (credentials == null || walletClient == null) return;
+        CustomerCard cc = null;
         try {
-            CustomerCard cc = customerCardRepo.findById(customerCardId)
+            cc = customerCardRepo.findById(customerCardId)
                     .orElseThrow(() -> new NoSuchElementException("CustomerCard nicht gefunden: " + customerCardId));
             if (!liegtInGoogleWallet(cc)) return;
             String objectId = objectIdFor(cc);
@@ -715,10 +724,10 @@ public class GoogleWalletService {
         } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
             // 404 = Kunde hat die Karte nie in Google Wallet gelegt. Normalfall.
             if (e.getStatusCode() != 404) {
-                log.error("Google Wallet Rueckhol-Nachricht Fehler: {}", e.getMessage());
+                log.error("Google Wallet Rueckhol-Nachricht Fehler: {} karte={}", grund(cc, e), customerCardId);
             }
         } catch (Exception e) {
-            log.error("Google Wallet Rueckhol-Nachricht Fehler: {}", e.getMessage());
+            log.error("Google Wallet Rueckhol-Nachricht Fehler: {} karte={}", grund(cc, e), customerCardId);
         }
     }
 
@@ -735,7 +744,7 @@ public class GoogleWalletService {
             createOrUpdateClass(card, classId);
             log.info("Google Wallet Class nach Design-Aenderung aktualisiert: {}", classId);
         } catch (Exception e) {
-            log.error("Google Wallet Class Refresh Fehler: {}", e.getMessage());
+            log.error("Google Wallet Class Refresh Fehler: {}", grund(card, e));
         }
     }
 

@@ -235,4 +235,34 @@ class GuthabenPassTest {
         assertThat(feld(p, "backFields", "balance-gift")).isNull();
         assertThat(p.has("webServiceURL")).isFalse();
     }
+
+    // ── Fehler beim Bau ─────────────────────────────────────────────────
+
+    private static String stacktrace(Throwable t) {
+        java.io.StringWriter w = new java.io.StringWriter();
+        t.printStackTrace(new java.io.PrintWriter(w));
+        return w.toString();
+    }
+
+    /** Der Aufrufer loggt den Fehler mit Stacktrace: Art und Stelle ja, Inhalt nein. */
+    @Test
+    void fehlerBeimBau_verraetDieNachrichtNicht_nurBeiGuthaben() throws Exception {
+        konto(1350, false, NACHRICHT, "Anna");
+        PassTemplateGenerator kaputt = mock(PassTemplateGenerator.class, i -> {
+            throw new IllegalArgumentException("Error when writing pass.json",
+                    new java.io.IOException("Alles Gute von Anna"));
+        });
+        ApplePassService a = new ApplePassService(WalletPruefstand.PROPS, kaputt, mock(RewardService.class));
+        a.signingInfo(WalletPruefstand.zertifikat());
+        a.guthabenWallet(new GuthabenWallet(guthaben));
+
+        assertThatThrownBy(() -> a.generatePass(cc)).satisfies(e -> assertThat(stacktrace(e))
+                .contains("java.io.IOException").contains("GuthabenPassTest")
+                .doesNotContain("Alles Gute").doesNotContain("Anna"));
+
+        CustomerCard stempel = CustomerCard.create(Customer.createOhneMail(),
+                Card.create(cc.getCard().getShop(), "Kaffee", "x", 10, "Kaffee"));
+        assertThatThrownBy(() -> a.generatePass(stempel))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("pass.json");
+    }
 }

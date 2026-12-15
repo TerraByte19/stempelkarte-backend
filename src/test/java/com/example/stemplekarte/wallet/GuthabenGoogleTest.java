@@ -225,4 +225,58 @@ class GuthabenGoogleTest {
 
         assertThat(angekommen).containsExactly("30,00 €", "5,00 €");
     }
+
+    // ── Fehlertexte im Log ──────────────────────────────────────────────
+
+    private static final String ZITAT = "Invalid value: Geheime Glückwünsche von Anna";
+
+    /** Jeder Weg zu Google, einmal durch. */
+    private void alleWege() {
+        String id = cc.getId();
+        google.notifyUpdate(id);
+        google.notifyGuthaben(aenderung(GuthabenArt.AUFLADUNG, 500, 1350));
+        google.notifyCardFull(id, "x");
+        google.notifyFreigeschaltet(id);
+        google.sendeNachricht(id, "Titel", "Text");
+        google.entwerteObjekt(id);
+        google.refreshClassForCard(cc.getCard());
+        try {
+            google.generateSaveUrl(cc);
+        } catch (RuntimeException erwartet) {
+            // Ohne Datenbank gibt es keinen Link; hier zaehlt nur das Log.
+        }
+    }
+
+    /** Die Karte liess sich nicht laden: Kartenart unbekannt, also kein voller Text. */
+    @Test
+    void karteUnbekannt_nurDieFehlerartImLog(CapturedOutput log) {
+        when(repo.findById(cc.getId())).thenThrow(new IllegalArgumentException(ZITAT));
+        alleWege();
+        assertThat(log.getAll()).contains("Update Fehler: IllegalArgumentException karte=" + cc.getId())
+                .doesNotContain("Geheime").doesNotContain("Anna");
+    }
+
+    /** Fehler ohne sauberes Google-JSON landen in anderen catch-Zweigen als ein 400. */
+    @Test
+    void guthabenkarte_keinWegSchreibtDenFehlertextInsLog(CapturedOutput log) {
+        leitung.vorher = a -> { throw new IllegalArgumentException(ZITAT); };
+        alleWege();
+        leitung.vorher = a -> { if (!a.was().equals("objekt:get")) throw new IllegalArgumentException(ZITAT); };
+        alleWege();
+        leitung.vorher = a -> { if (a.was().equals("objekt:addMessage")) throw new IllegalArgumentException(ZITAT); };
+        alleWege();
+        assertThat(log.getAll()).contains("IllegalArgumentException")
+                .doesNotContain("Geheime").doesNotContain("Anna");
+    }
+
+    /** Bei allen anderen Karten bleibt der volle Grund stehen, sonst sucht man Fehler blind. */
+    @Test
+    void stempelkarte_vollerFehlertextBleibt(CapturedOutput log) {
+        CustomerCard stempel = CustomerCard.create(Customer.createOhneMail(), Card.create(shop, "Kaffee", "x", 10, "Kaffee"));
+        ReflectionTestUtils.setField(stempel, "googleGeholt", true);
+        when(repo.findById(stempel.getId())).thenReturn(Optional.of(stempel));
+        leitung.vorher = a -> { if (a.was().equals("objekt:patch")) throw new IllegalArgumentException("Feld xy fehlt"); };
+        google.notifyUpdate(stempel.getId());
+        assertThat(log.getAll()).contains("Feld xy fehlt");
+    }
 }
