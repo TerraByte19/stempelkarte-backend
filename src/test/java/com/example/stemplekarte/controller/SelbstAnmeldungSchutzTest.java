@@ -130,7 +130,10 @@ class SelbstAnmeldungSchutzTest {
         return e;
     }
 
-    private String token(String e) {
+    private String token(String e) throws InterruptedException {
+        // Erst den Versand abwarten: sonst kann der Link aus einer frueheren Mail
+        // kommen, waehrend die neue noch unterwegs ist (Wettlauf).
+        SelbstAnmeldungTest.warteAufVersand(versand);
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
         verify(mail, timeout(5000).atLeastOnce()).sendAnmeldeMail(eq(e), anyString(),
                 eq(EmailService.AnmeldeMail.BESTAETIGEN), link.capture(), anyInt());

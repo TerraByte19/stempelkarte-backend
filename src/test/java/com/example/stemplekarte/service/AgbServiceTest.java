@@ -61,7 +61,27 @@ class AgbServiceTest {
 
     private static AgbService.Zustimmung neu(String agb, String avv, String inhaber,
                                              String strasse, String plz, String ort, String sprache) {
-        return new AgbService.Zustimmung(agb, avv, inhaber, strasse, plz, ort, sprache);
+        return new AgbService.Zustimmung(agb, avv, inhaber, strasse, plz, ort, sprache, true);
+    }
+
+    /**
+     * Dialog nach dem Login: eigener Haken "als Unternehmer" (Frage 27). Fehlt
+     * er oder ist er nicht gesetzt, 400 und nichts gespeichert.
+     */
+    @Test
+    void neuerDialog_ohneUnternehmerHaken_400() {
+        shop.setInhaber("Erika Muster");
+        shop.setAdresse("Ringstraße 5, 70173 Stuttgart");
+        AgbService agb = dienst(true, "2027-01");
+        for (Boolean u : new Boolean[] {null, false}) {
+            assertThatThrownBy(() -> agb.akzeptieren(shop.getId(), new AgbService.Zustimmung("2027-01", "2027-01-avv",
+                    null, null, null, null, "de", u), "inhaber@laden.de"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Unternehmer");
+        }
+        assertThat(shop.getAgbVersion()).isNull();
+        assertThat(shop.getAvvVersion()).isNull();
+        verify(nachweise, never()).save(any());
     }
 
     @Test
@@ -193,7 +213,9 @@ class AgbServiceTest {
         assertThat(z.getAvvVersion()).isEqualTo("2027-01-avv");
         assertThat(z.getEmail()).isEqualTo("inhaber@laden.de");
         assertThat(z.getSprache()).isEqualTo("tr");
-        assertThat(z.getHakenText()).isEqualTo(ZustimmungTexte.LOGIN_DIALOG.get("tr"));
+        assertThat(z.getHakenText()).isEqualTo(ZustimmungTexte.LOGIN_DIALOG.get("tr") + "\n"
+                + ZustimmungTexte.UNTERNEHMER_DIALOG.get("tr"));
+        assertThat(z.getUnternehmer()).isTrue();
         assertThat(z.getInhaber()).isEqualTo("Ali Yilmaz");
         assertThat(z.getZeitpunkt()).isEqualTo(JETZT);
     }

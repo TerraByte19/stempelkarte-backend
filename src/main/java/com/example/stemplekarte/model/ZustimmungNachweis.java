@@ -20,7 +20,11 @@ import java.util.UUID;
  * Text der Laden damals zugestimmt hat.
  *
  * <p>shopId bewusst ohne Fremdschluessel: der Nachweis soll das Loeschen des
- * Ladens nicht blockieren und es auch nicht automatisch mitmachen.
+ * Ladens nicht blockieren und es auch nicht automatisch mitmachen. Beim
+ * Loeschen des Ladens (LadenLoeschung) bekommt die Zeile laden_geloescht_am;
+ * mit Ablauf des dritten Kalenderjahres danach loescht ZustimmungNachweisLoeschService
+ * sie (regelmaessige Verjaehrung, §§ 195, 199 BGB: so lange kann der Vertragsschluss
+ * noch streitig werden).
  */
 @Entity
 @Table(name = "zustimmung_nachweis", indexes = @Index(name = "idx_zustimmung_shop", columnList = "shop_id"))
@@ -80,6 +84,11 @@ public class ZustimmungNachweis {
     @Column(name = "zeitpunkt", nullable = false)
     private Instant zeitpunkt;
 
+    // Wann der Laden geloescht wurde (oder der Loeschlauf die Zeile ohne Laden
+    // fand). Null = Laden besteht noch. Ab hier laeuft die Frist.
+    @Column(name = "laden_geloescht_am")
+    private Instant ladenGeloeschtAm;
+
     protected ZustimmungNachweis() {}
 
     public static ZustimmungNachweis neu(Shop shop, Art art, String agbVersion, String avvVersion,
@@ -113,4 +122,5 @@ public class ZustimmungNachweis {
     public String getInhaber() { return inhaber; }
     public String getAdresse() { return adresse; }
     public Instant getZeitpunkt() { return zeitpunkt; }
+    public Instant getLadenGeloeschtAm() { return ladenGeloeschtAm; }
 }

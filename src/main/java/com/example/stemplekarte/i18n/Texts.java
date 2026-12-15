@@ -141,7 +141,7 @@ public final class Texts {
         m.put("signup.phone", "Handynummer");
         m.put("signup.optional", " (optional)");
         m.put("signup.ref", "Empfehlungscode (optional)");
-        m.put("signup.consent", "Ich möchte Angebote von {0} per E-Mail erhalten. Abmeldung jederzeit über den Link in jeder Mail möglich.");
+        m.put("signup.consent", "Ich möchte Angebote von {0} per E-Mail erhalten. Abmeldung jederzeit über den Link in jedem Newsletter möglich.");
         m.put("signup.button", "Karte holen 🎴");
         m.put("signup.sent_title", "Fast geschafft!");
         m.put("signup.sent_text", "Wir haben dir eine E-Mail geschickt.<br>Klick auf den Link darin, um deine Stempelkarte direkt aufs Handy zu bekommen.");
@@ -571,7 +571,7 @@ public final class Texts {
         m.put("signup.phone", "Mobile number");
         m.put("signup.optional", " (optional)");
         m.put("signup.ref", "Referral code (optional)");
-        m.put("signup.consent", "I would like to receive offers from {0} by email. You can unsubscribe any time via the link in every email.");
+        m.put("signup.consent", "I would like to receive offers from {0} by email. You can unsubscribe any time via the link in every newsletter.");
         m.put("signup.button", "Get card 🎴");
         m.put("signup.sent_title", "Almost there!");
         m.put("signup.sent_text", "We have sent you an email.<br>Tap the link in it to get your stamp card straight onto your phone.");
@@ -1001,7 +1001,7 @@ public final class Texts {
         m.put("signup.phone", "رقم الجوال");
         m.put("signup.optional", " (اختياري)");
         m.put("signup.ref", "رمز الدعوة (اختياري)");
-        m.put("signup.consent", "أرغب في تلقي عروض {0} عبر البريد الإلكتروني. يمكنني إلغاء الاشتراك في أي وقت عبر الرابط الموجود في كل رسالة.");
+        m.put("signup.consent", "أرغب في تلقي عروض {0} عبر البريد الإلكتروني. يمكنني إلغاء الاشتراك في أي وقت عبر الرابط الموجود في كل نشرة إخبارية.");
         m.put("signup.button", "احصل على البطاقة 🎴");
         m.put("signup.sent_title", "خطوة أخيرة!");
         m.put("signup.sent_text", "أرسلنا إليك رسالة بريد إلكتروني.<br>اضغط على الرابط فيها لتحصل على بطاقة الأختام مباشرة على جوالك.");
@@ -1431,7 +1431,7 @@ public final class Texts {
         m.put("signup.phone", "Cep numarası");
         m.put("signup.optional", " (isteğe bağlı)");
         m.put("signup.ref", "Davet kodu (isteğe bağlı)");
-        m.put("signup.consent", "{0} tarafından gönderilen kampanyaları e-posta ile almak istiyorum. Her e-postadaki bağlantıyla istediğim zaman abonelikten çıkabilirim.");
+        m.put("signup.consent", "{0} tarafından gönderilen kampanyaları e-posta ile almak istiyorum. Her bültendeki bağlantıyla istediğim zaman abonelikten çıkabilirim.");
         m.put("signup.button", "Kartı al 🎴");
         m.put("signup.sent_title", "Az kaldı!");
         m.put("signup.sent_text", "Sana bir e-posta gönderdik.<br>Damga kartını direkt telefonuna almak için içindeki bağlantıya dokun.");

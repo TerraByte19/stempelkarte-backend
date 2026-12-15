@@ -41,6 +41,17 @@ public final class ZustimmungTexte {
             "ar", "أسجّل متجري بصفتي تاجرًا، وليس بصفتي شخصًا عاديًا.",
             "tr", "İşletmemi özel kişi olarak değil, girişimci olarak kaydediyorum.");
 
+    /**
+     * Dialog nach dem Login: eigener Haken fuer die Unternehmer-Eigenschaft
+     * (Frage 27). Anders als bei der Anmeldung "fuehre", nicht "melde an":
+     * der Laden ist ja schon angemeldet.
+     */
+    static final Map<String, String> UNTERNEHMER_DIALOG = Map.of(
+            "de", "Ich führe meinen Laden als Unternehmer, nicht als Privatperson.",
+            "en", "I run my shop as a business, not as a private individual.",
+            "ar", "أدير متجري بصفتي تاجرًا، وليس بصفتي شخصًا عاديًا.",
+            "tr", "İşletmemi özel kişi olarak değil, girişimci olarak işletiyorum.");
+
     /** Dialog nach dem Login fuer Bestandslaeden (Frage 4). */
     static final Map<String, String> LOGIN_DIALOG = Map.of(
             "de", "Ich stimme den AGB und dem Vertrag zur Auftragsverarbeitung (AVV) zu. "
@@ -64,7 +75,8 @@ public final class ZustimmungTexte {
         return text(AGB_AVV, sprache) + "\n" + text(UNTERNEHMER, sprache);
     }
 
+    /** Beide Haken des Dialogs nach dem Login, je Zeile einer. */
     public static String loginDialog(String sprache) {
-        return text(LOGIN_DIALOG, sprache);
+        return text(LOGIN_DIALOG, sprache) + "\n" + text(UNTERNEHMER_DIALOG, sprache);
     }
 }

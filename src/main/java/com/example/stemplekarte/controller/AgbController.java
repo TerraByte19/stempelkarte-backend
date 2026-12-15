@@ -38,8 +38,10 @@ public class AgbController {
 
     // avvVersion, Inhaber, Anschrift und Sprache sind neu und optional: eine
     // aeltere App schickt nur version (dann zaehlt nur die AGB, AgbService).
+    // unternehmer: Haken "als Unternehmer", Pflicht, sobald avvVersion kommt.
     public record ZustimmungRequest(String version, String avvVersion, String inhaber,
-                                    String strasse, String plz, String ort, String language) {}
+                                    String strasse, String plz, String ort, String language,
+                                    Boolean unternehmer) {}
 
     public record AngabenRequest(String inhaber, String strasse, String plz, String ort) {}
 
@@ -53,7 +55,8 @@ public class AgbController {
             description = "version/avvVersion = die Fassungen, die der Dialog gezeigt hat. 409, wenn "
                     + "die Pflicht aus ist, eine Fassung nicht mehr aktuell ist oder der "
                     + "Support-Zugang des Betreibers zustimmen will. Fehlen Inhaber oder Anschrift, "
-                    + "muessen sie mitkommen (400). Ohne avvVersion (aeltere App) zaehlt nur die AGB.")
+                    + "muessen sie mitkommen (400). Mit avvVersion muss unternehmer=true kommen "
+                    + "(Haken \"als Unternehmer\", sonst 400). Ohne avvVersion (aeltere App) zaehlt nur die AGB.")
     @PostMapping("/api/shop/agb")
     public AgbService.Stand akzeptieren(@RequestBody ZustimmungRequest req,
                                         Authentication auth, HttpServletRequest request) {
@@ -66,7 +69,7 @@ public class AgbController {
         Shop shop = shop(auth);
         AgbService.Zustimmung z = req == null ? new AgbService.Zustimmung(null)
                 : new AgbService.Zustimmung(req.version(), req.avvVersion(), req.inhaber(),
-                        req.strasse(), req.plz(), req.ort(), req.language());
+                        req.strasse(), req.plz(), req.ort(), req.language(), req.unternehmer());
         return agb.akzeptieren(shop.getId(), z, shop.getEmail());
     }
 
