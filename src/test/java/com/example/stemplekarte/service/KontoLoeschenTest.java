@@ -1,7 +1,11 @@
 package com.example.stemplekarte.service;
 
+import com.example.stemplekarte.model.Card;
+import com.example.stemplekarte.model.Gutschein;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.model.StaffToken;
+import com.example.stemplekarte.repository.CardRepository;
+import com.example.stemplekarte.repository.GutscheinRepository;
 import com.example.stemplekarte.repository.ShopRepository;
 import com.example.stemplekarte.repository.StaffTokenRepository;
 import com.example.stemplekarte.security.JwtService;
@@ -21,6 +25,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +71,8 @@ class KontoLoeschenTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ZahlungTest.Attrappe stripe;
     @Autowired private ShopRepository shops;
+    @Autowired private CardRepository cards;
+    @Autowired private GutscheinRepository gutscheine;
     @Autowired private StaffTokenRepository zugaenge;
     @Autowired private JwtService jwt;
     @Autowired private ZahlungService zahlung;
@@ -116,6 +123,23 @@ class KontoLoeschenTest {
         verify(mail).sendLoeschungMail(eq(s.getEmail()), eq("Café Test"), anyString(),
                 eq(EmailService.AboBeiLoeschung.GEKUENDIGT));
         verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(), anyString());
+    }
+
+    /** Ein festes Datum waere falsch: solange Guthaben offen ist, loescht die Nacht den Laden nicht. */
+    @Test
+    void offenesGuthaben_mailUndHinweisOhneFestesDatum() throws Exception {
+        Shop s = laden();
+        Card karte = cards.save(Card.createBalance(s, "Guthaben", "x"));
+        gutscheine.save(Gutschein.ausstellen(karte, 1350, LocalDate.now().plusYears(3), "Kasse", null,
+                UUID.randomUUID().toString(), Instant.now()));
+        mockMvc.perform(loeschen(JA.replace("}", ",\"guthabenCents\":1350}")).header("Authorization", inhaber(s)))
+                .andExpect(status().isOk());
+        verify(mail).sendLoeschungMail(eq(s.getEmail()), eq("Café Test"), anyString(),
+                eq(EmailService.AboBeiLoeschung.KEINS), eq(1350L));
+        verify(mail, times(0)).sendLoeschungMail(anyString(), anyString(), anyString(), any());
+        verify(mail).sendBetreiberHinweis(eq("betreiber@test.invalid"), anyString(),
+                org.mockito.ArgumentMatchers.argThat(t -> t.contains("frühestens am") && t.contains("13,50 €")
+                        && t.contains("erst, wenn kein Guthaben mehr offen ist") && !t.contains("gelöscht wird am")));
     }
 
     @Test

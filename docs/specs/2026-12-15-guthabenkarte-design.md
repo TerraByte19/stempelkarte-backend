@@ -62,12 +62,17 @@ speichert, schriebe den alten Stand zurueck. Deshalb:
   `created_at`, `idempotenz_key` mit Unique (`shop_id`, `idempotenz_key`).
   Nie aendern ausser `storniert_am` und Anonymisieren.
 - `gutscheine` (`Gutschein`): `id`, `shop_id`, `card_id`, `betrag_cents`,
-  `status` (OFFEN, VERSCHENKT, EINGELOEST, GESPERRT), `kassen_hash`,
+  `status` (OFFEN, VERSCHENKT, EINGELOEST, GESPERRT, STORNIERT), `kassen_hash`,
   `geschenk_hash`, `verwaltungs_hash` (je SHA-256 hex, unique, nullable),
   `kassen_code_bis`, `von_name` (40), `nachricht` (300), `gueltig_bis`,
   `staff_label`, `ort_id`, `customer_card_id`, `created_at`, `verschenkt_am`,
-  `eingeloest_am`, `gesperrt_am`, `idempotenz_key` (unique je Laden),
-  `@Version`.
+  `eingeloest_am`, `gesperrt_am`, `storniert_am`, `storniert_von`,
+  `idempotenz_key` (unique je Laden), `@Version`.
+
+`status` und `art` sind einfacher Text ohne CHECK-Regel (Converter statt
+`@Enumerated`): Hibernate legt sonst eine Werteliste an, die `ddl-auto: update`
+nie erweitert. An `cards.type` gibt es sie schon, dort entfernt
+`KartenTypSpalte` beim Start eine veraltete.
 
 Invariante: `stand_cents` = Summe `delta_cents` der Buchungen einer Karte, nie
 negativ. Nur Ganzzahlen in Cent, nirgends double.
@@ -104,6 +109,7 @@ erst nach dem Commit, ein Push-Fehler bricht nie eine Buchung.
 OFFEN --fuer mich--> EINGELOEST
 OFFEN --verschenken--> VERSCHENKT --einloesen--> EINGELOEST
 OFFEN | VERSCHENKT --sperren--> GESPERRT
+OFFEN --stornieren--> STORNIERT
 ```
 
 - **GET veraendert nie etwas.** WhatsApp und Browser laden Links vorab. Jeder
@@ -124,6 +130,13 @@ OFFEN | VERSCHENKT --sperren--> GESPERRT
 - Der Laden (Inhaber, Mitarbeiter, nicht AUSHILFE) kann einen offenen,
   verschenkten oder gesperrten Gutschein neu ausstellen: neuer Kassen-Code,
   Status OFFEN, alle alten Tokens tot. So geht bezahltes Geld nie verloren.
+- **Stornieren** fuer versehentliche Verkaeufe, nur aus OFFEN, unter derselben
+  Zeilensperre. Alle Hashes werden geleert: der alte Code ist danach ein
+  unbekannter Link (404), die Kundenseiten brauchen keinen neuen Zustand. Der
+  Betrag zaehlt nicht mehr als offen und blockiert das Loeschen nicht. Am
+  Scanner bis 24 Stunden nach dem Verkauf und nicht fuer AUSHILFE, der Inhaber
+  im Dashboard ohne Zeitgrenze. Geht bei ausgeschaltetem Schalter. Zweimal
+  stornieren liefert zweimal dasselbe. STORNIERT ist das Ende: kein neuer Code.
 - Einloesen legt immer einen eigenen Kunden ohne Mail an
   (`Customer.createOhneMail`), die Kundenkarte, das Konto und die Buchung
   GUTSCHEIN, alles in einer Transaktion. Ohne Ruecksicht auf
@@ -197,6 +210,9 @@ Alle Betraege in Cent. `X-Staff-Token` wie `/api/points`, optional `lat`, `lon`.
 - `GET /api/guthaben/gutscheine/{id}` -> `{id, status}` (Scanner fragt alle
   2 s; ab Status ungleich OFFEN verschwindet der QR-Code vom Bildschirm)
 - `POST /api/guthaben/gutscheine/{id}/neuer-code` -> wie Ausstellen
+- `POST /api/guthaben/gutscheine/{id}/storno` -> `{id, status, betragCents}`
+  (nicht AUSHILFE, 24 Stunden). Schon abgeholt: 409 mit `code` = Status
+  (`VERSCHENKT`, `GESPERRT`, `EINGELOEST`)
 - `POST /api/scan/state` liefert bei BALANCE `type: "BALANCE"` und additiv
   `standCents`; Scanner holt dann `/api/guthaben/stand`.
 
@@ -209,6 +225,8 @@ Laden (JWT, `/api/shop`):
 - `GET /api/shop/guthaben/buchungen?seite=0` (50 je Seite, neueste zuerst)
 - `GET /api/shop/guthaben/gutscheine?seite=0` (ohne Nachricht: die ist privat)
 - `POST /api/shop/guthaben/gutscheine/{id}/neuer-code`
+- `POST /api/shop/guthaben/gutscheine/{id}/storno` -> wie am Scanner, ohne
+  Zeitgrenze
 - Kundenliste (`Kunde`): additiv `standCents`.
 - `CardResponse`, `GET /api/shop/me`: additiv `guthabenAktiv`
   (= beide Schalter an).
@@ -224,6 +242,11 @@ Admin: `POST /api/admin/shops/{id}/guthaben {aktiv}`; `GET /shops` additiv
   offenes Guthaben (Konten und nicht abgeholte Gutscheine). Automatisch wird
   ein Laden mit offenem Guthaben **nie** geloescht (Log und Admin-Hinweis). Von
   Hand nur mit ausdruecklicher Bestaetigung des Betrags.
+- Loescht der Inhaber sein Konto bei offenem Guthaben, nennen die Mail an ihn
+  und der Hinweis an den Betreiber kein festes Datum, sondern: fruehestens am
+  {Datum} und erst, wenn kein Guthaben mehr offen ist, dazu den offenen Betrag
+  und dass Abbuchen am Scanner weitergeht. Ohne Guthaben bleibt die Mail, wie
+  sie war.
 - Kunde loescht seine Daten selbst: erlaubt, vorher Warnung mit Betrag. Konto
   geht mit, Buchungen bleiben anonymisiert (wie `PointsBooking`).
 - Karte archivieren/loeschen durch den Laden: bei offenem Guthaben ablehnen.
@@ -245,7 +268,8 @@ Wie MEMBER/PACKAGE: kein Willkommensgeschenk, kein Kunde-wirbt-Kunde, kein
 Praemien- oder Fast-voll-Text, Stempel-Statistik unberuehrt. `switch` ueber
 `CardType` und alle `isMember() || isPackage()`-Stellen einzeln durchgehen.
 Webhooks: `balance.topup`, `balance.debited`, `balance.reversed`,
-`voucher.created`, `voucher.redeemed` (ohne Tokens, ohne Nachricht).
+`voucher.created`, `voucher.redeemed`, `voucher.cancelled` (ohne Tokens, ohne
+Nachricht).
 
 ## Frontend
 

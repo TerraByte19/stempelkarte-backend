@@ -560,6 +560,15 @@ public class EmailService {
      * steht deshalb nur noch, wenn er stimmt.
      */
     public boolean sendLoeschungMail(String an, String ladenName, String datum, AboBeiLoeschung abo) {
+        return sendLoeschungMail(an, ladenName, datum, abo, 0);
+    }
+
+    /**
+     * offenCents: Guthaben, das Kunden bei dem Laden noch haben. Ist es nicht
+     * 0, gibt es kein festes Datum: der Laden wird erst geloescht, wenn nichts
+     * mehr offen ist, und abbuchen geht bis dahin weiter.
+     */
+    public boolean sendLoeschungMail(String an, String ladenName, String datum, AboBeiLoeschung abo, long offenCents) {
         if (an == null || an.isBlank()) return false;
         String ueberschrift = "Dein Konto wird gelöscht";
         String aboSatz = switch (abo == null ? AboBeiLoeschung.KEINS : abo) {
@@ -568,11 +577,18 @@ public class EmailService {
                     + "Wir kümmern uns von Hand um die Kündigung.";
             case KEINS -> "";
         };
+        boolean offen = offenCents > 0;
         String text = "Hallo " + esc(ladenName) + ",<br><br>"
                 + "wir haben deinen Wunsch erhalten, dein Stampit-Konto zu löschen. "
-                + "Scanner und Nachrichten sind ab sofort gesperrt, deine Kunden können keine Stempel mehr sammeln."
+                + (offen ? "Stempeln, Aufladen und Nachrichten sind" : "Scanner und Nachrichten sind")
+                + " ab sofort gesperrt, deine Kunden können keine Stempel mehr sammeln."
                 + (aboSatz.isEmpty() ? "" : " " + aboSatz) + "<br><br>"
-                + "Am <b>" + esc(datum) + "</b> löschen wir deinen Laden mit allen Karten, Kunden und Stempeln endgültig.<br><br>"
+                + (offen
+                ? "Deine Kunden haben bei dir noch <b>" + Geld.text(offenCents) + "</b> Guthaben, nicht abgeholte "
+                        + "Gutscheine mitgezählt. Abbuchen am Scanner geht deshalb weiter.<br><br>"
+                        + "Wir löschen deinen Laden mit allen Karten, Kunden und Stempeln frühestens am <b>" + esc(datum)
+                        + "</b> und erst, wenn kein Guthaben mehr offen ist.<br><br>"
+                : "Am <b>" + esc(datum) + "</b> löschen wir deinen Laden mit allen Karten, Kunden und Stempeln endgültig.<br><br>")
                 + "War das ein Versehen? Bis dahin können wir die Löschung rückgängig machen. "
                 + "Antworte einfach auf diese Mail oder schreib an info@stampit-app.de.";
         String html = seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null);

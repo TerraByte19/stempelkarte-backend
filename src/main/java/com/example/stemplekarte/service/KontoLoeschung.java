@@ -44,6 +44,10 @@ public class KontoLoeschung {
         this.betreiberMail = betreiberMail == null ? "" : betreiberMail.strip();
     }
 
+    // Optional nur fuer Tests, die den Dienst von Hand bauen.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GuthabenService guthaben;
+
     private record Antrag(Shop shop, boolean neu, String laufendesAbo) {}
 
     /** Rueckgabe: Tag der endgueltigen Loeschung. Ein zweiter Aufruf aendert nichts. */
@@ -72,16 +76,27 @@ public class KontoLoeschung {
         if (abo != null && gekuendigt) aboAlsBeendetMerken(shopId, abo);
         String datum = DATUM.format(shop.loeschungAm());
 
-        mail.sendLoeschungMail(shop.getEmail(), LadenNameMail.fuer(shop), datum,
-                abo == null ? EmailService.AboBeiLoeschung.KEINS
-                        : gekuendigt ? EmailService.AboBeiLoeschung.GEKUENDIGT
-                        : EmailService.AboBeiLoeschung.FEHLGESCHLAGEN);
+        EmailService.AboBeiLoeschung aboStand = abo == null ? EmailService.AboBeiLoeschung.KEINS
+                : gekuendigt ? EmailService.AboBeiLoeschung.GEKUENDIGT
+                : EmailService.AboBeiLoeschung.FEHLGESCHLAGEN;
+        // Haben Kunden noch Guthaben, waere ein festes Datum falsch:
+        // LoeschAufraeumer laesst den Laden dann stehen.
+        long offen = guthaben != null ? guthaben.offenCents(shopId) : 0;
+        if (offen > 0) {
+            mail.sendLoeschungMail(shop.getEmail(), LadenNameMail.fuer(shop), datum, aboStand, offen);
+        } else {
+            mail.sendLoeschungMail(shop.getEmail(), LadenNameMail.fuer(shop), datum, aboStand);
+        }
         mail.sendBetreiberHinweis(betreiberMail, "Laden löscht sein Konto: " + LadenNameMail.fuer(shop),
                 "Laden " + LadenNameMail.fuer(shop) + " (" + shop.getId() + ", " + shop.getEmail() + ") hat "
-                        + "\"Konto löschen\" bestätigt. Endgültig gelöscht wird am " + datum + ". "
+                        + "\"Konto löschen\" bestätigt. "
+                        + (offen > 0 ? "Endgültig gelöscht wird frühestens am " + datum + " und erst, wenn kein Guthaben "
+                        + "mehr offen ist. Offen sind noch " + Geld.text(offen) + ". Abbuchen am Scanner geht weiter. "
+                        : "Endgültig gelöscht wird am " + datum + ". ")
                         + (gekuendigt ? "Abo ist gekündigt."
                         : "ACHTUNG: Abo " + abo + " konnte nicht gekündigt werden. Bitte in Stripe von Hand kündigen."));
-        log.info("Laden {} hat Konto loeschen beantragt, endgueltig am {}", shop.getId(), datum);
+        log.info("Laden {} hat Konto loeschen beantragt, endgueltig am {}, offenes Guthaben {} Cent",
+                shop.getId(), datum, offen);
         return shop.loeschungAm();
     }
 
