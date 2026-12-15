@@ -180,7 +180,8 @@ Es gilt der kleinere Rest. Abbuchen ist nie begrenzt.
 
 ## Auffälliges
 
-Rücknahmen, neue Gutschein-Codes, gezeigte Kartenlinks und ersetzte Karten, je Gerät
+Rücknahmen, neue Gutschein-Codes, gezeigte Kartenlinks, ersetzte Karten und "alle
+Geräte abgemeldet", je Gerät
 (`GuthabenAuffaellig`).
 
 - In der Übersicht heute und die sechs Tage davor, dazu ein Kennzeichen an
@@ -399,7 +400,7 @@ Laden (JWT, `/api/shop`):
   gutscheineOffen, verkauftMonatCents, tagesgrenzeCents, tagesgrenzeLadenCents,
   verkauftHeuteCents, auffaelligAb, auffaellig[{geraet, ruecknahmen,
   ruecknahmenCents, neueCodes, neueCodesCents, kartenlinks,
-  ersetzteKarten, ersetzteKartenCents}]}`. Nicht abgeholte
+  ersetzteKarten, ersetzteKartenCents, abmeldungen}]}`. Nicht abgeholte
   Gutscheine zaehlen zum offenen Geld. `verkauftMonatCents` = Aufladungen plus in diesem Monat
   (Europe/Berlin) verkaufte Gutscheine, beides ohne Storniertes; das Einloesen
   zaehlt nicht noch einmal. `aufgeladenMonatCents` sind nur die Aufladungen.
