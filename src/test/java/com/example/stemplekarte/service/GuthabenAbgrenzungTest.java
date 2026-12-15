@@ -179,7 +179,7 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
         s.setGuthabenAktiv(true);
         shops.save(s);
         karte(s);
-        kunde(s, 1500);
+        CustomerCard cc = kunde(s, 1500);
         String ohne = "{\"bestaetigung\":\"LOESCHEN\",\"passwort\":\"richtig-geheim-1\"}";
         mvc.perform(post("/api/shop/konto/loeschen").header("Authorization", inhaber(s))
                         .contentType(MediaType.APPLICATION_JSON).content(ohne))
@@ -190,10 +190,26 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
                 .andExpect(status().isOk());
         Shop danach = shops.findById(s.getId()).orElseThrow();
         assertThat(danach.getLoeschungBeantragtAm()).isNotNull();
+        // Kein neues Geld mehr, aber der Kunde kommt an seins.
+        assertThatThrownBy(() -> aufladen(danach, cc, 100)).isInstanceOf(TarifPruefung.TestVorbei.class);
+        abbuchen(danach, cc, 100);
         // Endgueltig loescht die Nacht ihn trotzdem nicht.
         assertThat(loeschDienst.automatikSchutz(danach)).contains("offenes Guthaben");
         assertThat(loeschung.loeschenWennFaellig(s.getId(), Instant.now().plusSeconds(60), loeschDienst::automatikSchutz)).isNull();
         assertThat(shops.existsById(s.getId())).isTrue();
+    }
+
+    /** Ein versehentlich verkaufter Gutschein haelt den Laden nicht mehr fest. */
+    @Test
+    void nurStornierteGutscheine_ladenLaesstSichLoeschen() {
+        Shop s = laden("Storniert");
+        karte(s);
+        var g = gutscheine.ausstellen(500, key(), kasse(s));
+        assertThat(loeschDienst.automatikSchutz(s)).contains("offenes Guthaben");
+        gutscheine.stornierenLaden(g.id(), s);
+        assertThat(loeschDienst.automatikSchutz(s)).isNull();
+        loeschung.loesche(s.getId());
+        assertThat(shops.existsById(s.getId())).isFalse();
     }
 
     @Test
@@ -225,6 +241,7 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
         gutscheine.einloesen(token(v.geschenkUrl()), null);
         CustomerCard cc = karteVon(g.id());
         abbuchen(s, cc, 1250);
+        gutscheine.stornierenLaden(gutscheine.ausstellen(700, key(), kasse(s)).id(), s);
         Map<String, String> zip = new LinkedHashMap<>();
         byte[] bytes = mvc.perform(get("/api/shop/daten/export").header("Authorization", inhaber(s)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
@@ -235,7 +252,7 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
         }
         assertThat(zip.get("guthaben_konten.csv")).contains(";12,5;");
         assertThat(zip.get("guthaben_buchungen.csv")).contains(";GUTSCHEIN;25;25;").contains(";ABBUCHUNG;-12,5;12,5;");
-        assertThat(zip.get("gutscheine.csv")).contains(";25;EINGELOEST;");
+        assertThat(zip.get("gutscheine.csv")).contains(";25;EINGELOEST;").contains(";7;STORNIERT;").contains(";Dashboard");
         String alles = String.join("\n", zip.values());
         assertThat(alles).doesNotContain("Oma Geheim").doesNotContain("Streng privat")
                 .doesNotContain(cc.getId()).doesNotContain(g.id())

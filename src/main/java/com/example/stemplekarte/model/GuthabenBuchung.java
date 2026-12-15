@@ -44,11 +44,9 @@ public class GuthabenBuchung {
     @Column(name = "customer_id", length = 64)
     private String customerId;
 
-    // columnDefinition statt nur length: ohne sie legt Hibernate eine
-    // CHECK-Regel mit den heutigen Werten an, und ddl-auto erweitert die
-    // spaeter nicht - eine neue Art liesse sich live nicht speichern.
-    @Enumerated(EnumType.STRING)
-    @Column(name = "art", nullable = false, length = 16, columnDefinition = "varchar(16)")
+    // Nicht @Enumerated: siehe GutscheinStatusSpalte.
+    @Convert(converter = GuthabenArtSpalte.class)
+    @Column(name = "art", nullable = false, length = 16)
     private GuthabenArt art;
 
     /** Mit Vorzeichen. */

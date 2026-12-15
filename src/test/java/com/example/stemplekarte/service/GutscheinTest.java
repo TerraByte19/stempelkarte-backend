@@ -232,6 +232,125 @@ class GutscheinTest extends GuthabenTestBasis {
         assertThat(guthaben.ansicht(karteVon(g.id()).getId(), 1).orElseThrow().nachricht()).isNull();
     }
 
+    // ── Stornieren ──────────────────────────────────────────────────────
+
+    private static void nichtStornierbar(Runnable r, GutscheinStatus status) {
+        assertThatThrownBy(r::run).isInstanceOfSatisfying(GutscheinService.NichtStornierbar.class,
+                e -> assertThat(e.getStatus()).isEqualTo(status));
+    }
+
+    @Test
+    void stornieren_codeTot_zaehltNichtMehr_zweimalDasselbe() {
+        s = laden("Storno");
+        karte(s);
+        String k = key();
+        var g = gutscheine.ausstellen(2500, k, kasse(s));
+        // Es kommt kein neues Geld dazu: geht auch ohne Schalter.
+        s.setGuthabenAktiv(false);
+        shops.save(s);
+        var st = gutscheine.stornieren(g.id(), kasse(s));
+        assertThat(st).isEqualTo(new GutscheinService.Storniert(g.id(), "STORNIERT", 2500));
+        assertThat(gutscheine.stornieren(g.id(), kasse(s))).isEqualTo(st);
+        assertThat(gutscheine.stornierenLaden(g.id(), s)).isEqualTo(st);
+
+        tot(() -> gutscheine.ansehenKasse(token(g.url())));
+        tot(() -> gutscheine.fuerMich(token(g.url()), null));
+        tot(() -> gutscheine.verschenken(token(g.url()), null, null));
+        Gutschein z = zeile(g.id());
+        assertThat(z.getStorniertVon()).isEqualTo("Kasse 1");
+        assertThat(z.getStorniertAm()).isNotNull();
+        assertThat(z.getKassenHash()).isNull();
+
+        assertThat(guthaben.offenCents(s.getId())).isZero();
+        assertThat(guthaben.offenJeLaden()).doesNotContainKey(s.getId());
+        assertThat(guthaben.uebersicht(s).gutscheineOffen()).isZero();
+        assertThat(gutscheine.liste(s, 0).items()).singleElement().satisfies(x -> {
+            assertThat(x.status()).isEqualTo("STORNIERT");
+            assertThat(x.storniertVon()).isEqualTo("Kasse 1");
+        });
+        // Kein Weg zurueck: nicht neu ausstellen, auch nicht ueber den alten Vorgangs-Schluessel.
+        assertThatThrownBy(() -> gutscheine.neuerCodeLaden(g.id(), s)).hasMessageContaining("storniert");
+        assertThatThrownBy(() -> gutscheine.ausstellen(2500, k, kasse(s))).isInstanceOfSatisfying(
+                ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+        assertThat(guthaben.offenCents(s.getId())).isZero();
+    }
+
+    @Test
+    void stornieren_nurSolangeNiemandIhnHat() {
+        var g = verkauft("Storno spaet", 2500);
+        var v = gutscheine.verschenken(token(g.url()), null, null);
+        nichtStornierbar(() -> gutscheine.stornieren(g.id(), kasse(s)), GutscheinStatus.VERSCHENKT);
+        gutscheine.sperren(token(v.verwaltungsUrl()));
+        nichtStornierbar(() -> gutscheine.stornierenLaden(g.id(), s), GutscheinStatus.GESPERRT);
+        gutscheine.verwaltungFuerMich(token(v.verwaltungsUrl()), null);
+        nichtStornierbar(() -> gutscheine.stornierenLaden(g.id(), s), GutscheinStatus.EINGELOEST);
+        stimmt(karteVon(g.id()), 2500);
+    }
+
+    @Test
+    void stornieren_scanner24Stunden_inhaberImmer() {
+        s = laden("Storno Frist");
+        karte(s);
+        zeit("2026-12-15T10:00:00Z");
+        var a = gutscheine.ausstellen(1000, key(), kasse(s));
+        var b = gutscheine.ausstellen(2000, key(), kasse(s));
+        assertThatThrownBy(() -> gutscheine.stornieren(a.id(), aushilfe(s))).isInstanceOfSatisfying(
+                ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(403));
+        zeit("2026-12-16T10:00:00Z");
+        gutscheine.stornieren(a.id(), kasse(s));
+        zeit("2026-12-16T10:00:01Z");
+        assertThat(gutscheine.stornieren(a.id(), kasse(s)).status()).isEqualTo("STORNIERT");
+        assertThatThrownBy(() -> gutscheine.stornieren(b.id(), kasse(s)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("24 Stunden");
+        // Nie abgeholt und laengst abgelaufen: der Inhaber wird ihn trotzdem los.
+        zeit("2030-06-01T10:00:00Z");
+        gutscheine.stornierenLaden(b.id(), s);
+        assertThat(zeile(b.id()).getStorniertVon()).isEqualTo("Dashboard");
+        assertThat(guthaben.offenCents(s.getId())).isZero();
+    }
+
+    /** Genau einer gewinnt: entweder hat der Kunde sein Geld, oder der Verkauf ist rueckgaengig. */
+    @Test
+    void stornierenGegenFuerMichUndVerschenken_genauEinerGewinnt() throws Exception {
+        for (int runde = 0; runde < 20; runde++) {
+            var g = verkauft("Storno Wettlauf " + runde, 2500);
+            boolean schenken = runde % 2 == 0;
+            List<Callable<?>> auf = List.of(() -> gutscheine.stornieren(g.id(), kasse(s)),
+                    () -> schenken ? gutscheine.verschenken(token(g.url()), null, null)
+                            : gutscheine.fuerMich(token(g.url()), null));
+            List<Object> e = gleichzeitig(auf);
+            assertThat(fehler(e)).isEqualTo(1);
+            if (e.get(0) instanceof GutscheinService.Storniert) {
+                assertThat(e.get(1)).isInstanceOfAny(NoSuchElementException.class, Vorbei.class);
+                assertThat(zeile(g.id()).getStatus()).isEqualTo(GutscheinStatus.STORNIERT);
+                assertThat(guthaben.offenCents(s.getId())).isZero();
+                assertThat(guthaben.uebersicht(s).karten()).isZero();
+            } else {
+                assertThat(e.get(0)).isInstanceOf(GutscheinService.NichtStornierbar.class);
+                assertThat(zeile(g.id()).getStatus())
+                        .isEqualTo(schenken ? GutscheinStatus.VERSCHENKT : GutscheinStatus.EINGELOEST);
+                assertThat(guthaben.offenCents(s.getId())).isEqualTo(2500);
+            }
+        }
+    }
+
+    /**
+     * Hibernate legt zu @Enumerated eine Werteliste an, die spaeter nie
+     * waechst (siehe KartenTypSpalte). Diese beiden Spalten haben keine.
+     */
+    @Test
+    void statusUndArt_ohneWertelisteInDerDatenbank() {
+        assertThat(jdbc.queryForList("select cc.check_clause from information_schema.check_constraints cc "
+                + "join information_schema.constraint_column_usage u "
+                + "on u.constraint_schema = cc.constraint_schema and u.constraint_name = cc.constraint_name "
+                + "where (lower(u.table_name) = 'gutscheine' and lower(u.column_name) = 'status') "
+                + "or (lower(u.table_name) = 'guthaben_buchungen' and lower(u.column_name) = 'art')")).isEmpty();
+        assertThat(jdbc.queryForList("select lower(table_name) from information_schema.columns where "
+                + "lower(table_name) in ('gutscheine', 'guthaben_buchungen') and lower(column_name) in ('status', 'art') "
+                + "and lower(data_type) like 'character varying%'", String.class))
+                .containsExactlyInAnyOrder("gutscheine", "guthaben_buchungen");
+    }
+
     // ── Ablauf ──────────────────────────────────────────────────────────
 
     @Test
@@ -305,6 +424,8 @@ class GutscheinTest extends GuthabenTestBasis {
         tot(() -> gutscheine.status(g.id(), fremd));
         tot(() -> gutscheine.neuerCode(g.id(), kasse(fremd)));
         tot(() -> gutscheine.neuerCodeLaden(g.id(), fremd));
+        tot(() -> gutscheine.stornieren(g.id(), kasse(fremd)));
+        tot(() -> gutscheine.stornierenLaden(g.id(), fremd));
         tot(() -> gutscheine.kartenlink(g.id(), fremd));
         assertThat(gutscheine.liste(fremd, 0).items()).isEmpty();
         gutscheine.fuerMich(token(g.url()), null);

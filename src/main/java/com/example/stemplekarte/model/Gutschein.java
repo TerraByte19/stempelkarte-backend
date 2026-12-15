@@ -43,9 +43,9 @@ public class Gutschein {
     @Column(name = "betrag_cents", nullable = false)
     private long betragCents;
 
-    // columnDefinition: siehe GuthabenBuchung.art.
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 16, columnDefinition = "varchar(16)")
+    // Nicht @Enumerated: siehe GutscheinStatusSpalte.
+    @Convert(converter = GutscheinStatusSpalte.class)
+    @Column(name = "status", nullable = false, length = 16)
     private GutscheinStatus status;
 
     @Column(name = "kassen_hash", length = 64, unique = true)
@@ -91,6 +91,13 @@ public class Gutschein {
 
     @Column(name = "gesperrt_am")
     private Instant gesperrtAm;
+
+    @Column(name = "storniert_am")
+    private Instant storniertAm;
+
+    /** Geraet ("Kasse 1") oder "Dashboard", nie das Token. */
+    @Column(name = "storniert_von")
+    private String storniertVon;
 
     @Column(name = "idempotenz_key", nullable = false, length = 80)
     private String idempotenzKey;
@@ -163,6 +170,20 @@ public class Gutschein {
         this.nachricht = null;
     }
 
+    /**
+     * Verkauf war ein Versehen. Die Hashes gehen mit: der Code ist danach ein
+     * unbekannter Link, die Kundenseiten brauchen dafuer keinen eigenen Zustand.
+     */
+    public void stornieren(String von, Instant am) {
+        this.status = GutscheinStatus.STORNIERT;
+        this.storniertVon = von;
+        this.storniertAm = am;
+        this.kassenHash = null;
+        this.kassenCodeBis = null;
+        this.geschenkHash = null;
+        this.verwaltungsHash = null;
+    }
+
     public boolean abgelaufen(LocalDate heute) { return heute.isAfter(gueltigBis); }
 
     public String getId() { return id; }
@@ -184,5 +205,7 @@ public class Gutschein {
     public Instant getVerschenktAm() { return verschenktAm; }
     public Instant getEingeloestAm() { return eingeloestAm; }
     public Instant getGesperrtAm() { return gesperrtAm; }
+    public Instant getStorniertAm() { return storniertAm; }
+    public String getStorniertVon() { return storniertVon; }
     public String getIdempotenzKey() { return idempotenzKey; }
 }

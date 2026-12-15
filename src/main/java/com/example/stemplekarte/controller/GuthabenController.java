@@ -143,6 +143,19 @@ public class GuthabenController {
         return gutscheine.neuerCode(id, kasse(staff, lat, lon));
     }
 
+    @Operation(summary = "Versehentlich verkauften Gutschein stornieren",
+            description = "Nur solange OFFEN und bis 24 Stunden nach dem Verkauf. Nicht fuer Aushilfen. Noch einmal "
+                    + "aufgerufen: dasselbe Ergebnis. Schon abgeholt: 409, code = Status.")
+    @PostMapping("/gutscheine/{id}/storno")
+    public GutscheinService.Storniert gutscheinStorno(@PathVariable String id, @RequestBody(required = false) OrtRequest req,
+                                                      Authentication auth) {
+        StaffToken staff = staffAus(auth);
+        Double lat = req != null ? req.lat() : null;
+        Double lon = req != null ? req.lon() : null;
+        pruefeStandort(staff, lat, lon);
+        return gutscheine.stornieren(id, kasse(staff, lat, lon));
+    }
+
     // ── Helfer, wie im PointsController ─────────────────────────────────
 
     private StaffToken zumBuchen(Authentication auth, String qrPayload, Double lat, Double lon) {

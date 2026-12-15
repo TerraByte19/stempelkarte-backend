@@ -47,6 +47,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
     @Autowired private MockMvc mvc;
     @Autowired private StaffTokenRepository staff;
     @Autowired private JwtService jwt;
+    @Autowired private com.example.stemplekarte.repository.WebhookEreignisRepository webhooks;
 
     private String geraet(Shop s, String rolle) { return staff.save(StaffToken.create(s, "Kasse 1", rolle)).getToken(); }
 
@@ -210,6 +211,42 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
                 .andExpect(status().isNotFound());
         mvc.perform(get("/api/shop/guthaben/uebersicht").header("X-Staff-Token", geraet(s, StaffToken.ROLLE_MITARBEITER)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void gutscheinStorno_scannerUndDashboard() throws Exception {
+        Shop s = laden("Storno");
+        s.setApiFreigeschaltet(true);
+        s.webhookSetzen("https://hook.test.invalid/x", "geheim");
+        shops.save(s);
+        karte(s);
+        String g = geraet(s, StaffToken.ROLLE_MITARBEITER);
+        String eins = gutscheine.ausstellen(1500, key(), kasse(s)).id();
+        String pfad = "/gutscheine/" + eins + "/storno";
+        scanner(geraet(s, StaffToken.ROLLE_AUSHILFE), pfad).andExpect(status().isForbidden());
+        scanner(geraet(s, StaffToken.ROLLE_KIOSK), pfad).andExpect(status().isForbidden());
+        scanner(null, pfad).andExpect(status().isUnauthorized());
+        for (int i = 0; i < 2; i++) {
+            scanner(g, pfad).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(eins))
+                    .andExpect(jsonPath("$.status").value("STORNIERT")).andExpect(jsonPath("$.betragCents").value(1500));
+        }
+        // Ohne Body, wie neuer-code.
+        mvc.perform(post("/api/guthaben" + pfad).header("X-Staff-Token", g)).andExpect(status().isOk());
+        assertThat(webhooks.findTop20ByShopIdOrderByErstelltAmDesc(s.getId()))
+                .filteredOn(w -> w.getTyp().equals("voucher.cancelled")).singleElement()
+                .satisfies(w -> assertThat(w.getPayload()).contains(eins).contains("1500"));
+
+        var zwei = gutscheine.ausstellen(700, key(), kasse(s));
+        mvc.perform(post("/api/shop/guthaben/gutscheine/" + zwei.id() + "/storno").header("Authorization", inhaber(laden("Fremd"))))
+                .andExpect(status().isNotFound());
+        gutscheine.verschenken(token(zwei.url()), null, null);
+        mvc.perform(post("/api/shop/guthaben/gutscheine/" + zwei.id() + "/storno").header("Authorization", inhaber(s)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VERSCHENKT"))
+                .andExpect(jsonPath("$.error").isNotEmpty());
+        var drei = gutscheine.ausstellen(800, key(), kasse(s));
+        mvc.perform(post("/api/shop/guthaben/gutscheine/" + drei.id() + "/storno").header("Authorization", inhaber(s)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("STORNIERT"));
+        mvc.perform(post("/g/" + token(drei.url()) + "/fuer-mich")).andExpect(status().isNotFound());
     }
 
     @Test

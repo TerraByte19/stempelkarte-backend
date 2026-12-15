@@ -73,6 +73,24 @@ public class GutscheinService {
         public Grund getGrund() { return grund; }
     }
 
+    /**
+     * Stornieren geht nur, solange niemand den Gutschein abgeholt hat: 409
+     * (GlobalExceptionHandler), code = der Status, der im Weg steht.
+     */
+    public static class NichtStornierbar extends RuntimeException {
+        private final GutscheinStatus status;
+        NichtStornierbar(GutscheinStatus status) {
+            super(switch (status) {
+                case VERSCHENKT -> "Dieser Gutschein wurde schon verschenkt und lässt sich nicht mehr stornieren.";
+                case GESPERRT -> "Der Kunde hat diesen Gutschein gesperrt, sein Geld ist noch da. "
+                        + "Stornieren geht nicht mehr.";
+                default -> "Dieser Gutschein wurde schon eingelöst und lässt sich nicht mehr stornieren.";
+            });
+            this.status = status;
+        }
+        public GutscheinStatus getStatus() { return status; }
+    }
+
     private final GutscheinRepository gutscheine;
     private final GuthabenBuchungRepository buchungen;
     private final CardRepository karten;
@@ -108,10 +126,13 @@ public class GutscheinService {
 
     public record StatusAntwort(String id, String status) {}
 
+    public record Storniert(String id, String status, long betragCents) {}
+
     /** Ohne Nachricht und Namen: die sind privat. customerCardId erst nach dem Einloesen. */
     public record GutscheinZeile(String id, Instant createdAt, long betragCents, String status, LocalDate gueltigBis,
                                  String staffLabel, String ortId, Instant verschenktAm, Instant eingeloestAm,
-                                 Instant gesperrtAm, String customerCardId, Instant kassenCodeBis) {}
+                                 Instant gesperrtAm, String customerCardId, Instant kassenCodeBis,
+                                 Instant storniertAm, String storniertVon) {}
 
     public record GutscheinSeite(List<GutscheinZeile> items, int page, int totalPages, long totalItems) {}
 
@@ -159,6 +180,9 @@ public class GutscheinService {
             if (alteId != null) {
                 Gutschein alt = gutscheine.findById(alteId).orElseThrow(GutscheinService::unbekannt);
                 if (alt.getBetragCents() != betragCents) throw GuthabenService.keyKonflikt();
+                if (alt.getStatus() == GutscheinStatus.STORNIERT) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Gutschein wurde storniert.");
+                }
                 if (alt.getStatus() != GutscheinStatus.OFFEN) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Gutschein wurde schon abgeholt.");
                 }
@@ -207,6 +231,9 @@ public class GutscheinService {
             if (vorher == GutscheinStatus.EINGELOEST) {
                 throw new IllegalArgumentException("Dieser Gutschein wurde schon eingelöst.");
             }
+            if (vorher == GutscheinStatus.STORNIERT) {
+                throw new IllegalArgumentException("Dieser Gutschein wurde storniert. Bitte einen neuen verkaufen.");
+            }
             if (vorher != GutscheinStatus.OFFEN && !auchVergebene) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         com.example.stemplekarte.model.StaffToken.NUR_MITARBEITER_TEXT);
@@ -219,6 +246,47 @@ public class GutscheinService {
             log.info("[GUTSCHEIN] neuer Code id={} laden={} vorher={} von={}", id, shopId, vorher, wer);
             return GuthabenTx.Ergebnis.von(out);
         });
+    }
+
+    /**
+     * Versehentlich verkauft: vom Scanner, nicht fuer Aushilfen, hoechstens
+     * 24 Stunden nach dem Verkauf. Fragt nicht nach dem Schalter - es kommt
+     * kein neues Geld dazu.
+     */
+    public Storniert stornieren(String id, Kasse kasse) {
+        GuthabenService.nichtAushilfe(kasse);
+        return stornieren(id, kasse.shop().getId(), kasse.label(), kasse.ortId(), true);
+    }
+
+    /** Der Inhaber im Dashboard, ohne Zeitgrenze: auch Gutscheine, die nie jemand abgeholt hat. */
+    public Storniert stornierenLaden(String id, Shop shop) {
+        return stornieren(id, shop.getId(), "Dashboard", null, false);
+    }
+
+    private Storniert stornieren(String id, String shopId, String wer, String ortId, boolean mitFrist) {
+        return tx.schreiben(() -> {
+            // Dieselbe Zeilensperre wie "Fuer mich" und "Verschenken": hat der
+            // Kunde den Code eben abgeholt, steht hier schon sein Status.
+            Gutschein g = gutscheine.sperrePerId(id).flatMap(gutscheine::findById)
+                    .filter(x -> x.getShopId().equals(shopId)).orElseThrow(GutscheinService::unbekannt);
+            if (g.getStatus() == GutscheinStatus.STORNIERT) return GuthabenTx.Ergebnis.von(storniert(g));
+            if (g.getStatus() != GutscheinStatus.OFFEN) throw new NichtStornierbar(g.getStatus());
+            if (mitFrist && jetzt().isAfter(g.getCreatedAt().plus(GuthabenRegeln.STORNO_FRIST))) {
+                throw new IllegalArgumentException("Am Scanner geht das nur 24 Stunden lang. "
+                        + "Der Inhaber kann den Gutschein im Dashboard stornieren.");
+            }
+            g.stornieren(wer, jetzt());
+            gutscheine.saveAndFlush(g);
+            log.info("[GUTSCHEIN] storniert id={} laden={} betrag={} von={}", id, shopId, g.getBetragCents(), wer);
+            Card card = karten.findById(g.getCardId()).orElseThrow(GutscheinService::unbekannt);
+            webhook(card.getShop(), "voucher.cancelled", WebhookService.daten("voucherId", g.getId(),
+                    "cardId", g.getCardId(), "amountCents", g.getBetragCents(), "staff", wer, "locationId", ortId));
+            return GuthabenTx.Ergebnis.von(storniert(g));
+        });
+    }
+
+    private static Storniert storniert(Gutschein g) {
+        return new Storniert(g.getId(), g.getStatus().name(), g.getBetragCents());
     }
 
     private Ausgestellt neuerCode(Gutschein g) {
@@ -242,7 +310,7 @@ public class GutscheinService {
             return new GutscheinSeite(p.getContent().stream().map(g -> new GutscheinZeile(g.getId(), g.getCreatedAt(),
                     g.getBetragCents(), g.getStatus().name(), g.getGueltigBis(), g.getStaffLabel(), g.getOrtId(),
                     g.getVerschenktAm(), g.getEingeloestAm(), g.getGesperrtAm(), g.getCustomerCardId(),
-                    g.getKassenCodeBis())).toList(),
+                    g.getKassenCodeBis(), g.getStorniertAm(), g.getStorniertVon())).toList(),
                     p.getNumber(), p.getTotalPages(), p.getTotalElements());
         });
     }

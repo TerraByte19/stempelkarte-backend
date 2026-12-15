@@ -471,11 +471,18 @@ public class GuthabenService {
         return tx.lesen(() -> gutscheine.offenVonLaden(shopId) + konten.summeVonLaden(shopId));
     }
 
-    /** Alles Guthaben eines Ladens loeschen, in der Transaktion von LadenLoeschung. Prueft nichts. */
+    /**
+     * Alles Guthaben eines Ladens loeschen, in der Transaktion von LadenLoeschung. Prueft nichts.
+     *
+     * Reihenfolge wie beim Buchen (Gutschein, Konto, Buchung): das Loeschen
+     * wartet auf ein Einloesen oder Abbuchen, das gerade laeuft, und sieht
+     * danach auch, was es angelegt hat. Andersherum bliebe ein Konto ohne
+     * Laden stehen.
+     */
     void loescheVonLaden(String shopId) {
+        gutscheine.loescheVonLaden(shopId);
         konten.loescheVonLaden(shopId);
         buchungen.loescheVonLaden(shopId);
-        gutscheine.loescheVonLaden(shopId);
     }
 
     /** Wie offenCents, fuer alle Laeden auf einmal (Admin-Liste). Laeden ohne Guthaben fehlen. */

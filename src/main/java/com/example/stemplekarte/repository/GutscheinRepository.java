@@ -15,7 +15,8 @@ import java.util.Optional;
 public interface GutscheinRepository extends JpaRepository<Gutschein, String> {
 
     // Noch nicht abgeholtes Geld. GESPERRT gehoert dazu: da ist nur der Link tot.
-    String OFFENES_GELD = "g.status <> com.example.stemplekarte.model.GutscheinStatus.EINGELOEST";
+    String OFFENES_GELD = "g.status not in (com.example.stemplekarte.model.GutscheinStatus.EINGELOEST, "
+            + "com.example.stemplekarte.model.GutscheinStatus.STORNIERT)";
 
     // Zeile sperren, ohne sie zu laden (siehe GuthabenKontoRepository.sperrePerId).
     // Der Hash steht in der Bedingung: hat inzwischen ein neuer Code den alten

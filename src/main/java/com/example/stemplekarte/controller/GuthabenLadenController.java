@@ -67,6 +67,14 @@ public class GuthabenLadenController {
         return gutscheine.neuerCodeLaden(id, shop(auth));
     }
 
+    @Operation(summary = "Gutschein stornieren",
+            description = "Nur solange OFFEN, ohne Zeitgrenze. Noch einmal aufgerufen: dasselbe Ergebnis. "
+                    + "Schon abgeholt: 409, code = Status.")
+    @PostMapping("/gutscheine/{id}/storno")
+    public GutscheinService.Storniert storno(@PathVariable String id, Authentication auth) {
+        return gutscheine.stornierenLaden(id, shop(auth));
+    }
+
     @Operation(summary = "Kartenseite zu einem eingeloesten Gutschein",
             description = "Fuer Kunden, deren Karte nach dem Einloesen nicht mehr auffindbar ist.")
     @PostMapping("/gutscheine/{id}/kartenlink")

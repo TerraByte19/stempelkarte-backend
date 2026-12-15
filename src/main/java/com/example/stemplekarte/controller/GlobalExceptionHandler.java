@@ -130,6 +130,14 @@ public class GlobalExceptionHandler {
                 "code", e.getGrund().name()));
     }
 
+    // Gutschein stornieren, den der Kunde schon abgeholt hat: 409, code = sein Status.
+    @ExceptionHandler(com.example.stemplekarte.service.GutscheinService.NichtStornierbar.class)
+    public ResponseEntity<Map<String, String>> handleNichtStornierbar(com.example.stemplekarte.service.GutscheinService.NichtStornierbar e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", e.getMessage(),
+                "code", e.getStatus().name()));
+    }
+
     // Stripe nicht erreichbar oder Fehler von Stripe. Die Meldung von Stripe
     // bleibt im Log; nach aussen geht ein allgemeiner Satz. 502: Stripe
     // wiederholt eine Meldung, die so beantwortet wird.

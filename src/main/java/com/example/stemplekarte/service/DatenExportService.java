@@ -472,14 +472,15 @@ public class DatenExportService {
 
     private void gutscheine(Shop shop, Kurzzeichen refs, Csv c) {
         c.kopf("gutschein_ref", "verkauft_am", "karte_ref", "betrag_euro", "status", "gueltig_bis",
-                "mitarbeiter_geraet", "filiale_ref", "verschenkt_am", "eingeloest_am", "gesperrt_am", "kundenkarte_ref");
+                "mitarbeiter_geraet", "filiale_ref", "verschenkt_am", "eingeloest_am", "gesperrt_am", "kundenkarte_ref",
+                "storniert_am", "storniert_von");
         try (Stream<Object[]> zeilen = strom("select g.id, g.createdAt, g.cardId, g.betragCents, g.status, "
                 + "g.gueltigBis, g.staffLabel, g.ortId, g.verschenktAm, g.eingeloestAm, g.gesperrtAm, "
-                + "g.customerCardId from Gutschein g where g.shopId = :id order by g.createdAt, g.id", shop)) {
+                + "g.customerCardId, g.storniertAm, g.storniertVon from Gutschein g where g.shopId = :id order by g.createdAt, g.id", shop)) {
             for (Object[] z : (Iterable<Object[]>) zeilen::iterator) {
                 c.zeile(refs.ref("GU", (String) z[0]), z[1], refs.karte((String) z[2]), dezimal((Long) z[3]), z[4],
                         z[5], frei((String) z[6]), refs.filialeOderHaupt((String) z[7]), z[8], z[9], z[10],
-                        refs.kundenkarte((String) z[11]));
+                        refs.kundenkarte((String) z[11]), z[12], frei((String) z[13]));
             }
         }
     }
@@ -884,9 +885,10 @@ public class DatenExportService {
                 "",
                 "gutscheine.csv  (eine Zeile je verkauftem Gutschein)",
                 "  gutschein_ref, verkauft_am, karte_ref, betrag_euro, status (OFFEN, VERSCHENKT,",
-                "  GESPERRT = Link gesperrt, Geld noch offen, EINGELOEST), gueltig_bis,",
+                "  GESPERRT = Link gesperrt, Geld noch offen, EINGELOEST, STORNIERT), gueltig_bis,",
                 "  mitarbeiter_geraet, filiale_ref, verschenkt_am, eingeloest_am, gesperrt_am,",
-                "  kundenkarte_ref. Nachrichten der Kunden sind privat und stehen nicht drin.",
+                "  kundenkarte_ref, storniert_am, storniert_von. Nachrichten der Kunden sind privat",
+                "  und stehen nicht drin.",
                 "",
                 "korrekturen.csv  (von Hand geänderte Stempelstände)",
                 "  zeitpunkt, kundenkarte_ref, filiale_ref, wer, vorher, nachher.",
