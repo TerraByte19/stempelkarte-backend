@@ -121,7 +121,8 @@ final class GuthabenSeiten {
         s.block("versch", versch).block("gesperrt", gesperrt).block("abgeholt", abgeholt).block("aendern", offen)
                 .block("inhalt", offen && !worte.isEmpty()).block("gueltig", offen);
         s.setze("worte", worte);
-        s.setze("wegeKlasse", versch ? "abschnitt" : "");
+        s.setze("wegeKlasse", versch ? "abschnitt" : "gleich");
+        s.setze("leer", abgeholt ? " leer" : "");
         s.setze("verschenktAm", text(s.lang, "wrapped_on", zahl(datum(a.verschenktAm()))));
         s.setze("betrag", geld(s.lang, a.betragCents()));
         s.setze("anbieter", anbieter(s.lang, a.laden(), a.gueltigBis()));
@@ -150,7 +151,7 @@ final class GuthabenSeiten {
                 ? "<h1 id=\"anfang\" tabindex=\"-1\">" + titel + "</h1>"
                 : "<h1 class=\"nur-vorleser\" id=\"anfang\" tabindex=\"-1\">" + text(s.lang, "gift_tab") + "</h1>"
                 + "<div>" + worte + "</div>");
-        s.druck("druckUnten", 66, 17).druck("druckOben", -24, 17);
+        s.druck("druckUnten", 66, 17).druck("druckOben", -24, 17).druck("druckLinks", -24, 17).druck("druckRechts", 66, 17);
         s.text("moment", "js_wait");
         s.kopfSkript = GESCHENK_KOPF;
         return s.fertig(200, "gift_tab", "gift_preview");
@@ -191,16 +192,16 @@ final class GuthabenSeiten {
         s.setze("anbieter", anbieter(lang, laden, a.gueltigBis()));
         s.setze("bild", bild(laden));
         s.setze("apple", esc(appleUrl));
-        s.setze("appleText", esc(Texts.t(lang, "card.apple")));
+        s.setze("appleText", knopfText(lang, "card.apple"));
         s.setze("google", leer(googleUrl) ? "" : "<a class=\"knopf\" id=\"google-btn\" href=\"" + esc(googleUrl) + "\">"
-                + esc(Texts.t(lang, "card.google")) + "</a>");
+                + knopfText(lang, "card.google") + "</a>");
         String worte = worte(lang, a.nachricht(), a.nachrichtVon(), "");
         s.block("inhalt", !worte.isEmpty());
         s.setze("worte", worte);
         s.setze("ohneBuchungen", st.buchungen().isEmpty() ? " hidden" : "");
         s.setze("buchungen", st.buchungen().stream().map(z -> "<li" + (z.storniert() ? " class=\"weg\"" : "") + "><span>"
                 + esc(z.text()) + "</span><bdi class=\"geld\" dir=\"ltr\">" + esc(z.betrag())
-                + "</bdi><span class=\"wann\">" + esc(z.wann()) + "</span></li>").collect(Collectors.joining()));
+                + "</bdi><span class=\"wann\">" + zahl(z.wann()) + "</span></li>").collect(Collectors.joining()));
         s.setze("inapp", LandingController.inAppHinweis(lang).replace("<script>", "<script nonce=\"" + s.nonce + "\">"));
         s.setze("bewertung", bewertung);
         s.wert("standCents", st.standCents());
@@ -403,6 +404,11 @@ final class GuthabenSeiten {
     }
 
     private static String gueltig(String lang, LocalDate bis) { return text(lang, "valid", zahl(datum(bis))); }
+
+    /** Die Wallet-Texte der anderen Kartenseiten, ohne das Emoji davor. */
+    private static String knopfText(String lang, String key) {
+        return esc(Texts.t(lang, key).replaceFirst("^[^\\p{L}]+", ""));
+    }
 
     private static String anbieter(String lang, LadenAnsicht laden, LocalDate bis) {
         return text(lang, "provider", bdi(laden.name()), zahl(datum(bis)));

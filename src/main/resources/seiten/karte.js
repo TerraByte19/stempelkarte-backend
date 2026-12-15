@@ -3,7 +3,12 @@ const ios = /iPad|iPhone|iPod/.test(ua), android = /Android/.test(ua)
 if (ios && $('google-btn')) $('google-btn').hidden = true
 if (android) $('apple-btn').hidden = true
 if (!ios && !android) $('am-rechner').hidden = false
-if (location.hash === '#neu') $('neu').hidden = false
+// Kein Element darf "neu" heissen: der Browser spraenge sonst dorthin.
+if (location.hash === '#neu') {
+  $('willkommen').hidden = false
+  // Beim naechsten Laden ist die Karte nicht mehr neu.
+  history.replaceState(null, '', location.pathname + location.search)
+}
 
 const ADRESSE = '/api/customer/' + PFAD.split('/').slice(2).join('/card/')
 let gezeigt = D.standCents
@@ -30,7 +35,10 @@ function zeichne(d) {
     geld.textContent = b.betrag
     const wann = document.createElement('span')
     wann.className = 'wann'
-    wann.textContent = b.wann
+    const zeit = document.createElement('bdi')
+    zeit.dir = 'ltr'
+    zeit.textContent = b.wann
+    wann.append(zeit)
     li.append(was, geld, wann)
     return li
   }))

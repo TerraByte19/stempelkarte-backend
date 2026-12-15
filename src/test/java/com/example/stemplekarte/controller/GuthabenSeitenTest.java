@@ -311,6 +311,10 @@ class GuthabenSeitenTest extends GuthabenTestBasis {
         String html = seite(kartenseite(cc), 200);
         assertThat(html).contains("21,00 €", "+25,50 €", "-4,50 €", "Bezahlt", "Kauf dir was Schönes", "id='inapp'",
                 "/api/customer/" + cc.getCustomer().getId() + "/card/" + cc.getCard().getId() + "/apple-pass");
+        // "#neu" in der Adresse blendet den Hinweis ein. Hiesse ein Element so, spraenge der Browser dorthin.
+        assertThat(html).contains("id=\"willkommen\"").doesNotContain("id=\"neu\"");
+        // Datum und Uhrzeit drehen sich auf der arabischen Seite sonst um.
+        assertThat(html).containsPattern("<span class=\"wann\"><bdi dir=\"ltr\">\\d\\d\\.\\d\\d\\.\\d{4}, \\d\\d:\\d\\d</bdi>");
         MockHttpServletResponse r = hole(HttpMethod.GET, "/api/customer/" + cc.getCustomer().getId() + "/card/"
                 + cc.getCard().getId() + "/balance");
         assertThat(r.getHeader("Cache-Control")).contains("no-store");
