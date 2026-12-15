@@ -10,11 +10,13 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -93,7 +95,12 @@ public class GutscheinKundenController {
     private static String sprache(SpracheRequest req) { return req != null ? req.language() : null; }
 
     private <T> ResponseEntity<T> antwort(HttpServletRequest http, Supplier<T> arbeit) {
-        drossel.pruefe(ClientIp.von(http), Instant.now());
+        try {
+            drossel.pruefe(ClientIp.von(http), Instant.now());
+        } catch (IllegalArgumentException e) {
+            // 429 statt 400: die Seite unterscheidet "zu viele Versuche" von einer falschen Eingabe.
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
+        }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(arbeit.get());
     }
 }

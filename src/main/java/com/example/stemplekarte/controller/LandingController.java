@@ -56,6 +56,10 @@ public class LandingController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.AppleAnmeldung appleAnmeldung;
 
+    // Stand der Guthabenkarten. Optional wie oben: Tests ohne Guthaben bauen den Controller von Hand.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.GuthabenService guthabenService;
+
     @Value("${stempelkarte.base-url:http://localhost:8080}")
     private String baseUrl;
 
@@ -626,6 +630,9 @@ public class LandingController {
             if (card.isPackage()) {
                 return paketSeite(cc, card, customer, customerId, cardId);
             }
+            if (card.isBalance()) {
+                return guthabenSeite(cc, card, lang, customerId, cardId);
+            }
 
             String shopName = card.getShop().getName();
             String bgColor = farbeVon(card);
@@ -955,7 +962,9 @@ public class LandingController {
      * mit Stacktrace ins Log, damit sie nicht als "nicht gefunden" untergehen.
      */
     static ResponseEntity<String> karteNichtGefunden(String langParam, Exception e) {
-        boolean unbekannt = e instanceof java.util.NoSuchElementException;
+        // Guthabenkarte, die dieser Kunde nicht hat: sie entsteht nie durch einen Aufruf, also "gibt es nicht".
+        boolean unbekannt = e instanceof java.util.NoSuchElementException
+                || com.example.stemplekarte.service.GuthabenRegeln.NUR_AN_DER_KASSE.equals(e.getMessage());
         if (unbekannt) {
             log.info("Kundenseite: {}", e.getMessage());
         } else {
@@ -988,6 +997,12 @@ public class LandingController {
             String shopName = card.getShop().getName();
             String bgColor = farbeVon(card);
             String logoUrl = logoVon(card);
+
+            // Guthabenkarte: gibt es nur an der Kasse, hier kann sich niemand anmelden.
+            if (card.isBalance()) {
+                return GuthabenSeiten.nurAnDerKasse(new GuthabenSeiten.Sprache(lang, explizit),
+                        com.example.stemplekarte.service.GutscheinService.LadenAnsicht.von(card));
+            }
 
             // Laden gibt Karten ohne Anmeldung aus: eigene, kleine Seite mit
             // einem Knopf. Die Seite darunter bleibt fuer alle anderen Laeden
@@ -1462,6 +1477,16 @@ public class LandingController {
                 + "style='display:block;margin-top:14px;text-align:center;font-size:14px;"
                 + "color:inherit;opacity:.85;text-decoration:underline'>"
                 + t(lang, "card.review_google") + "</a>";
+    }
+
+    /** Kundenseite einer Guthabenkarte (GuthabenSeiten#karte). */
+    private ResponseEntity<String> guthabenSeite(CustomerCard cc, Card card, String lang,
+                                                 String customerId, String cardId) {
+        var ansicht = guthabenService.ansicht(cc.getId(), GutscheinSeitenController.BUCHUNGEN)
+                .orElseThrow(() -> new java.util.NoSuchElementException("Kein Guthaben-Konto: " + cc.getId()));
+        return GuthabenSeiten.karte(lang, com.example.stemplekarte.service.GutscheinService.LadenAnsicht.von(card),
+                ansicht, baseUrl + "/api/customer/" + customerId + "/card/" + cardId + "/apple-pass",
+                googleLink(customerId, cardId), bewertungsLink(lang, card.getShop()));
     }
 
     /**
@@ -2064,12 +2089,17 @@ public class LandingController {
                     + hex.charAt(2) + hex.charAt(2);
         }
         if (hex.length() < 6) return "255,255,255";
-        double l = 0.2126 * kanal(hex.substring(0, 2))
-                + 0.7152 * kanal(hex.substring(2, 4))
-                + 0.0722 * kanal(hex.substring(4, 6));
+        double l = helligkeit("#" + hex);
         double gegenWeiss = 1.05 / (l + 0.05);
         double gegenDunkel = (l + 0.05) / (0.0115 + 0.05);
         return gegenWeiss >= gegenDunkel ? "255,255,255" : "26,26,46";
+    }
+
+    /** Relative Leuchtdichte (WCAG) einer Farbe mit mindestens sechs Hex-Stellen. */
+    static double helligkeit(String hex) {
+        return 0.2126 * kanal(hex.substring(1, 3))
+                + 0.7152 * kanal(hex.substring(3, 5))
+                + 0.0722 * kanal(hex.substring(5, 7));
     }
 
     private static double kanal(String hex) {

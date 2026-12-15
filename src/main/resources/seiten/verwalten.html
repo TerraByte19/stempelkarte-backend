@@ -1,0 +1,72 @@
+<main class="innen verwalten">
+  <div class="paeckchen" aria-hidden="true"><div class="blatt">{{druckUnten}}</div><div class="naht"><div class="blatt">{{druckOben}}</div></div><div class="siegel">{{siegel}}</div></div>
+  <h1>{{ueberschrift}}</h1>
+  <p class="leise">{{text}}</p>
+  <noscript><p class="meldung">{{t:noscript}}</p></noscript>
+  <div class="meldung" id="meldung" role="alert" hidden></div>
+{{#versch}}
+  <div id="mit-link" hidden>
+    <label class="nur-vorleser" for="link">{{t:link}}</label>
+    <input class="link-feld" id="link" type="text" readonly dir="ltr">
+    <div class="knoepfe">
+      <button type="button" class="knopf" id="teilen" hidden>{{t:share}}</button>
+      <a class="knopf" id="whatsapp" href="https://wa.me/" target="_blank" rel="noopener noreferrer">{{t:whatsapp}}</a>
+      <button type="button" class="knopf rand" id="kopieren">{{t:copy}}</button>
+    </div>
+    <p class="kopiert" id="kopiert" role="status"></p>
+  </div>
+  <div id="ohne-link" class="frage" hidden>
+    <p style="margin-top:0">{{t:link_missing}}</p>
+    <button type="button" class="knopf" id="neu-fehlt">{{t:new_link}}</button>
+  </div>
+  <div class="stand-zeile"><b>{{t:not_collected}}</b><span class="klein leise">{{verschenktAm}}</span></div>
+{{/versch}}
+{{#inhalt}}
+  <div class="drin"><div class="klein leise">{{t:inside}}</div>{{worte}}</div>
+{{/inhalt}}
+{{#gueltig}}
+  <p class="anbieter klein leise"><b>{{betrag}}</b><br>{{anbieter}}</p>
+{{/gueltig}}
+{{#abgeholt}}
+  <a class="knopf" id="zur-karte" href="#" hidden>{{t:to_card}}</a>
+{{/abgeholt}}
+{{#aendern}}
+  <section class="{{wegeKlasse}}">
+    <div id="wege">
+{{#versch}}
+      <h2>{{t:wrong_title}}</h2>
+      <div class="knoepfe">
+        <button type="button" class="knopf rand" data-frage="frage-sperren">{{t:block}}</button>
+        <button type="button" class="knopf rand" data-frage="frage-neu">{{t:new_link}}</button>
+        <button type="button" class="knopf rand" data-frage="frage-selbst">{{t:keep}}</button>
+      </div>
+      <p class="anbieter klein leise">{{t:keep_page}}</p>
+{{/versch}}
+{{#gesperrt}}
+      <div class="knoepfe">
+        <button type="button" class="knopf" id="neu-direkt">{{t:new_link}}</button>
+        <button type="button" class="knopf rand" data-frage="frage-selbst">{{t:keep}}</button>
+      </div>
+{{/gesperrt}}
+    </div>
+{{#versch}}
+    <div class="frage" id="frage-sperren" role="group" aria-labelledby="fs" hidden>
+      <h3 id="fs" tabindex="-1">{{t:block_ask}}</h3><p>{{t:block_text}}</p>
+      <div class="knoepfe"><button type="button" class="knopf warnung" id="sperren-ja">{{t:block_yes}}</button>
+        <button type="button" class="knopf rand abbrechen">{{t:cancel}}</button></div>
+    </div>
+    <div class="frage" id="frage-neu" role="group" aria-labelledby="fn" hidden>
+      <h3 id="fn" tabindex="-1">{{t:new_link_ask}}</h3><p>{{t:new_link_text}}</p>
+      <div class="knoepfe"><button type="button" class="knopf" id="neu-ja">{{t:new_link_yes}}</button>
+        <button type="button" class="knopf rand abbrechen">{{t:cancel}}</button></div>
+    </div>
+{{/versch}}
+    <div class="frage" id="frage-selbst" role="group" aria-labelledby="fm" hidden>
+      <h3 id="fm" tabindex="-1">{{t:keep_ask}}</h3><p>{{t:keep_text}}</p>
+      <div class="knoepfe"><button type="button" class="knopf" id="selbst-ja">{{t:keep_yes}}</button>
+        <button type="button" class="knopf rand abbrechen">{{t:cancel}}</button></div>
+    </div>
+  </section>
+{{/aendern}}
+  {{fuss}}
+</main>

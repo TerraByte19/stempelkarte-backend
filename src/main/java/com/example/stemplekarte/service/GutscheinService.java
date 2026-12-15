@@ -117,7 +117,21 @@ public class GutscheinService {
 
     /** Farben und Bilder der Guthabenkarte, Name und Sprache des Ladens. */
     public record LadenAnsicht(String name, String kartenName, String logoUrl, String heroImageUrl,
-                               String colorBackground, String colorForeground, String colorLabel, String language) {}
+                               String colorBackground, String colorForeground, String colorLabel, String language,
+                               String nameColor) {
+
+        /** Logo und Farbe der Karte, sonst die des Ladens - wie auf den anderen Kundenseiten. */
+        public static LadenAnsicht von(Card c) {
+            Shop s = c.getShop();
+            return new LadenAnsicht(s.getName(), c.getName(), sonst(c.getLogoUrl(), s.getLogoUrl()),
+                    c.getHeroImageUrl(), sonst(c.getColorBackground(), s.getColorBackground()),
+                    c.getColorForeground(), c.getColorLabel(), Texts.sprache(s), s.getNameColor());
+        }
+
+        private static String sonst(String wert, String ersatz) {
+            return wert != null && !wert.isBlank() ? wert : ersatz;
+        }
+    }
 
     /** GET /g/{kassenToken}. grund null = Auswahl zeigen, sonst nur den Grund (Betrag ist dann 0). */
     public record KassenAnsicht(Grund grund, long betragCents, LocalDate gueltigBis, Instant codeBis,
@@ -422,10 +436,7 @@ public class GutscheinService {
     }
 
     private LadenAnsicht laden(Gutschein g) {
-        Card c = karten.findById(g.getCardId()).orElseThrow(GutscheinService::unbekannt);
-        Shop s = c.getShop();
-        return new LadenAnsicht(s.getName(), c.getName(), c.getLogoUrl(), c.getHeroImageUrl(),
-                c.getColorBackground(), c.getColorForeground(), c.getColorLabel(), Texts.sprache(s));
+        return LadenAnsicht.von(karten.findById(g.getCardId()).orElseThrow(GutscheinService::unbekannt));
     }
 
     private static NoSuchElementException unbekannt() {

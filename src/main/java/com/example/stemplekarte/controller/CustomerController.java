@@ -195,6 +195,10 @@ public class CustomerController {
         } catch (java.util.NoSuchElementException e) {
             log.debug("SSE fuer unbekannte Karte: {}", e.getMessage());
             return ResponseEntity.notFound().build();
+        } catch (IllegalArgumentException e) {
+            // Guthabenkarte, die dieser Kunde nicht hat: die entsteht nie durch einen Aufruf.
+            log.debug("SSE ohne Guthabenkarte: {}", e.getMessage());
+            return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(cardEventHub.subscribe(cc.getId()));
     }
