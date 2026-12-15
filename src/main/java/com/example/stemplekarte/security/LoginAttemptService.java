@@ -76,6 +76,7 @@ public class LoginAttemptService {
     }
 
     // ── Login (AuthController, AdminController) ─────────────────────────
+    // ip ist hier immer ClientIp.schluessel: bei IPv6 das Netz, nicht die einzelne Adresse.
 
     static final int MAX_JE_KONTO = 10;
     static final int MAX_JE_IP = 30;
@@ -170,12 +171,12 @@ public class LoginAttemptService {
     }
 
     synchronized boolean versuchBeginnen(String ip, String konto, long jetzt) {
-        return beginnen(LADEN, ClientIp.netz(ip), sauber(konto), jetzt);
+        return beginnen(LADEN, ip, sauber(konto), jetzt);
     }
 
     /** Sekunden bis zum naechsten erlaubten Versuch, mindestens 1. Fuer Retry-After. */
     public synchronized long wartenSekunden(String ip, String konto) {
-        return sekunden(wartenMs(LADEN, ClientIp.netz(ip), sauber(konto), System.currentTimeMillis()));
+        return sekunden(wartenMs(LADEN, ip, sauber(konto), System.currentTimeMillis()));
     }
 
     /** Passwort stimmte: Zaehler dieses Kontos weg, bei der IP nur dieser eine Versuch. */
@@ -184,7 +185,7 @@ public class LoginAttemptService {
     }
 
     synchronized void versuchErfolgreich(String ip, String konto, long jetzt) {
-        erfolgreich(ClientIp.netz(ip), sauber(konto), jetzt);
+        erfolgreich(ip, sauber(konto), jetzt);
     }
 
     // Admin-Login: ein Konto, eigene Regel, keine gemeinsame Grenze mit den Laeden.
@@ -195,21 +196,19 @@ public class LoginAttemptService {
     }
 
     synchronized long adminVersuchBeginnen(String ip, long jetzt) {
-        String netz = ClientIp.netz(ip);
-        if (beginnen(ADMIN, netz, ADMIN_KONTO, jetzt)) return 0;
-        return sekunden(wartenMs(ADMIN, netz, ADMIN_KONTO, jetzt));
+        if (beginnen(ADMIN, ip, ADMIN_KONTO, jetzt)) return 0;
+        return sekunden(wartenMs(ADMIN, ip, ADMIN_KONTO, jetzt));
     }
 
     public synchronized void adminErfolgreich(String ip) {
-        erfolgreich(ClientIp.netz(ip), ADMIN_KONTO, System.currentTimeMillis());
+        erfolgreich(ip, ADMIN_KONTO, System.currentTimeMillis());
     }
 
     /** Wie viele Versuche diese Adresse noch hat. */
     public synchronized int adminVersucheUebrig(String ip) {
         long jetzt = System.currentTimeMillis();
-        String netz = ClientIp.netz(ip);
-        return Math.max(0, erlaubt(ADMIN, netz, ADMIN_KONTO, jetzt)
-                - anzahl(kontoSchluessel(netz, ADMIN_KONTO), jetzt));
+        return Math.max(0, erlaubt(ADMIN, ip, ADMIN_KONTO, jetzt)
+                - anzahl(kontoSchluessel(ip, ADMIN_KONTO), jetzt));
     }
 
     /** Fehlversuche am Admin-Login ueber alle Adressen, seit es zuletzt eine Stunde ruhig war. */

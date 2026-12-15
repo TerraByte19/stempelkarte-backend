@@ -52,11 +52,23 @@ public final class ClientIp {
     }
 
     /**
+     * Der Schluessel fuer JEDE Drossel je Absender, auch die am Login. Fuer
+     * Protokoll und Log dagegen von(): dort gehoert die volle Adresse hin.
+     */
+    public static String schluessel(HttpServletRequest request) {
+        return netz(von(request));
+    }
+
+    /**
      * Die Adresse, unter der ein Anschluss gezaehlt wird: IPv4 ganz, IPv6 nur
      * das Netz (/64). Ein einziger Hausanschluss hat 2^64 IPv6-Adressen - nach
-     * voller Adresse gezaehlt waere jeder Versuch ein neuer Anschluss.
+     * voller Adresse gezaehlt waere jeder Versuch ein neuer Anschluss. Wer im
+     * selben WLAN sitzt, teilt sich damit den Zaehler, wie bei IPv4 schon immer.
+     *
+     * <p>Als IPv6 verpackte IPv4-Adressen (::ffff:203.0.113.7) zaehlen wie
+     * IPv4. Ihr /64 waere fuer die ganze Welt dasselbe.
      */
-    public static String netz(String ip) {
+    static String netz(String ip) {
         if (ip == null || ip.indexOf(':') < 0) return ip;
         try {
             // Mit Doppelpunkt nimmt Java den Text nur als Adresse, es fragt nie im DNS nach.

@@ -90,14 +90,14 @@ public class SelbstAnmeldungController {
             return Map.of("ok", true);
         }
         service.anmelden(req.name(), req.email(), req.language(), Boolean.TRUE.equals(req.zustimmung()),
-                ClientIp.von(http), Instant.now());
+                ClientIp.schluessel(http), Instant.now());
         return Map.of("ok", true);
     }
 
     @Operation(summary = "Bestaetigungs-Link nochmal schicken")
     @PostMapping("/erneut")
     public Map<String, Object> erneut(@RequestBody ErneutRequest req, HttpServletRequest http) {
-        service.erneut(req.email(), ClientIp.von(http), Instant.now());
+        service.erneut(req.email(), ClientIp.schluessel(http), Instant.now());
         return Map.of("ok", true);
     }
 
@@ -105,7 +105,7 @@ public class SelbstAnmeldungController {
             description = "POST statt GET: der Link soll nicht in Zugriffs-Logs stehen.")
     @PostMapping("/link")
     public Map<String, Object> link(@RequestBody LinkRequest req, HttpServletRequest http) {
-        SelbstAnmeldungService.LinkStand l = service.link(req.token(), ClientIp.von(http), Instant.now());
+        SelbstAnmeldungService.LinkStand l = service.link(req.token(), ClientIp.schluessel(http), Instant.now());
         return Map.of("email", l.email(), "name", l.name());
     }
 
@@ -117,7 +117,7 @@ public class SelbstAnmeldungController {
     public Map<String, Object> bestaetigen(@RequestBody BestaetigenRequest req, HttpServletRequest http) {
         SelbstAnmeldungService.Bestaetigt b = service.bestaetigen(req.token(), req.password(),
                 Boolean.TRUE.equals(req.zustimmung()), Boolean.TRUE.equals(req.unternehmer()), req.language(),
-                ClientIp.von(http), Instant.now());
+                ClientIp.schluessel(http), Instant.now());
         return Map.of("token", b.token(), "shopId", b.shopId(), "name", b.name(),
                 "rolle", "SHOP", "gratisMonat", b.gratisMonat());
     }

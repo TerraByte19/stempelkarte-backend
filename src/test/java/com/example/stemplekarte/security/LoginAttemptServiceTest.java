@@ -211,18 +211,6 @@ class LoginAttemptServiceTest {
         assertThat(s.adminVersuchBeginnen("198.51.100.1", T0 + 300_000L)).as("Filial-Login namens admin").isZero();
     }
 
-    /** Ein Hausanschluss hat 2^64 IPv6-Adressen, zaehlt aber als einer. */
-    @Test
-    void ipv6_zaehltDasNetz() {
-        LoginAttemptService s = new LoginAttemptService();
-        int geraten = 0;
-        for (int i = 1; i <= 100; i++) {
-            geraten += erlaubt(s, "2001:db8:1:2::" + Integer.toHexString(i), "opfer@x.de", 1, T0);
-        }
-        assertThat(geraten).isEqualTo(LoginAttemptService.MAX_JE_KONTO);
-        assertThat(s.versuchBeginnen("2001:db8:1:3::1", "opfer@x.de", T0)).isTrue();
-    }
-
     @Test
     void speicher_istBegrenzt_undDerAngegriffeneBleibtGezaehlt() {
         LoginAttemptService s = new LoginAttemptService();

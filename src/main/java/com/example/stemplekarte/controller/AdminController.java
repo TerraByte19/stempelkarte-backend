@@ -94,7 +94,7 @@ public class AdminController {
             @RequestBody Map<String, String> body,
             HttpServletRequest http) {
 
-        String ip = ClientIp.von(http);
+        String ip = ClientIp.schluessel(http);
         long warten = versuche.adminVersuchBeginnen(ip);
         if (warten > 0) {
             return ResponseEntity.status(429).header("Retry-After", String.valueOf(warten)).body(Map.of(

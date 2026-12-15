@@ -65,7 +65,7 @@ public class AuthController {
     @Operation(summary = "Shop einloggen")
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest request) {
-        String ip = ClientIp.von(request);
+        String ip = ClientIp.schluessel(request);
 
         // Brute-Force-Schutz: zaehlt den Versuch, zu viele sofort abweisen
         if (!loginAttemptService.versuchBeginnen(ip, req.email())) {
