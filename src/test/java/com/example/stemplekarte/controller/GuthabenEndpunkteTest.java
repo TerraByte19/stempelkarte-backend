@@ -195,11 +195,13 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         gutscheine.verschenken(token(g.url()), "Oma", "Streng privat");
         String liste = mvc.perform(get("/api/shop/guthaben/gutscheine").header("Authorization", inhaber(s)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(2))
+                .andExpect(jsonPath("$.items[0].kassenCodeBis").exists())
                 .andExpect(jsonPath("$.items[0].status").value("VERSCHENKT"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(liste).doesNotContain("Oma").doesNotContain("privat").doesNotContainIgnoringCase("hash");
         mvc.perform(get("/api/shop/guthaben/buchungen").header("Authorization", inhaber(s)))
                 .andExpect(jsonPath("$.items[0].standDanachCents").value(5000))
+                .andExpect(jsonPath("$.items[0].cardName").value("Guthaben"))
                 .andExpect(jsonPath("$.items[0].customerCardId").value(cc.getId()));
         mvc.perform(post("/api/shop/guthaben/gutscheine/" + g.id() + "/neuer-code").header("Authorization", inhaber(s)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.url").value(containsString("/g/")));

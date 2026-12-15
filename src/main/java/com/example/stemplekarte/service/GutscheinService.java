@@ -111,7 +111,7 @@ public class GutscheinService {
     /** Ohne Nachricht und Namen: die sind privat. customerCardId erst nach dem Einloesen. */
     public record GutscheinZeile(String id, Instant createdAt, long betragCents, String status, LocalDate gueltigBis,
                                  String staffLabel, String ortId, Instant verschenktAm, Instant eingeloestAm,
-                                 Instant gesperrtAm, String customerCardId) {}
+                                 Instant gesperrtAm, String customerCardId, Instant kassenCodeBis) {}
 
     public record GutscheinSeite(List<GutscheinZeile> items, int page, int totalPages, long totalItems) {}
 
@@ -241,7 +241,8 @@ public class GutscheinService {
                     PageRequest.of(Math.max(0, seite), GuthabenService.SEITE));
             return new GutscheinSeite(p.getContent().stream().map(g -> new GutscheinZeile(g.getId(), g.getCreatedAt(),
                     g.getBetragCents(), g.getStatus().name(), g.getGueltigBis(), g.getStaffLabel(), g.getOrtId(),
-                    g.getVerschenktAm(), g.getEingeloestAm(), g.getGesperrtAm(), g.getCustomerCardId())).toList(),
+                    g.getVerschenktAm(), g.getEingeloestAm(), g.getGesperrtAm(), g.getCustomerCardId(),
+                    g.getKassenCodeBis())).toList(),
                     p.getNumber(), p.getTotalPages(), p.getTotalElements());
         });
     }

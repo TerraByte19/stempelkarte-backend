@@ -134,7 +134,7 @@ public class GuthabenService {
 
     public record BuchungZeile(String id, Instant createdAt, String art, long deltaCents, long standDanachCents,
                                String customerCardId, String customerName, String staffLabel, String ortId,
-                               String gutscheinId, String stornoVonId, Instant storniertAm) {}
+                               String gutscheinId, String stornoVonId, Instant storniertAm, String cardName) {}
 
     /** Seiten wie in der Kundenliste (KundenService.Seite). */
     public record BuchungsSeite(List<BuchungZeile> items, int page, int totalPages, long totalItems) {}
@@ -427,10 +427,13 @@ public class GuthabenService {
             kunden.findAllById(p.getContent().stream().map(GuthabenBuchung::getCustomerId)
                             .filter(Objects::nonNull).distinct().toList())
                     .forEach(k -> namen.put(k.getId(), k.getName()));
+            Map<String, String> kartenNamen = new HashMap<>();
+            karten.findAllById(p.getContent().stream().map(GuthabenBuchung::getCardId).distinct().toList())
+                    .forEach(k -> kartenNamen.put(k.getId(), k.getName()));
             return new BuchungsSeite(p.getContent().stream().map(b -> new BuchungZeile(b.getId(), b.getCreatedAt(),
                     b.getArt().name(), b.getDeltaCents(), b.getStandDanachCents(), b.getCustomerCardId(),
                     namen.get(b.getCustomerId()), b.getStaffLabel(), b.getOrtId(), b.getGutscheinId(),
-                    b.getStornoVonId(), b.getStorniertAm())).toList(),
+                    b.getStornoVonId(), b.getStorniertAm(), kartenNamen.get(b.getCardId()))).toList(),
                     p.getNumber(), p.getTotalPages(), p.getTotalElements());
         });
     }
