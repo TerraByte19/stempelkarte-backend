@@ -156,6 +156,27 @@ class GuthabenAuffaelligTest extends GuthabenTestBasis {
                 LocalDate.of(2028, 6, 1), erwartet);
     }
 
+    /** Den Knopf hat jeder Laden. Wer kein Guthaben nutzt, bekommt keine Mail darueber; wer noch welches offen hat, schon. */
+    @Test
+    void alleGeraeteAbgemeldet_mailNurWennDerLadenGuthabenNutzt() {
+        antwortet(true);
+        Shop ohne = laden("Nur Stempel"), rest = laden("Aus, Karte offen"), gutschein = laden("Aus, Gutschein offen");
+        karte(rest);
+        karte(gutschein);
+        kunde(rest, 1000);
+        gutscheine.ausstellen(1000, key(), an(gutschein, "Theke"));
+        for (Shop s : List.of(ohne, rest, gutschein)) {
+            s.setGuthabenAktiv(false);
+            shops.save(s);
+            staff.save(com.example.stemplekarte.model.StaffToken.create(s, "Theke"));
+            team.alleAbmelden(s, "Dashboard");
+        }
+        auffaellig.lauf(Instant.now().plus(java.time.Duration.ofDays(1)));
+        mails(ohne, 0);
+        mails(rest, 1);
+        mails(gutschein, 1);
+    }
+
     /** Kontingent leer oder Mailserver weg: nichts geht verloren, aber es wird auch nicht gehaemmert. */
     @Test
     void mailNichtAngenommen_kommtAmNaechstenMorgenMit() {
