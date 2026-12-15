@@ -84,7 +84,7 @@ public class GuthabenKartenController {
                                         @RequestParam(value = "lang", required = false) String lang,
                                         HttpServletRequest http) {
         Sprache sp = Sprache.von(lang);
-        if (zuViele(seiten, http)) return GuthabenSeiten.hinweis(429, sp, null, "busy", false, true);
+        if (zuViele(seiten, http)) return GuthabenSeiten.hinweis(429, sp, null, "busy", null, true);
         try {
             CustomerCard cc = guthaben.karteZuSeite(seitenCode);
             // Sprachleiste: die Wahl bleibt beim Kunden, auch fuers Wallet.
@@ -95,10 +95,10 @@ public class GuthabenKartenController {
             return GuthabenSeiten.karte(sprache, LadenAnsicht.von(cc.getCard()), ansicht(cc), pfad + "/apple",
                     google.istBereit() ? pfad + "/google" : "", LandingController.bewertungsLink(sprache, shop));
         } catch (NoSuchElementException e) {
-            return GuthabenSeiten.hinweis(404, sp, null, "unknown", false, false);
+            return GuthabenSeiten.hinweis(404, sp, null, "unknown", null, false);
         } catch (RuntimeException e) {
             log.error("[GUTHABEN] Kartenseite nicht geladen", e);
-            return GuthabenSeiten.hinweis(500, sp, null, "server", false, true);
+            return GuthabenSeiten.hinweis(500, sp, null, "server", null, true);
         }
     }
 
@@ -133,7 +133,7 @@ public class GuthabenKartenController {
     @Operation(summary = "Apple-Wallet-Karte (.pkpass)")
     @GetMapping("/apple")
     public ResponseEntity<?> apple(@PathVariable String seitenCode, HttpServletRequest http, HttpServletResponse antwort) {
-        if (zuViele(seiten, http)) return GuthabenSeiten.hinweis(429, Sprache.von(null), null, "busy", false, true);
+        if (zuViele(seiten, http)) return GuthabenSeiten.hinweis(429, Sprache.von(null), null, "busy", null, true);
         CustomerCard cc = null;
         try {
             cc = guthaben.karteZuSeite(seitenCode);
@@ -158,7 +158,7 @@ public class GuthabenKartenController {
             geheim(antwort);
             return ResponseEntity.ok().build();
         }
-        if (zuViele(seiten, http)) return GuthabenSeiten.hinweis(429, Sprache.von(null), null, "busy", false, true);
+        if (zuViele(seiten, http)) return GuthabenSeiten.hinweis(429, Sprache.von(null), null, "busy", null, true);
         CustomerCard cc = null;
         try {
             cc = guthaben.karteZuSeite(seitenCode);
@@ -179,10 +179,10 @@ public class GuthabenKartenController {
     private static ResponseEntity<String> fehler(String wallet, CustomerCard cc, Exception e) {
         String lang = cc == null ? null : Texts.sprache(cc.getCustomer(), cc.getCard().getShop());
         if (e instanceof NoSuchElementException) {
-            return GuthabenSeiten.hinweis(404, Sprache.von(lang), null, "unknown", false, false);
+            return GuthabenSeiten.hinweis(404, Sprache.von(lang), null, "unknown", null, false);
         }
         log.error("[GUTHABEN] {}-Karte nicht erstellt, kundenkarte={}", wallet, cc == null ? null : cc.getId(), e);
-        return GuthabenSeiten.hinweis(500, Sprache.von(lang), null, "server", false, true);
+        return GuthabenSeiten.hinweis(500, Sprache.von(lang), null, "server", null, true);
     }
 
     /** Was GuthabenSeiten auf jede Seite setzt, fuer die Antworten ohne Seite. Gilt auch, wenn danach ein Fehler kommt. */
