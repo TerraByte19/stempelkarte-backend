@@ -4,10 +4,12 @@ import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Shop;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,6 +25,7 @@ class GuthabenLoeschWettlaufTest extends GuthabenTestBasis {
     private static final int RUNDEN = 15;
 
     @Autowired private LadenLoeschung loeschung;
+    @Autowired private TransactionTemplate tx;
 
     private long zeilen(String tabelle, Shop s) {
         return jdbc.queryForObject("select count(*) from " + tabelle + " where shop_id = ?", Long.class, s.getId());
@@ -112,6 +115,40 @@ class GuthabenLoeschWettlaufTest extends GuthabenTestBasis {
             }
         }
         System.out.println("[WETTLAUF] einloesen: geloescht " + geloescht + " von " + RUNDEN + ", beide " + beide);
+    }
+
+    /**
+     * Das enge Fenster, das der Zufall oben kaum trifft: eingeloest, aber noch
+     * nicht festgeschrieben, waehrend das Loeschen schon laeuft. Es muss auf
+     * den Gutschein warten und danach auch das neue Konto mitnehmen.
+     */
+    @Test
+    void einloesenNochOffen_loeschenWartet_keinKontoOhneLaden() throws Exception {
+        Shop s = laden("Fenster");
+        karte(s);
+        var g = gutscheine.ausstellen(500, key(), kasse(s));
+        CountDownLatch eingeloest = new CountDownLatch(1);
+        List<Callable<?>> auf = List.of(
+                () -> {
+                    eingeloest.await();
+                    return loeschung.loesche(s.getId(), 500L);
+                },
+                () -> tx.execute(st -> {
+                    var e = gutscheine.fuerMich(token(g.url()), "de");
+                    eingeloest.countDown();
+                    // Laenger als das Loeschen bis zur Sperre braucht, kuerzer als H2 wartet.
+                    try {
+                        Thread.sleep(700);
+                    } catch (InterruptedException x) {
+                        throw new IllegalStateException(x);
+                    }
+                    return e;
+                }));
+        List<Object> e = gleichzeitig(auf);
+        assertThat(e.get(1)).isInstanceOf(GutscheinService.Eingeloest.class);
+        assertThat(e.get(0)).isInstanceOf(LadenLoeschung.Ergebnis.class);
+        assertThat(shops.existsById(s.getId())).isFalse();
+        allesWeg(s, null);
     }
 
     @Test
