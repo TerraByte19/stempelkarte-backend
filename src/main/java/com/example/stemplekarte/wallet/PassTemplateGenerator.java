@@ -180,8 +180,8 @@ public class PassTemplateGenerator {
         generateIconImages(logoUrl, bgColor, templatePath);
 
         deleteStripImages(templatePath);
-        if (card.isMember() || card.isPackage()) {
-            // Mitglieds- und 10er-Karte: kein Raster, kein Balken - nur Logo und Felder.
+        if (card.isMember() || card.isPackage() || card.isBalance()) {
+            // Mitglieds-, 10er- und Guthabenkarte: kein Raster, kein Balken - nur Logo und Felder.
         } else if (brauchtWillkommensBild(cc)) {
             generateWillkommensStreifen(card.getWelcomeImageUrl(), templatePath);
         } else if (brauchtStreifen(walletStyle, cc)) {

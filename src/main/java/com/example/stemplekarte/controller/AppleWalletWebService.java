@@ -48,6 +48,18 @@ public class AppleWalletWebService {
 
     public void entwertung(WalletEntwertung e) { this.entwertung = e; }
 
+    // Guthabenkarten: dort zaehlt auch die letzte Buchung. Optional wie oben.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.wallet.GuthabenWallet guthaben;
+
+    public void guthaben(com.example.stemplekarte.wallet.GuthabenWallet g) { this.guthaben = g; }
+
+    /** Wann sich der Pass zuletzt geaendert hat: updatedAt, bei Guthabenkarten siehe GuthabenWallet. */
+    private Instant geaendertAm(CustomerCard cc) {
+        return guthaben != null && cc.getCard() != null && cc.getCard().isBalance()
+                ? guthaben.geaendertAm(cc) : cc.getUpdatedAt();
+    }
+
     public AppleWalletWebService(AppleDeviceRepository deviceRepo,
                                  CustomerService customerService,
                                  ApplePassService applePass,
@@ -161,7 +173,8 @@ public class AppleWalletWebService {
             long updated;
             try {
                 CustomerCard cc = customerService.getCustomerCardById(serial);
-                updated = cc.getUpdatedAt() != null ? cc.getUpdatedAt().toEpochMilli() : 0L;
+                Instant am = geaendertAm(cc);
+                updated = am != null ? am.toEpochMilli() : 0L;
             } catch (Exception e) {
                 // Geloeschte Karte mit Grabstein: einmal melden (Loeschzeit als
                 // Stand), damit das iPhone den ungueltigen Pass holt - danach
@@ -225,6 +238,7 @@ public class AppleWalletWebService {
         hosts.zaehle(WalletHostZaehler.Art.PASS, request);
 
         CustomerCard cc;
+        Instant geaendertAm;
         byte[] pass;
         try {
             Optional<CustomerCard> lebend = karte(serial);
@@ -233,6 +247,9 @@ public class AppleWalletWebService {
                 return entwertetAntwort(serial, request, startNs);
             }
             cc = lebend.get();
+            // Vor dem Bau: kommt genau dazwischen eine Buchung, ist der Pass
+            // neuer als sein Datum. Andersherum gaelte alter Stand als neu.
+            geaendertAm = geaendertAm(cc);
             pass = applePass.generatePass(cc);
         } catch (Exception e) {
             // Schlaegt der Pass-Bau fehl, bekommt iOS einen Fehler und behaelt
@@ -242,7 +259,7 @@ public class AppleWalletWebService {
             throw e;
         }
 
-        java.time.ZonedDateTime zonedDateTime = cc.getUpdatedAt().atZone(java.time.ZoneId.of("GMT"));
+        java.time.ZonedDateTime zonedDateTime = geaendertAm.atZone(java.time.ZoneId.of("GMT"));
         String appleDateHeader = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(zonedDateTime);
 
         log.info("[WALLET] PASS-ABRUF-OK serial={} stempel={} bytes={} lastModified=\"{}\" dauerMs={}",
