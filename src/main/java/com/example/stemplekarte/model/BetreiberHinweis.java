@@ -28,7 +28,7 @@ public class BetreiberHinweis {
     @Column(name = "erstellt_am", nullable = false)
     private Instant erstelltAm;
 
-    /** ZahlungBuchung.Art als Text: FEHLGESCHLAGEN, ZURUECKGEHOLT, BEENDET. */
+    /** ZahlungBuchung.Art als Text: FEHLGESCHLAGEN, ZURUECKGEHOLT, BEENDET. Dazu LOESCHUNG und LOGIN. */
     @Column(length = 30, nullable = false)
     private String art;
 

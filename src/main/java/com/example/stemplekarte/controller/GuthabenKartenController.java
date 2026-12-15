@@ -194,7 +194,7 @@ public class GuthabenKartenController {
 
     private static boolean zuViele(Drossel drossel, HttpServletRequest http) {
         try {
-            drossel.pruefe(ClientIp.von(http), Instant.now());
+            drossel.pruefe(ClientIp.schluessel(http), Instant.now());
             return false;
         } catch (IllegalArgumentException e) {
             return true;

@@ -110,7 +110,7 @@ public class GutscheinSeitenController {
 
     private ResponseEntity<String> seite(HttpServletRequest http, Sprache sp, Supplier<ResponseEntity<String>> arbeit) {
         try {
-            drossel.pruefe(ClientIp.von(http), Instant.now());
+            drossel.pruefe(ClientIp.schluessel(http), Instant.now());
         } catch (IllegalArgumentException e) {
             return GuthabenSeiten.hinweis(429, sp, null, "busy", null, true);
         }

@@ -40,6 +40,8 @@ public class FilialZugangService {
     private final StaffTokenRepository staffTokens;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    // Fuer unbekannte Benutzernamen, Grund siehe ShopService.platzhalterHash.
+    private final String platzhalterHash;
 
     public FilialZugangService(FilialZugangRepository zugaenge, ShopOrtRepository orte,
                                StaffTokenRepository staffTokens,
@@ -49,27 +51,31 @@ public class FilialZugangService {
         this.staffTokens = staffTokens;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.platzhalterHash = passwordEncoder.encode("kein-konto");
     }
 
     public record Anmeldung(String token, FilialZugang zugang, String ortLabel) {}
 
     @Transactional
     public Anmeldung login(String benutzername, String passwort) {
-        String name;
+        FilialZugang z;
         try {
-            name = FilialZugang.benutzernameSauber(benutzername);
+            z = zugaenge.findWithShopByBenutzername(FilialZugang.benutzernameSauber(benutzername)).orElse(null);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(LOGIN_FALSCH);
+            z = null; // So kann kein Zugang heissen.
         }
-        FilialZugang z = zugaenge.findWithShopByBenutzername(name)
-                .orElseThrow(() -> new IllegalArgumentException(LOGIN_FALSCH));
-        if (!passwordEncoder.matches(passwort, z.getPasswortHash())) {
+        boolean passt = passwordEncoder.matches(passwort, z == null ? platzhalterHash : z.getPasswortHash());
+        if (z == null || !passt) {
             throw new IllegalArgumentException(LOGIN_FALSCH);
         }
         Shop shop = z.getShop();
-        if (!shop.isActive()) throw new IllegalArgumentException("Account ist deaktiviert");
-        if (z.isGesperrt() || shop.getTarif() != Tarif.KETTE) throw new IllegalArgumentException(GESPERRT);
-        if (!ortAktiv(z)) throw new IllegalArgumentException(FILIALE_AUS);
+        if (!shop.isActive()) {
+            throw new AnmeldungAbgelehnt(AnmeldungAbgelehnt.KONTO_DEAKTIVIERT, "Account ist deaktiviert");
+        }
+        if (z.isGesperrt() || shop.getTarif() != Tarif.KETTE) {
+            throw new AnmeldungAbgelehnt(AnmeldungAbgelehnt.LOGIN_GESPERRT, GESPERRT);
+        }
+        if (!ortAktiv(z)) throw new AnmeldungAbgelehnt(AnmeldungAbgelehnt.FILIALE_AUS, FILIALE_AUS);
         z.eingeloggt(Instant.now());
         zugaenge.save(z);
         return new Anmeldung(

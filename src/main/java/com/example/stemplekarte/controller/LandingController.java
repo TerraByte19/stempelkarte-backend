@@ -138,7 +138,7 @@ public class LandingController {
             throw new IllegalArgumentException("Anmeldung mit Google ist nicht eingerichtet");
         }
         // Offener Endpunkt mit einer Anfrage an Google dahinter: je Adresse begrenzen.
-        googleAnmeldung.drossel(ClientIp.von(http), java.time.Instant.now());
+        googleAnmeldung.drossel(ClientIp.schluessel(http), java.time.Instant.now());
         com.example.stemplekarte.model.Shop shop = cardService.getById(req.cardId()).getShop();
         Zusatz z = zusatz(shop, req.birthday(), req.phone(), seitenSprache(req.language()));
         com.example.stemplekarte.service.GoogleAnmeldung.Profil p = googleAnmeldung.pruefe(req.credential());
@@ -168,7 +168,7 @@ public class LandingController {
         if (req == null || req.cardId() == null || req.cardId().isBlank()) {
             throw new IllegalArgumentException("cardId fehlt");
         }
-        DIREKT_DROSSEL.pruefe(ClientIp.von(http), java.time.Instant.now());
+        DIREKT_DROSSEL.pruefe(ClientIp.schluessel(http), java.time.Instant.now());
         CustomerCard cc = customerService.registerOhneMail(req.cardId(), Texts.gewaehlt(req.language()));
         String customerId = cc.getCustomer().getId();
         log.info("[DIREKT] Anmeldung ohne E-Mail karte={} kunde={}", req.cardId(), customerId);
@@ -200,7 +200,7 @@ public class LandingController {
         if (appleAnmeldung == null || !appleAnmeldung.aktiv()) {
             throw new IllegalArgumentException("Anmeldung mit Apple ist nicht eingerichtet");
         }
-        appleAnmeldung.drossel(ClientIp.von(http), java.time.Instant.now());
+        appleAnmeldung.drossel(ClientIp.schluessel(http), java.time.Instant.now());
         com.example.stemplekarte.model.Shop shop = cardService.getById(req.cardId()).getShop();
         Zusatz z = zusatz(shop, req.birthday(), req.phone(), seitenSprache(req.language()));
         com.example.stemplekarte.service.AppleAnmeldung.Profil p = appleAnmeldung.pruefe(req.credential(), req.name());

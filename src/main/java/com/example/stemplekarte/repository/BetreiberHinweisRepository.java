@@ -13,6 +13,8 @@ public interface BetreiberHinweisRepository extends JpaRepository<BetreiberHinwe
 
     long countByGelesenFalse();
 
+    boolean existsByArtAndErstelltAmAfter(String art, java.time.Instant grenze);
+
     // Admin-Panel: Hinweise zu archivierten Laeden (Shop.archiviertAm) stehen
     // nicht in der Liste und zaehlen nicht bei "ungelesen". Ohne Laden oder
     // zu einem geloeschten Laden: sichtbar wie bisher.

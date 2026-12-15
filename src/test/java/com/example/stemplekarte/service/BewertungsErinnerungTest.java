@@ -164,7 +164,7 @@ class BewertungsErinnerungTest {
         ShopRepository repo = mock(ShopRepository.class);
         when(repo.findById("SHOP-1")).thenReturn(Optional.of(laden));
         when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        return new ShopService(repo, null, null, null);
+        return new ShopService(repo, null, mock(org.springframework.security.crypto.password.PasswordEncoder.class), null);
     }
 
     @Test

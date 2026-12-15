@@ -27,6 +27,11 @@ public class ShopService {
     private final GratisMonatRepository gratisMonate;
     // Geheimer Schluessel fuer den Merker (HMAC). Leer = reiner SHA-256.
     private final String gratisMonatGeheim;
+    // Wird geprueft, wenn es das Konto nicht gibt: sonst kaeme die Absage ohne
+    // die langsame Passwortpruefung, und an der Zeit saehe man, welche E-Mails
+    // ein Konto haben. Gleich beim Start erzeugt, damit auch die erste Anfrage
+    // nicht auffaellt.
+    private final String platzhalterHash;
 
     /** Ohne Gratis-Monat-Merker - fuer Tests. */
     public ShopService(ShopRepository shopRepo, StaffTokenRepository staffTokenRepo,
@@ -46,6 +51,7 @@ public class ShopService {
         this.jwtService = jwtService;
         this.gratisMonate = gratisMonate;
         this.gratisMonatGeheim = gratisMonatGeheim == null ? "" : gratisMonatGeheim.strip();
+        this.platzhalterHash = passwordEncoder.encode("kein-konto");
         if (gratisMonate != null && this.gratisMonatGeheim.isEmpty()) {
             log.warn("[ANLAGE] GRATIS_MONAT_SCHLUESSEL fehlt: Gratis-Monat-Merker nur als SHA-256 der E-Mail "
                     + "(per Woerterbuch rueckrechenbar). Bitte setzen - einmal und nie mehr aendern.");
@@ -174,14 +180,19 @@ public class ShopService {
         return e;
     }
 
+    /**
+     * Erst das Passwort, dann der Zustand des Kontos: ohne richtiges Passwort
+     * gibt es immer dieselbe Antwort, ob das Konto fehlt, deaktiviert ist oder
+     * nur das Passwort nicht stimmt.
+     */
     public String login(String email, String password) {
-        Shop shop = shopRepo.findByEmail(email.toLowerCase().trim())
-                .orElseThrow(() -> new IllegalArgumentException("E-Mail oder Passwort falsch"));
-        if (!shop.isActive()) {
-            throw new IllegalArgumentException("Account ist deaktiviert");
-        }
-        if (!passwordEncoder.matches(password, shop.getPasswordHash())) {
+        Shop shop = shopRepo.findByEmail(email.toLowerCase().trim()).orElse(null);
+        boolean passt = passwordEncoder.matches(password, shop == null ? platzhalterHash : shop.getPasswordHash());
+        if (shop == null || !passt) {
             throw new IllegalArgumentException("E-Mail oder Passwort falsch");
+        }
+        if (!shop.isActive()) {
+            throw new AnmeldungAbgelehnt(AnmeldungAbgelehnt.KONTO_DEAKTIVIERT, "Account ist deaktiviert");
         }
         return jwtService.generateToken(shop.getId(), shop.getEmail(), shop.getTokenVersion());
     }

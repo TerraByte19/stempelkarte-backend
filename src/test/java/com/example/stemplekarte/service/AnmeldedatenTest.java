@@ -83,7 +83,7 @@ class AnmeldedatenTest {
         ShopRepository repo = mock(ShopRepository.class);
         when(repo.findById("SHOP-1")).thenReturn(Optional.of(shop));
         when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        ShopService dienst = new ShopService(repo, null, null, null);
+        ShopService dienst = new ShopService(repo, null, mock(org.springframework.security.crypto.password.PasswordEncoder.class), null);
 
         assertThat(shop.getSignupBirthday()).isEqualTo(Shop.FELD_AUS);
         dienst.updateAnmeldefelder("SHOP-1", "optional", "REQUIRED");

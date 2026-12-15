@@ -61,7 +61,7 @@ public class TerminController {
     @PostMapping("/api/public/termin")
     public ResponseEntity<Void> anfragen(@RequestBody TerminRequest req,
                                          HttpServletRequest http) {
-        return anfragen(req, ClientIp.von(http), Instant.now());
+        return anfragen(req, ClientIp.schluessel(http), Instant.now());
     }
 
     ResponseEntity<Void> anfragen(TerminRequest req, String ip, Instant jetzt) {
