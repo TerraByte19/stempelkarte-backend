@@ -69,6 +69,15 @@ public class TeamController {
         return teamService.zugang(t, shop.getId(), Instant.now());
     }
 
+    @Operation(summary = "Alle Geraete abmelden",
+            description = "Jedes Geraet des Ladens (auch Filialen und Tablets) bekommt einen neuen Schluessel, der alte gilt "
+                    + "sofort nicht mehr. Name, Rolle und Filiale bleiben. Antwort: {abgemeldet: Anzahl}.")
+    @NichtImSupport("Im Support-Zugang lassen sich keine Geräte abmelden. Das macht der Laden selbst.")
+    @PostMapping("/abmelden")
+    public Map<String, Integer> alleAbmelden(Authentication auth) {
+        return Map.of("abgemeldet", teamService.alleAbmelden(currentShop(auth), "Dashboard"));
+    }
+
     @PutMapping("/{token}")
     public TeamService.Zugang aendern(@PathVariable String token, @RequestBody ZugangRequest req,
                                       Authentication auth) {

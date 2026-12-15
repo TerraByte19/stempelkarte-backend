@@ -331,8 +331,7 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
         Shop s = laden("Neuer Schluessel", 5_000);
         StaffToken alt = geraet(s, "Kasse");
         gutscheine.ausstellen(4000, key(), an(s, alt));
-        StaffToken neu = StaffToken.create(s, "Kasse", StaffToken.ROLLE_MITARBEITER);
-        neu.zaehltWeiterWie(alt);
+        StaffToken neu = alt.mitNeuemSchluessel();
         staff.delete(alt);
         staff.save(neu);
         assertThat(neu.getKennung()).isNotEqualTo(alt.getKennung());

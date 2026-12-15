@@ -47,6 +47,7 @@ class SupportSchreibwegeTest extends GuthabenTestBasis {
             "POST /api/shop/me/einrichtung/fertig",
             "POST /api/shop/konto/loeschen",
             "POST /api/shop/team",
+            "POST /api/shop/team/abmelden",
             "POST /api/shop/staff-token",
             "POST /api/shop/filial-zugaenge",
             "POST /api/shop/filial-zugaenge/filiale",

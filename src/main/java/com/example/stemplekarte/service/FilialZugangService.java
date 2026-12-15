@@ -147,9 +147,7 @@ public class FilialZugangService {
         List<StaffToken> alte = staffTokens.findByShop(shop).stream()
                 .filter(t -> ortId.equals(t.getOrtId())).toList();
         for (StaffToken alt : alte) {
-            StaffToken neu = StaffToken.create(shop, alt.getLabel(), alt.getRolle());
-            neu.ort(ortId);
-            neu.zaehltWeiterWie(alt);
+            StaffToken neu = alt.mitNeuemSchluessel();
             staffTokens.delete(alt);
             staffTokens.save(neu);
         }

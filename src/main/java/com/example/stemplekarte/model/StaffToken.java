@@ -61,12 +61,12 @@ public class StaffToken {
 
     // Unter welcher Nummer die Tagesgrenze des Guthabens zaehlt. Null = die
     // eigene Kennung. Gesetzt nur, wenn das Geraet einen neuen Schluessel bekam
-    // (FilialZugangService): sonst finge es am selben Tag wieder bei null an.
+    // (mitNeuemSchluessel): sonst finge es am selben Tag wieder bei null an.
     @Column(name = "zaehl_nummer", length = 16)
     private String zaehlNummer;
 
     // Tag der letzten Mail "Tagesgrenze erreicht". Nicht ueber die Entitaet
-    // schreibbar: StaffTokenFilter speichert frueher geladene Zeilen und
+    // schreibbar: wer eine frueher geladene Zeile speichert (Umbenennen),
     // schriebe sonst den alten Wert zurueck (StaffTokenRepository.grenzMailAm).
     @Column(name = "grenz_mail_am", insertable = false, updatable = false)
     private LocalDate grenzMailAm;
@@ -119,7 +119,17 @@ public class StaffToken {
     /** Geraet fuer die Tagesgrenze (GuthabenTagesgrenze). Bleibt beim Umbenennen gleich. */
     public String getZaehlNummer() { return zaehlNummer != null ? zaehlNummer : getKennung(); }
     public boolean hatUebernommeneZaehlNummer() { return zaehlNummer != null; }
-    public void zaehltWeiterWie(StaffToken alt) { this.zaehlNummer = alt.getZaehlNummer(); }
+
+    /**
+     * Dasselbe Geraet mit neuem Schluessel: Name, Rolle und Filiale bleiben,
+     * die Tagesgrenze zaehlt weiter. Den alten Zugang loescht der Aufrufer.
+     */
+    public StaffToken mitNeuemSchluessel() {
+        StaffToken neu = create(shop, label, getRolle());
+        neu.ort(ortId);
+        neu.zaehlNummer = getZaehlNummer();
+        return neu;
+    }
 
     public Shop getShop() { return shop; }
     public String getLabel() { return label; }
