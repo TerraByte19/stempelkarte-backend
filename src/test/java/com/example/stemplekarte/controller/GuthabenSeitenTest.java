@@ -153,6 +153,70 @@ class GuthabenSeitenTest extends GuthabenTestBasis {
                 .isEqualTo("{{b}}$1\\-x");
     }
 
+    /** Der Laden steht gross auf der Seite: vor fremden Worten steht, dass sie von einem Menschen sind. */
+    @ParameterizedTest
+    @ValueSource(strings = {"de", "en", "ar", "tr"})
+    void vorspann_vorJederNachricht(String lang) throws Exception {
+        Shop s = laden("Vorspann");
+        karte(s);
+        String[] mitName = Texts.t(lang, "guthaben.from").split("\\{0}", -1);
+        Map<String, String> p = seitenMit(s, "Oma", "Alles Gute"), ohne = seitenMit(s, null, "Alles Gute");
+        for (String art : List.of("geschenk", "verwalten", "karte")) {
+            assertThat(seite(p.get(art) + "?lang=" + lang, 200)).as(art).containsSubsequence("<div class=\"vorspann\">"
+                    + mitName[0] + "<bdi class=\"worte\">Oma</bdi>" + mitName[1] + "</div>", "Alles Gute</div>");
+            assertThat(seite(ohne.get(art) + "?lang=" + lang, 200)).as(art).containsSubsequence("<div class=\"vorspann\">"
+                    + Texts.t(lang, "guthaben.personal") + "</div>", "Alles Gute</div>");
+        }
+        // Nur ein Name, keine Nachricht: kein Vorspann vor nichts.
+        assertThat(seite(geschenk(s, "Oma", null).verwalten() + "?lang=" + lang, 200)).doesNotContain("class=\"vorspann\"")
+                .contains(Texts.t(lang, "guthaben.gift_from").replace("{0}", "<bdi class=\"worte\">Oma</bdi>"));
+        for (String key : List.of("pass.balance_gift_label", "pass.balance_gift_from_label")) {
+            assertThat(Texts.t(lang, key)).startsWith(
+                    Map.of("de", "PERSÖNLICHE NACHRICHT", "en", "PERSONAL MESSAGE", "ar", "رسالة شخصية", "tr", "KİŞİSEL MESAJ").get(lang));
+        }
+    }
+
+    /** Nur Seiten, die einen Geschenk-Link annehmen, bekommen die Adresse, mit der er anfangen muss. */
+    @Test
+    void erlaubteAdresse_istDieDerEchtenLinks_auchAufEigenerKundenadresse() throws Exception {
+        Shop s = laden("Adresse");
+        karte(s);
+        try {
+            for (String eigene : new String[]{null, "https://karte.beispiel.test"}) {
+                com.example.stemplekarte.config.KundenLink.setze(eigene);
+                var g = gutscheine.ausstellen(2550, key(), kasse(s));
+                var v = gutscheine.verschenken(token(g.url()), "Oma", null);
+                for (String pfad : List.of("/g/verwalten/" + token(v.verwaltungsUrl()), "/g/" + token(g.url()), offen(s))) {
+                    JsonNode d = daten(hole(HttpMethod.GET, pfad).getContentAsString());
+                    assertThat(v.geschenkUrl()).isEqualTo(d.get("basis").asText() + "/geschenk/" + token(v.geschenkUrl()));
+                    if (eigene != null) assertThat(d.get("basis").asText()).isEqualTo(eigene);
+                }
+            }
+        } finally {
+            com.example.stemplekarte.config.KundenLink.setze(null);
+        }
+        assertThat(daten(seite("/g/gibtsnicht", 404)).get("basis").isNull()).isTrue();
+    }
+
+    @Test
+    void nameGehtNicht_400MitCode_gutscheinBleibtOffen() throws Exception {
+        Shop s = laden("Name");
+        karte(s);
+        String pfad = offen(s);
+        for (String name : List.of("S.t.a.m.p.i.t", "!!!")) {
+            MockHttpServletResponse r = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .post(pfad + "/verschenken").contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .content(JSON.writeValueAsString(Map.of("vonName", name, "nachricht", "Hi")))).andReturn().getResponse();
+            assertThat(r.getStatus()).isEqualTo(400);
+            assertThat(JSON.readTree(r.getContentAsString()).get("code").asText()).isEqualTo("NAME");
+        }
+        // Halbes Emoji, wie es JavaScript verschickt.
+        assertThat(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(pfad + "/verschenken")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"nachricht\":\"a\\ud83d\"}"))
+                .andReturn().getResponse().getStatus()).isEqualTo(400);
+        seite(pfad, 200);
+    }
+
     // ── Sprachen ────────────────────────────────────────────────────────
 
     @ParameterizedTest

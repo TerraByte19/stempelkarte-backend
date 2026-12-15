@@ -195,6 +195,26 @@ Alles Nutzereigene escapen (Name und Nachricht sind Fremdtext: XSS). Antworten
 mit `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
 `X-Robots-Tag: noindex`. Vorschau-Tags ohne Betrag, Name und Nachricht.
 
+**Name und Nachricht** liest eine andere Person auf einer Seite mit dem Logo
+des Ladens. Sie duerfen nicht amtlich wirken (`GeschenkText`):
+- Steuerzeichen, unsichtbare Zeichen, Richtungs-Umschalter, Tag-Zeichen und
+  Zeichen eines einzelnen Geraets (Apple-Logo) fallen weg. ZWJ und ZWNJ bleiben
+  nur, wo sie etwas bewirken: zwischen Emojis und in Schriften, die sie
+  brauchen (Arabisch, Persisch, Hindi und andere).
+- Hoechstens eine Leerzeile am Stueck, hoechstens vier Kombinationszeichen
+  uebereinander. Halbe Emojis (einsame Surrogate): 400.
+- Ein Name braucht einen Buchstaben oder eine Ziffer und darf nicht "Stampit"
+  enthalten, auch nicht getrennt geschrieben oder mit gleich aussehenden
+  Zeichen: 400 mit `code: NAME`, die Seite erklaert es in ihrer Sprache.
+- Vor jeder Nachricht steht "Persoenliche Nachricht von {Name}", ohne Namen
+  "Persoenliche Nachricht": Vorschau, Geschenk-, Verwaltungs- und Kartenseite,
+  Apple und Google Wallet.
+
+**Geschenk-Link im Browser** (`localStorage` oder hinter `#g=`): angenommen wird
+nur, was genau mit der Kundenadresse des Servers beginnt (`basis` im Datenblock,
+aus `KundenLink.basis`), dann `/geschenk/` und 43 Zeichen. Alles andere wird
+weder gezeigt noch geteilt und aus dem Speicher geloescht.
+
 1. `GET /g/{kassenToken}` - Auswahl. Betrag gross, zwei Knoepfe:
    **Fuer mich** und **Verschenken**. Direkt darunter, gut sichtbar, der
    Sicherheitsblock (Wunsch des Inhabers):

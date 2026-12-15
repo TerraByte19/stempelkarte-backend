@@ -84,7 +84,7 @@ class GuthabenGoogleTest {
         assertThat(o.at("/secondaryLoyaltyPoints/label").asText()).isEqualTo("Gültig bis");
         assertThat(o.at("/secondaryLoyaltyPoints/balance/string").asText()).isEqualTo("31.12.2029");
         assertThat(o.path("state").asText()).isEqualTo("ACTIVE");
-        assertThat(baustein(o, "geschenk").path("header").asText()).isEqualTo("NACHRICHT VON Anna");
+        assertThat(baustein(o, "geschenk").path("header").asText()).isEqualTo("PERSÖNLICHE NACHRICHT VON Anna");
         assertThat(baustein(o, "geschenk").path("body").asText()).isEqualTo("Geheime Glückwünsche");
         assertThat(baustein(o, "anbieter").path("body").asText()).isEqualTo("Anbieter des Guthabens ist Café Mokka.");
         assertThat(baustein(o, "gueltigkeit").path("body").asText()).contains("31.12.2029");
