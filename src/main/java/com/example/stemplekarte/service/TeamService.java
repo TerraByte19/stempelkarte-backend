@@ -50,9 +50,17 @@ public class TeamService {
     /**
      * Das Token steht drin: der Laden braucht es fuer den Einrichtungs-QR.
      * ortId = FilialenService.HAUPT fuer den Hauptstandort, sonst ShopOrt.id.
+     * tokenVerborgen: im Support-Zugang ist token leer. Leer und nicht null:
+     * die Laden-App baut daraus Link und QR-Code, aus null wuerde dort das
+     * Token "null".
      */
     public record Zugang(String token, String label, String rolle, String erstellt,
-                         String zuletzt, long stempel7d, String ortId, String ortLabel) {}
+                         String zuletzt, long stempel7d, String ortId, String ortLabel,
+                         boolean tokenVerborgen) {
+        public Zugang ohneToken() {
+            return new Zugang("", label, rolle, erstellt, zuletzt, stempel7d, ortId, ortLabel, true);
+        }
+    }
 
     @Transactional(readOnly = true)
     public List<Zugang> liste(Shop shop, Instant jetzt) {
@@ -77,7 +85,7 @@ public class TeamService {
                 t.getLastUsedAt() != null ? t.getLastUsedAt().toString() : null,
                 stempel,
                 t.getOrtId() != null ? t.getOrtId() : FilialenService.HAUPT,
-                ortLabel);
+                ortLabel, false);
     }
 
     /** Obergrenze (Shop.maxTokens) prueft der ShopService. */

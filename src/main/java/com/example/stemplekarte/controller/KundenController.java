@@ -39,16 +39,24 @@ public class KundenController {
         return ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).shop();
     }
 
+    /** Support-Zugang: ohne Kennungen, die zu einer Guthabenkarte fuehren (KundenService#fuerSupport). */
+    private KundenService.Kunde zeile(CustomerCard cc, Authentication auth) {
+        KundenService.Kunde k = kundenService.kunde(cc);
+        return TeamController.support(auth) ? kundenService.fuerSupport(k) : k;
+    }
+
     @Operation(summary = "Kundenliste",
             description = "Eine Zeile pro Kundenkarte (aktive Karten), zuletzt gesehene zuerst. "
-                    + "q sucht in Name und E-Mail, gruppe (NEU, STAMMGAST, GELEGENTLICH, WIRD_RUHIG, VERLOREN) filtert.")
+                    + "q sucht in Name und E-Mail, gruppe (NEU, STAMMGAST, GELEGENTLICH, WIRD_RUHIG, VERLOREN) filtert. "
+                    + "Im Support-Zugang fehlen bei Kunden mit Guthabenkarte die Kennungen (idVerborgen true).")
     @GetMapping
     public KundenService.Seite liste(@RequestParam(defaultValue = "") String q,
                                      @RequestParam(defaultValue = "") String gruppe,
                                      @RequestParam(defaultValue = "0") int page,
                                      @RequestParam(defaultValue = "25") int size,
                                      Authentication auth) {
-        return kundenService.suche(currentShop(auth), q, Kundengruppe.von(gruppe), page, size);
+        KundenService.Seite seite = kundenService.suche(currentShop(auth), q, Kundengruppe.von(gruppe), page, size);
+        return TeamController.support(auth) ? kundenService.fuerSupport(seite) : seite;
     }
 
     @Operation(summary = "Kundengruppen", description = "Kundenkarten je Gruppe und die Regeln des Ladens.")
@@ -82,7 +90,7 @@ public class KundenController {
         // Dein Stempelstand", Google bekommt nur den neuen Stand - "Neuer
         // Stempel" waere bei einer Korrektur nach unten falsch.
         notifier.nachStempelAenderung(cc);
-        return kundenService.kunde(cc);
+        return zeile(cc, auth);
     }
 
     public record PaketRequest(int rest) {}
@@ -95,7 +103,7 @@ public class KundenController {
                                      Authentication auth) {
         CustomerCard cc = kundenService.korrigierePaket(currentShop(auth), customerCardId, req.rest());
         notifier.nachStempelAenderung(cc);
-        return kundenService.kunde(cc);
+        return zeile(cc, auth);
     }
 
     @Operation(summary = "Neues Paket auf eine 10er-Karte laden",
@@ -104,6 +112,6 @@ public class KundenController {
     public KundenService.Kunde aufladen(@PathVariable String customerCardId, Authentication auth) {
         CustomerCard cc = paketService.aufladen(currentShop(auth), customerCardId);
         notifier.nachStempelAenderung(cc, com.example.stemplekarte.wallet.GoogleWalletService.Meldung.AUFGELADEN);
-        return kundenService.kunde(cc);
+        return zeile(cc, auth);
     }
 }

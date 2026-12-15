@@ -134,9 +134,19 @@ public class GutscheinService {
     public record GutscheinZeile(String id, Instant createdAt, long betragCents, String status, LocalDate gueltigBis,
                                  String staffLabel, String ortId, Instant verschenktAm, Instant eingeloestAm,
                                  Instant gesperrtAm, String customerCardId, Instant kassenCodeBis,
-                                 Instant storniertAm, String storniertVon) {}
+                                 Instant storniertAm, String storniertVon, boolean idVerborgen) {
+        /** Support-Zugang: wie GuthabenService.BuchungZeile. Offene Gutscheine haben noch keine Karte. */
+        GutscheinZeile ohneId() {
+            return new GutscheinZeile(id, createdAt, betragCents, status, gueltigBis, staffLabel, ortId, verschenktAm,
+                    eingeloestAm, gesperrtAm, null, kassenCodeBis, storniertAm, storniertVon, true);
+        }
+    }
 
-    public record GutscheinSeite(List<GutscheinZeile> items, int page, int totalPages, long totalItems) {}
+    public record GutscheinSeite(List<GutscheinZeile> items, int page, int totalPages, long totalItems) {
+        public GutscheinSeite fuerSupport() {
+            return new GutscheinSeite(items.stream().map(GutscheinZeile::ohneId).toList(), page, totalPages, totalItems);
+        }
+    }
 
     /** Farben und Bilder der Guthabenkarte, Name und Sprache des Ladens. */
     public record LadenAnsicht(String name, String kartenName, String logoUrl, String heroImageUrl,
@@ -349,7 +359,7 @@ public class GutscheinService {
             return new GutscheinSeite(p.getContent().stream().map(g -> new GutscheinZeile(g.getId(), g.getCreatedAt(),
                     g.getBetragCents(), g.getStatus().name(), g.getGueltigBis(), g.getStaffLabel(), g.getOrtId(),
                     g.getVerschenktAm(), g.getEingeloestAm(), g.getGesperrtAm(), g.getCustomerCardId(),
-                    g.getKassenCodeBis(), g.getStorniertAm(), g.getStorniertVon())).toList(),
+                    g.getKassenCodeBis(), g.getStorniertAm(), g.getStorniertVon(), false)).toList(),
                     p.getNumber(), p.getTotalPages(), p.getTotalElements());
         });
     }

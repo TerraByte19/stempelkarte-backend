@@ -65,7 +65,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     String shopId = jwtService.extractShopId(token);
                     shopRepo.findById(shopId).filter(com.example.stemplekarte.model.Shop::isActive).ifPresent(shop -> {
                         var auth = new UsernamePasswordAuthenticationToken(
-                                new ShopPrincipal(shop),
+                                new ShopPrincipal(shop, jwtService.isSupport(token)),
                                 null,
                                 List.of(new SimpleGrantedAuthority("ROLE_SHOP"))
                         );
@@ -114,7 +114,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         return ortRepo.findById(z.getOrtId()).map(ShopOrt::isAktiv).orElse(false);
     }
 
-    public record ShopPrincipal(Shop shop) {}
+    /**
+     * support = der Betreiber ist im Laden (JwtService.generateSupportToken).
+     * Er darf fast alles, was der Inhaber darf, bekommt aber nichts zu sehen,
+     * womit sich Kundengeld abbuchen laesst: kein Geraete-Token, keine
+     * Kennung einer Guthabenkarte.
+     */
+    public record ShopPrincipal(Shop shop, boolean support) {
+        public ShopPrincipal(Shop shop) { this(shop, false); }
+    }
 
     public record FilialPrincipal(FilialZugang zugang, Shop shop) {}
 }

@@ -76,6 +76,12 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     @Query("select cc.id, cc.customer.id from CustomerCard cc where cc.id in :ids")
     List<Object[]> kundenIdsVon(java.util.Collection<String> ids);
 
+    // Welche dieser Kunden haben (irgendwo) eine Karte dieses Typs?
+    @Query("select distinct cc.customer.id from CustomerCard cc "
+            + "where cc.customer.id in :kundenIds and cc.card.type = :typ")
+    java.util.Set<String> kundenMitKartentyp(java.util.Collection<String> kundenIds,
+                                             com.example.stemplekarte.model.CardType typ);
+
     // Dashboard "Neu dabei": die juengsten Kundenkarten mit Name und Karte.
     @EntityGraph(attributePaths = {"card", "customer"})
     List<CustomerCard> findTop5ByCard_ShopOrderByCreatedAtDesc(Shop shop);

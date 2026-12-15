@@ -145,10 +145,21 @@ public class GuthabenService {
 
     public record BuchungZeile(String id, Instant createdAt, String art, long deltaCents, long standDanachCents,
                                String customerCardId, String customerName, String staffLabel, String ortId,
-                               String gutscheinId, String stornoVonId, Instant storniertAm, String cardName) {}
+                               String gutscheinId, String stornoVonId, Instant storniertAm, String cardName,
+                               boolean idVerborgen) {
+        /** Support-Zugang: die Kundenkarten-ID ist der Inhalt des QR-Codes, mit dem die Kasse abbucht. */
+        BuchungZeile ohneId() {
+            return new BuchungZeile(id, createdAt, art, deltaCents, standDanachCents, null, customerName, staffLabel,
+                    ortId, gutscheinId, stornoVonId, storniertAm, cardName, true);
+        }
+    }
 
     /** Seiten wie in der Kundenliste (KundenService.Seite). */
-    public record BuchungsSeite(List<BuchungZeile> items, int page, int totalPages, long totalItems) {}
+    public record BuchungsSeite(List<BuchungZeile> items, int page, int totalPages, long totalItems) {
+        public BuchungsSeite fuerSupport() {
+            return new BuchungsSeite(items.stream().map(BuchungZeile::ohneId).toList(), page, totalPages, totalItems);
+        }
+    }
 
     public record BuchungAnsicht(GuthabenArt art, long deltaCents, long standDanachCents, Instant createdAt,
                                  boolean storniert) {}
@@ -455,7 +466,7 @@ public class GuthabenService {
             return new BuchungsSeite(p.getContent().stream().map(b -> new BuchungZeile(b.getId(), b.getCreatedAt(),
                     b.getArt().name(), b.getDeltaCents(), b.getStandDanachCents(), b.getCustomerCardId(),
                     namen.get(b.getCustomerId()), b.getStaffLabel(), b.getOrtId(), b.getGutscheinId(),
-                    b.getStornoVonId(), b.getStorniertAm(), kartenNamen.get(b.getCardId()))).toList(),
+                    b.getStornoVonId(), b.getStorniertAm(), kartenNamen.get(b.getCardId()), false)).toList(),
                     p.getNumber(), p.getTotalPages(), p.getTotalElements());
         });
     }

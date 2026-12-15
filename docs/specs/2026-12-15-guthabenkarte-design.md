@@ -274,7 +274,16 @@ Laden (JWT, `/api/shop`):
 - `POST /api/shop/guthaben/gutscheine/{id}/storno` -> wie am Scanner, ohne
   Zeitgrenze
 - Der Support-Zugang des Betreibers darf unter `/api/shop/guthaben` nur lesen:
-  403 bei `neuer-code`, `storno` und `kartenlink`.
+  403 bei `neuer-code`, `storno` und `kartenlink`. Dazu im Support-Zugang (für
+  den Inhaber unverändert):
+  - `GET /api/shop/team`, `GET /api/shop/staff-tokens` und die Antwort auf
+    `PUT /api/shop/team/{token}`: `token` leer, `tokenVerborgen` true.
+    `POST /api/shop/team` und `POST /api/shop/staff-token`: 403.
+  - Kundenliste: bei der Guthabenkarte `customerCardId` und `customerId` null,
+    `idVerborgen` true. Hat der Kunde noch andere Karten, fehlt auch dort die
+    `customerId` (sie gilt für alle seine Karten, mit der `cardId` ginge die
+    Guthabenkarte auf); die `customerCardId` der anderen Karte bleibt.
+  - Buchungen und Gutscheine: `customerCardId` null, `idVerborgen` true.
 - Kundenliste (`Kunde`): additiv `standCents`.
 - `CardResponse`, `GET /api/shop/me`: additiv `guthabenAktiv`
   (= beide Schalter an).

@@ -28,8 +28,8 @@ import java.util.Map;
  * koennen.
  *
  * Der Support-Token des Betreibers traegt ebenfalls ROLE_SHOP, darf hier aber
- * nur lesen: wer einen Gutschein-Code oder Kartenlink hat, hat das Geld des
- * Kunden.
+ * nur lesen, und das ohne Kundenkarten-ID: wer einen Gutschein-Code, einen
+ * Kartenlink oder den Inhalt des QR-Codes hat, hat das Geld des Kunden.
  */
 @Tag(name = "Guthaben (Laden)", description = "Offenes Guthaben, Buchungen, Gutscheine")
 @SecurityRequirement(name = "bearerAuth")
@@ -67,14 +67,16 @@ public class GuthabenLadenController {
     @Operation(summary = "Buchungen, neueste zuerst, 50 je Seite")
     @GetMapping("/buchungen")
     public GuthabenService.BuchungsSeite buchungen(@RequestParam(defaultValue = "0") int seite, Authentication auth) {
-        return guthaben.buchungen(shop(auth), seite);
+        GuthabenService.BuchungsSeite s = guthaben.buchungen(shop(auth), seite);
+        return TeamController.support(auth) ? s.fuerSupport() : s;
     }
 
     @Operation(summary = "Gutscheine, neueste zuerst, 50 je Seite",
             description = "Ohne Name und Nachricht: die sind privat.")
     @GetMapping("/gutscheine")
     public GutscheinService.GutscheinSeite gutscheine(@RequestParam(defaultValue = "0") int seite, Authentication auth) {
-        return gutscheine.liste(shop(auth), seite);
+        GutscheinService.GutscheinSeite s = gutscheine.liste(shop(auth), seite);
+        return TeamController.support(auth) ? s.fuerSupport() : s;
     }
 
     @Operation(summary = "Neuer Code fuer einen nicht abgeholten Gutschein", description = "Alle alten Links sind danach tot.")
