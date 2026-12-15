@@ -4,6 +4,14 @@ spring:
     driver-class-name: org.postgresql.Driver
     username: ${DATABASE_USER}
     password: ${DATABASE_PASSWORD}
+    hikari:
+      data-source-properties:
+        # Verletzt ein Schreiben eine Tabellenregel, haengt Postgres die ganze
+        # Zeile an die Meldung ("Failing row contains ..."), beim Guthaben samt
+        # privater Nachricht. false = im Log steht nur noch, welche Regel es
+        # war. Nur hier und nicht in application.yml: H2 lehnt unbekannte
+        # Verbindungseigenschaften ab.
+        logServerErrorDetail: "false"
   jpa:
     hibernate:
       ddl-auto: update
