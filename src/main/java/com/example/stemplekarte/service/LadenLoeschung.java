@@ -153,11 +153,27 @@ public class LadenLoeschung {
     void shopService(ShopService s) { this.shopService = s; }
     void entwertung(com.example.stemplekarte.wallet.WalletEntwertung e) { this.entwertung = e; }
 
-    /** Laden nach ID loeschen (Admin-Panel). */
+    // Guthaben der Kunden. Optional nur fuer Tests, die den Dienst von Hand bauen.
+    @Autowired(required = false)
+    private GuthabenService guthaben;
+
+    void guthaben(GuthabenService g) { this.guthaben = g; }
+
+    /** Laden nach ID loeschen. Mit offenem Guthaben der Kunden: GuthabenOffen, nichts passiert. */
     @Transactional
     public Ergebnis loesche(String shopId) {
-        Shop shop = shops.findById(shopId).orElseThrow(() -> new NoSuchElementException("Shop nicht gefunden"));
-        return loesche(shop);
+        return loesche(shopId, null);
+    }
+
+    /**
+     * Von Hand im Admin-Panel. guthabenCents: der Betrag, den der Betreiber im
+     * Dialog bestaetigt hat. Mit Zeilensperre wie die automatischen Wege: bis
+     * zum Commit kommt kein neues Guthaben dazu (GuthabenService#aufladen).
+     */
+    @Transactional
+    public Ergebnis loesche(String shopId, Long guthabenCents) {
+        Shop shop = shops.ladeMitSperre(shopId).orElseThrow(() -> new NoSuchElementException("Shop nicht gefunden"));
+        return loesche(shop, guthabenCents);
     }
 
     /**
@@ -195,7 +211,22 @@ public class LadenLoeschung {
      */
     @Transactional
     public Ergebnis loesche(Shop shop) {
+        return loesche(shop, null);
+    }
+
+    private Ergebnis loesche(Shop shop, Long guthabenCents) {
         String shopId = shop.getId();
+        if (guthaben != null) {
+            // Letzte Schranke fuer JEDEN Weg, auch fuer einen kuenftigen
+            // Loeschdienst, der das Guthaben nicht kennt.
+            long offen = guthaben.offenCents(shopId);
+            GuthabenOffen.pruefe(offen, guthabenCents);
+            if (offen > 0) {
+                log.warn("[LOESCHUNG] Laden {} wird mit offenem Guthaben geloescht, bestaetigt: {} Cent", shopId, offen);
+            }
+            // Konten vor den Kundenkarten, siehe CustomerService#kartenLoeschen.
+            guthaben.loescheVonLaden(shopId);
+        }
         List<Card> alleKarten = cards.findByShop(shop);
         List<String> bilder = new ArrayList<>(bilderVon(shop, alleKarten));
         // Newsletter-Bilder (nur die mit Laden-ID im Namen, siehe bilderVon).

@@ -185,6 +185,7 @@ public class AdminController {
 
     private List<Map<String, Object>> ladenZeilen(List<Shop> laeden) {
         java.time.LocalDate heute = com.example.stemplekarte.service.AboService.heute();
+        Map<String, Long> guthabenOffen = guthaben != null ? guthaben.offenJeLaden() : Map.of();
         List<Map<String, Object>> result = laeden.stream().map(shop -> {
             int cardCount = cardRepo.findByShopAndActiveTrue(shop).size();
             // Personen, nicht customer_card-Zeilen (bei Mehrfachkarten sonst doppelt).
@@ -206,6 +207,10 @@ public class AdminController {
             map.put("maxTokensJeFiliale", shop.getMaxTokensJeFiliale());
             map.put("hauptIstFiliale", shop.isHauptIstFiliale());
             map.put("apiFreigeschaltet", shop.isApiFreigeschaltet());
+            // Schalter des Ladens, und wie viel Geld seine Kunden noch bei ihm
+            // haben (der Loeschen-Dialog muss den Betrag bestaetigen).
+            map.put("guthabenAktiv", shop.isGuthabenAktiv());
+            map.put("guthabenOffenCents", guthabenOffen.getOrDefault(shop.getId(), 0L));
             map.put("tarif", shop.getTarif().name());
             map.put("kundenGrenze", shop.getTarif().kundenGrenze());
             // Ein Tarif: ein Preis fuer alle, Filialen extra (service.Preis).
@@ -500,6 +505,31 @@ public class AdminController {
         shopRepo.save(shop);
         log.info("[ADMIN] Schnittstelle laden={} frei={}", shop.getId(), req.freigeschaltet());
         return ResponseEntity.ok(Map.of("id", shop.getId(), "apiFreigeschaltet", shop.isApiFreigeschaltet()));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.GuthabenService guthaben;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.GuthabenSchalter guthabenSchalter;
+
+    public record GuthabenRequest(boolean aktiv) {}
+
+    /**
+     * Guthabenkarte je Laden einschalten. Wirkt nur zusammen mit GUTHABEN_AKTIV
+     * auf dem Server ("wirksam"). Aus heisst: kein neues Geld auf Karten -
+     * abbuchen und einloesen geht immer weiter.
+     */
+    @PostMapping("/shops/{shopId}/guthaben")
+    public ResponseEntity<Map<String, Object>> setGuthaben(@PathVariable String shopId, @RequestBody GuthabenRequest req) {
+        Shop shop = shopRepo.findById(shopId).orElse(null);
+        if (shop == null) {
+            return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
+        }
+        shop.setGuthabenAktiv(req.aktiv());
+        shopRepo.save(shop);
+        log.info("[ADMIN] Guthaben laden={} aktiv={}", shop.getId(), req.aktiv());
+        return ResponseEntity.ok(Map.of("id", shop.getId(), "guthabenAktiv", shop.isGuthabenAktiv(),
+                "wirksam", guthabenSchalter != null && guthabenSchalter.aktiv(shop)));
     }
 
     public record MailsRequest(boolean aus) {}
@@ -851,12 +881,16 @@ public class AdminController {
      * Löscht einen Shop komplett (service.LadenLoeschung - derselbe Weg wie
      * die Loeschung nach Vertragsende). Bilder bei Cloudinary erst nach dem
      * Commit.
+     *
+     * Haben Kunden dort noch Guthaben, muss guthabenCents genau dieser Betrag
+     * sein, sonst 409 GUTHABEN_OFFEN mit offenCents und nichts passiert.
      */
     @DeleteMapping("/shops/{shopId}")
-    public ResponseEntity<Map<String, String>> deleteShop(@PathVariable String shopId) {
+    public ResponseEntity<Map<String, String>> deleteShop(@PathVariable String shopId,
+                                                          @RequestParam(required = false) Long guthabenCents) {
         com.example.stemplekarte.service.LadenLoeschung.Ergebnis e;
         try {
-            e = ladenLoeschung.loesche(shopId);
+            e = ladenLoeschung.loesche(shopId, guthabenCents);
         } catch (java.util.NoSuchElementException ex) {
             throw new RuntimeException("Shop nicht gefunden");
         }

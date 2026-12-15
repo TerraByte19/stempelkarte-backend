@@ -178,7 +178,8 @@ class DatenExportTest {
 
         Map<String, String> zip = entpacke(r.getResponse().getContentAsByteArray());
         assertThat(zip.keySet()).containsExactly("LIESMICH.txt", "laden.json", "karten.json", "filialen.csv",
-                "kunden.csv", "stempel_verlauf.csv", "punkte_verlauf.csv", "korrekturen.csv", "bewertungen.csv",
+                "kunden.csv", "stempel_verlauf.csv", "punkte_verlauf.csv", "guthaben_konten.csv",
+                "guthaben_buchungen.csv", "gutscheine.csv", "korrekturen.csv", "bewertungen.csv",
                 "kampagnen.csv", "kampagnen_empfaenger.csv", "newsletter.csv", "automationen.csv",
                 "auto_nachrichten.csv", "team_geraete.csv", "team_filial_logins.csv", "api_schluessel.csv",
                 "nfc_aufsteller.csv", "standort_vorfaelle.csv");

@@ -28,7 +28,8 @@ import java.util.List;
  * Sicherungen wie beim Loeschen nach Vertragsende (LadenLoeschService):
  * LOESCHUNG_AKTIV aus = Trockenlauf, nur loggen (kein Loeschen, kein
  * Stripe, keine Mail). Demo-Laden, LOESCHUNG_GESCHUETZT und Ordner "Intern"
- * nie - vor der Auswahl und noch einmal mit Zeilensperre. Mehr loeschbare
+ * nie, ebenso kein Laden, bei dem Kunden noch Guthaben haben (den loescht
+ * nur der Betreiber) - vor der Auswahl und noch einmal mit Zeilensperre. Mehr loeschbare
  * Laeden als LOESCHUNG_MAX_PRO_LAUF in einer Nacht: gar nichts loeschen,
  * Betreiber warnen (Notbremse).
  *
@@ -79,7 +80,7 @@ public class LoeschAufraeumer {
         // Geschuetzte Laeden mit offenem Antrag: "ID (Grund)" fuer den Hinweis.
         List<String> geschuetzt = new ArrayList<>();
         for (Shop shop : shops.findByLoeschungBeantragtAmBefore(grenze)) {
-            String schutz = sicherung.festerSchutz(shop);
+            String schutz = sicherung.automatikSchutz(shop);
             if (schutz != null) {
                 log.warn("[LOESCHUNG] Konto loeschen: Laden {} uebersprungen: {}", shop.getId(), schutz);
                 geschuetzt.add(shop.getId() + " (" + schutz + ")");
@@ -128,7 +129,7 @@ public class LoeschAufraeumer {
                 // Erneut pruefen in der Loesch-Transaktion: ein Zuruecknehmen
                 // oder ein Verschieben nach "Intern" waehrend des Laufs soll
                 // den Laden retten.
-                LadenLoeschung.Ergebnis e = loeschung.loeschenWennFaellig(id, grenze, sicherung::festerSchutz);
+                LadenLoeschung.Ergebnis e = loeschung.loeschenWennFaellig(id, grenze, sicherung::automatikSchutz);
                 if (e != null) {
                     geloescht++;
                     // Bilder erst nach dem Commit (rollt der zurueck, bleiben sie).
@@ -146,7 +147,7 @@ public class LoeschAufraeumer {
     private void melden(String betreff, String text, List<String> geschuetzt) {
         String rest = geschuetzt.isEmpty() ? ""
                 : " " + geschuetzt.size() + " geschützte(r) Laden/Läden mit offenem Antrag übersprungen "
-                        + "(Demo, LOESCHUNG_GESCHUETZT, Ordner Intern): " + String.join(", ", geschuetzt) + ".";
+                        + "(Demo, LOESCHUNG_GESCHUETZT, Ordner Intern, offenes Guthaben der Kunden): " + String.join(", ", geschuetzt) + ".";
         hinweise.melden("LOESCHUNG", null, null, betreff, text + rest);
     }
 

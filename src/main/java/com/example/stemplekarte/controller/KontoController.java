@@ -69,8 +69,18 @@ public class KontoController {
         this.sicherung = sicherung;
     }
 
-    /** passwort: das Passwort des Kontos (Pflicht, seit es den Dialog mit Passwortfeld gibt). */
-    public record LoeschenRequest(String bestaetigung, String passwort) {}
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.GuthabenService guthaben;
+
+    /**
+     * passwort: das Passwort des Kontos (Pflicht, seit es den Dialog mit Passwortfeld gibt).
+     * guthabenCents: haben Kunden noch Guthaben, der Betrag, den der Inhaber
+     * gesehen und bestaetigt hat. Fehlt er oder stimmt er nicht: 409
+     * GUTHABEN_OFFEN mit offenCents.
+     */
+    public record LoeschenRequest(String bestaetigung, String passwort, Long guthabenCents) {
+        public LoeschenRequest(String bestaetigung, String passwort) { this(bestaetigung, passwort, null); }
+    }
 
     @Operation(summary = "Konto löschen",
             description = "Nur der Inhaber. Body {\"bestaetigung\":\"LOESCHEN\",\"passwort\":\"...\"}. "
@@ -91,6 +101,12 @@ public class KontoController {
         if (schutz != null) {
             log.info("Konto loeschen fuer Laden {} abgelehnt: {}", shop.getId(), schutz);
             throw new Geschuetzt();
+        }
+        // Auch vor dem Passwort, aus demselben Grund. Der Antrag sperrt den
+        // Laden nur; endgueltig geloescht wird er nie, solange Guthaben offen
+        // ist (LoeschAufraeumer), und abbuchen geht bis dahin weiter.
+        if (guthaben != null) {
+            com.example.stemplekarte.service.GuthabenOffen.pruefe(guthaben.offenCents(shop.getId()), req.guthabenCents());
         }
         String schluessel = "konto-loeschen:" + shop.getId();
         if (versuche.isBlocked(schluessel)) {

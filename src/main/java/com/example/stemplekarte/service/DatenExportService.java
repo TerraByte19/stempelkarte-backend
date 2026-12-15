@@ -136,6 +136,9 @@ public class DatenExportService {
             csv(zip, dateien, "kunden.csv", c -> kunden[0] = kunden(shop, refs, c));
             csv(zip, dateien, "stempel_verlauf.csv", c -> stempelVerlauf(shop, refs, c));
             csv(zip, dateien, "punkte_verlauf.csv", c -> punkteVerlauf(shop, refs, c));
+            csv(zip, dateien, "guthaben_konten.csv", c -> guthabenKonten(shop, refs, c));
+            csv(zip, dateien, "guthaben_buchungen.csv", c -> guthabenBuchungen(shop, refs, c));
+            csv(zip, dateien, "gutscheine.csv", c -> gutscheine(shop, refs, c));
             csv(zip, dateien, "korrekturen.csv", c -> korrekturen(shop, refs, c));
             csv(zip, dateien, "bewertungen.csv", c -> bewertungen(shop, refs, c));
             csv(zip, dateien, "kampagnen.csv", c -> kampagnen(shop, refs, c));
@@ -395,7 +398,7 @@ public class DatenExportService {
                 c.zeile(refs.kundenkarte((String) z[0]), refs.kunde((String) z[1]), refs.karte((String) z[2]),
                         ohneMail ? "" : frei((String) z[3]), ohneMail ? "" : frei(email),
                         ohneMail ? null : z[5], frei((String) z[6]), z[7], frei((String) z[8]), typ.name(),
-                        typ == CardType.POINTS ? null : z[10],
+                        typ == CardType.POINTS || typ == CardType.BALANCE ? null : z[10],
                         typ == CardType.POINTS ? dezimal((Long) z[11]) : null,
                         typ == CardType.PACKAGE ? (z[12] != null ? z[12] : 0) : null,
                         typ == CardType.PACKAGE ? z[13] : null,
@@ -436,6 +439,47 @@ public class DatenExportService {
                         refs.ref("PR", (String) z[8]), frei((String) z[9]),
                         z[10] != null ? dezimal((Long) z[10]) : null, frei((String) z[11]),
                         refs.ref("BU", (String) z[12]), z[13]);
+            }
+        }
+    }
+
+    // Ohne Nachricht und Name des Schenkenden: die sind privat, der Laden
+    // sieht sie auch in der App nicht. Ohne Vorgangs-Schluessel und Hashes.
+    private void guthabenKonten(Shop shop, Kurzzeichen refs, Csv c) {
+        c.kopf("kundenkarte_ref", "stand_euro", "gueltig_bis");
+        try (Stream<Object[]> zeilen = strom("select k.customerCardId, k.standCents, k.gueltigBis "
+                + "from GuthabenKonto k where k.shopId = :id order by k.customerCardId", shop)) {
+            for (Object[] z : (Iterable<Object[]>) zeilen::iterator) {
+                c.zeile(refs.kundenkarte((String) z[0]), dezimal((Long) z[1]), z[2]);
+            }
+        }
+    }
+
+    private void guthabenBuchungen(Shop shop, Kurzzeichen refs, Csv c) {
+        c.kopf("zeitpunkt", "buchung_ref", "kundenkarte_ref", "karte_ref", "art", "betrag_euro", "stand_danach_euro",
+                "mitarbeiter_geraet", "filiale_ref", "gutschein_ref", "storno_von_ref", "storniert_am");
+        try (Stream<Object[]> zeilen = strom("select b.createdAt, b.id, b.customerCardId, b.cardId, b.art, "
+                + "b.deltaCents, b.standDanachCents, b.staffLabel, b.ortId, b.gutscheinId, b.stornoVonId, "
+                + "b.storniertAm from GuthabenBuchung b where b.shopId = :id order by b.createdAt, b.id", shop)) {
+            for (Object[] z : (Iterable<Object[]>) zeilen::iterator) {
+                c.zeile(z[0], refs.ref("GB", (String) z[1]), refs.kundenkarte((String) z[2]),
+                        refs.karte((String) z[3]), z[4], dezimal((Long) z[5]), dezimal((Long) z[6]),
+                        frei((String) z[7]), refs.filialeOderHaupt((String) z[8]), refs.ref("GU", (String) z[9]),
+                        refs.ref("GB", (String) z[10]), z[11]);
+            }
+        }
+    }
+
+    private void gutscheine(Shop shop, Kurzzeichen refs, Csv c) {
+        c.kopf("gutschein_ref", "verkauft_am", "karte_ref", "betrag_euro", "status", "gueltig_bis",
+                "mitarbeiter_geraet", "filiale_ref", "verschenkt_am", "eingeloest_am", "gesperrt_am", "kundenkarte_ref");
+        try (Stream<Object[]> zeilen = strom("select g.id, g.createdAt, g.cardId, g.betragCents, g.status, "
+                + "g.gueltigBis, g.staffLabel, g.ortId, g.verschenktAm, g.eingeloestAm, g.gesperrtAm, "
+                + "g.customerCardId from Gutschein g where g.shopId = :id order by g.createdAt, g.id", shop)) {
+            for (Object[] z : (Iterable<Object[]>) zeilen::iterator) {
+                c.zeile(refs.ref("GU", (String) z[0]), z[1], refs.karte((String) z[2]), dezimal((Long) z[3]), z[4],
+                        z[5], frei((String) z[6]), refs.filialeOderHaupt((String) z[7]), z[8], z[9], z[10],
+                        refs.kundenkarte((String) z[11]));
             }
         }
     }
@@ -779,6 +823,8 @@ public class DatenExportService {
                 "  KP = Kampagne",
                 "  AU = Automation",
                 "  BU = Punkte-Buchung",
+                "  GB = Guthaben-Buchung",
+                "  GU = Gutschein",
                 "",
                 "Bilder (Logo, Banner, Stempel) stehen als Adresse (URL) in laden.json und karten.json.",
                 "Sie sind abrufbar, solange dein Konto besteht. Lade sie bei Bedarf vorher herunter.",
@@ -795,7 +841,7 @@ public class DatenExportService {
                 "",
                 "karten.json",
                 "  Jede Karte mit Art (STAMP = Stempelkarte, POINTS = Punktekarte, MEMBER = Mitgliedskarte,",
-                "  PACKAGE = 10er-Karte), Regeln (Stempel bis zur Prämie, Prämientext, Punkte je Euro,",
+                "  PACKAGE = 10er-Karte, BALANCE = Guthabenkarte), Regeln (Stempel bis zur Prämie, Prämientext, Punkte je Euro,",
                 "  Rundung: GENAU, ABRUNDEN, KAUFMAENNISCH), Prämien der Punktekarte, Stufen,",
                 "  Willkommensgeschenk, Design und Filialen, in denen sie gilt (leer = überall).",
                 "",
@@ -827,6 +873,20 @@ public class DatenExportService {
                 "  REVERSAL = Storno), punkte (mit Vorzeichen), einkauf_euro, punkte_je_euro,",
                 "  praemie_ref, praemie_name, praemie_kosten_punkte, mitarbeiter_geraet,",
                 "  storno_von_ref (welche Buchung storniert wurde), storniert_am.",
+                "",
+                "guthaben_konten.csv  (eine Zeile je Guthabenkarte eines Kunden)",
+                "  kundenkarte_ref, stand_euro, gueltig_bis.",
+                "",
+                "guthaben_buchungen.csv  (eine Zeile je Buchung, stand_euro ist ihre Summe)",
+                "  zeitpunkt, buchung_ref, kundenkarte_ref, karte_ref, art (AUFLADUNG, ABBUCHUNG,",
+                "  STORNO, GUTSCHEIN), betrag_euro (Abbuchung negativ), stand_danach_euro,",
+                "  mitarbeiter_geraet, filiale_ref, gutschein_ref, storno_von_ref, storniert_am.",
+                "",
+                "gutscheine.csv  (eine Zeile je verkauftem Gutschein)",
+                "  gutschein_ref, verkauft_am, karte_ref, betrag_euro, status (OFFEN, VERSCHENKT,",
+                "  GESPERRT = Link gesperrt, Geld noch offen, EINGELOEST), gueltig_bis,",
+                "  mitarbeiter_geraet, filiale_ref, verschenkt_am, eingeloest_am, gesperrt_am,",
+                "  kundenkarte_ref. Nachrichten der Kunden sind privat und stehen nicht drin.",
                 "",
                 "korrekturen.csv  (von Hand geänderte Stempelstände)",
                 "  zeitpunkt, kundenkarte_ref, filiale_ref, wer, vorher, nachher.",

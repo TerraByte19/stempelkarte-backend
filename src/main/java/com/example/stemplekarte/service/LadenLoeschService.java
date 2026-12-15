@@ -117,6 +117,11 @@ public class LadenLoeschService {
     void tx(TransactionTemplate tx) { this.tx = tx; }
     void nichtzahler(NichtzahlerLoeschung n) { this.nichtzahler = n; }
 
+    @Autowired(required = false)
+    private GuthabenService guthaben;
+
+    void guthaben(GuthabenService g) { this.guthaben = g; }
+
     public boolean isAktiv() { return aktiv; }
     public int getFristTage() { return fristTage; }
     public int getMaxProLauf() { return maxProLauf; }
@@ -131,7 +136,7 @@ public class LadenLoeschService {
         }
         if (nichtzahler == null) return;
         try {
-            nichtzahler.lauf(Instant.now(), this::festerSchutz);
+            nichtzahler.lauf(Instant.now(), this::automatikSchutz);
         } catch (Exception e) {
             log.error("[NICHTZAHLER] Lauf abgebrochen: {}", e.getMessage(), e);
         }
@@ -143,6 +148,7 @@ public class LadenLoeschService {
         List<String> wuerdeMail = new ArrayList<>();
         List<String> wuerdeLoeschen = new ArrayList<>();
         List<String> faellig = new ArrayList<>();
+        List<String> mitGuthaben = new ArrayList<>();
 
         for (Shop gelesen : shops.findByStripeStatusIn(Shop.ABO_ENDE)) {
             // Gelesen ohne Transaktion: nur zur Auswahl. Geschrieben wird nie
@@ -166,6 +172,8 @@ public class LadenLoeschService {
             String schutz = schutzGrund(shop, jetzt);
             if (schutz != null) {
                 log.info("[LOESCHUNG] Laden {} uebersprungen: {}", shop.getId(), schutz);
+                // schutzGrund nennt das Guthaben zuletzt: sonst waere der Laden faellig.
+                if (schutz.startsWith(GUTHABEN) && !jetzt.isBefore(loeschAb(ende))) mitGuthaben.add(shop.getId());
                 continue;
             }
             Instant loeschAb = loeschAb(ende);
@@ -193,6 +201,8 @@ public class LadenLoeschService {
             }
             if (!jetzt.isBefore(loeschenAb(shop))) faellig.add(shop.getId());
         }
+
+        guthabenMelden(mitGuthaben, aktiv);
 
         if (!aktiv) {
             if (!wuerdeMail.isEmpty() || !wuerdeLoeschen.isEmpty()) {
@@ -257,7 +267,36 @@ public class LadenLoeschService {
             }
         }
         if (zahlungen.existsByShopIdAndCreatedAtAfter(shop.getId(), ende)) return "Zahlung nach Vertragsende";
-        return null;
+        // Zuletzt: so heisst "offenes Guthaben" immer "sonst waere er dran".
+        return guthabenSchutz(shop);
+    }
+
+    /** Anfang des Grundes, wenn Kunden bei diesem Laden noch Guthaben haben. */
+    static final String GUTHABEN = "offenes Guthaben";
+
+    private String guthabenSchutz(Shop shop) {
+        if (guthaben == null) return null;
+        long offen = guthaben.offenCents(shop.getId());
+        return offen > 0 ? GUTHABEN + " " + Geld.text(offen) : null;
+    }
+
+    /**
+     * Fuer alle automatischen Loeschdienste (Nichtzahler, LoeschAufraeumer):
+     * die festen Sicherungen, und nie ein Laden, bei dem Kunden noch Guthaben
+     * haben. Das loescht nur der Betreiber von Hand, mit bestaetigtem Betrag.
+     */
+    public String automatikSchutz(Shop shop) {
+        String fest = festerSchutz(shop);
+        return fest != null ? fest : guthabenSchutz(shop);
+    }
+
+    /** Ein Hinweis je Lauf, nur IDs. Im Trockenlauf steht es im Log (oben). */
+    private void guthabenMelden(List<String> ids, boolean aktiv) {
+        if (ids.isEmpty() || !aktiv) return;
+        hinweise.melden("LOESCHUNG", null, null, "Löschung nicht möglich: Kunden haben noch Guthaben",
+                ids.size() + " Laden/Läden wären nach Vertragsende zur Löschung fällig, aber Kunden haben dort noch "
+                        + "Guthaben oder nicht abgeholte Gutscheine: " + String.join(", ", ids)
+                        + ". Automatisch wird so ein Laden nie gelöscht. Bitte mit dem Laden klären.");
     }
 
     /**

@@ -121,12 +121,13 @@ public class NichtzahlerLoeschung {
 
     void tx(TransactionTemplate tx) { this.tx = tx; }
 
-    /** festerSchutz: LadenLoeschService.festerSchutz (Demo, geschuetzt, Intern). */
+    /** festerSchutz: LadenLoeschService.automatikSchutz (Demo, geschuetzt, Intern, offenes Guthaben). */
     public Bericht lauf(Instant jetzt, Function<Shop, String> festerSchutz) {
         LocalDate heute = tag(jetzt);
         List<Shop> mailFaellig = new ArrayList<>();
         List<String> loeschFaellig = new ArrayList<>();
         Set<String> genannt = new HashSet<>();
+        List<String> mitGuthaben = new ArrayList<>();
         int ungeklaert = 0;
 
         // Gelesen ohne Transaktion: nur zur Auswahl. Alles Weitere prueft den
@@ -135,6 +136,12 @@ public class NichtzahlerLoeschung {
             Instant sperre = sperreSeit(shop, jetzt);
             String schutz = schutzGrund(shop, jetzt, festerSchutz);
             if (schutz != null) {
+                // Waere faellig, aber Kunden haben dort noch Guthaben: nie automatisch.
+                if (schutz.startsWith(LadenLoeschService.GUTHABEN) && schutzGrund(shop, jetzt, s -> null) == null
+                        && !heute.isBefore(loeschTag(sperre))) {
+                    log.warn("[NICHTZAHLER] Laden {} wird nicht geloescht: {}", shop.getId(), schutz);
+                    mitGuthaben.add(shop.getId());
+                }
                 if (UNGEKLAERT.contains(schutz)) {
                     boolean faellig = !heute.isBefore(mailTag(sperre));
                     if (faellig) ungeklaert++;
@@ -159,6 +166,12 @@ public class NichtzahlerLoeschung {
             }
         }
         if (!aktiv) altlaedenNennen(genannt, jetzt, festerSchutz);
+        if (aktiv && !mitGuthaben.isEmpty()) {
+            hinweise.melden("LOESCHUNG", null, null, "Löschung nicht möglich: Kunden haben noch Guthaben",
+                    mitGuthaben.size() + " Laden/Läden wären ohne Zahlung zur Löschung fällig, aber Kunden haben dort "
+                            + "noch Guthaben oder nicht abgeholte Gutscheine: " + String.join(", ", mitGuthaben)
+                            + ". Automatisch wird so ein Laden nie gelöscht. Bitte mit dem Laden klären.");
+        }
 
         if (ungeklaert > 0) {
             log.info("[NICHTZAHLER] {} Laden/Laeden lange gesperrt, aber nicht eindeutig (vereinbarter Preis ohne "
