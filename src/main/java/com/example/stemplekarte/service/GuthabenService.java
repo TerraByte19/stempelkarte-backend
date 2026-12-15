@@ -180,7 +180,7 @@ public class GuthabenService {
      * Monat = Kalendermonat in Berlin, ohne Storniertes. aufgeladen: nur
      * Aufladungen. verkauft: alles Guthaben, das der Laden kassiert hat, also
      * dazu die in diesem Monat verkauften Gutscheine. auffaellig: Ruecknahmen,
-     * neue Codes und Kartenlinks je Geraet seit auffaelligAb (Berlin, bis jetzt).
+     * neue Codes, Kartenlinks und ersetzte Karten je Geraet seit auffaelligAb (Berlin, bis jetzt).
      */
     public record Uebersicht(boolean aktiv, long offenCents, long karten, long aufgeladenMonatCents,
                              long abgebuchtMonatCents, long gutscheineOffenCents, long gutscheineOffen,

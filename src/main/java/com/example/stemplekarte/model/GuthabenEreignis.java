@@ -7,7 +7,7 @@ import java.util.UUID;
 
 /**
  * Verlauf fuer den Inhaber: Vorgaenge, die keine Buchung sind, mit denen aber
- * jemand an fremdes Geld kaeme (neuer Code, Kartenlink) oder eine Bremse loest
+ * jemand an fremdes Geld kaeme (neuer Code, Kartenlink, Karte ersetzt) oder eine Bremse loest
  * (Tagesgrenze). Wird nur angehaengt, nie geaendert.
  *
  * Nur Kennungen und Zeitpunkte: kein Code, kein Link, kein Name und keine
@@ -108,6 +108,14 @@ public class GuthabenEreignis {
         GuthabenEreignis e = neu(shopId, GuthabenEreignisArt.KARTENLINK, wer, am);
         e.ortId = ortId;
         e.customerCardId = customerCardId;
+        e.betragCents = standCents;
+        return e;
+    }
+
+    /** customerCardId = die neue Karte: die alte gibt es danach nicht mehr. */
+    public static GuthabenEreignis ersetzt(String shopId, String neueKarte, long standCents, String wer, Instant am) {
+        GuthabenEreignis e = neu(shopId, GuthabenEreignisArt.KARTE_ERSETZT, wer, am);
+        e.customerCardId = neueKarte;
         e.betragCents = standCents;
         return e;
     }

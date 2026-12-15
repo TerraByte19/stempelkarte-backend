@@ -17,7 +17,7 @@ import java.util.Map;
 
 /**
  * Was der Inhaber neben den Buchungen sehen muss: neue Codes, gezeigte
- * Kartenlinks, geaenderte Tagesgrenzen, abgemeldete Geraete.
+ * Kartenlinks, ersetzte Karten, geaenderte Tagesgrenzen, abgemeldete Geraete.
  *
  * merke laeuft in der Transaktion des Vorgangs: ohne Eintrag kein neuer Code
  * und kein Link.
@@ -35,7 +35,7 @@ public class GuthabenVerlauf {
 
     /**
      * von = Geraet oder "Dashboard". betragCents: Wert des Gutscheins oder Stand
-     * der Karte. statusVorher, verschenktAm, gesperrtAm nur bei NEUER_CODE,
+     * der Karte in dem Moment. statusVorher, verschenktAm, gesperrtAm nur bei NEUER_CODE,
      * vorherCents und nachherCents nur bei den Grenzen, anzahl nur bei
      * GERAETE_ABGEMELDET.
      */

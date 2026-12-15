@@ -1,6 +1,7 @@
 package com.example.stemplekarte.service;
 
 import com.example.stemplekarte.model.CustomerCard;
+import com.example.stemplekarte.model.GuthabenEreignis;
 import com.example.stemplekarte.model.GuthabenErsetzung;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.AppleDeviceRepository;
@@ -100,6 +101,8 @@ public class GuthabenErsatz {
                     .filter(k -> k.getCard().isBalance() && k.getCard().getShop().getId().equals(shop.getId()))
                     .orElseThrow(GuthabenErsatz::nichtDa);
             konten.sperrePerId(customerCardId).orElseThrow(GuthabenErsatz::nichtDa);
+            // Erst nach der Sperre lesen: eine Abbuchung davor zaehlt schon mit.
+            long stand = konten.findById(customerCardId).orElseThrow(GuthabenErsatz::nichtDa).getStandCents();
             String kunde = cc.getCustomer().getId();
             String karte = cc.getCard().getId();
             // Nur als Vorlage fuer ID und Apple-Schluessel, wird nie gespeichert.
@@ -114,6 +117,9 @@ public class GuthabenErsatz {
             kundenkarten.umziehen(customerCardId, neu.getId(), neu.getAuthToken(), guthaben.jetzt());
             buchungen.umziehen(customerCardId, neu.getId());
             ereignisse.umziehen(customerCardId, neu.getId());
+            // Nur der Inhaber kommt hierher (/api/shop, nicht im Support-Zugang).
+            ereignisse.save(GuthabenEreignis.ersetzt(shop.getId(), neu.getId(), stand, GutscheinService.DASHBOARD,
+                    guthaben.jetzt()));
             ersetzungen.saveAndFlush(GuthabenErsetzung.neu(shop.getId(), customerCardId, neu.getId(), key,
                     guthaben.jetzt()));
 

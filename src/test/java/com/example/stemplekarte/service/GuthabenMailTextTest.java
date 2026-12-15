@@ -51,12 +51,14 @@ class GuthabenMailTextTest {
         bereit(300);
         LocalDate gestern = LocalDate.of(2028, 4, 3);
         assertThat(mailer.sendGuthabenAuffaelligMail("laden@test.de", "Café <Mocca>", gestern, gestern, List.of(
-                new Geraet("Kasse <b>1", 2, 1300, 1, 2000, 1), new Geraet("Bar", 1, 500, 2, 7000, 2)))).isTrue();
+                new Geraet("Kasse <b>1", 2, 1300, 1, 2000, 1, 0, 0), new Geraet("Bar", 1, 500, 2, 7000, 2, 0, 0),
+                new Geraet("Dashboard", 0, 0, 0, 0, 0, 1, 3750)))).isTrue();
         MimeMessage m = geschickt();
         assertThat(m.getSubject()).isEqualTo("Guthaben: bitte kurz prüfen");
         assertThat(teil(m, 0)).contains("am 03.04.2028 gab es",
                 "Kasse <b>1: 2 Rücknahmen (13,00 €), 1 neuer Gutschein-Code (20,00 €), 1 Kartenlink gezeigt",
-                "Bar: 1 Rücknahme (5,00 €), 2 neue Gutschein-Codes (70,00 €), 2 Kartenlinks gezeigt");
+                "Bar: 1 Rücknahme (5,00 €), 2 neue Gutschein-Codes (70,00 €), 2 Kartenlinks gezeigt",
+                "Dashboard: 1 Karte ersetzt (37,50 €)");
         assertThat(teil(m, 1)).contains("Kasse &lt;b&gt;1").doesNotContain("Kasse <b>1", "<Mocca>");
     }
 
@@ -64,7 +66,7 @@ class GuthabenMailTextTest {
     void tagesmail_mehrereTage_langeListeGekuerzt() throws Exception {
         bereit(300);
         List<Geraet> viele = new ArrayList<>();
-        for (int i = 0; i < 23; i++) viele.add(new Geraet("Geraet " + i, 1, 100, 0, 0, 0));
+        for (int i = 0; i < 23; i++) viele.add(new Geraet("Geraet " + i, 1, 100, 0, 0, 0, 0, 0));
         mailer.sendGuthabenAuffaelligMail("laden@test.de", "Laden", LocalDate.of(2028, 4, 1), LocalDate.of(2028, 4, 3), viele);
         assertThat(teil(geschickt(), 0)).contains("vom 01.04.2028 bis 03.04.2028", "Geraet 19", "und 3 weitere")
                 .doesNotContain("Geraet 20");
@@ -74,7 +76,7 @@ class GuthabenMailTextTest {
     void tagesmail_kontingentLeer_oderKeineAdresse_false() {
         bereit(0);
         LocalDate t = LocalDate.of(2028, 4, 3);
-        List<Geraet> g = List.of(new Geraet("Bar", 1, 100, 0, 0, 0));
+        List<Geraet> g = List.of(new Geraet("Bar", 1, 100, 0, 0, 0, 0, 0));
         assertThat(mailer.sendGuthabenAuffaelligMail("laden@test.de", "Laden", t, t, g)).isFalse();
         assertThat(mailer.sendGuthabenAuffaelligMail(" ", "Laden", t, t, g)).isFalse();
         verify(sender, never()).send(org.mockito.ArgumentMatchers.any(MimeMessage.class));

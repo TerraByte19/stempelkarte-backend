@@ -103,7 +103,7 @@ public class GuthabenLadenController {
     }
 
     @Operation(summary = "Verlauf neben den Buchungen, neueste zuerst, 50 je Seite",
-            description = "Neue Codes, am Geraet gezeigte Kartenlinks, geaenderte Tagesgrenzen, abgemeldete Geraete.")
+            description = "Neue Codes, am Geraet gezeigte Kartenlinks, ersetzte Karten, geaenderte Tagesgrenzen, abgemeldete Geraete.")
     @GetMapping("/verlauf")
     public GuthabenVerlauf.Seite verlauf(@RequestParam(defaultValue = "0") int seite, Authentication auth) {
         GuthabenVerlauf.Seite s = verlauf.seite(shop(auth), seite);
