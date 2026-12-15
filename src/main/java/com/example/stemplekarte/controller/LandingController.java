@@ -585,6 +585,10 @@ public class LandingController {
                                               HttpServletRequest request,
                                               HttpServletResponse response) {
         try {
+            CustomerCard cc = customerService.getOrCreateCustomerCard(customerId, cardId);
+            Card card = cc.getCard();
+            Customer customer = cc.getCustomer();
+
             // Hier - und nur hier - erfaehrt das Handy, wem es gehoert. Beim
             // NFC-Tippen am Tresen traegt die Karte des Ladens keine Kunden-ID
             // mit sich; sie kommt dann aus diesem Cookie. Jeder Kunde landet
@@ -595,7 +599,11 @@ public class LandingController {
             // beides ohne Anmeldung. Das Cookie gibt also nichts her, was der
             // Link nicht schon gibt. Es darf nur nicht STILL gesetzt werden -
             // siehe KundenCookie#darfSetzen.
-            if (nfcCookieSecret != null && !nfcCookieSecret.isBlank()
+            //
+            // Nicht bei der Guthabenkarte: sie hat keinen NFC-Weg
+            // (NfcController), und die Kunden-ID im Cookie ist der Schluessel
+            // zu ihrem Geld. Was keiner liest, soll nicht ein Jahr herumliegen.
+            if (!card.isBalance() && nfcCookieSecret != null && !nfcCookieSecret.isBlank()
                     && request != null && response != null
                     && KundenCookie.darfSetzen(request)) {
                 String bisher = KundenCookie.lesen(request, cardId, nfcCookieSecret).orElse(null);
@@ -612,9 +620,6 @@ public class LandingController {
                 }
             }
 
-            CustomerCard cc = customerService.getOrCreateCustomerCard(customerId, cardId);
-            Card card = cc.getCard();
-            Customer customer = cc.getCustomer();
             // Sprachleiste: die Wahl bleibt beim Kunden, auch fuer Wallet und Mails.
             if (Texts.gewaehlt(langParam) != null) customerService.spracheSetzen(customer, langParam);
             String lang = Texts.sprache(customer, card.getShop());
