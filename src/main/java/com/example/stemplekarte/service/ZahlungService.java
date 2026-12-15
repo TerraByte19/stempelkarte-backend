@@ -250,6 +250,7 @@ public class ZahlungService {
         f.put("metadata[shopId]", shop.getId());
         // Eine alte Bezahlseite soll nicht zum alten Preis abschliessen: nach
         // gut einer halben Stunde ist sie weg. Stripe verlangt mindestens 30 Minuten.
+        // Aendert der Admin den Preis, endet sie sofort (offeneBezahlseitenBeenden).
         f.put("expires_at", Long.toString(jetzt.plus(BEZAHLSEITE_GILT).getEpochSecond()));
         // Promo-Codes legt der Inhaber im Stripe-Dashboard an; der Laden tippt
         // sie auf der Bezahlseite ein. Welcher Code am Abo haengt, meldet
@@ -418,7 +419,7 @@ public class ZahlungService {
     public String filialenNachziehen(Shop shop) {
         try {
             return switch (abgleichen(shop, true)) {
-                case NICHTS -> null;
+                case NICHTS, ABWEICHEND -> null;
                 case ANFRAGE -> "Der Laden zahlt per Stripe. Der Preis ist jetzt auf Anfrage: "
                         + "bitte das Abo in Stripe von Hand anpassen.";
                 case UNVOLLSTAENDIG -> UNVOLLSTAENDIG_HINWEIS;
@@ -462,7 +463,7 @@ public class ZahlungService {
     public String festpreisNachziehen(Shop shop) {
         if (shop.isKostenlos()) return nullEuroBeenden(shop);
         return switch (abgleichen(shop, false)) {
-            case NICHTS -> null;
+            case NICHTS, ABWEICHEND -> null;
             case ANFRAGE -> "Der Laden zahlt per Stripe. Ohne festen Preis ist der Preis jetzt auf Anfrage: "
                     + "bitte das Abo in Stripe von Hand anpassen.";
             case UNVOLLSTAENDIG -> UNVOLLSTAENDIG_HINWEIS;
@@ -550,30 +551,45 @@ public class ZahlungService {
      */
     private static final Set<String> UMSTELLBAR = Set.of("trialing", "active", "past_due", "unpaid");
 
-    /** ANFRAGE und UNVOLLSTAENDIG: nichts bei Stripe geaendert, der Admin muss von Hand ran. */
-    enum Abgleich { NICHTS, ANFRAGE, UNVOLLSTAENDIG, ANGEPASST }
+    /**
+     * ANFRAGE und UNVOLLSTAENDIG: nichts bei Stripe geaendert, der Admin muss von Hand ran.
+     * ABWEICHEND: nur geprueft (nurPruefen), der Preis im Abo weicht ab, nichts geaendert.
+     */
+    enum Abgleich { NICHTS, ANFRAGE, UNVOLLSTAENDIG, ANGEPASST, ABWEICHEND }
 
     static final String KEINE_ABO_ZEILE = "keine_abo_zeile";
 
     /**
-     * Neues Abo eingerichtet: stimmt sein Preis noch? Eine Bezahlseite, die vor
-     * einer Preisaenderung des Admins geoeffnet wurde, legt das Abo zum alten
-     * Preis an. Dann wird es auf den aktuellen Preis umgestellt (ab der
-     * naechsten Abbuchung, wie jede Preisaenderung). Wirft nie: die Buchung
-     * ist da schon gespeichert; Probleme landen als Hinweis beim Betreiber.
+     * Neues Abo eingerichtet. Es gilt der Preis, den die Bezahlseite gezeigt
+     * hat (AGB § 5 Abs. 4, Rechtspruefung Frage 11): das Abo wird NICHT mehr
+     * auf einen inzwischen geaenderten Preis umgestellt - das waere eine
+     * Preisaenderung ohne Ankuendigung. Aendert der Admin den Preis, enden
+     * offene Bezahlseiten sofort (offeneBezahlseitenBeenden). Kam trotzdem
+     * ein Abo mit anderem Preis zustande (Stripe nicht erreichbar, Wettlauf),
+     * bekommt der Betreiber nur einen Hinweis. Wirft nie: die Buchung ist da
+     * schon gespeichert.
      */
     void neuesAboPruefen(String shopId) {
         Shop shop = shopId == null ? null : shops.findById(shopId).orElse(null);
         if (shop == null) return;
         try {
-            switch (abgleichen(shop, false)) {
-                case ANGEPASST -> log.info("[ZAHLUNG] Neues Abo hatte einen alten Preis, umgestellt: laden={} grundCent={} "
-                        + "weitere={}", shop.getId(), grundCent(shop), weitereFilialen(shop));
+            switch (abgleichen(shop, false, true)) {
+                case ABWEICHEND -> {
+                    log.warn("[ZAHLUNG] Neues Abo mit anderem Preis als aktuell, nicht umgestellt: laden={} grundCent={} "
+                            + "weitere={}", shop.getId(), grundCent(shop), weitereFilialen(shop));
+                    hinweise.melden("PREIS_ABGLEICH", shop.getId(), shop.getName(),
+                            "Abo zum Preis der Bezahlseite: " + LadenNameMail.fuer(shop),
+                            "Bei " + LadenNameMail.fuer(shop) + " (" + shop.getId() + ") wurde ein Abo zum Preis der "
+                                    + "Bezahlseite eingerichtet. Der aktuelle Preis des Ladens ist ein anderer. Das Abo "
+                                    + "bleibt beim Preis der Bezahlseite (AGB § 5 Abs. 4). Einen anderen Preis nur mit "
+                                    + "Zustimmung des Ladens oder mit Ankündigung nach § 9.");
+                }
                 case ANFRAGE -> hinweise.melden("PREIS_ABGLEICH", shop.getId(), shop.getName(),
-                        "Abo mit altem Preis: " + LadenNameMail.fuer(shop),
+                        "Abo bei Preis auf Anfrage: " + LadenNameMail.fuer(shop),
                         "Bei " + LadenNameMail.fuer(shop) + " (" + shop.getId() + ") wurde ein Abo eingerichtet, der Preis ist "
-                                + "inzwischen aber auf Anfrage. Bitte das Abo in Stripe von Hand anpassen.");
-                case NICHTS, UNVOLLSTAENDIG -> { }
+                                + "inzwischen aber auf Anfrage. Das Abo bleibt beim Preis der Bezahlseite (AGB § 5 Abs. 4). "
+                                + "Bitte mit dem Laden klären.");
+                case NICHTS, UNVOLLSTAENDIG, ANGEPASST -> { }
             }
         } catch (StripeFehler e) {
             if (KEINE_ABO_ZEILE.equals(e.getCode())) {
@@ -581,15 +597,56 @@ public class ZahlungService {
                 log.warn("[ZAHLUNG] Neues Abo ohne Zeile {}, Preis nicht geprueft: laden={}", PRODUKT_ABO, shop.getId());
                 return;
             }
-            log.warn("[ZAHLUNG] Preis des neuen Abos nicht abgeglichen: laden={} fehler={}", shop.getId(), e.getMessage());
-            hinweise.melden("PREIS_ABGLEICH", shop.getId(), shop.getName(),
-                    "Abo-Preis nicht abgeglichen: " + LadenNameMail.fuer(shop),
-                    "Bei " + LadenNameMail.fuer(shop) + " (" + shop.getId() + ") wurde ein Abo eingerichtet. Ob sein Preis "
-                            + "zum aktuellen Preis passt, ließ sich bei Stripe nicht prüfen (" + e.getMessage()
-                            + "). Bitte das Abo in Stripe ansehen.");
+            log.warn("[ZAHLUNG] Preis des neuen Abos nicht geprueft: laden={} fehler={}", shop.getId(), e.getMessage());
         } catch (RuntimeException e) {
             log.warn("[ZAHLUNG] Preis des neuen Abos nicht geprueft: laden={} fehler={}", shop.getId(), e.getMessage());
         }
+    }
+
+    /** Der Preis, den eine Bezahlseite fuer diesen Laden jetzt zeigen wuerde, als Vergleichswert. */
+    public static String preisStand(Shop shop) {
+        return Preis.fuer(shop).art() + ":" + grundCent(shop) + ":" + weitereFilialen(shop);
+    }
+
+    /**
+     * Der Preis des Ladens hat sich geaendert (Admin: fester Preis, Filialen,
+     * Tarif): offene Bezahlseiten bei Stripe sofort beenden (AGB § 5 Abs. 4).
+     * Der Laden beginnt dann neu und sieht den neuen Preis. Ohne Stripe-Kunden
+     * gab es nie eine Bezahlseite. Wirft nie.
+     *
+     * @return Hinweis fuers Admin-Panel, null = nichts offen
+     */
+    public String offeneBezahlseitenBeenden(Shop shop) {
+        if (!api.bereit() || shop == null) return null;
+        String kunde = shop.getStripeCustomerId();
+        if (kunde == null || !kunde.matches("[A-Za-z0-9_]+")) return null;
+        int beendet = 0;
+        int fehler = 0;
+        try {
+            JsonNode liste = api.get("/v1/checkout/sessions?customer=" + kunde + "&status=open&limit=100");
+            if (liste == null) throw new StripeFehler(0, "keine_antwort", "Stripe hat keine Liste geliefert");
+            for (JsonNode sitzung : liste.path("data")) {
+                String id = ZahlungBuchung.text(sitzung.path("id"));
+                if (id == null || !id.matches("[A-Za-z0-9_]+")) continue;
+                try {
+                    api.post("/v1/checkout/sessions/" + id + "/expire", new LinkedHashMap<>());
+                    beendet++;
+                } catch (StripeFehler e) {
+                    fehler++;
+                    log.warn("[ZAHLUNG] Bezahlseite nicht beendet: laden={} sitzung={} fehler={}",
+                            shop.getId(), id, e.getMessage());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("[ZAHLUNG] Offene Bezahlseiten nicht abgefragt: laden={} fehler={}", shop.getId(), e.getMessage());
+            fehler++;
+        }
+        if (beendet > 0) log.info("[ZAHLUNG] Preis geaendert, {} offene Bezahlseite(n) beendet: laden={}", beendet, shop.getId());
+        if (fehler > 0) {
+            return "Offene Bezahlseiten bei Stripe ließen sich nicht sicher beenden. Bitte in Stripe prüfen "
+                    + "(Zahlungen › Checkout), sonst kann der Laden noch zum alten Preis abschließen.";
+        }
+        return beendet > 0 ? "Offene Bezahlseite bei Stripe beendet, der Laden sieht beim nächsten Versuch den neuen Preis." : null;
     }
 
     /**
@@ -605,6 +662,11 @@ public class ZahlungService {
      *                 naechsten Abbuchung (fester Preis, neues Abo)
      */
     Abgleich abgleichen(Shop shop, boolean anteilig) {
+        return abgleichen(shop, anteilig, false);
+    }
+
+    /** nurPruefen = nichts bei Stripe aendern, nur sagen, ob der Preis abweicht (ABWEICHEND). */
+    Abgleich abgleichen(Shop shop, boolean anteilig, boolean nurPruefen) {
         if (!api.bereit() || !shop.hatLaufendesAbo()) return Abgleich.NICHTS;
         if (Preis.fuer(shop).art() == Preis.Art.ANFRAGE) return Abgleich.ANFRAGE;
         if (!UMSTELLBAR.contains(shop.getStripeStatus())) return Abgleich.UNVOLLSTAENDIG;
@@ -649,7 +711,7 @@ public class ZahlungService {
                 f.put(vor + "[quantity]", Integer.toString(weitere));
             }
         } else if (weitere > 0) {
-            produkt(PRODUKT_FILIALE, "Stampit weitere Filiale");
+            if (!nurPruefen) produkt(PRODUKT_FILIALE, "Stampit weitere Filiale");
             String vor = "items[" + i++ + "]";
             preisDaten(f, vor, PRODUKT_FILIALE, Preis.FILIALE_CENT, z);
             f.put(vor + "[quantity]", Integer.toString(weitere));
@@ -660,6 +722,7 @@ public class ZahlungService {
         }
 
         if (f.isEmpty()) return Abgleich.NICHTS;
+        if (nurPruefen) return Abgleich.ABWEICHEND;
         if (!anteilig) f.put("proration_behavior", "none");
         api.post("/v1/subscriptions/" + aboId, f);
         return Abgleich.ANGEPASST;

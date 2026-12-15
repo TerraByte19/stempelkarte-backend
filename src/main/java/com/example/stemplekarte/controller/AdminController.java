@@ -475,6 +475,7 @@ public class AdminController {
             return ResponseEntity.badRequest().body(Map.of("error",
                     "Erlaubt sind 0 bis " + com.example.stemplekarte.service.OrteService.MAX_WEITERE));
         }
+        String preisVorher = com.example.stemplekarte.service.ZahlungService.preisStand(shop);
         shop.setMaxOrte(req.max());
         shopRepo.save(shop);
         log.info("[ADMIN] Weitere Orte laden={} max={}", shop.getId(), req.max());
@@ -483,6 +484,7 @@ public class AdminController {
         out.put("maxOrte", shop.getMaxOrte());
         // Zahlt der Laden per Stripe, zieht die Anzahl im Abo mit.
         String hinweis = zahlung != null ? zahlung.filialenNachziehen(shop) : null;
+        hinweis = verbinden(hinweis, bezahlseitenBeenden(shop, preisVorher));
         if (hinweis != null) out.put("stripeHinweis", hinweis);
         return ResponseEntity.ok(out);
     }
@@ -597,6 +599,7 @@ public class AdminController {
             return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
         }
         com.example.stemplekarte.model.Tarif tarif = com.example.stemplekarte.model.Tarif.von(req.tarif());
+        String preisVorher = com.example.stemplekarte.service.ZahlungService.preisStand(shop);
         shop.setTarif(tarif);
         shopRepo.save(shop);
         log.info("[ADMIN] Tarif laden={} tarif={}", shop.getId(), tarif);
@@ -604,6 +607,8 @@ public class AdminController {
         out.put("id", shop.getId());
         out.put("tarif", tarif.name());
         out.put("kundenGrenze", tarif.kundenGrenze());
+        String hinweis = bezahlseitenBeenden(shop, preisVorher);
+        if (hinweis != null) out.put("stripeHinweis", hinweis);
         return ResponseEntity.ok(out);
     }
 
@@ -660,6 +665,21 @@ public class AdminController {
         return ResponseEntity.ok(out);
     }
 
+    /**
+     * Hat sich der Preis des Ladens geaendert (preisVorher = ZahlungService.preisStand
+     * vor der Aenderung), enden offene Bezahlseiten bei Stripe sofort: der Laden
+     * soll nicht mehr zum alten Preis abschliessen (AGB § 5 Abs. 4). Hinweis oder null.
+     */
+    private String bezahlseitenBeenden(Shop shop, String preisVorher) {
+        if (zahlung == null || preisVorher.equals(com.example.stemplekarte.service.ZahlungService.preisStand(shop))) return null;
+        return zahlung.offeneBezahlseitenBeenden(shop);
+    }
+
+    private static String verbinden(String a, String b) {
+        if (a == null) return b;
+        return b == null ? a : a + " " + b;
+    }
+
     public record PreisRequest(Integer cent) {}
 
     /**
@@ -681,6 +701,7 @@ public class AdminController {
         }
         Integer cent = req.cent();
         Integer vorher = shop.getFesterPreisCent();
+        String preisVorher = com.example.stemplekarte.service.ZahlungService.preisStand(shop);
         // Nur 0 oder ab 1 Euro: Centbetraege darunter waeren bei Stripe 0 oder Unsinn.
         if (cent != null && cent > 0 && cent < 100) {
             return ResponseEntity.badRequest().body(Map.of("error", "Erlaubt sind 0 oder 1 bis 1000 Euro"));
@@ -716,6 +737,8 @@ public class AdminController {
             return ResponseEntity.status(404).body(Map.of("error", "Shop nicht gefunden: " + shopId));
         }
         shop = gespeichert;
+        // Offene Bezahlseiten zum alten Preis beenden (AGB § 5 Abs. 4).
+        hinweis = verbinden(hinweis, bezahlseitenBeenden(shop, preisVorher));
         if (zahlung == null && shop.isKostenlos()) {
             hinweis = com.example.stemplekarte.service.ZahlungService.KOSTENLOS_HINWEIS;
         }

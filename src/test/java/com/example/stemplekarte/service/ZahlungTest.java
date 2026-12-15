@@ -92,6 +92,8 @@ class ZahlungTest {
             aufrufe.add(new Aufruf("GET", pfad, Map.of()));
             if (fehlerBeimGet.containsKey(pfad)) throw fehlerBeimGet.get(pfad);
             JsonNode a = antworten.get(pfad);
+            // Liste offener Bezahlseiten: ohne Eintrag keine offen (wie bei Stripe).
+            if (a == null && pfad.startsWith("/v1/checkout/sessions?")) return node("{\"data\":[]}");
             if (a == null) throw new StripeFehler(404, "resource_missing", "gibt es nicht: " + pfad);
             return a;
         }
@@ -2760,7 +2762,8 @@ class ZahlungTest {
         stripe.aufrufe.clear();
         preisSetzen(halb, "0").andExpect(status().isOk())
                 .andExpect(jsonPath("$.stripeHinweis").value(org.hamcrest.Matchers.containsString("von Hand kündigen")));
-        assertThat(stripe.aufrufe).isEmpty();
+        // Nur die Frage nach offenen Bezahlseiten (Preis geaendert), am Abo nichts.
+        assertThat(stripe.aufrufe).allMatch(a -> a.methode().equals("GET") && a.pfad().startsWith("/v1/checkout/sessions?"));
         assertThat(frisch(halb).getFesterPreisCent()).isZero();
     }
 
@@ -2961,8 +2964,15 @@ class ZahlungTest {
         hochgesetztNichtGesperrt(s, Shop.SPERRE_AUSFALL);
     }
 
+    /** AGB § 5 Abs. 4 (Rechtspruefung Frage 11): kein Abo wird nachtraeglich auf einen anderen Preis umgestellt. */
+    private boolean aboUmgestellt(String aboId) {
+        return stripe.aufrufe.stream().anyMatch(a -> a.methode().equals("POST")
+                && a.pfad().equals("/v1/subscriptions/" + aboId)
+                && a.felder().keySet().stream().anyMatch(k -> k.startsWith("items[")));
+    }
+
     @Test
-    void neuesAbo_zumAltenPreis_wirdAufDenAktuellenUmgestellt() {
+    void neuesAbo_zumAltenPreis_bleibtBeimPreisDerBezahlseite_betreiberBekommtHinweis() {
         // Bezahlseite mit 49 Euro geoeffnet, dann setzt der Admin 39 Euro fest.
         Shop s = laden();
         String kunde = nr("cus");
@@ -2975,12 +2985,11 @@ class ZahlungTest {
         meldeAbo("customer.subscription.created", aboId);
 
         assertThat(frisch(s).zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
-        assertThat(stripe.letzter("POST", "/v1/subscriptions/" + aboId).felder())
-                .containsEntry("items[0][id]", "si_abo")
-                .containsEntry("items[0][price_data][unit_amount]", "3900")
-                .containsEntry("proration_behavior", "none");
+        assertThat(aboUmgestellt(aboId)).isFalse();
+        assertThat(hinweisListe.findAll()).anyMatch(h -> s.getId().equals(h.getShopId())
+                && "PREIS_ABGLEICH".equals(h.getArt()) && h.getText().contains("AGB § 5 Abs. 4"));
 
-        // Preis stimmt: kein Aufruf.
+        // Preis stimmt: kein Aufruf, kein Hinweis.
         Shop t = laden();
         String kunde2 = nr("cus");
         t.setStripeCustomerId(kunde2);
@@ -2989,26 +2998,101 @@ class ZahlungTest {
         aboMitZeilen(abo2, kunde2, t, "active", zeile("si_abo2", "stampit_abo", 4900, "month", 1, 1));
         meldeAbo("customer.subscription.created", abo2);
         assertThat(stripe.letzter("POST", "/v1/subscriptions/" + abo2)).isNull();
+        assertThat(hinweisListe.findAll()).noneMatch(h -> t.getId().equals(h.getShopId()));
     }
 
     @Test
-    void neuesAbo_umstellenScheitert_buchungBleibt_betreiberBekommtHinweis() {
+    void neuesAbo_mitFilialen_neuerFilialeNichtNachgezogen() {
+        // Bezahlseite ohne Filialen, inzwischen hat der Admin eine weitere Filiale erlaubt.
         Shop s = laden();
         String kunde = nr("cus");
         s.setStripeCustomerId(kunde);
-        s.setFesterPreisCent(3900);
+        s.setMaxOrte(1);
         shops.save(s);
+        org.junit.jupiter.api.Assumptions.assumeTrue(ZahlungService.weitereFilialen(s) > 0);
         String aboId = nr("sub");
         aboMitZeilen(aboId, kunde, s, "active", zeile("si_abo", "stampit_abo", 4900, "month", 1, 1));
-        stripe.ablehnen.add("/v1/subscriptions/" + aboId);
 
         meldeAbo("customer.subscription.created", aboId);
 
-        Shop danach = frisch(s);
-        assertThat(danach.zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
-        assertThat(danach.getStripeSubscriptionId()).isEqualTo(aboId);
-        assertThat(hinweisListe.findAll()).anyMatch(h -> s.getId().equals(h.getShopId())
-                && "PREIS_ABGLEICH".equals(h.getArt()));
+        assertThat(aboUmgestellt(aboId)).isFalse();
+        assertThat(frisch(s).zahlungStatus()).isEqualTo(Shop.ZAHLUNG_EINGERICHTET);
+    }
+
+    private void offeneSitzungen(String kunde, String... ids) {
+        StringBuilder d = new StringBuilder();
+        for (String id : ids) d.append(d.length() == 0 ? "" : ",").append("{\"id\":\"").append(id).append("\"}");
+        stripe.antworten.put("/v1/checkout/sessions?customer=" + kunde + "&status=open&limit=100",
+                stripe.node("{\"data\":[" + d + "]}"));
+    }
+
+    @Test
+    void preisGeaendert_offeneBezahlseiteEndetSofort() throws Exception {
+        Shop s = laden();
+        String kunde = nr("cus");
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        offeneSitzungen(kunde, "cs_offen_1", "cs_offen_2");
+
+        preisSetzen(s, "3900").andExpect(status().isOk())
+                .andExpect(jsonPath("$.stripeHinweis").value(org.hamcrest.Matchers.containsString("Bezahlseite")));
+
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions/cs_offen_1/expire")).isNotNull();
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions/cs_offen_2/expire")).isNotNull();
+
+        // Gleicher Preis nochmal gespeichert: keine Abfrage bei Stripe.
+        stripe.aufrufe.clear();
+        preisSetzen(s, "3900").andExpect(status().isOk());
+        assertThat(stripe.aufrufe).noneMatch(a -> a.pfad().startsWith("/v1/checkout/sessions"));
+    }
+
+    @Test
+    void preisGeaendert_ohneStripeKunde_keineAbfrage() throws Exception {
+        Shop s = laden();
+        preisSetzen(s, "3900").andExpect(status().isOk());
+        assertThat(stripe.aufrufe).noneMatch(a -> a.pfad().startsWith("/v1/checkout/sessions"));
+    }
+
+    @Test
+    void preisGeaendert_stripeAntwortetNicht_hinweisAnDenAdmin_preisGespeichert() throws Exception {
+        Shop s = laden();
+        String kunde = nr("cus");
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        stripe.fehlerBeimGet.put("/v1/checkout/sessions?customer=" + kunde + "&status=open&limit=100",
+                new StripeFehler(500, "api_error", "kaputt"));
+
+        preisSetzen(s, "3900").andExpect(status().isOk())
+                .andExpect(jsonPath("$.stripeHinweis").value(org.hamcrest.Matchers.containsString("nicht sicher beenden")));
+        assertThat(frisch(s).getFesterPreisCent()).isEqualTo(3900);
+    }
+
+    @Test
+    void filialenOderTarifGeaendert_offeneBezahlseiteEndet() throws Exception {
+        Shop s = laden();
+        String kunde = nr("cus");
+        s.setStripeCustomerId(kunde);
+        shops.save(s);
+        offeneSitzungen(kunde, "cs_filiale");
+
+        // Eine weitere Filiale: 49 Euro werden 49 + 29 Euro.
+        mockMvc.perform(post("/api/admin/shops/" + s.getId() + "/max-orte").with(admin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"max\":1}")).andExpect(status().isOk());
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions/cs_filiale/expire")).isNotNull();
+
+        // Dieselbe Zahl nochmal: Preis gleich, keine Abfrage.
+        stripe.aufrufe.clear();
+        mockMvc.perform(post("/api/admin/shops/" + s.getId() + "/max-orte").with(admin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"max\":1}")).andExpect(status().isOk());
+        assertThat(stripe.aufrufe).noneMatch(a -> a.pfad().startsWith("/v1/checkout/sessions"));
+
+        // Kette: Preis auf Anfrage.
+
+        stripe.aufrufe.clear();
+        offeneSitzungen(kunde, "cs_kette");
+        mockMvc.perform(post("/api/admin/shops/" + s.getId() + "/tarif").with(admin())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"tarif\":\"KETTE\"}")).andExpect(status().isOk());
+        assertThat(stripe.letzter("POST", "/v1/checkout/sessions/cs_kette/expire")).isNotNull();
     }
 
     @Test
