@@ -69,14 +69,19 @@ public class WalletNotifier implements com.example.stemplekarte.service.Guthaben
     }
 
     /**
-     * Nach jeder Guthaben-Buchung, erst nach dem Commit (GuthabenTx). Auch
-     * beim Einloesen eines Gutscheins: dann gibt es meist noch keinen Pass,
-     * und die Wege laufen ins Leere.
+     * Nach jeder Guthaben-Buchung, erst nach dem Commit (GuthabenTx). Beim
+     * Einloesen eines Gutscheins entsteht die Karte gerade erst: es gibt noch
+     * keinen Pass, also auch nichts zu pushen.
+     *
+     * Apple bekommt genau einen stillen Push, den Text macht das changeMessage
+     * im neuen Pass. Google braucht den Text von hier.
      */
     @Override
     public void nachGuthabenAenderung(Aenderung a) {
         sicher("SSE-Push", () -> cardEventHub.publishBalance(a.customerCardId(), a.standCents()));
-        walletWege(a.customerCardId(), GoogleWalletService.Meldung.KEINE);
+        if (a.art() == com.example.stemplekarte.model.GuthabenArt.GUTSCHEIN) return;
+        sicher("APNs Push", () -> apnsPushService.notifyUpdate(a.customerCardId()));
+        sicher("Google Wallet Update", () -> googleWalletService.notifyGuthaben(a));
     }
 
     private void walletWege(String customerCardId, GoogleWalletService.Meldung meldung) {
@@ -110,7 +115,10 @@ public class WalletNotifier implements com.example.stemplekarte.service.Guthaben
         try {
             arbeit.run();
         } catch (Exception e) {
-            log.warn("{} fehlgeschlagen (nicht kritisch): {}", was, e.getMessage());
+            // Nur die Fehlerart: hier ist die Kartenart nicht bekannt, und der
+            // Text koennte bei einer Guthabenkarte Privates enthalten. Genaueres
+            // loggen die Dienste selbst.
+            log.warn("{} fehlgeschlagen (nicht kritisch): {}", was, e.getClass().getSimpleName());
         }
     }
 }

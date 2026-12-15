@@ -7,6 +7,7 @@ import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Reward;
 import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.service.Geld;
 import com.example.stemplekarte.service.KartenFortschritt;
 import com.example.stemplekarte.service.PointsMath;
 import com.example.stemplekarte.service.RewardService;
@@ -58,7 +59,11 @@ public class ApplePassService {
     // 1-3 s. Schluessel = customerCard-ID, Eintrag gilt nur solange updatedAt
     // gleich bleibt UND hoechstens 5 Min (Sicherheitsnetz fuer Design-Aenderungen
     // am Laden, die updatedAt der Karte nicht anfassen).
-    private record PassCacheEntry(long updatedAtMillis, long cachedAtMillis, byte[] bytes) {}
+    // guthaben: bei der Guthabenkarte gehoert der Stand selbst zum Schluessel,
+    // bei allen anderen null. Er liegt in einer eigenen Tabelle (GuthabenKonto),
+    // updatedAt der Kundenkarte kann also stehen bleiben oder zurueckspringen.
+    private record PassCacheEntry(long updatedAtMillis, long cachedAtMillis, byte[] bytes,
+                                  GuthabenWallet.Stand guthaben) {}
     // Nur ein kurzer Burst-Schutz: iOS holt denselben Pass nach einem Push oft
     // 2-3x in wenigen Sekunden. TTL bewusst klein, damit kein veralteter Pass
     // haengen bleibt (frueher 5 Min - zu lang).
@@ -79,6 +84,13 @@ public class ApplePassService {
     void setScanLogRepo(com.example.stemplekarte.repository.ScanLogRepository scanLogRepo) {
         this.scanLogRepo = scanLogRepo;
     }
+
+    // Stand der Guthabenkarten. Optional aus demselben Grund.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GuthabenWallet guthabenWallet;
+
+    /** Nur fuer Tests. */
+    void guthabenWallet(GuthabenWallet g) { this.guthabenWallet = g; }
 
     public ApplePassService(AppProperties props, PassTemplateGenerator templateGenerator,
                             RewardService rewardService) {
@@ -151,10 +163,14 @@ public class ApplePassService {
 
         long updatedAt = cc.getUpdatedAt() != null ? cc.getUpdatedAt().toEpochMilli() : 0L;
         long now = System.currentTimeMillis();
+        // Immer frisch gelesen, auch vor einem Cache-Treffer: es geht um Geld.
+        GuthabenWallet.Stand guthaben = cc.getCard().isBalance() && cc.getCard().isActive()
+                ? GuthabenWallet.von(cc, guthabenWallet) : null;
 
         PassCacheEntry cached = passCache.get(cc.getId());
         if (cached != null
                 && cached.updatedAtMillis() == updatedAt
+                && java.util.Objects.equals(cached.guthaben(), guthaben)
                 && (now - cached.cachedAtMillis()) < PASS_CACHE_TTL_MS) {
             // Bei einem Treffer wird NICHT neu gebaut. Steht hier ein Treffer
             // mit veraltetem Stempelstand, liegt der Fehler im Cache-Schluessel.
@@ -166,7 +182,12 @@ public class ApplePassService {
         log.info("[WALLET] PASS-BAU-START serial={} stempel={} updatedAt={}",
                 cc.getId(), cc.getStamps(), updatedAt);
         long t0 = System.nanoTime();
-        byte[] bytes = buildPass(cc);
+        byte[] bytes;
+        try {
+            bytes = buildPass(cc);
+        } catch (Exception e) {
+            throw cc.getCard().isBalance() ? new PassFehler(e) : e;
+        }
         long dauerMs = (System.nanoTime() - t0) / 1_000_000L;
         // Dauert der Bau auffaellig lange, haengt fast immer ein Bild-Abruf
         // (siehe [WALLET] BILD-* aus dem PassTemplateGenerator).
@@ -174,8 +195,29 @@ public class ApplePassService {
                 cc.getId(), bytes.length, dauerMs);
 
         if (passCache.size() >= PASS_CACHE_MAX) passCache.clear();
-        passCache.put(cc.getId(), new PassCacheEntry(updatedAt, now, bytes));
+        passCache.put(cc.getId(), new PassCacheEntry(updatedAt, now, bytes, guthaben));
         return bytes;
+    }
+
+    /**
+     * Fehler beim Bau eines Guthaben-Passes. Die Aufrufer loggen ihn mit
+     * Stacktrace, und der Text der Ursache koennte Pass-Inhalt zitieren, also
+     * die private Nachricht. Deshalb nur die Fehlerarten und die Stelle im
+     * Code, die Ursache selbst haengt nicht daran.
+     */
+    static class PassFehler extends RuntimeException {
+        PassFehler(Exception e) {
+            super(arten(e));
+            Throwable tiefste = e;
+            while (tiefste.getCause() != null) tiefste = tiefste.getCause();
+            setStackTrace(tiefste.getStackTrace());
+        }
+
+        private static String arten(Throwable e) {
+            StringBuilder s = new StringBuilder("Guthaben-Pass nicht gebaut: ").append(e.getClass().getName());
+            for (Throwable u = e.getCause(); u != null; u = u.getCause()) s.append(" <- ").append(u.getClass().getName());
+            return s.toString();
+        }
     }
 
     private byte[] buildPass(CustomerCard cc) throws Exception {
@@ -489,6 +531,15 @@ public class ApplePassService {
             return paket.build();
         }
 
+        // Guthabenkarte: Geld statt Stempel, kein Ziel und keine Stufe.
+        if (card.isBalance()) {
+            var guthaben = baueFelderGuthaben(card, cc);
+            nachrichtFeld(guthaben, card.getShop(), cc);
+            tagesangebotFeld(guthaben, card.getShop(), cc);
+            kartenLinkFeld(guthaben, card, cc);
+            return guthaben.build();
+        }
+
         // Willkommensgeschenk offen: eigener Zweig, der normale Weg darunter
         // bleibt unberuehrt. Kommt nur bei Karten vor, die nach dem Einschalten
         // des Angebots neu angemeldet wurden.
@@ -589,6 +640,70 @@ public class ApplePassService {
                 .secondaryFieldBuilder(PKField.builder()
                         .key("paket").label(Texts.t(lang, "pass.package_label")).value(com.example.stemplekarte.service.PaketService.paketText(lang, card)));
         kundenFeld(pass, cc, lang);
+        return pass;
+    }
+
+    /**
+     * Felder der Guthabenkarte: Stand im Kopf (mit changeMessage, jede Buchung
+     * loest genau eine Mitteilung aus) und noch einmal gross. Der Kopf-Key
+     * bleibt immer gleich, auch nach dem Ablauf - sonst meldet iOS nichts.
+     *
+     * Der Betrag ist fertiger Text aus ganzen Cent. numberStyle/currencyCode
+     * von Apple richten sich nach der Sprache des iPhones, nicht nach der, die
+     * der Kunde auf der Karte gewaehlt hat, und braeuchten eine Kommazahl.
+     *
+     * Ohne expirationDate: iOS raeumt abgelaufene Karten aus der Uebersicht,
+     * der Kunde soll sein abgelaufenes Guthaben aber sehen (und der Laden
+     * kann wieder aufladen).
+     *
+     * Die Nachricht zum Geschenk steht nur hier hinten, ohne changeMessage.
+     * dataDetectorTypes leer: sie ist Fremdtext, iOS machte aus Adressen darin
+     * sonst Links, die aussehen, als kaemen sie vom Laden.
+     */
+    private PKGenericPassBuilder baueFelderGuthaben(Card card, CustomerCard cc) {
+        String lang = Texts.sprache(cc.getCustomer(), card.getShop());
+        GuthabenWallet.Stand g = GuthabenWallet.von(cc, guthabenWallet);
+        String stand = Geld.text(lang, g.cents());
+        String laden = card.getShop().getName();
+        PKGenericPassBuilder pass = PKGenericPass.builder()
+                .passType(PKPassType.PKStoreCard)
+                .headerFieldBuilder(PKField.builder()
+                        .key("balance-header").label(Texts.t(lang, "pass.balance_label"))
+                        .value(stand)
+                        .changeMessage(Texts.t(lang, "pass.balance_msg")))
+                .primaryFieldBuilder(PKField.builder()
+                        .key("balance-big")
+                        .label(Texts.t(lang, g.abgelaufen() ? "pass.balance_big_expired_label" : "pass.balance_big_label"))
+                        .value(stand))
+                .secondaryFieldBuilder(PKField.builder()
+                        .key("balance-valid")
+                        .label(Texts.t(lang, g.abgelaufen() ? "pass.balance_expired_label" : "pass.balance_valid_label"))
+                        .value(g.datum()))
+                .secondaryFieldBuilder(PKField.builder()
+                        .key("balance-shop").label(Texts.t(lang, "pass.balance_shop_label")).value(laden));
+        kundenFeld(pass, cc, lang);
+
+        if (g.nachricht() != null) {
+            pass.backFieldBuilder(PKField.builder()
+                    .key("balance-gift")
+                    .label(g.nachrichtVon() != null
+                            ? Texts.t(lang, "pass.balance_gift_from_label", g.nachrichtVon())
+                            : Texts.t(lang, "pass.balance_gift_label"))
+                    .value(g.nachricht())
+                    .dataDetectorTypes(List.of()));
+        } else if (g.nachrichtVon() != null) {
+            pass.backFieldBuilder(PKField.builder()
+                    .key("balance-gift").label(Texts.t(lang, "pass.balance_gift_by_label"))
+                    .value(g.nachrichtVon())
+                    .dataDetectorTypes(List.of()));
+        }
+        pass.backFieldBuilder(PKField.builder()
+                .key("balance-validity").label(Texts.t(lang, "pass.balance_validity_label"))
+                .value(Texts.t(lang, g.abgelaufen() ? "pass.balance_validity_expired" : "pass.balance_validity_text",
+                        g.datum())));
+        pass.backFieldBuilder(PKField.builder()
+                .key("balance-provider").label(Texts.t(lang, "pass.balance_provider_label"))
+                .value(Texts.t(lang, "pass.balance_provider_text", laden)));
         return pass;
     }
 

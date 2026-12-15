@@ -98,4 +98,39 @@ class WalletNotifierTest {
         verify(google).notifyUpdate("CC-1", GoogleWalletService.Meldung.STEMPEL);
         verify(google, never()).notifyUpdate("CC-1");
     }
+
+    // ── Guthaben ────────────────────────────────────────────────────────
+
+    private static com.example.stemplekarte.service.GuthabenMeldung.Aenderung guthaben(
+            com.example.stemplekarte.model.GuthabenArt art) {
+        return new com.example.stemplekarte.service.GuthabenMeldung.Aenderung("CC-1", art, 650, 1350);
+    }
+
+    /** Apple erlaubt nur wenige Pushes je Karte und Tag. Faellt er aus, bekommt Google trotzdem Bescheid. */
+    @Test
+    void guthaben_genauEinPushAnApple_undDieBuchungAnGoogle() {
+        CardEventHub hub = mock(CardEventHub.class);
+        ApnsPushService apns = mock(ApnsPushService.class);
+        GoogleWalletService google = mock(GoogleWalletService.class);
+        var a = guthaben(com.example.stemplekarte.model.GuthabenArt.AUFLADUNG);
+        org.mockito.Mockito.doThrow(new RuntimeException("APNs weg")).when(apns).notifyUpdate("CC-1");
+
+        new WalletNotifier(hub, apns, google).nachGuthabenAenderung(a);
+
+        verify(hub).publishBalance("CC-1", 1350);
+        verify(apns).notifyUpdate("CC-1");
+        verify(google).notifyGuthaben(a);
+        org.mockito.Mockito.verifyNoMoreInteractions(apns, google);
+    }
+
+    @Test
+    void gutscheinEingeloest_keinPush_esGibtNochKeinenPass() {
+        ApnsPushService apns = mock(ApnsPushService.class);
+        GoogleWalletService google = mock(GoogleWalletService.class);
+
+        new WalletNotifier(mock(CardEventHub.class), apns, google)
+                .nachGuthabenAenderung(guthaben(com.example.stemplekarte.model.GuthabenArt.GUTSCHEIN));
+
+        org.mockito.Mockito.verifyNoInteractions(apns, google);
+    }
 }
