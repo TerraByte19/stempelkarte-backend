@@ -90,7 +90,7 @@ final class GuthabenSeiten {
 
     // ── 1. Auswahl an der Kasse ─────────────────────────────────────────
 
-    static ResponseEntity<String> wahl(Sprache sp, KassenAnsicht a) {
+    static ResponseEntity<String> wahl(Sprache sp, KassenAnsicht a, String basis) {
         Seite s = new Seite(sp, a.laden(), "wahl");
         s.setze("betrag", geld(s.lang, a.betragCents()));
         s.setze("gueltig", gueltig(s.lang, a.gueltigBis()));
@@ -98,14 +98,15 @@ final class GuthabenSeiten {
         s.setze("nachrichtMax", GuthabenKonto.NACHRICHT_MAX);
         s.setze("anbieter", anbieter(s.lang, a.laden(), a.gueltigBis()));
         s.druck("druckUnten", 66, 10).druck("druckOben", -24, 10).druck("druckEcke", -24, 12);
+        s.wert("basis", basis);
         s.text("zeichen", "count").text("fuerDich", "for_you")
-                .text("von", "from").text("geschenkVon", "gift_from");
+                .text("nachrichtVon", "from").text("nachrichtOhne", "personal").text("geschenkVon", "gift_from");
         return s.fertig(200, "choice_tab", "choice_preview");
     }
 
     // ── 2. Verwalten ────────────────────────────────────────────────────
 
-    static ResponseEntity<String> verwalten(Sprache sp, VerwaltungAnsicht a) {
+    static ResponseEntity<String> verwalten(Sprache sp, VerwaltungAnsicht a, String basis) {
         Seite s = new Seite(sp, a.laden(), "verwalten");
         boolean abgeholt = a.status() == GutscheinStatus.EINGELOEST;
         boolean offen = !abgeholt && !a.abgelaufen();
@@ -129,6 +130,7 @@ final class GuthabenSeiten {
         s.druck("druckUnten", 66, 14).druck("druckOben", -24, 14);
         s.wert("stand", a.status().name() + (a.abgelaufen() ? "-ABGELAUFEN" : ""));
         s.wert("abgeholt", abgeholt);
+        s.wert("basis", basis);
         s.text("teilenText", "share_text").text("kopiert", "copied")
                 .text("vonHand", "copy_manual");
         return s.fertig(200, "manage_tab", "choice_preview");
@@ -211,22 +213,26 @@ final class GuthabenSeiten {
 
     // ── 5. Hinweisseiten ────────────────────────────────────────────────
 
-    /** weiter = war es dieses Handy selbst, fuehrt die Seite zur gemerkten Karte (nur bei "schon verwendet"). */
+    /**
+     * basis nur bei "schon verwendet": war es dieses Handy selbst, fuehrt die
+     * Seite zur gemerkten Karte oder holt ein verlorenes Ergebnis ab. Sonst null.
+     */
     static ResponseEntity<String> hinweis(int status, Sprache sp, LadenAnsicht laden, String schluessel,
-                                          boolean weiter, boolean neuLaden, String... werte) {
+                                          String basis, boolean neuLaden, String... werte) {
         Seite s = new Seite(sp, laden, "hinweis");
         s.setze("ueberschrift", text(s.lang, schluessel + "_title"));
         s.setze("text", text(s.lang, schluessel + "_text", (Object[]) werte));
         s.block("neuLaden", neuLaden);
         s.druck("druckUnten", -24, 17);
-        s.wert("weiter", weiter);
+        s.wert("weiter", basis != null);
+        s.wert("basis", basis);
         s.ueberschrift = Texts.t(s.lang, "guthaben." + schluessel + "_title");
         return s.fertig(status, null, null);
     }
 
     /** Anmeldeseite einer Guthabenkarte: hier kann sich niemand anmelden. */
     static ResponseEntity<String> nurAnDerKasse(Sprache sp, LadenAnsicht laden) {
-        return hinweis(200, sp, laden, "till", false, false, bdi(laden.name()));
+        return hinweis(200, sp, laden, "till", null, false, bdi(laden.name()));
     }
 
     // ── Werkzeug ────────────────────────────────────────────────────────
@@ -254,7 +260,7 @@ final class GuthabenSeiten {
             daten.put("texte", texte);
             text("offline", "js_offline").text("unklar", "js_unclear").text("zuViel", "js_busy")
                     .text("eingabe", "js_input").text("neuLaden", "reload").text("moment", "js_wait")
-                    .text("nochmal", "js_again").text("nochmalKnopf", "retry");
+                    .text("name", "js_name").text("nochmal", "js_again").text("nochmalKnopf", "retry");
             setze("laden", esc(name()));
             setze("logo", BildUrl.istHttps(logo()) ? "<img class=\"logo\" src=\"" + esc(logo()) + "\" alt=\"\">" : "");
             setze("siegel", siegel());
@@ -383,15 +389,18 @@ final class GuthabenSeiten {
         return out;
     }
 
-    /** Nachricht und Name als HTML, leer ohne beides. Beides ist Fremdtext. */
+    /**
+     * Nachricht und Name als HTML, leer ohne beides. Beides ist Fremdtext:
+     * der Vorspann sagt, dass hier ein Mensch schreibt und nicht der Laden.
+     */
     private static String worte(String lang, String nachricht, String von, String klasse) {
         StringBuilder sb = new StringBuilder();
+        String name = leer(von) ? null : "<bdi class=\"worte\">" + esc(von) + "</bdi>";
         if (!leer(nachricht)) {
+            sb.append("<div class=\"vorspann\">").append(name == null ? text(lang, "personal") : text(lang, "from", name))
+                    .append("</div>");
             sb.append("<div class=\"worte text").append(klasse).append("\" dir=\"auto\">").append(esc(nachricht)).append("</div>");
-        }
-        if (!leer(von)) {
-            sb.append("<div class=\"von\">").append(text(lang, "from", "<bdi class=\"worte\">" + esc(von) + "</bdi>")).append("</div>");
-        }
+        } else if (name != null) sb.append("<div class=\"von\">").append(text(lang, "gift_from", name)).append("</div>");
         return sb.toString();
     }
 

@@ -64,7 +64,7 @@ public class GutscheinSeitenController {
         Sprache sp = Sprache.von(lang);
         return seite(http, sp, () -> {
             KassenAnsicht a = gutscheine.ansehenKasse(kassenToken);
-            return a.grund() == null ? GuthabenSeiten.wahl(sp, a)
+            return a.grund() == null ? GuthabenSeiten.wahl(sp, a, gutscheine.basis())
                     : vorbei(sp, a.grund(), a.laden(), a.gueltigBis(), "used_code", "expired_code");
         });
     }
@@ -75,7 +75,8 @@ public class GutscheinSeitenController {
                                             @RequestParam(value = "lang", required = false) String lang,
                                             HttpServletRequest http) {
         Sprache sp = Sprache.von(lang);
-        return seite(http, sp, () -> GuthabenSeiten.verwalten(sp, gutscheine.ansehenVerwaltung(token)));
+        return seite(http, sp, () -> GuthabenSeiten.verwalten(sp, gutscheine.ansehenVerwaltung(token),
+                gutscheine.basis()));
     }
 
     @Operation(summary = "Seite des Beschenkten")
@@ -93,14 +94,14 @@ public class GutscheinSeitenController {
 
 
     /** Das Guthaben selbst abgelaufen ist etwas anderes als der 24-Stunden-Code: da hilft kein neuer Code. */
-    private static ResponseEntity<String> vorbei(Sprache sp, Grund grund, LadenAnsicht laden, LocalDate bis,
+    private ResponseEntity<String> vorbei(Sprache sp, Grund grund, LadenAnsicht laden, LocalDate bis,
                                                  String verwendet, String abgelaufen) {
         String name = GuthabenSeiten.bdi(laden.name());
         return switch (grund) {
-            case VERWENDET -> GuthabenSeiten.hinweis(410, sp, laden, verwendet, true, false, name);
-            case GESPERRT -> GuthabenSeiten.hinweis(410, sp, laden, "locked", false, false);
+            case VERWENDET -> GuthabenSeiten.hinweis(410, sp, laden, verwendet, gutscheine.basis(), false, name);
+            case GESPERRT -> GuthabenSeiten.hinweis(410, sp, laden, "locked", null, false);
             case ABGELAUFEN -> GuthabenSeiten.hinweis(410, sp, laden,
-                    bis != null && bis.isBefore(heute()) ? "expired_gift" : abgelaufen, false, false,
+                    bis != null && bis.isBefore(heute()) ? "expired_gift" : abgelaufen, null, false,
                     name, GuthabenSeiten.zahl(GuthabenSeiten.datum(bis)));
         };
     }
@@ -111,15 +112,15 @@ public class GutscheinSeitenController {
         try {
             drossel.pruefe(ClientIp.von(http), Instant.now());
         } catch (IllegalArgumentException e) {
-            return GuthabenSeiten.hinweis(429, sp, null, "busy", false, true);
+            return GuthabenSeiten.hinweis(429, sp, null, "busy", null, true);
         }
         try {
             return arbeit.get();
         } catch (NoSuchElementException e) {
-            return GuthabenSeiten.hinweis(404, sp, null, "unknown", false, false);
+            return GuthabenSeiten.hinweis(404, sp, null, "unknown", null, false);
         } catch (RuntimeException e) {
             log.error("[GUTSCHEIN] Seite nicht geladen", e);
-            return GuthabenSeiten.hinweis(500, sp, null, "server", false, true);
+            return GuthabenSeiten.hinweis(500, sp, null, "server", null, true);
         }
     }
 }

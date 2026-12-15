@@ -147,6 +147,14 @@ public class GlobalExceptionHandler {
                 "code", e.getGrund().name()));
     }
 
+    // Name des Schenkenden geht nicht: die Seite sagt in der Sprache des Kunden, warum.
+    @ExceptionHandler(com.example.stemplekarte.service.GutscheinService.NameUngueltig.class)
+    public ResponseEntity<Map<String, String>> handleGeschenkName(com.example.stemplekarte.service.GutscheinService.NameUngueltig e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).header("Cache-Control", "no-store").body(Map.of(
+                "error", e.getMessage(),
+                "code", "NAME"));
+    }
+
     // Gutschein stornieren, den der Kunde schon abgeholt hat: 409, code = sein Status.
     @ExceptionHandler(com.example.stemplekarte.service.GutscheinService.NichtStornierbar.class)
     public ResponseEntity<Map<String, String>> handleNichtStornierbar(com.example.stemplekarte.service.GutscheinService.NichtStornierbar e) {

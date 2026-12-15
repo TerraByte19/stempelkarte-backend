@@ -5,8 +5,8 @@ if (ausAdresse) {
   history.replaceState(null, '', location.pathname + location.search)
 }
 if (!istGeschenk(link)) link = ''
-// Abgeholt: der Link ist wertlos, also weg damit.
-if (D.abgeholt && gemerkt().geschenk) merke({ geschenk: undefined })
+// Abgeholt oder nicht von uns: der Link ist wertlos, also weg damit.
+if (gemerkt().geschenk && (D.abgeholt || !istGeschenk(gemerkt().geschenk))) merke({ geschenk: undefined })
 
 if ($('mit-link')) {
   $('mit-link').hidden = !link

@@ -9,7 +9,6 @@ import com.example.stemplekarte.model.Gutschein;
 import com.example.stemplekarte.model.GutscheinStatus;
 import com.example.stemplekarte.model.GuthabenBuchung;
 import com.example.stemplekarte.model.GuthabenEreignis;
-import com.example.stemplekarte.model.GuthabenKonto;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.CustomerCardRepository;
@@ -75,6 +74,11 @@ public class GutscheinService {
             this.grund = grund;
         }
         public Grund getGrund() { return grund; }
+    }
+
+    /** Dieser Name geht nicht (GeschenkText): 400 mit code NAME, den Text setzt die Seite. */
+    public static class NameUngueltig extends IllegalArgumentException {
+        NameUngueltig(String text) { super(text); }
     }
 
     /**
@@ -498,8 +502,8 @@ public class GutscheinService {
      */
     public Verschenkt verschenken(String kassenToken, String vonName, String nachricht, Wiederholung w) {
         String wh = GutscheinToken.wiederholHash(VERSCHENKEN, w.schluessel());
-        String von = sauber(vonName, GuthabenKonto.VON_MAX, "Der Name", false);
-        String text = sauber(nachricht, GuthabenKonto.NACHRICHT_MAX, "Die Nachricht", true);
+        String von = GeschenkText.name(vonName);
+        String text = GeschenkText.nachricht(nachricht);
         return tx.schreiben(() -> {
             Gutschein g = gesperrt(gutscheine.sperrePerKassenHash(GutscheinToken.hash(kassenToken)));
             boolean nochmal = g.getStatus() == GutscheinStatus.VERSCHENKT && !g.abgelaufen(heute())
@@ -670,23 +674,8 @@ public class GutscheinService {
         return new NoSuchElementException("Gutschein nicht gefunden");
     }
 
-    /**
-     * Fremdtext fuer eine andere Person: Steuerzeichen raus (Postgres nimmt
-     * kein NUL an) und die unsichtbaren Richtungs-Umschalter, mit denen sich
-     * der Rest der Seite umdrehen liesse. Escapen muss trotzdem die Seite.
-     */
-    static String sauber(String s, int max, String feld, boolean zeilen) {
-        if (s == null) return null;
-        String t = s.replace("\r\n", "\n").replace('\r', '\n')
-                .replaceAll("[\\u202A-\\u202E\\u2066-\\u2069]", "");
-        t = t.replaceAll(zeilen ? "[\\p{Cntrl}&&[^\\n]]" : "\\p{Cntrl}", " ").strip();
-        if (t.length() > max) {
-            throw new IllegalArgumentException(feld + " darf höchstens " + max + " Zeichen haben");
-        }
-        return t.isEmpty() ? null : t;
-    }
-
-    private String basis() { return KundenLink.basis(baseUrl); }
+    /** Anfang aller Links, die hier entstehen. Die Seiten nehmen nur Geschenk-Links an, die so beginnen. */
+    public String basis() { return KundenLink.basis(baseUrl); }
 
     private String geschenkUrl(String token) { return basis() + "/geschenk/" + token; }
 

@@ -123,7 +123,7 @@ class GuthabenPassTest {
         konto(2000, false, NACHRICHT, "Anna");
         JsonNode p = pass();
         JsonNode f = feld(p, "backFields", "balance-gift");
-        assertThat(f.path("label").asText()).isEqualTo("NACHRICHT VON Anna");
+        assertThat(f.path("label").asText()).isEqualTo("PERSÖNLICHE NACHRICHT VON Anna");
         assertThat(f.path("value").asText()).isEqualTo(NACHRICHT);
         assertThat(f.has("attributedValue")).isFalse();
         // Leere Liste = keine Link-Erkennung. Fehlte das Feld, waeren alle an.
@@ -141,7 +141,7 @@ class GuthabenPassTest {
 
         konto(2001, false, "Hallo", null);
         assertThat(feld(pass(), "backFields", "balance-gift").path("label").asText())
-                .isEqualTo("NACHRICHT ZUM GESCHENK");
+                .isEqualTo("PERSÖNLICHE NACHRICHT");
 
         konto(2002, false, null, null);
         assertThat(feld(pass(), "backFields", "balance-gift")).isNull();
