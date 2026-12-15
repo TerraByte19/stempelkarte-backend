@@ -72,6 +72,7 @@ public class GuthabenService {
 
     private static final Logger log = LoggerFactory.getLogger(GuthabenService.class);
     static final int SEITE = 50;
+    private static final int VERLAUF = 10;
 
     private final CustomerCardRepository kundenkarten;
     private final CustomerRepository kunden;
@@ -174,6 +175,16 @@ public class GuthabenService {
         }
     }
 
+    /** Eine Buchung fuer das Personal. deltaCents mit Vorzeichen. */
+    public record BuchungKurz(String id, String art, long deltaCents, Instant createdAt, String staffLabel,
+                              Instant storniertAm) {}
+
+    public record KartenVerlauf(List<BuchungKurz> buchungen) {}
+
+    /** Was aus einem Vorgangs-Schluessel wurde. art zusaetzlich GUTSCHEIN_VERKAUF, amountCents mit Vorzeichen. */
+    public record Vorgang(boolean gebucht, String art, String id, Long amountCents, Instant createdAt,
+                          boolean storniert) {}
+
     /** Seiten wie in der Kundenliste (KundenService.Seite). */
     public record BuchungsSeite(List<BuchungZeile> items, int page, int totalPages, long totalItems) {
         public BuchungsSeite fuerSupport() {
@@ -247,6 +258,30 @@ public class GuthabenService {
             GuthabenKonto konto = konten.findById(cc.getId()).orElseThrow(GuthabenService::keinKonto);
             return antwort(cc, konto, kasse, konto.abgelaufen(heute()) ? abgelaufenText(konto) : null);
         });
+    }
+
+    /** Die letzten Buchungen der gescannten Karte, neueste zuerst. */
+    public KartenVerlauf verlauf(String qrPayload, Kasse kasse) {
+        return tx.lesen(() -> new KartenVerlauf(buchungen.findByCustomerCardIdOrderByCreatedAtDesc(
+                        ladeKundenkarte(qrPayload, kasse).getId(), PageRequest.of(0, VERLAUF)).stream()
+                .map(b -> new BuchungKurz(b.getId(), b.getArt().name(), b.getDeltaCents(), b.getCreatedAt(),
+                        b.getStaffLabel(), b.getStorniertAm())).toList()));
+    }
+
+    /**
+     * Wurde dieser Vorgang gebucht? Fuer ein Geraet, dem die Antwort verloren
+     * ging und das nicht blind nachsenden soll. Fragt keine Karte: den
+     * Schluessel kennt nur das Geraet, das ihn gewuerfelt hat.
+     */
+    public Vorgang vorgang(String idempotencyKey, Shop shop) {
+        String key = GuthabenRegeln.pruefeKey(idempotencyKey);
+        return tx.lesen(() -> buchungen.findByShopIdAndIdempotenzKey(shop.getId(), key)
+                .map(b -> new Vorgang(true, b.getArt().name(), b.getId(), b.getDeltaCents(), b.getCreatedAt(),
+                        b.istStorniert()))
+                .or(() -> gutscheine.findByShopIdAndIdempotenzKey(shop.getId(), key)
+                        .map(g -> new Vorgang(true, "GUTSCHEIN_VERKAUF", g.getId(), g.getBetragCents(),
+                                g.getCreatedAt(), g.getStorniertAm() != null)))
+                .orElse(new Vorgang(false, null, null, null, null, false)));
     }
 
     // ── Buchen ──────────────────────────────────────────────────────────

@@ -43,6 +43,7 @@ public interface GutscheinRepository extends JpaRepository<Gutschein, String> {
     Optional<Gutschein> findByGeschenkHash(String hash);
     Optional<Gutschein> findByVerwaltungsHash(String hash);
 
+    Optional<Gutschein> findByShopIdAndIdempotenzKey(String shopId, String idempotenzKey);
 
     boolean existsByShopIdAndIdempotenzKey(String shopId, String idempotenzKey);
 

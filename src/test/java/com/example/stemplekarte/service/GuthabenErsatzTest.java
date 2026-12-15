@@ -91,6 +91,32 @@ class GuthabenErsatzTest extends GuthabenTestBasis {
         stimmt(neu, 5000);
     }
 
+    /**
+     * Antwort ging verloren, dann wurde die Karte ersetzt: derselbe Schluessel
+     * mit dem neuen Zahlcode ist derselbe Vorgang und bucht nicht zweimal.
+     */
+    @Test
+    void offenerVorgang_nachDemErsetzenMitNeuemCode_einmalGebucht() {
+        Shop s = laden("Offener Vorgang");
+        karte(s);
+        CustomerCard alt = kunde(s, 1000), andere = kunde(s, 1000);
+        String auf = key(), ab = key(), offen = key(), alterCode = qr(alt);
+        guthaben.aufladen(alterCode, 500, auf, kasse(s));
+        guthaben.abbuchen(alterCode, 200, ab, kasse(s));
+        CustomerCard neu = customerCards.findById(ersatz.ersetzen(s, alt.getId(), key()).customerCardId()).orElseThrow();
+
+        guthaben.aufladen(qr(neu), 500, auf, kasse(s));
+        guthaben.abbuchen(qr(neu), 200, ab, kasse(s));
+        stimmt(neu, 1300);
+        konflikt(() -> guthaben.abbuchen(qr(andere), 200, ab, kasse(s)));
+        // Nie angekommen, mit dem alten Code 404: mit dem neuen Code geht derselbe Schluessel.
+        assertThatThrownBy(() -> guthaben.abbuchen(alterCode, 300, offen, kasse(s))).isInstanceOf(NoSuchElementException.class);
+        guthaben.abbuchen(qr(neu), 300, offen, kasse(s));
+        stimmt(neu, 1000);
+        assertThat(guthaben.verlauf(qr(neu), kasse(s)).buchungen()).extracting(b -> b.deltaCents())
+                .containsExactly(-300L, -200L, 500L, 1000L);
+    }
+
     @Test
     void offeneSeiteDerAltenKarte_wirdGetrennt() throws Exception {
         Shop s = laden("Offene Seite");

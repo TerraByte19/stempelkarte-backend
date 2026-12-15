@@ -62,7 +62,11 @@ class QrPayloadTest {
     void zahlcode_nurEinWegLiestIhn() {
         String inhalt = QrPayload.fuerGuthaben(CODE);
         assertThat(inhalt).isEqualTo("SG:" + CODE);
-        assertThat(QrPayload.zahlCode("  sg:" + CODE + "\n")).isEqualTo(CODE);
+        // Nur der Vorsatz ist egal, der Code bleibt Zeichen fuer Zeichen.
+        for (String vorsatz : new String[]{"  sg:", "Sg:", "sG: "}) {
+            assertThat(QrPayload.zahlCode(vorsatz + CODE + "\n")).isEqualTo(CODE);
+        }
+        assertThat(QrPayload.zahlCode("sg:" + CODE.toUpperCase())).isEqualTo(CODE.toUpperCase());
         assertThat(QrPayload.zahlCode("SK:CC-1A2B3C4D")).isNull();
         assertThat(QrPayload.zahlCode(null)).isNull();
         for (String kaputt : new String[]{"SG:", "SG:kurz", inhalt + "x", "x " + inhalt, "SG:" + CODE.replace('a', '/')}) {
@@ -80,7 +84,7 @@ class QrPayloadTest {
 
     @Test
     void maskiert_nimmtNurDenZahlcodeHeraus() {
-        for (String s : new String[]{"SG:" + CODE, "sg: " + CODE, "SG:\n" + CODE, "x{\"a\":\"SG:" + CODE + "\"}"}) {
+        for (String s : new String[]{"SG:" + CODE, "sg: " + CODE, "Sg:" + CODE, "sG:" + CODE, "SG:\n" + CODE, "x{\"a\":\"SG:" + CODE + "\"}"}) {
             assertThat(QrPayload.maskiert(s)).contains("SG:***").doesNotContain(CODE);
         }
         for (String s : new String[]{"SK:CC-1A2B3C4D", "{\"cid\":\"CUST-9\",\"cardId\":\"CARD-9\"}", "", null}) {

@@ -115,12 +115,45 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
     }
 
     @Test
+    void verlaufUndVorgang_fuerEinenOffenenVorgang() throws Exception {
+        Shop s = laden("Verlauf"), fremd = laden("Fremd");
+        karte(s);
+        CustomerCard cc = kunde(s, 5000);
+        String g = geraet(s, StaffToken.ROLLE_AUSHILFE), ab = key(), verkauf = key(), nie = key();
+        for (int i = 0; i < 11; i++) abbuchen(s, cc, 100);
+        guthaben.abbuchen(qr(cc), 50, ab, kasse(s));
+        var gs = gutscheine.ausstellen(700, verkauf, kasse(s));
+
+        // Vorsatz klein, wie ihn manche Leser liefern.
+        JsonNode v = body(scanner(g, "/verlauf", "qrPayload", "sg:" + qr(cc).substring(3)).andExpect(status().isOk()));
+        assertThat(v.get("buchungen")).hasSize(10);
+        assertThat(v.at("/buchungen/0").fieldNames()).toIterable()
+                .containsExactly("id", "art", "deltaCents", "createdAt", "staffLabel", "storniertAm");
+        assertThat(v.at("/buchungen/0/deltaCents").asLong()).isEqualTo(-50);
+        assertThat(v.at("/buchungen/0/staffLabel").asText()).isEqualTo("Kasse 1");
+
+        scanner(g, "/vorgang", "idempotencyKey", ab).andExpect(status().isOk())
+                .andExpect(jsonPath("$.gebucht").value(true)).andExpect(jsonPath("$.art").value("ABBUCHUNG"))
+                .andExpect(jsonPath("$.amountCents").value(-50)).andExpect(jsonPath("$.storniert").value(false));
+        scanner(g, "/vorgang", "idempotencyKey", verkauf).andExpect(jsonPath("$.art").value("GUTSCHEIN_VERKAUF"))
+                .andExpect(jsonPath("$.id").value(gs.id()));
+        gutscheine.stornierenLaden(gs.id(), s);
+        scanner(g, "/vorgang", "idempotencyKey", verkauf).andExpect(jsonPath("$.storniert").value(true));
+        scanner(g, "/vorgang", "idempotencyKey", nie).andExpect(status().isOk()).andExpect(jsonPath("$.gebucht").value(false));
+        scanner(g, "/vorgang", "idempotencyKey", "kurz").andExpect(status().isBadRequest());
+        // Ein anderer Laden sieht davon nichts.
+        String anderes = geraet(fremd, StaffToken.ROLLE_MITARBEITER);
+        scanner(anderes, "/vorgang", "idempotencyKey", ab).andExpect(jsonPath("$.gebucht").value(false));
+        scanner(anderes, "/verlauf", "qrPayload", qr(cc)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void rollen_tabletNie_aushilfeNichtStorno_ohneZugang401() throws Exception {
         Shop s = laden("Rollen");
         karte(s);
         CustomerCard cc = kunde(s, 5000);
         String tablet = geraet(s, StaffToken.ROLLE_KIOSK), hilfe = geraet(s, StaffToken.ROLLE_AUSHILFE);
-        for (String pfad : new String[]{"/stand", "/aufladen", "/abbuchen", "/storno", "/kartenlink", "/gutscheine"}) {
+        for (String pfad : new String[]{"/stand", "/verlauf", "/vorgang", "/aufladen", "/abbuchen", "/storno", "/kartenlink", "/gutscheine"}) {
             Object[] b = {"qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key(), "bookingId", "x"};
             scanner(tablet, pfad, b).andExpect(status().isForbidden());
             scanner(null, pfad, b).andExpect(status().isUnauthorized());

@@ -79,12 +79,26 @@ public class GuthabenController {
     public record GutscheinRequest(@JsonDeserialize(using = GanzeCents.class) Long amountCents, String idempotencyKey,
                                    Double lat, Double lon) {}
     public record OrtRequest(Double lat, Double lon) {}
+    public record VorgangRequest(String idempotencyKey) {}
 
     @Operation(summary = "Stand einer Guthabenkarte")
     @PostMapping("/stand")
     public GuthabenAntwort stand(@Valid @RequestBody KartenRequest req, Authentication auth) {
         StaffToken staff = staffAus(auth);
         return guthaben.stand(req.qrPayload(), kasse(staff, req.lat(), req.lon()));
+    }
+
+    @Operation(summary = "Die letzten 10 Buchungen einer Guthabenkarte", description = "Neueste zuerst.")
+    @PostMapping("/verlauf")
+    public GuthabenService.KartenVerlauf verlauf(@Valid @RequestBody KartenRequest req, Authentication auth) {
+        return guthaben.verlauf(req.qrPayload(), kasse(staffAus(auth), req.lat(), req.lon()));
+    }
+
+    @Operation(summary = "Wurde dieser Vorgang gebucht?",
+            description = "Fuer einen Vorgang, dessen Antwort verloren ging. Bucht nichts. gebucht=false: unbekannt.")
+    @PostMapping("/vorgang")
+    public GuthabenService.Vorgang vorgang(@RequestBody VorgangRequest req, Authentication auth) {
+        return guthaben.vorgang(req.idempotencyKey(), staffAus(auth).getShop());
     }
 
     @Operation(summary = "Guthaben aufladen",

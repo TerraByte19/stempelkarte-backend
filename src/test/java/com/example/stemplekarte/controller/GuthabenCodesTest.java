@@ -92,8 +92,8 @@ class GuthabenCodesTest extends GuthabenTestBasis {
         return ruf(post(pfad).header("X-Staff-Token", geraet).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
-    private static final List<String> GUTHABEN_WEGE = List.of("/api/guthaben/stand", "/api/guthaben/aufladen",
-            "/api/guthaben/abbuchen", "/api/guthaben/storno", "/api/guthaben/kartenlink");
+    private static final List<String> GUTHABEN_WEGE = List.of("/api/guthaben/stand", "/api/guthaben/verlauf",
+            "/api/guthaben/aufladen", "/api/guthaben/abbuchen", "/api/guthaben/storno", "/api/guthaben/kartenlink");
 
     // ── Bezahlen ────────────────────────────────────────────────────────
 
