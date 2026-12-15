@@ -37,6 +37,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -100,6 +101,9 @@ public class DatenExportService {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final char TRENNER = ';';
     private static final int FETCH = 500;
+    /** Zeitlimit je Abfrage (JDBC setQueryTimeout ueber den JPA-Hinweis). */
+    public static final Duration ABFRAGE_TIMEOUT = Duration.ofMinutes(5);
+    static final String HINT_TIMEOUT = "jakarta.persistence.query.timeout";
     /** Version des Aufbaus, steht in laden.json. Hochzaehlen, wenn sich Spalten aendern. */
     static final int FORMAT_VERSION = 1;
 
@@ -248,7 +252,7 @@ public class DatenExportService {
         // Ohne das Geheimnis: damit liessen sich Meldungen im Namen von Stampit faelschen.
         m.put("webhook_url", s.getWebhookUrl());
 
-        Stimme stimme = einzeln(em.createQuery("select x from Stimme x where x.shop.id = :id", Stimme.class)
+        Stimme stimme = einzeln(abfrage("select x from Stimme x where x.shop.id = :id", Stimme.class)
                 .setParameter("id", s.getId()));
         if (stimme != null) {
             Map<String, Object> st = new LinkedHashMap<>();
@@ -263,9 +267,9 @@ public class DatenExportService {
     }
 
     private List<Map<String, Object>> karten(Shop shop, Kurzzeichen refs) {
-        List<Card> karten = em.createQuery("select c from Card c where c.shop.id = :id order by c.createdAt, c.id",
+        List<Card> karten = abfrage("select c from Card c where c.shop.id = :id order by c.createdAt, c.id",
                 Card.class).setParameter("id", shop.getId()).getResultList();
-        List<Reward> praemien = em.createQuery("select r from Reward r where r.card.shop.id = :id "
+        List<Reward> praemien = abfrage("select r from Reward r where r.card.shop.id = :id "
                         + "order by r.sortOrder, r.createdAt, r.id", Reward.class)
                 .setParameter("id", shop.getId()).getResultList();
         List<Map<String, Object>> out = new ArrayList<>();
@@ -356,7 +360,7 @@ public class DatenExportService {
     private void filialen(Shop shop, Kurzzeichen refs, Csv c) {
         c.kopf("filiale_ref", "name", "adresse", "breitengrad", "laengengrad", "ohne_standort", "aktiv",
                 "bestaetigt", "angelegt_am");
-        for (ShopOrt o : em.createQuery("select o from ShopOrt o where o.shop.id = :id order by o.createdAt, o.id",
+        for (ShopOrt o : abfrage("select o from ShopOrt o where o.shop.id = :id order by o.createdAt, o.id",
                 ShopOrt.class).setParameter("id", shop.getId()).getResultList()) {
             c.zeile(refs.filiale(o.getId()), frei(o.getLabel()), frei(o.getAdresse()),
                     o.isOhneStandort() ? "" : koordinate(o.getLatitude()),
@@ -458,7 +462,7 @@ public class DatenExportService {
         c.kopf("kampagne_ref", "erstellt_am", "geplant_am", "fertig_am", "status", "zielgruppe", "text",
                 "empfaenger", "gesendet", "wiedergekommen", "kontrollgruppe", "kontrollgruppe_wiedergekommen",
                 "ergebnis_am", "automation_ref");
-        for (Kampagne k : em.createQuery("select k from Kampagne k where k.shop.id = :id order by k.erstelltAm, k.id",
+        for (Kampagne k : abfrage("select k from Kampagne k where k.shop.id = :id order by k.erstelltAm, k.id",
                 Kampagne.class).setParameter("id", shop.getId()).getResultList()) {
             c.zeile(refs.ref("KP", k.getId()), k.getErstelltAm(), k.getGeplantAm(), k.getFertigAm(), k.getStatus(),
                     frei(k.getGruppe()), frei(k.getText()), k.getEmpfaenger(), k.getGesendet(),
@@ -484,7 +488,7 @@ public class DatenExportService {
         c.kopf("gesendet_am", "status", "betreff", "ueberschrift", "text", "knopf_text", "knopf_link", "bilder",
                 "empfaenger", "fehlgeschlagen");
         // Ohne failedSample: darin stehen Mail-Adressen und Fehlermeldungen des Mailservers.
-        for (SentNewsletter n : em.createQuery("select n from SentNewsletter n where n.shop.id = :id "
+        for (SentNewsletter n : abfrage("select n from SentNewsletter n where n.shop.id = :id "
                 + "order by n.sentAt, n.id", SentNewsletter.class).setParameter("id", shop.getId()).getResultList()) {
             c.zeile(n.getSentAt(), n.getStatus(), frei(n.getSubject()), frei(n.getHeadline()), frei(n.getBody()),
                     frei(n.getButtonText()), frei(n.getButtonUrl()),
@@ -496,7 +500,7 @@ public class DatenExportService {
     private void automationen(Shop shop, Kurzzeichen refs, Csv c) {
         c.kopf("automation_ref", "name", "aktiv", "ausloeser", "wert", "karte_ref", "zielgruppe", "text",
                 "erstellt_am", "geaendert_am", "zuletzt_am", "gesendet");
-        for (Automation a : em.createQuery("select a from Automation a where a.shop.id = :id "
+        for (Automation a : abfrage("select a from Automation a where a.shop.id = :id "
                 + "order by a.erstelltAm, a.id", Automation.class).setParameter("id", shop.getId()).getResultList()) {
             c.zeile(refs.ref("AU", a.getId()), frei(a.getName()), a.isAktiv(), frei(a.getAusloeser()), a.getWert(),
                     refs.karte(a.getCardId()), frei(a.getGruppe()), frei(a.getText()), a.getErstelltAm(),
@@ -506,7 +510,7 @@ public class DatenExportService {
 
     private void autoNachrichten(Shop shop, Csv c) {
         c.kopf("typ", "aktiv", "text", "geaendert_am");
-        for (AutoNachricht a : em.createQuery("select a from AutoNachricht a where a.shop.id = :id order by a.typ",
+        for (AutoNachricht a : abfrage("select a from AutoNachricht a where a.shop.id = :id order by a.typ",
                 AutoNachricht.class).setParameter("id", shop.getId()).getResultList()) {
             c.zeile(frei(a.getTyp()), a.isAktiv(), frei(a.getText()), a.getUpdatedAt());
         }
@@ -515,7 +519,7 @@ public class DatenExportService {
     /** Scanner-Geraete. Ohne den Token: er IST der Zugang. */
     private void geraete(Shop shop, Kurzzeichen refs, Csv c) {
         c.kopf("name", "rolle", "filiale_ref", "angelegt_am", "zuletzt_benutzt");
-        for (StaffToken t : em.createQuery("select t from StaffToken t where t.shop.id = :id order by t.createdAt",
+        for (StaffToken t : abfrage("select t from StaffToken t where t.shop.id = :id order by t.createdAt",
                 StaffToken.class).setParameter("id", shop.getId()).getResultList()) {
             c.zeile(frei(t.getLabel()), frei(t.getRolle()), refs.filialeOderHaupt(t.getOrtId()), t.getCreatedAt(),
                     t.getLastUsedAt());
@@ -525,7 +529,7 @@ public class DatenExportService {
     /** Unterkonten der Filialen. Ohne Passwort-Hash und Token-Version. */
     private void filialLogins(Shop shop, Kurzzeichen refs, Csv c) {
         c.kopf("benutzername", "filiale_ref", "gesperrt", "angelegt_am", "letzter_login");
-        for (FilialZugang z : em.createQuery("select z from FilialZugang z where z.shop.id = :id "
+        for (FilialZugang z : abfrage("select z from FilialZugang z where z.shop.id = :id "
                 + "order by z.createdAt, z.id", FilialZugang.class).setParameter("id", shop.getId()).getResultList()) {
             c.zeile(frei(z.getBenutzername()), refs.filialeOderHaupt(z.getOrtId()), z.isGesperrt(),
                     z.getCreatedAt(), z.getLastLoginAt());
@@ -535,7 +539,7 @@ public class DatenExportService {
     /** Nur Name und Daten. Weder Hash noch Anfang des Schluessels. */
     private void apiSchluessel(Shop shop, Csv c) {
         c.kopf("name", "angelegt_am", "zuletzt_benutzt", "widerrufen_am");
-        for (ApiKey k : em.createQuery("select k from ApiKey k where k.shop.id = :id order by k.createdAt, k.id",
+        for (ApiKey k : abfrage("select k from ApiKey k where k.shop.id = :id order by k.createdAt, k.id",
                 ApiKey.class).setParameter("id", shop.getId()).getResultList()) {
             c.zeile(frei(k.getLabel()), k.getCreatedAt(), k.getLastUsedAt(), k.getRevokedAt());
         }
@@ -544,7 +548,7 @@ public class DatenExportService {
     /** NFC-Aufsteller. Ohne den Token: wer ihn kennt, kann wie am Tresen stempeln lassen. */
     private void nfcTags(Shop shop, Kurzzeichen refs, Csv c) {
         c.kopf("name", "karte_ref", "filiale_ref", "gesperrt", "angelegt_am");
-        for (NfcTag t : em.createQuery("select t from NfcTag t where t.shopId = :id order by t.createdAt, t.id",
+        for (NfcTag t : abfrage("select t from NfcTag t where t.shopId = :id order by t.createdAt, t.id",
                 NfcTag.class).setParameter("id", shop.getId()).getResultList()) {
             c.zeile(frei(t.getLabel()), refs.karte(t.getCardId()), refs.filialeOderHaupt(t.getOrtId()),
                     t.isGesperrt(), t.getCreatedAt());
@@ -564,8 +568,18 @@ public class DatenExportService {
 
     // ── Bausteine ───────────────────────────────────────────────────────
 
+    /**
+     * Jede Abfrage des Exports mit Zeitlimit: eine haengende Abfrage soll den
+     * globalen Platz (DatenExportController.MAX_GLEICHZEITIG) nicht bis zur
+     * Hoechstdauer festhalten. Bei Postgres bricht der Treiber die Anweisung
+     * ab, Hibernate wirft dann QueryTimeoutException.
+     */
+    <T> TypedQuery<T> abfrage(String jpql, Class<T> typ) {
+        return em.createQuery(jpql, typ).setHint(HINT_TIMEOUT, (int) ABFRAGE_TIMEOUT.toMillis());
+    }
+
     private Stream<Object[]> strom(String jpql, Shop shop) {
-        return em.createQuery(jpql, Object[].class)
+        return abfrage(jpql, Object[].class)
                 .setParameter("id", shop.getId())
                 .setHint(HibernateHints.HINT_FETCH_SIZE, FETCH)
                 .setHint(HibernateHints.HINT_READ_ONLY, true)

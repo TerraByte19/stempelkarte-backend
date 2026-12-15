@@ -20,7 +20,9 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -260,6 +262,94 @@ class DatenExportGrenzenTest {
     }
 
     @Test
+    void vormerkung_immerWiederNull() throws Exception {
+        export(laden());
+        assertThat(controller.reserviertBytes()).isZero();
+        dienst.verhalten = (s, out) -> { throw new IllegalStateException("DB weg"); };
+        assertThatThrownBy(() -> export(laden())).isInstanceOf(IllegalStateException.class);
+        assertThat(controller.reserviertBytes()).isZero();
+        dienst.verhalten = (s, out) -> new DatenExportService.Ergebnis(0, List.of(), false);
+        erwarte(() -> export(laden()), 503, DatenExportController.NICHT_FERTIG);
+        assertThat(controller.reserviertBytes()).isZero();
+    }
+
+    @Test
+    void platzpruefung_zaehltDieVormerkungDerAnderenMit() throws Exception {
+        long frei = Files.getFileStore(temp).getUsableSpace();
+        // Eine ZIP darf 60 % des freien Platzes brauchen: eine passt, zwei nicht.
+        controller.maxBytes = frei / 10 * 6;
+        controller.reserveBytes = 0;
+        Shop a = laden();
+        List<Throwable> fehler = new ArrayList<>();
+        List<Long> waehrendDessen = new ArrayList<>();
+        dienst.verhalten = (s, out) -> {
+            if (s == a) {
+                waehrendDessen.add(controller.reserviertBytes());
+                try {
+                    export(laden());
+                } catch (Throwable t) {
+                    fehler.add(t);
+                }
+            }
+            return OK.tue(s, out);
+        };
+        export(a);
+        assertThat(waehrendDessen).containsExactly(controller.maxBytes);
+        assertThat(fehler).hasSize(1);
+        assertThat(((ResponseStatusException) fehler.get(0)).getStatusCode().value()).isEqualTo(503);
+        assertThat(controller.reserviertBytes()).isZero();
+    }
+
+    /**
+     * Antwort, die beim Senden schon den naechsten Export startet: so liegen
+     * mehrere fertige Dateien gleichzeitig in der Sende-Phase.
+     */
+    private MockHttpServletResponse kette(int tiefe, List<Throwable> fehler, List<Long> vorgemerkt) {
+        return new MockHttpServletResponse() {
+            boolean weiter = true;
+
+            @Override
+            public ServletOutputStream getOutputStream() {
+                ServletOutputStream echt = super.getOutputStream();
+                return new ServletOutputStream() {
+                    @Override public boolean isReady() { return true; }
+                    @Override public void setWriteListener(WriteListener l) { }
+                    @Override public void write(int b) throws IOException { echt.write(b); }
+                    @Override public void write(byte[] b, int off, int len) throws IOException {
+                        if (weiter) {
+                            weiter = false;
+                            vorgemerkt.add(controller.reserviertBytes());
+                            try {
+                                controller().export(auth(laden()), null, kette(tiefe + 1, fehler, vorgemerkt));
+                            } catch (Throwable t) {
+                                fehler.add(t);
+                            }
+                        }
+                        echt.write(b, off, len);
+                    }
+                };
+            }
+        };
+    }
+
+    @Test
+    void hoechstensVierDateienGleichzeitig_auchBeimSenden() throws Exception {
+        List<Throwable> fehler = new ArrayList<>();
+        List<Long> vorgemerkt = new ArrayList<>();
+        MockHttpServletResponse erste = kette(1, fehler, vorgemerkt);
+        controller().export(auth(laden()), null, erste);
+        // 4 Dateien in der Sende-Phase, der 5. Export bekommt 429.
+        assertThat(fehler).hasSize(1);
+        assertThat(((ResponseStatusException) fehler.get(0)).getReason()).isEqualTo(DatenExportController.BESCHAEFTIGT);
+        assertThat(vorgemerkt).hasSize(DatenExportController.MAX_DATEIEN);
+        // Fertige Dateien sind mit ihrer echten Groesse (9 Bytes) vorgemerkt, nicht mit MAX_BYTES.
+        assertThat(vorgemerkt.get(DatenExportController.MAX_DATEIEN - 1)).isEqualTo(9L * DatenExportController.MAX_DATEIEN);
+        assertThat(controller.reserviertBytes()).isZero();
+        assertThat(tempDateien()).isZero();
+        assertThat(erste.getContentAsString()).isEqualTo("ZIPINHALT");
+    }
+
+    @Test
     void begrenzt_wirftBeiFristUndGroesse() {
         long spaeter = System.nanoTime() + Duration.ofMinutes(1).toNanos();
         var gross = new DatenExportController.Begrenzt(new ByteArrayOutputStream(), spaeter, 3);
@@ -289,5 +379,101 @@ class DatenExportGrenzenTest {
                 .andExpect(status().isInternalServerError())
                 .andExpect(content().contentTypeCompatibleWith("application/json"))
                 .andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test
+    void beschaeftigtUndKeinPlatz_kostenKeinenVersuch() throws Exception {
+        Shop x = laden();
+        // Kein Platz: oefter als die Versuchsgrenze, jedes Mal 503.
+        controller().reserveBytes = Long.MAX_VALUE / 2;
+        for (int i = 0; i < DatenExportController.MAX_VERSUCHE_JE_STUNDE + 3; i++) {
+            erwarte(() -> export(x), 503, DatenExportController.NICHT_FERTIG);
+        }
+        controller.reserveBytes = 0;
+        // Beide globalen Plaetze belegt: jedes Mal 429 "beschaeftigt".
+        Shop a = laden();
+        Shop b = laden();
+        List<Throwable> fehler = new ArrayList<>();
+        dienst.verhalten = (s, out) -> {
+            if (s == a) {
+                try {
+                    export(b);
+                } catch (Exception e) {
+                    throw new IOException(e);
+                }
+            }
+            if (s == b) {
+                for (int i = 0; i < DatenExportController.MAX_VERSUCHE_JE_STUNDE + 3; i++) {
+                    try {
+                        export(x);
+                    } catch (Throwable t) {
+                        fehler.add(t);
+                    }
+                }
+            }
+            return OK.tue(s, out);
+        };
+        export(a);
+        assertThat(fehler).hasSize(DatenExportController.MAX_VERSUCHE_JE_STUNDE + 3)
+                .allSatisfy(t -> assertThat(((ResponseStatusException) t).getReason())
+                        .isEqualTo(DatenExportController.BESCHAEFTIGT));
+        // Danach klappt der Export: keiner der Fehlschlaege hat gezaehlt.
+        dienst.verhalten = OK;
+        assertThat(export(x).getContentAsString()).isEqualTo("ZIPINHALT");
+    }
+
+    @Test
+    void haengendeAbfrage_503_undPlatzWiederFrei() throws Exception {
+        dienst.verhalten = (s, out) -> { throw new jakarta.persistence.QueryTimeoutException("zu lange"); };
+        erwarte(() -> export(laden()), 503, DatenExportController.NICHT_FERTIG);
+        erwarte(() -> export(laden()), 503, DatenExportController.NICHT_FERTIG);
+        erwarte(() -> export(laden()), 503, DatenExportController.NICHT_FERTIG);
+        assertThat(controller.reserviertBytes()).isZero();
+        assertThat(tempDateien()).isZero();
+        dienst.verhalten = OK;
+        export(laden());
+    }
+
+    @Test
+    void aufraeumen_loeschtNurAlteExportDateien() throws Exception {
+        Path alt = Files.createFile(temp.resolve(DatenExportController.PRAEFIX + "1.zip"));
+        Files.setLastModifiedTime(alt, FileTime.from(Instant.now().minus(Duration.ofHours(1))));
+        Path frisch = Files.createFile(temp.resolve(DatenExportController.PRAEFIX + "2.zip"));
+        Path fremd = Files.createFile(temp.resolve("etwas-anderes.zip"));
+        Files.setLastModifiedTime(fremd, FileTime.from(Instant.now().minus(Duration.ofHours(1))));
+
+        assertThat(controller().aufraeumen()).isEqualTo(1);
+        assertThat(alt).doesNotExist();
+        assertThat(frisch).exists();
+        assertThat(fremd).exists();
+    }
+
+    @Test
+    void ablehnung_alsJson_mitGrund() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller())
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        Shop a = laden();
+        List<String> antworten = new ArrayList<>();
+        dienst.verhalten = (s, out) -> {
+            try {
+                antworten.add(mvc.perform(get("/api/shop/daten/export").principal(auth(a)))
+                        .andExpect(status().isTooManyRequests())
+                        .andExpect(content().contentTypeCompatibleWith("application/json"))
+                        .andExpect(jsonPath("$.grund").value(DatenExportController.GRUND_BESCHAEFTIGT))
+                        .andExpect(jsonPath("$.error").value(DatenExportController.BESCHAEFTIGT))
+                        .andReturn().getResponse().getContentAsString());
+            } catch (Exception e) {
+                throw new IOException(e);
+            }
+            return OK.tue(s, out);
+        };
+        export(a);
+        assertThat(antworten).hasSize(1);
+
+        dienst.verhalten = OK;
+        for (int i = 1; i < DatenExportController.MAX_JE_STUNDE; i++) export(a);
+        mvc.perform(get("/api/shop/daten/export").principal(auth(a)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.grund").value(DatenExportController.GRUND_ZU_OFT));
     }
 }

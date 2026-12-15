@@ -1,6 +1,10 @@
 package com.example.stemplekarte.service;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 
@@ -71,5 +75,18 @@ class DatenExportFormatTest {
         assertThat(DatenExportService.Csv.wert(null)).isEmpty();
         assertThat(DatenExportService.Csv.wert(Instant.parse("2026-12-15T10:00:00Z")))
                 .isEqualTo("2026-12-15T11:00:00+01:00");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void jedeAbfrage_mitZeitlimit() {
+        EntityManager em = Mockito.mock(EntityManager.class);
+        TypedQuery<String> q = Mockito.mock(TypedQuery.class);
+        Mockito.when(em.createQuery(Mockito.anyString(), Mockito.eq(String.class))).thenReturn(q);
+        Mockito.when(q.setHint(Mockito.anyString(), Mockito.any())).thenReturn(q);
+        DatenExportService d = new DatenExportService();
+        ReflectionTestUtils.setField(d, "em", em);
+        assertThat(d.abfrage("select 1", String.class)).isSameAs(q);
+        Mockito.verify(q).setHint("jakarta.persistence.query.timeout", 5 * 60 * 1000);
     }
 }
