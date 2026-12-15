@@ -105,10 +105,15 @@ public class AnfragenLoeschService {
      * die zugesagten zwoelf Monate.
      */
     static Instant grenze(Instant jetzt) {
+        return grenze(jetzt, FRIST_MONATE);
+    }
+
+    /** Dieselbe Rechnung fuer eine andere Frist (ScannerMessungLoeschService: sechs Monate). */
+    static Instant grenze(Instant jetzt, int monate) {
         LocalDate heute = jetzt.atZone(BERLIN).toLocalDate();
-        LocalDate ersterBleibt = heute.minusMonths(FRIST_MONATE).plusDays(1);
+        LocalDate ersterBleibt = heute.minusMonths(monate).plusDays(1);
         // Eingang am 29.2.: die zwoelf Monate enden schon am 28.2., nicht erst am 1.3.
-        if (!ersterBleibt.plusMonths(FRIST_MONATE).isAfter(heute)) ersterBleibt = ersterBleibt.plusDays(1);
+        if (!ersterBleibt.plusMonths(monate).isAfter(heute)) ersterBleibt = ersterBleibt.plusDays(1);
         return ersterBleibt.atStartOfDay(BERLIN).toInstant();
     }
 }
