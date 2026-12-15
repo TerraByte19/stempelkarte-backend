@@ -3,8 +3,10 @@ package com.example.stemplekarte.controller;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.security.JwtAuthFilter;
 import com.example.stemplekarte.service.DatenExportService;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -12,11 +14,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,18 +41,44 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class DatenExportGrenzenTest {
 
-    /** Stummel: macht, was die Funktion sagt; Standard = vollstaendig, ohne Inhalt. */
+    @FunctionalInterface
+    interface Verhalten {
+        DatenExportService.Ergebnis tue(Shop shop, OutputStream out) throws IOException;
+    }
+
+    static final Verhalten OK = (s, out) -> {
+        out.write("ZIPINHALT".getBytes(StandardCharsets.UTF_8));
+        return new DatenExportService.Ergebnis(0, List.of(), true);
+    };
+
+    /** Stummel wie der echte Dienst: IOException beim Schreiben = nicht vollstaendig. */
     static class Stummel extends DatenExportService {
-        Function<Shop, Ergebnis> verhalten = s -> new Ergebnis(0, List.of(), true);
+        Verhalten verhalten = OK;
 
         @Override
         public Ergebnis schreibe(Shop shop, OutputStream out) {
-            return verhalten.apply(shop);
+            try {
+                return verhalten.tue(shop, out);
+            } catch (IOException e) {
+                return new Ergebnis(0, List.of(), false);
+            }
         }
     }
 
+    @FunctionalInterface
+    interface Aufruf {
+        void run() throws Exception;
+    }
+
+    @TempDir Path temp;
+
     private final Stummel dienst = new Stummel();
     private final DatenExportController controller = new DatenExportController(dienst, null);
+
+    private DatenExportController controller() {
+        controller.tempOrdner = temp;
+        return controller;
+    }
 
     private static Shop laden() {
         return Shop.create("g-" + UUID.randomUUID() + "@test.invalid", "x", "Grenze", 3);
@@ -54,33 +88,52 @@ class DatenExportGrenzenTest {
         return new UsernamePasswordAuthenticationToken(new JwtAuthFilter.ShopPrincipal(s), null, List.of());
     }
 
-    private void export(Shop s) throws Exception {
-        controller.export(auth(s), null, new MockHttpServletResponse());
+    private MockHttpServletResponse export(Shop s) throws Exception {
+        MockHttpServletResponse r = new MockHttpServletResponse();
+        controller().export(auth(s), null, r);
+        return r;
     }
 
-    private static HttpStatus status429oder(Throwable t) {
-        return HttpStatus.valueOf(((ResponseStatusException) t).getStatusCode().value());
+    private static void erwarte(Aufruf r, int status, String text) {
+        assertThatThrownBy(r::run).isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+            assertThat(e.getStatusCode().value()).isEqualTo(status);
+            assertThat(e.getReason()).isEqualTo(text);
+        });
+    }
+
+    private long tempDateien() throws IOException {
+        try (Stream<Path> l = Files.list(temp)) {
+            return l.count();
+        }
+    }
+
+    @Test
+    void erstInTempDatei_dannSenden_mitLaenge_undDateiWeg() throws Exception {
+        MockHttpServletResponse r = export(laden());
+        assertThat(r.getContentAsString()).isEqualTo("ZIPINHALT");
+        assertThat(r.getContentLengthLong()).isEqualTo(9);
+        assertThat(r.getContentType()).isEqualTo("application/zip");
+        assertThat(r.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(tempDateien()).isZero();
     }
 
     @Test
     void hoechstensEinExportJeLaden() throws Exception {
         Shop a = laden();
         List<Throwable> zweiter = new ArrayList<>();
-        dienst.verhalten = s -> {
+        dienst.verhalten = (s, out) -> {
             try {
                 export(a);
             } catch (Throwable t) {
                 zweiter.add(t);
             }
-            return new DatenExportService.Ergebnis(0, List.of(), true);
+            return OK.tue(s, out);
         };
         export(a);
         assertThat(zweiter).hasSize(1);
-        assertThat(status429oder(zweiter.get(0))).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         assertThat(((ResponseStatusException) zweiter.get(0)).getReason()).isEqualTo(DatenExportController.BESCHAEFTIGT);
 
-        // Danach wieder frei.
-        dienst.verhalten = s -> new DatenExportService.Ergebnis(0, List.of(), true);
+        dienst.verhalten = OK;
         export(a);
     }
 
@@ -90,64 +143,147 @@ class DatenExportGrenzenTest {
         Shop b = laden();
         Shop c = laden();
         List<Throwable> fehler = new ArrayList<>();
-        dienst.verhalten = s -> {
+        dienst.verhalten = (s, out) -> {
             try {
                 if (s == a) export(b);        // zweiter Platz
                 else if (s == b) export(c);   // dritter: kein Platz mehr
             } catch (Throwable t) {
                 fehler.add(t);
             }
-            return new DatenExportService.Ergebnis(0, List.of(), true);
+            return OK.tue(s, out);
         };
         export(a);
         assertThat(fehler).hasSize(1);
         assertThat(((ResponseStatusException) fehler.get(0)).getReason()).isEqualTo(DatenExportController.BESCHAEFTIGT);
 
-        // Alle Plaetze wieder frei: c kommt jetzt durch.
-        dienst.verhalten = s -> new DatenExportService.Ergebnis(0, List.of(), true);
+        dienst.verhalten = OK;
         export(c);
     }
 
     @Test
-    void fehler_gibtPlatzUndLadenWiederFrei() throws Exception {
+    void fehler_gibtPlatzLadenUndDateiWiederFrei() throws Exception {
         Shop a = laden();
-        dienst.verhalten = s -> { throw new IllegalStateException("DB weg"); };
+        dienst.verhalten = (s, out) -> { throw new IllegalStateException("DB weg"); };
         for (int i = 0; i < DatenExportController.MAX_GLEICHZEITIG + 1; i++) {
             assertThatThrownBy(() -> export(a)).isInstanceOf(IllegalStateException.class);
         }
-        dienst.verhalten = s -> new DatenExportService.Ergebnis(0, List.of(), true);
+        assertThat(tempDateien()).isZero();
+        dienst.verhalten = OK;
         export(a);
     }
 
     @Test
-    void nurVollstaendigeExporteZaehlen() throws Exception {
+    void fertigeExporte_hoechstensFuenf() throws Exception {
         Shop a = laden();
-        // Abgebrochen (Mobilnetz): zaehlt nicht, auch nicht zehnmal.
-        dienst.verhalten = s -> new DatenExportService.Ergebnis(0, List.of(), false);
-        for (int i = 0; i < 10; i++) export(a);
-
-        dienst.verhalten = s -> new DatenExportService.Ergebnis(0, List.of(), true);
         for (int i = 0; i < DatenExportController.MAX_JE_STUNDE; i++) export(a);
-        assertThatThrownBy(() -> export(a))
-                .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
-                    assertThat(e.getStatusCode().value()).isEqualTo(429);
-                    assertThat(e.getReason()).isEqualTo(DatenExportController.ZU_OFT);
-                });
+        erwarte(() -> export(a), 429, DatenExportController.ZU_OFT);
     }
 
     @Test
-    void fehlerVorDemErstenByte_kopfWeg_und500AlsJson() throws Exception {
+    void abgebrocheneVersuche_zaehlenNurBeiDerGrossenGrenze() throws Exception {
         Shop a = laden();
-        dienst.verhalten = s -> { throw new IllegalArgumentException("kaputt"); };
+        // Nicht fertig geworden (503): verbraucht keinen der 5 fertigen Exporte ...
+        dienst.verhalten = (s, out) -> new DatenExportService.Ergebnis(0, List.of(), false);
+        for (int i = 0; i < 10; i++) erwarte(() -> export(a), 503, DatenExportController.NICHT_FERTIG);
+        dienst.verhalten = OK;
+        export(a);
+        // ... aber jeder Start zaehlt bei den Versuchen: wer abbricht, kommt nicht beliebig oft.
+        dienst.verhalten = (s, out) -> new DatenExportService.Ergebnis(0, List.of(), false);
+        for (int i = 11; i < DatenExportController.MAX_VERSUCHE_JE_STUNDE; i++) {
+            erwarte(() -> export(a), 503, DatenExportController.NICHT_FERTIG);
+        }
+        dienst.verhalten = OK;
+        erwarte(() -> export(a), 429, DatenExportController.ZU_OFT);
+    }
+
+    @Test
+    void abbruchBeimSenden_zaehltNichtAlsFertig() throws Exception {
+        Shop a = laden();
+        for (int i = 0; i < DatenExportController.MAX_JE_STUNDE + 2; i++) {
+            MockHttpServletResponse kaputt = new MockHttpServletResponse() {
+                @Override
+                public ServletOutputStream getOutputStream() {
+                    return new ServletOutputStream() {
+                        @Override public boolean isReady() { return true; }
+                        @Override public void setWriteListener(WriteListener l) { }
+                        @Override public void write(int b) throws IOException { throw new IOException("Broken pipe"); }
+                        @Override public void write(byte[] b, int off, int len) throws IOException {
+                            throw new IOException("Broken pipe");
+                        }
+                    };
+                }
+            };
+            controller().export(auth(a), null, kaputt);
+        }
+        assertThat(tempDateien()).isZero();
+        // Die 5 fertigen sind noch alle frei.
+        export(a);
+    }
+
+    @Test
+    void zeitlimitBeimErstellen_503_undDateiWeg() throws Exception {
+        controller.hoechstdauer = Duration.ZERO;
+        erwarte(() -> export(laden()), 503, DatenExportController.NICHT_FERTIG);
+        assertThat(tempDateien()).isZero();
+    }
+
+    @Test
+    void zeitlimitBeimSenden_brichtAb_ohneInhalt() throws Exception {
+        // Erstellen gerade noch in der Frist, Senden danach: nichts geht raus.
+        controller.hoechstdauer = Duration.ofMillis(200);
+        dienst.verhalten = (s, out) -> {
+            out.write('Z');
+            try {
+                Thread.sleep(400);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return new DatenExportService.Ergebnis(0, List.of(), true);
+        };
+        MockHttpServletResponse r = export(laden());
+        assertThat(r.getContentAsByteArray()).isEmpty();
+        assertThat(tempDateien()).isZero();
+    }
+
+    @Test
+    void zuGross_503() throws Exception {
+        controller.maxBytes = 5;
+        erwarte(() -> export(laden()), 503, DatenExportController.NICHT_FERTIG);
+        assertThat(tempDateien()).isZero();
+    }
+
+    @Test
+    void zuWenigPlatz_503_ohneDienst() {
+        controller.reserveBytes = Long.MAX_VALUE / 2;
+        dienst.verhalten = (s, out) -> { throw new AssertionError("darf nicht laufen"); };
+        erwarte(() -> export(laden()), 503, DatenExportController.NICHT_FERTIG);
+    }
+
+    @Test
+    void begrenzt_wirftBeiFristUndGroesse() {
+        long spaeter = System.nanoTime() + Duration.ofMinutes(1).toNanos();
+        var gross = new DatenExportController.Begrenzt(new ByteArrayOutputStream(), spaeter, 3);
+        assertThatThrownBy(() -> gross.write(new byte[4], 0, 4)).isInstanceOf(IOException.class);
+        var spaet = new DatenExportController.Begrenzt(new ByteArrayOutputStream(), System.nanoTime() - 1, 100);
+        assertThatThrownBy(() -> spaet.write(1)).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void fehlerVorDemErstenByte_500AlsJson() throws Exception {
+        Shop a = laden();
+        dienst.verhalten = (s, out) -> { throw new IllegalArgumentException("kaputt"); };
         MockHttpServletResponse antwort = new MockHttpServletResponse();
-        assertThatThrownBy(() -> controller.export(auth(a), null, antwort)).isInstanceOf(IllegalArgumentException.class);
-        // ZIP-Koepfe zurueckgesetzt: der Handler darf JSON schreiben.
+        // Wie vom CorsFilter vorher gesetzt: muss bleiben, sonst sieht der Browser einen Netzfehler.
+        antwort.setHeader("Access-Control-Allow-Origin", "https://app.stampit-app.de");
+        assertThatThrownBy(() -> controller().export(auth(a), null, antwort))
+                .isInstanceOf(IllegalArgumentException.class);
+        // Noch keine ZIP-Koepfe gesetzt: der Handler darf JSON schreiben.
         assertThat(antwort.getContentType()).isNull();
         assertThat(antwort.getHeader("Content-Disposition")).isNull();
+        assertThat(antwort.getHeader("Access-Control-Allow-Origin")).isEqualTo("https://app.stampit-app.de");
 
-        // Durch den echten GlobalExceptionHandler: 500 mit JSON, nicht 403.
-        dienst.verhalten = s -> { throw new RuntimeException("DB weg"); };
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+        dienst.verhalten = (s, out) -> { throw new RuntimeException("DB weg"); };
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller())
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         mvc.perform(get("/api/shop/daten/export").principal(auth(laden())))
                 .andExpect(status().isInternalServerError())
