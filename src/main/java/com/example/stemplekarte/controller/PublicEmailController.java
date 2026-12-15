@@ -8,6 +8,8 @@ import com.example.stemplekarte.repository.CustomerCardRepository;
 import com.example.stemplekarte.repository.CustomerRepository;
 import com.example.stemplekarte.service.CustomerService;
 import com.example.stemplekarte.service.EmailService;
+import com.example.stemplekarte.service.Geld;
+import com.example.stemplekarte.service.GuthabenService;
 import com.example.stemplekarte.service.OrteService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.MediaType;
@@ -42,6 +44,10 @@ public class PublicEmailController {
     private final CustomerCardRepository customerCardRepository;
     private final CustomerService customerService;
     private final EmailService emailService;
+
+    // Wer loescht, verliert auch sein Guthaben. Optional: Tests ohne Guthaben bauen den Controller von Hand.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GuthabenService guthaben;
 
     public PublicEmailController(CustomerRepository customerRepository,
                                  CustomerCardRepository customerCardRepository,
@@ -108,7 +114,14 @@ public class PublicEmailController {
             String laden = bekannt ? shopId : null;
             c.startDeletion(laden);
             customerRepository.save(c);
-            emailService.sendDeletionMail(c, laden);
+            // Diese Seite antwortet jedem gleich und nennt deshalb keinen Betrag, die Mail schon:
+            // je Laden, denn was geloescht wird, waehlt der Kunde erst danach.
+            String sprache = Texts.sprache(c, null);
+            String warnung = laeden(c).stream().filter(l -> guthaben(c, l.getId()) > 0)
+                    .map(l -> Texts.t(sprache, "guthaben.delete_shop", name(l), betrag(sprache, guthaben(c, l.getId()))))
+                    .collect(Collectors.joining("<br>"));
+            if (warnung.isEmpty()) emailService.sendDeletionMail(c, laden);
+            else emailService.sendDeletionMail(c, laden, warnung);
         });
         // Immer dieselbe Antwort — verrät nicht, ob das Konto existiert
         String lang = Texts.sprache(kunde.orElse(null), null);
@@ -211,21 +224,42 @@ public class PublicEmailController {
         for (Shop laden : gemeint) {
             String text = Texts.t(lang, "page.delete_shop_text", name(laden))
                     + (OrteService.kette(laden) ? " " + Texts.t(lang, "page.delete_shop_chain") : "")
-                    + " " + Texts.t(lang, einziger ? "page.delete_shop_last" : "page.delete_shop_others");
+                    + " " + Texts.t(lang, einziger ? "page.delete_shop_last" : "page.delete_shop_others")
+                    + warnung(lang, guthaben(c, laden.getId()), "guthaben.delete_shop", name(laden));
             html.append(loeschKnopf(token, lang, "laden", laden.getId(), text,
                     Texts.t(lang, "page.delete_shop_button", name(laden))));
         }
         if (alle.isEmpty()) {
-            html.append(loeschKnopf(token, lang, "alle", null, Texts.t(lang, "page.delete_person_text"),
+            html.append(loeschKnopf(token, lang, "alle", null, Texts.t(lang, "page.delete_person_text")
+                            + warnung(lang, guthaben(c, null), "guthaben.delete_all"),
                     Texts.t(lang, "page.delete_person_button")));
         } else if (!einziger || gemeint.isEmpty()) {
             // Bei nur einem Laden waere der zweite Knopf dasselbe wie der erste.
             String namen = alle.stream().map(this::name).collect(Collectors.joining(", "));
-            html.append(loeschKnopf(token, lang, "alle", null, Texts.t(lang, "page.delete_all_text", namen),
+            html.append(loeschKnopf(token, lang, "alle", null, Texts.t(lang, "page.delete_all_text", namen)
+                            + warnung(lang, guthaben(c, null), "guthaben.delete_all"),
                     Texts.t(lang, "page.delete_all_button")));
         }
         return page(lang, "🗑️", Texts.t(lang, "page.delete_choice_title"),
                 Texts.t(lang, "page.delete_choice_final"), html.toString());
+    }
+
+    /** Guthaben des Kunden in Cent, shopId null = bei allen Laeden. */
+    private long guthaben(Customer c, String shopId) {
+        return guthaben == null ? 0 : guthaben.guthabenVonKunde(c.getId(), shopId);
+    }
+
+    /** Direkt ueber dem Loesch-Knopf: wie viel Geld dabei verloren geht. Leer ohne Guthaben. */
+    private static String warnung(String lang, long cents, String schluessel, String... davor) {
+        if (cents <= 0) return "";
+        Object[] werte = java.util.Arrays.copyOf(davor, davor.length + 1, Object[].class);
+        werte[davor.length] = betrag(lang, cents);
+        return "</p><p style=\"font-size:15px;font-weight:600;color:#8c1d13;background:#fdecea;border-radius:10px;"
+                + "padding:12px 14px;line-height:1.5;margin:0 0 12px\">" + Texts.t(lang, schluessel, werte);
+    }
+
+    private static String betrag(String lang, long cents) {
+        return "<bdi dir=\"ltr\">" + Geld.text(lang, cents) + "</bdi>";
     }
 
     /** Laeden, bei denen der Kunde eine Karte hat (auch eine abgeschaltete), jeder einmal, nach Name. */

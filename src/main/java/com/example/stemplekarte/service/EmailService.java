@@ -167,6 +167,11 @@ public class EmailService {
     /** shopId: Laden, aus dessen Mail die Anfrage kam. Null = unbekannt (alter Link), dann zeigt die Seite alle. */
     @Async
     public void sendDeletionMail(Customer customer, String shopId) {
+        sendDeletionMail(customer, shopId, null);
+    }
+
+    /** warnungHtml = welches Guthaben dabei verloren geht, schon escaped. Null = kein Hinweis. */
+    public void sendDeletionMail(Customer customer, String shopId, String warnungHtml) {
         String deleteConfirmUrl = com.example.stemplekarte.config.KundenLink.basis(baseUrl) + "/mail/delete-confirm?token=" + customer.getDeleteToken()
                 + (shopId == null ? "" : "&s=" + shopId);
         String lang = Texts.sprache(customer, null);
@@ -178,6 +183,8 @@ public class EmailService {
                 Texts.t(lang, "mail.delete_preview"),
                 textBlock(Texts.t(lang, "mail.delete_title"),
                         anrede(Texts.t(lang, "mail.delete_body", ANREDE), customer.getName()))
+                        + (warnungHtml == null ? ""
+                        : textBlock(null, "<b style=\"color:#8c1d13\">" + warnungHtml + "</b>"))
                         + knopfBlock(Texts.t(lang, "mail.delete_button"), deleteConfirmUrl, "#c0392b")
                         + textBlock(null,
                         "<span style=\"font-size:13px;color:#8a8a95\">"
