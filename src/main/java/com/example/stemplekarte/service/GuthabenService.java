@@ -6,6 +6,7 @@ import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.GuthabenArt;
 import com.example.stemplekarte.model.GuthabenBuchung;
 import com.example.stemplekarte.model.GuthabenEreignis;
+import com.example.stemplekarte.model.GuthabenEreignisArt;
 import com.example.stemplekarte.model.GuthabenKonto;
 import com.example.stemplekarte.model.Gutschein;
 import com.example.stemplekarte.model.ScanLog;
@@ -37,6 +38,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -179,7 +181,8 @@ public class GuthabenService {
      */
     public record Uebersicht(boolean aktiv, long offenCents, long karten, long aufgeladenMonatCents,
                              long abgebuchtMonatCents, long gutscheineOffenCents, long gutscheineOffen,
-                             long verkauftMonatCents, long tagesgrenzeCents) {}
+                             long verkauftMonatCents, long tagesgrenzeCents, long tagesgrenzeLadenCents,
+                             long verkauftHeuteCents) {}
 
     public record BuchungZeile(String id, Instant createdAt, String art, long deltaCents, long standDanachCents,
                                String customerCardId, String customerName, String staffLabel, String ortId,
@@ -565,19 +568,39 @@ public class GuthabenService {
                     aufgeladen,
                     Math.abs(buchungen.summeVonLadenSeit(id, GuthabenArt.ABBUCHUNG, ab)),
                     inGutscheinen, gutscheine.anzahlOffenVonLaden(id),
-                    aufgeladen + gutscheine.verkauftVonLadenSeit(id, ab), shop.getGuthabenTagesgrenzeCents());
+                    aufgeladen + gutscheine.verkauftVonLadenSeit(id, ab), shop.getGuthabenTagesgrenzeCents(),
+                    shop.getGuthabenLadengrenzeCents(), tagesgrenze.heuteVerkauft(shop, jetzt()));
         });
     }
 
-    /** Wie viel ein Geraet am Tag hoechstens verkauft, vom Inhaber. Gilt sofort, auch fuer heute. */
-    public Uebersicht tagesgrenzeSetzen(Shop laden, Long cents) {
-        long neu = GuthabenTagesgrenze.pruefeEinstellung(cents);
+    /**
+     * Wie viel ein Geraet und der Laden am Tag hoechstens verkaufen, vom
+     * Inhaber. Null = nicht anfassen. Gilt sofort, auch fuer heute. Jede
+     * Aenderung steht im Verlauf, eine Erhoehung geht zusaetzlich als Mail raus.
+     */
+    public Uebersicht tagesgrenzeSetzen(Shop laden, Long geraetCents, Long ladenCents) {
+        GuthabenTagesgrenze.pruefeEinstellung(geraetCents, ladenCents);
         tx.schreiben(() -> {
             Shop shop = sperreLaden(laden.getId());
-            log.info("[GUTHABEN] Tagesgrenze laden={} vorher={} neu={}", shop.getId(),
-                    shop.getGuthabenTagesgrenzeCents(), neu);
-            shop.setGuthabenTagesgrenzeCents(neu);
-            return GuthabenTx.Ergebnis.von(laeden.save(shop));
+            List<GuthabenTagesgrenze.Aenderung> neu = new ArrayList<>();
+            if (geraetCents != null && geraetCents != shop.getGuthabenTagesgrenzeCents()) {
+                neu.add(new GuthabenTagesgrenze.Aenderung(GuthabenEreignisArt.GRENZE_GERAET,
+                        shop.getGuthabenTagesgrenzeCents(), geraetCents));
+                shop.setGuthabenTagesgrenzeCents(geraetCents);
+            }
+            if (ladenCents != null && ladenCents != shop.getGuthabenLadengrenzeCents()) {
+                neu.add(new GuthabenTagesgrenze.Aenderung(GuthabenEreignisArt.GRENZE_LADEN,
+                        shop.getGuthabenLadengrenzeCents(), ladenCents));
+                shop.setGuthabenLadengrenzeCents(ladenCents);
+            }
+            Instant jetzt = jetzt();
+            for (var a : neu) {
+                log.info("[GUTHABEN] {} laden={} vorher={} neu={}", a.art(), shop.getId(), a.vorher(), a.nachher());
+                verlauf.merke(GuthabenEreignis.grenze(shop.getId(), a.art(), a.vorher(), a.nachher(),
+                        GutscheinService.DASHBOARD, jetzt));
+            }
+            laeden.save(shop);
+            return new GuthabenTx.Ergebnis<>(shop, () -> tagesgrenze.erhoeht(shop, neu, jetzt));
         });
         return uebersicht(laden);
     }
@@ -693,7 +716,7 @@ public class GuthabenService {
         try {
             out = tx.schreiben(verkauf);
         } catch (GuthabenTagesgrenze.Erreicht e) {
-            tagesgrenze.melden(kasse, jetzt());
+            tagesgrenze.melden(kasse, e, jetzt());
             throw e;
         }
         tagesgrenze.nachVerkauf(kasse, jetzt());

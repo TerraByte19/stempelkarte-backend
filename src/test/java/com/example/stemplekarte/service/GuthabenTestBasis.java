@@ -111,6 +111,7 @@ public abstract class GuthabenTestBasis {
         s.setGeoBefreit(true);
         // Hoch, damit nur der Test der Tagesgrenze an sie stoesst (GuthabenTagesgrenzeTest).
         s.setGuthabenTagesgrenzeCents(GuthabenTagesgrenze.MAX_CENTS);
+        s.setGuthabenLadengrenzeCents(GuthabenTagesgrenze.MAX_LADEN_CENTS);
         return shops.save(s);
     }
 

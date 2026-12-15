@@ -622,6 +622,34 @@ public class EmailService {
         send(an, ueberschrift, html);
     }
 
+    /** Dasselbe fuer die Grenze des ganzen Ladens, hoechstens eine Mail am Tag. */
+    @Async
+    public void sendLadengrenzeMail(String an, String ladenName, long verkauftCents, long grenzeCents) {
+        if (an == null || an.isBlank()) return;
+        String ueberschrift = "Tagesgrenze deines Ladens für Guthaben erreicht";
+        String text = "Hallo " + esc(ladenName) + ",<br><br>"
+                + "an allen Geräten zusammen wurde heute Guthaben für <b>" + Geld.text(verkauftCents)
+                + "</b> aufgeladen oder als Gutschein verkauft. Erlaubt sind <b>" + Geld.text(grenzeCents)
+                + "</b> am Tag. Was darüber geht, lehnt Stampit bis morgen ab. Abbuchen geht weiter.<br><br>"
+                + "Stimmt der Betrag mit deiner Kasse überein? Dann ist alles in Ordnung, und du kannst die Grenze im "
+                + "Dashboard unter „Guthaben“ ändern.<br><br>"
+                + "Stimmt er nicht, sieh dir dort die Buchungen und Geräte an.";
+        send(an, ueberschrift, seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null));
+    }
+
+    /** Sicherheitshinweis: jemand mit dem Login des Inhabers hat eine Tagesgrenze erhoeht (GuthabenTagesgrenze). */
+    @Async
+    public void sendGrenzeErhoehtMail(String an, String ladenName, boolean laden, long vorherCents, long nachherCents) {
+        if (an == null || an.isBlank()) return;
+        String ueberschrift = "Tagesgrenze für Guthaben erhöht";
+        String text = "Hallo " + esc(ladenName) + ",<br><br>"
+                + "im Dashboard wurde die Tagesgrenze für Guthaben " + (laden ? "des ganzen Ladens" : "je Gerät")
+                + " von <b>" + Geld.text(vorherCents) + "</b> auf <b>" + Geld.text(nachherCents) + "</b> erhöht.<br><br>"
+                + "Warst du das? Dann musst du nichts tun.<br><br>"
+                + "Warst du es nicht, hat jemand Zugang zu deinem Dashboard. Antworte dann bitte sofort auf diese Mail.";
+        send(an, ueberschrift, seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null));
+    }
+
     // ── intern ────────────────────────────────────────────────────────────
 
     /** Systemmail ohne Laden: Absender "Stampit", Antworten an info@. */

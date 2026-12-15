@@ -23,6 +23,7 @@ import java.util.concurrent.Callable;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -40,7 +41,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * Aufladungen und Gutscheine zaehlen zusammen, am selben Tag Zurueckgenommenes
  * nicht; abbuchen geht immer; umbenennen, ein neuer Schluessel oder loeschen und
  * neu anlegen setzen nichts zurueck; auch gleichzeitig kommt niemand darueber;
- * und der Inhaber bekommt hoechstens eine Mail je Geraet und Tag.
+ * und der Inhaber bekommt hoechstens eine Mail je Geraet und Tag. Dasselbe
+ * gilt fuer alle Geraete zusammen mit der Grenze des Ladens. In jeder
+ * Reihenfolge aus Verkaufen, Verschenken, Aufladen und Zuruecknehmen kommt nie
+ * mehr neues Geld in Umlauf, als die Grenze erlaubt. Erhoeht jemand eine
+ * Grenze, erfaehrt es der Inhaber.
  */
 class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
 
@@ -79,6 +84,159 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
     void standard500Euro() {
         Shop s = shops.save(Shop.create("std-" + key() + "@test.invalid", "hash", "Standard", 3));
         assertThat(guthaben.uebersicht(s).tagesgrenzeCents()).isEqualTo(50_000);
+        assertThat(guthaben.uebersicht(s).tagesgrenzeLadenCents()).isEqualTo(150_000);
+    }
+
+    private Shop ladenGrenze(String name, long grenze) {
+        Shop s = laden(name);
+        s.setGuthabenLadengrenzeCents(grenze);
+        s = shops.save(s);
+        karte(s);
+        return s;
+    }
+
+    private static void ladenZu(Callable<?> r, long rest) {
+        assertThatThrownBy(r::call).isInstanceOfSatisfying(Erreicht.class, e -> {
+            assertThat(e.getCode()).isEqualTo("TAGESGRENZE_LADEN");
+            assertThat(e.getRestCents()).isEqualTo(rest);
+        });
+    }
+
+    /** Viele Geraete nebeneinander helfen nicht mehr. */
+    @Test
+    void grenzeDesLadens_alleGeraeteZusammen_eineMailAmTag() {
+        Shop s = ladenGrenze("Viele Geraete", 10_000);
+        zeit("2027-03-01T10:00:00Z");
+        for (int i = 0; i < 4; i++) gutscheine.ausstellen(2500, key(), an(s, geraet(s, "Geraet " + i)));
+        Kasse neu = an(s, geraet(s, "Noch eins"));
+        assertThat(guthaben.info(neu).tagesRestCents()).isZero();
+        ladenZu(() -> gutscheine.ausstellen(100, key(), neu), 0);
+        ladenZu(() -> gutscheine.ausstellen(100, key(), an(s, geraet(s, "Und noch eins"))), 0);
+        assertThat(guthaben.uebersicht(s).verkauftHeuteCents()).isEqualTo(10_000);
+        verify(mail, times(1)).sendLadengrenzeMail(eq(s.getEmail()), eq("Viele Geraete"), eq(10_000L), eq(10_000L));
+        verify(mail, never()).sendTagesgrenzeMail(any(), any(), any(), anyLong(), anyLong());
+        zeit("2027-03-02T10:00:00Z");
+        gutscheine.ausstellen(10_000, key(), neu);
+        verify(mail, times(2)).sendLadengrenzeMail(any(), any(), anyLong(), anyLong());
+    }
+
+    @Test
+    void gleichzeitigAnVielenGeraeten_kommtDerLadenNichtDarueber() throws Exception {
+        for (int runde = 0; runde < 4; runde++) {
+            Shop s = ladenGrenze("Laden gleichzeitig", 5_000);
+            List<Callable<?>> auf = new ArrayList<>();
+            for (int i = 0; i < 9; i++) {
+                Kasse k = an(s, geraet(s, "Geraet " + i));
+                auf.add(() -> gutscheine.ausstellen(1000, key(), k));
+            }
+            List<Object> e = gleichzeitig(auf);
+            assertThat(fehler(e)).isEqualTo(4);
+            e.stream().filter(Exception.class::isInstance).forEach(x -> assertThat(x).isInstanceOf(Erreicht.class));
+            assertThat(guthaben.offenCents(s.getId())).isEqualTo(5_000);
+        }
+    }
+
+    /**
+     * Zufaellige Vorgaenge, je Durchlauf einmal mit der Grenze des Ladens und
+     * einmal mit der eines Geraets. Gerechnet wird mit dem Geld selbst (auf
+     * Karten, in Gutscheinen, schon abgebucht) und nicht mit dem, was die
+     * Grenze zaehlt: ein Storno darf nur freigeben, was wirklich weg ist.
+     */
+    @Test
+    void jedeReihenfolge_nieMehrNeuesGeldAlsErlaubt() {
+        for (int lauf = 0; lauf < 6; lauf++) {
+            boolean jeLaden = lauf % 2 == 0;
+            long grenze = 30_000;
+            Shop s = jeLaden ? ladenGrenze("Zufall", grenze) : laden("Zufall", grenze);
+            List<Kasse> kassen = jeLaden ? List.of(an(s, geraet(s, "A")), an(s, geraet(s, "B"))) : List.of(an(s, geraet(s, "A")));
+            java.util.Random z = new java.util.Random(4711 + lauf);
+            List<String> codes = new ArrayList<>(), geschenke = new ArrayList<>(), gutscheinIds = new ArrayList<>();
+            int abgelehnt = 0, zurueck = 0;
+            for (int i = 0; i < 250; i++) {
+                Kasse k = kassen.get(z.nextInt(kassen.size()));
+                var karten = konten.findAll().stream().filter(x -> x.getShopId().equals(s.getId()))
+                        .sorted(java.util.Comparator.comparing(x -> x.getCustomerCardId())).toList();
+                String qr = karten.isEmpty() ? null : qr(karten.get(z.nextInt(karten.size())).getCustomerCardId());
+                long betrag = 100 + z.nextInt(6000);
+                try {
+                    switch (z.nextInt(9)) {
+                        case 0, 1 -> {
+                            var g = gutscheine.ausstellen(betrag, key(), k);
+                            gutscheinIds.add(g.id());
+                            codes.add(g.url());
+                        }
+                        case 2 -> { if (!codes.isEmpty()) gutscheine.fuerMich(token(codes.remove(z.nextInt(codes.size()))), null); }
+                        case 3 -> { if (!codes.isEmpty()) geschenke.add(gutscheine.verschenken(
+                                token(codes.remove(z.nextInt(codes.size()))), null, null).geschenkUrl()); }
+                        case 4 -> { if (!geschenke.isEmpty()) gutscheine.einloesen(token(geschenke.remove(0)), null); }
+                        case 5 -> { if (qr != null) guthaben.aufladen(qr, betrag, key(), k); }
+                        case 6 -> { if (qr != null) guthaben.abbuchen(qr, betrag / 2, key(), k); }
+                        case 7 -> {
+                            if (!gutscheinIds.isEmpty()) {
+                                gutscheine.stornieren(gutscheinIds.get(z.nextInt(gutscheinIds.size())), k);
+                                zurueck++;
+                            }
+                        }
+                        default -> {
+                            var letzte = qr == null ? null : guthaben.stand(qr, k).letzteBuchung();
+                            if (letzte != null) {
+                                guthaben.storno(qr, letzte.id(), key(), k);
+                                zurueck++;
+                            }
+                        }
+                    }
+                } catch (Erreicht e) {
+                    abgelehnt++;
+                } catch (IllegalArgumentException | GutscheinService.Vorbei | GutscheinService.NichtStornierbar
+                         | java.util.NoSuchElementException e) {
+                    // Nicht genug Guthaben, schon abgeholt, Karte voll: hier egal, gerechnet wird trotzdem.
+                }
+                long ausgegeben = -jdbc.queryForObject("select coalesce(sum(b.delta_cents), 0) from guthaben_buchungen b "
+                        + "where b.shop_id = ? and b.art = 'ABBUCHUNG' and b.storniert_am is null", Long.class, s.getId());
+                long umlauf = guthaben.offenCents(s.getId()) + ausgegeben;
+                assertThat(umlauf).as("Lauf %s Schritt %s", lauf, i).isLessThanOrEqualTo(grenze);
+                // Und genau so viel ist noch frei: nichts bleibt faelschlich gesperrt.
+                assertThat(guthaben.info(k).tagesRestCents()).as("Lauf %s Schritt %s", lauf, i).isEqualTo(grenze - umlauf);
+            }
+            assertThat(abgelehnt).as("Lauf %s: die Grenze wurde erreicht", lauf).isPositive();
+            assertThat(zurueck).as("Lauf %s: es wurde zurueckgenommen", lauf).isPositive();
+        }
+    }
+
+    // ── Grenze aendern ──────────────────────────────────────────────────
+
+    @Test
+    void erhoehen_mailUndVerlauf_senkenNurVerlauf() throws Exception {
+        Shop s = laden("Erhoehen", 5_000);
+        s.setGuthabenLadengrenzeCents(100_000);
+        s = shops.save(s);
+        String pfad = "/api/shop/guthaben/tagesgrenze";
+        assertThat(inhaber(s, put(pfad), "{\"cents\":8000,\"ladenCents\":90000}").getContentAsString())
+                .contains("\"tagesgrenzeCents\":8000", "\"tagesgrenzeLadenCents\":90000");
+        verify(mail, times(1)).sendGrenzeErhoehtMail(s.getEmail(), "Erhoehen", false, 5000, 8000);
+        inhaber(s, put(pfad), "{\"ladenCents\":2000000}");
+        verify(mail, times(1)).sendGrenzeErhoehtMail(s.getEmail(), "Erhoehen", true, 90_000, 2_000_000);
+        // Derselbe Wert noch einmal ist keine Aenderung.
+        inhaber(s, put(pfad), "{\"cents\":8000}");
+        verify(mail, times(2)).sendGrenzeErhoehtMail(any(), any(), anyBoolean(), anyLong(), anyLong());
+
+        String verlauf = inhaber(s, get("/api/shop/guthaben/verlauf"), "").getContentAsString();
+        assertThat(verlauf).contains("\"totalItems\":3", "\"art\":\"GRENZE_GERAET\"", "\"art\":\"GRENZE_LADEN\"",
+                "\"vorherCents\":100000,\"nachherCents\":90000", "\"von\":\"Dashboard\"");
+        for (String falsch : List.of("{}", "{\"ladenCents\":4999}", "{\"ladenCents\":2000001}", "{\"ladenCents\":\"9000\"}",
+                "{\"cents\":6000,\"ladenCents\":1}")) {
+            assertThat(inhaber(s, put(pfad), falsch).getStatus()).as(falsch).isEqualTo(400);
+        }
+        assertThat(guthaben.uebersicht(s).tagesgrenzeCents()).isEqualTo(8000);
+    }
+
+    /** Oft hin und her: die Mails sind am Tag begrenzt, aber vorher senken verbraucht sie nicht. */
+    @Test
+    void erhoehen_hoechstensFuenfMailsAmTag_senkenZaehltNicht() {
+        Shop s = laden("Hin und her", 100_000);
+        for (long c = 90_000; c >= 20_000; c -= 10_000) guthaben.tagesgrenzeSetzen(s, c, null);
+        for (long c = 30_000; c <= 100_000; c += 10_000) guthaben.tagesgrenzeSetzen(s, c, null);
+        verify(mail, times(5)).sendGrenzeErhoehtMail(any(), any(), anyBoolean(), anyLong(), anyLong());
     }
 
     @Test

@@ -287,6 +287,16 @@ public class Shop {
     @Column(name = "guthaben_tagesgrenze_cents")
     private Long guthabenTagesgrenzeCents;
 
+    // Dasselbe fuer den ganzen Laden, alle Geraete zusammen. Null = Standard.
+    @Column(name = "guthaben_ladengrenze_cents")
+    private Long guthabenLadengrenzeCents;
+
+    // Tag der letzten Mail "Tagesgrenze des Ladens erreicht". Nur ueber
+    // ShopRepository.guthabenGrenzMailAm: viele Wege speichern einen frueher
+    // geladenen Laden und schrieben sonst den alten Wert zurueck.
+    @Column(name = "guthaben_grenz_mail_am", insertable = false, updatable = false)
+    private java.time.LocalDate guthabenGrenzMailAm;
+
     // Zaehlt mit jedem neuen Passwort hoch. Logins tragen die Nummer (Claim
     // "ver"), aeltere gelten danach nicht mehr (JwtAuthFilter). Null = 0, wie
     // ein Login von vor dieser Spalte: beim Einfuehren fliegt niemand raus.
@@ -1336,6 +1346,16 @@ public class Shop {
 
     public void setGuthabenTagesgrenzeCents(long cents) {
         this.guthabenTagesgrenzeCents = cents;
+        this.updatedAt = Instant.now();
+    }
+
+    public long getGuthabenLadengrenzeCents() {
+        return guthabenLadengrenzeCents != null ? guthabenLadengrenzeCents
+                : com.example.stemplekarte.service.GuthabenTagesgrenze.STANDARD_LADEN_CENTS;
+    }
+
+    public void setGuthabenLadengrenzeCents(long cents) {
+        this.guthabenLadengrenzeCents = cents;
         this.updatedAt = Instant.now();
     }
 

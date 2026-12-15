@@ -66,7 +66,7 @@ public interface GutscheinRepository extends JpaRepository<Gutschein, String> {
     // Tagesgrenze: verkaufte Gutscheine je Geraet, ohne stornierte.
     @Query("select g.geraet, sum(g.betragCents) from Gutschein g where g.shopId = :shopId "
             + "and g.status <> com.example.stemplekarte.model.GutscheinStatus.STORNIERT "
-            + "and g.createdAt >= :ab and g.geraet is not null group by g.geraet")
+            + "and g.createdAt >= :ab group by g.geraet")
     List<Object[]> verkauftJeGeraet(@Param("shopId") String shopId, @Param("ab") Instant ab);
 
     // Karte ersetzen: der Gutschein zeigt auf die neue Karte. Der

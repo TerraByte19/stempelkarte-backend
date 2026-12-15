@@ -219,7 +219,7 @@ public class GutscheinService {
         public String toString() { return "Wiederholung[versuch=" + versuch + "]"; }
     }
 
-    private static final String DASHBOARD = "Dashboard";
+    static final String DASHBOARD = "Dashboard";
     private static final String FUER_MICH = "fuer-mich";
     private static final String VERSCHENKEN = "verschenken";
     private static final String SELBST = "verwalten-fuer-mich";

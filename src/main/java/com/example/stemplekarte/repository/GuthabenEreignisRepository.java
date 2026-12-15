@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
@@ -18,6 +19,11 @@ public interface GuthabenEreignisRepository extends JpaRepository<GuthabenEreign
 
     List<GuthabenEreignis> findByGutscheinIdInAndArtOrderByCreatedAtAscIdAsc(Collection<String> gutscheinIds,
                                                                              GuthabenEreignisArt art);
+
+    // Nur Erhoehungen: sonst verbrauchte mehrmaliges Senken die Mails, und die Erhoehung danach bliebe still.
+    @Query("select count(e) from GuthabenEreignis e where e.shopId = :shopId and e.nachherCents > e.vorherCents "
+            + "and e.createdAt >= :ab")
+    long grenzeErhoehtSeit(@Param("shopId") String shopId, @Param("ab") Instant ab);
 
     // Karte ersetzt oder Daten geloescht, wie in GutscheinRepository.
     @Modifying

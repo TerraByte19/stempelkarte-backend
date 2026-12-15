@@ -129,12 +129,12 @@ public class GlobalExceptionHandler {
                 "code", com.example.stemplekarte.service.NurInhaber.CODE));
     }
 
-    // Geraet hat seine Tagesgrenze erreicht. 409 wie oben: auf 403 meldet das Frontend ab.
+    // Geraet oder Laden hat die Tagesgrenze erreicht. 409 wie oben: auf 403 meldet das Frontend ab.
     @ExceptionHandler(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht.class)
     public ResponseEntity<Map<String, Object>> handleTagesgrenze(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
                 "error", e.getMessage(),
-                "code", "TAGESGRENZE",
+                "code", e.getCode(),
                 "restCents", e.getRestCents()));
     }
 

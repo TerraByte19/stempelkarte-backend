@@ -55,7 +55,9 @@ public class GuthabenLadenController {
         this.verlauf = verlauf;
     }
 
-    public record TagesgrenzeRequest(@JsonDeserialize(using = GanzeCents.class) Long cents) {}
+    /** cents = je Geraet, ladenCents = alle zusammen. Fehlt eines, bleibt es, wie es ist. */
+    public record TagesgrenzeRequest(@JsonDeserialize(using = GanzeCents.class) Long cents,
+                                     @JsonDeserialize(using = GanzeCents.class) Long ladenCents) {}
     public record ErsetzenRequest(String idempotencyKey) {}
 
     static final String NUR_ANSEHEN = "Im Support-Zugang lässt sich Guthaben nur ansehen.";
@@ -71,12 +73,14 @@ public class GuthabenLadenController {
         return guthaben.uebersicht(shop(auth));
     }
 
-    @Operation(summary = "Wie viel Guthaben ein Geraet am Tag hoechstens verkauft",
-            description = "Aufladungen und Gutscheine zusammen, 50 bis 5000 Euro. Gilt sofort. Abbuchen ist nie begrenzt.")
+    @Operation(summary = "Wie viel Guthaben ein Geraet und der ganze Laden am Tag hoechstens verkaufen",
+            description = "Aufladungen und Gutscheine zusammen. cents je Geraet (50 bis 5000 Euro), ladenCents fuer alle "
+                    + "Geraete (50 bis 20000 Euro). Gilt sofort. Abbuchen ist nie begrenzt. Eine Erhoehung meldet "
+                    + "Stampit dem Inhaber per Mail.")
     @NichtImSupport(NUR_ANSEHEN)
     @PutMapping("/tagesgrenze")
     public GuthabenService.Uebersicht tagesgrenze(@RequestBody TagesgrenzeRequest req, Authentication auth) {
-        return guthaben.tagesgrenzeSetzen(shop(auth), req.cents());
+        return guthaben.tagesgrenzeSetzen(shop(auth), req.cents(), req.ladenCents());
     }
 
     @Operation(summary = "Karte ersetzen: verloren, gestohlen oder als Bild im Umlauf",
