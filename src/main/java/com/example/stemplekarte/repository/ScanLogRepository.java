@@ -58,9 +58,10 @@ public interface ScanLogRepository extends JpaRepository<ScanLog, String> {
     List<Object[]> zaehleJeKundenkarte(@Param("shopId") String shopId);
 
     // Dasselbe fuer EINE Karte (nach einer Korrektur in der Kundenliste).
-    long countByCardId(String cardId);
-
     long countByCardIdAndCustomerId(String cardId, String customerId);
+
+    // Besuche einer Guthabenkarte (Statistik): eine Abbuchung ist ein Scan.
+    long countByCardId(String cardId);
 
     // Wie viele UNTERSCHIEDLICHE Kunden haben seit <after> mindestens einmal
     // gescannt. Ehrliche "aktiv"-Kennzahl - der CustomerCard.updatedAt-Weg
