@@ -244,6 +244,41 @@ class LadenLoeschServiceTest {
         nieGeloescht(s, dienst(true));
     }
 
+    /** Kunden haben dort noch Guthaben: nie automatisch, der Betreiber erfaehrt es einmal je Lauf. */
+    @Test
+    void offenesGuthaben_nie_keineMail_einHinweis() {
+        Shop s = gekuendigt(), zwei = gekuendigt();
+        GuthabenService guthaben = mock(GuthabenService.class);
+        when(guthaben.offenCents(anyString())).thenReturn(1350L);
+        LadenLoeschService d = dienst(true);
+        d.guthaben(guthaben);
+
+        assertThat(d.lauf(MAIL_TAG).mails()).isEmpty();
+        verify(hinweise, never()).melden(anyString(), any(), any(), anyString(), anyString());
+        nieGeloescht(s, d);
+        verify(hinweise).melden(eq("LOESCHUNG"), isNull(), isNull(),
+                eq("Löschung nicht möglich: Kunden haben noch Guthaben"),
+                org.mockito.ArgumentMatchers.argThat(t -> t.contains(s.getId()) && t.contains(zwei.getId())));
+
+        // Alles ausgegeben: ab jetzt wie jeder andere.
+        when(guthaben.offenCents(anyString())).thenReturn(0L);
+        zwei.setLoeschMailAm(MAIL_TAG);
+        assertThat(d.lauf(LOESCH_TAG.plus(Duration.ofDays(60))).geloescht()).contains(s.getId());
+    }
+
+    /** Gilt fuer alle automatischen Dienste; von Hand fragt stattdessen der Dialog nach dem Betrag. */
+    @Test
+    void automatikSchutz_kenntGuthaben_festerSchutzNicht() {
+        Shop normal = Shop.create("n@test.invalid", "hash", "Normal", 3);
+        GuthabenService guthaben = mock(GuthabenService.class);
+        LadenLoeschService d = dienst(true);
+        d.guthaben(guthaben);
+        assertThat(d.automatikSchutz(normal)).isNull();
+        when(guthaben.offenCents(normal.getId())).thenReturn(1L);
+        assertThat(d.automatikSchutz(normal)).isEqualTo("offenes Guthaben 0,01 €");
+        assertThat(d.festerSchutz(normal)).isNull();
+    }
+
     /**
      * Die festen Sicherungen gelten auch fuer "Konto loeschen"
      * (LoeschAufraeumer, KontoController): Demo, LOESCHUNG_GESCHUETZT,

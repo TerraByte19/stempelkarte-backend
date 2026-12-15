@@ -3,6 +3,7 @@ package com.example.stemplekarte.service;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.Customer;
 import com.example.stemplekarte.model.CustomerCard;
+import com.example.stemplekarte.model.Gutschein;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.model.ShopPayment;
 import com.example.stemplekarte.repository.*;
@@ -67,6 +68,7 @@ class NichtzahlerLoeschungTest {
     @Autowired private CustomerRepository customers;
     @Autowired private CustomerCardRepository customerCards;
     @Autowired private StaffTokenRepository staffTokens;
+    @Autowired private com.example.stemplekarte.repository.GutscheinRepository gutscheine;
     @Autowired private LadenLoeschung loeschung;
     @Autowired private LadenLoeschService ladenLoeschService;
     @Autowired private NichtzahlerLoeschung ausgeliefert;
@@ -88,6 +90,7 @@ class NichtzahlerLoeschungTest {
 
     @BeforeEach
     void aufbau() {
+        gutscheine.deleteAll();
         customerCards.deleteAll();
         cards.deleteAll();
         customers.deleteAll();
@@ -610,5 +613,33 @@ class NichtzahlerLoeschungTest {
         lauf.nichtzahler(n);
         lauf.lauf();
         verify(n).lauf(any(), any());
+    }
+
+    /**
+     * Ein bezahlter, nicht abgeholter Gutschein genuegt: keine Mail, keine
+     * Loeschung, Stripe unberuehrt. Erst wenn kein Geld mehr offen ist, beginnt
+     * der normale Weg - mit der Mail, nicht gleich mit dem Loeschen.
+     */
+    @Test
+    void offenesGuthaben_nie_betreiberBekommtHinweis() {
+        String id = nachAusfall();
+        Card karte = cards.save(Card.createBalance(stand(id), "Guthaben", "x"));
+        Gutschein g = gutscheine.save(Gutschein.ausstellen(karte, 2500, LocalDate.of(2029, 12, 31), "Kasse", null,
+                UUID.randomUUID().toString(), SPERRE));
+        schutz = ladenLoeschService::automatikSchutz;
+
+        assertThat(dienst().lauf(lauf(MAIL_TAG), schutz).mails()).isZero();
+        keineMail();
+        assertThat(dienst().lauf(lauf(LOESCH_TAG), schutz).geloescht()).isZero();
+        verify(stripe, never()).aboSofortKuendigen(any());
+        verify(hinweise).melden(eq("LOESCHUNG"), isNull(), isNull(),
+                eq("Löschung nicht möglich: Kunden haben noch Guthaben"), argThat(t -> t.contains(id)));
+        assertThat(shops.existsById(id)).isTrue();
+
+        gutscheine.deleteById(g.getId());
+        NichtzahlerLoeschung.Bericht b = dienst().lauf(lauf(LOESCH_TAG), schutz);
+        assertThat(b.mails()).isEqualTo(1);
+        assertThat(b.geloescht()).isZero();
+        assertThat(shops.existsById(id)).isTrue();
     }
 }

@@ -202,6 +202,25 @@ class LoeschAufraeumerTest {
         verify(mail, never()).sendBetreiberHinweis(anyString(), anyString(), anyString());
     }
 
+    /** Konto geloescht, aber Kunden haben dort noch Guthaben: der Laden bleibt, der Betreiber erfaehrt es. */
+    @Test
+    void offenesGuthaben_nie() {
+        Shop offen = Shop.create("offen@test.invalid", "hash", "Offen", 3);
+        Shop leer = Shop.create("leer@test.invalid", "hash", "Leer", 3);
+        GuthabenService guthaben = mock(GuthabenService.class);
+        when(guthaben.offenCents(offen.getId())).thenReturn(500L);
+        LadenLoeschService sicherung = new LadenLoeschService(repo, mock(ShopPaymentRepository.class), loeschung,
+                mail, mock(BetreiberHinweisService.class), true, 30, 3, "", false, "https://app.test");
+        sicherung.guthaben(guthaben);
+        dienst = new LoeschAufraeumer(repo, loeschung, zahlung, mail, sicherung, hinweise, "betreiber@test.invalid");
+        when(repo.findByLoeschungBeantragtAmBefore(GRENZE)).thenReturn(List.of(offen, leer));
+
+        assertThat(dienst.lauf(JETZT)).isEqualTo(1);
+        verify(loeschung, never()).loeschenWennFaellig(eq(offen.getId()), any(), any());
+        verify(loeschung).loeschenWennFaellig(eq(leer.getId()), any(), any());
+        verify(hinweise).melden(eq("LOESCHUNG"), any(), any(), anyString(), contains(offen.getId()));
+    }
+
     /** Demo-Laden, LOESCHUNG_GESCHUETZT und Ordner "Intern": nie geloescht, Stripe nie angefasst. */
     @Test
     void demo_geschuetzt_intern_nie() {

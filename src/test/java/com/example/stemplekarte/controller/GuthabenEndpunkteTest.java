@@ -1,0 +1,241 @@
+package com.example.stemplekarte.controller;
+
+import com.example.stemplekarte.model.Card;
+import com.example.stemplekarte.model.CustomerCard;
+import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.model.StaffToken;
+import com.example.stemplekarte.repository.StaffTokenRepository;
+import com.example.stemplekarte.security.JwtService;
+import com.example.stemplekarte.service.GuthabenTestBasis;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Guthaben durch die ECHTE Filterkette: Scanner, Dashboard, Admin und die
+ * offenen Kunden-Adressen. Haelt fest, welche Felder Scanner und Dashboard
+ * bekommen (die App liest sie), wer 403 bekommt (Tablet nie, Aushilfe nicht
+ * beim Zuruecknehmen), und dass verbrauchte Links 410 mit code melden.
+ */
+@ExtendWith(OutputCaptureExtension.class)
+class GuthabenEndpunkteTest extends GuthabenTestBasis {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Autowired private MockMvc mvc;
+    @Autowired private StaffTokenRepository staff;
+    @Autowired private JwtService jwt;
+
+    private String geraet(Shop s, String rolle) { return staff.save(StaffToken.create(s, "Kasse 1", rolle)).getToken(); }
+
+    private String inhaber(Shop s) { return "Bearer " + jwt.generateToken(s.getId(), s.getEmail()); }
+
+    private String admin() { return "Bearer " + jwt.generateAdminToken(); }
+
+    private static String json(Object... paare) throws Exception {
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (int i = 0; i < paare.length; i += 2) m.put((String) paare[i], paare[i + 1]);
+        return JSON.writeValueAsString(m);
+    }
+
+    private ResultActions scanner(String geraet, String pfad, Object... body) throws Exception {
+        MockHttpServletRequestBuilder r = post("/api/guthaben" + pfad).contentType(MediaType.APPLICATION_JSON)
+                .content(json(body));
+        if (geraet != null) r.header("X-Staff-Token", geraet);
+        return mvc.perform(r);
+    }
+
+    private static JsonNode body(ResultActions r) throws Exception {
+        return JSON.readTree(r.andReturn().getResponse().getContentAsString());
+    }
+
+    @Test
+    void scanner_derGanzeWeg() throws Exception {
+        Shop s = laden("Scanner");
+        karte(s);
+        String g = geraet(s, StaffToken.ROLLE_MITARBEITER);
+        mvc.perform(get("/api/guthaben/info").header("X-Staff-Token", g)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.aktiv").value(true));
+        JsonNode gutschein = body(scanner(g, "/gutscheine", "amountCents", 5000, "idempotencyKey", key())
+                .andExpect(status().isOk()).andExpect(jsonPath("$.betragCents").value(5000))
+                .andExpect(jsonPath("$.codeBis").isNotEmpty()));
+        String id = gutschein.get("id").asText();
+        mvc.perform(get("/api/guthaben/gutscheine/" + id).header("X-Staff-Token", g))
+                .andExpect(jsonPath("$.status").value("OFFEN"));
+        mvc.perform(post("/g/" + token(gutschein.get("url").asText()) + "/fuer-mich"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(jsonPath("$.url").value(containsString("/karte/")));
+        mvc.perform(get("/api/guthaben/gutscheine/" + id).header("X-Staff-Token", g))
+                .andExpect(jsonPath("$.status").value("EINGELOEST"));
+
+        CustomerCard cc = karteVon(id);
+        scanner(g, "/stand", "qrPayload", qr(cc)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.standCents").value(5000));
+        scanner(g, "/aufladen", "qrPayload", qr(cc), "amountCents", 1000, "idempotencyKey", key())
+                .andExpect(status().isOk()).andExpect(jsonPath("$.standCents").value(6000))
+                .andExpect(jsonPath("$.hinweis").isNotEmpty());
+        String k = key();
+        JsonNode ab = body(scanner(g, "/abbuchen", "qrPayload", qr(cc), "amountCents", 250, "idempotencyKey", k)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.standCents").value(5750)));
+        scanner(g, "/abbuchen", "qrPayload", qr(cc), "amountCents", 250, "idempotencyKey", k)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.standCents").value(5750));
+        scanner(g, "/abbuchen", "qrPayload", qr(cc), "amountCents", 251, "idempotencyKey", k)
+                .andExpect(status().isConflict());
+        scanner(g, "/abbuchen", "qrPayload", qr(cc), "amountCents", 99999, "idempotencyKey", key())
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(containsString("57,50 €")));
+        scanner(g, "/storno", "qrPayload", qr(cc), "bookingId", ab.at("/letzteBuchung/id").asText(),
+                "idempotencyKey", key()).andExpect(status().isOk()).andExpect(jsonPath("$.standCents").value(6000));
+        scanner(g, "/kartenlink", "qrPayload", qr(cc)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value(containsString("/karte/" + cc.getCustomer().getId())));
+        stimmt(cc, 6000);
+    }
+
+    @Test
+    void rollen_tabletNie_aushilfeNichtStorno_ohneZugang401() throws Exception {
+        Shop s = laden("Rollen");
+        karte(s);
+        CustomerCard cc = kunde(s, 5000);
+        String tablet = geraet(s, StaffToken.ROLLE_KIOSK), hilfe = geraet(s, StaffToken.ROLLE_AUSHILFE);
+        for (String pfad : new String[]{"/stand", "/aufladen", "/abbuchen", "/storno", "/kartenlink", "/gutscheine"}) {
+            Object[] b = {"qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key(), "bookingId", "x"};
+            scanner(tablet, pfad, b).andExpect(status().isForbidden());
+            scanner(null, pfad, b).andExpect(status().isUnauthorized());
+        }
+        mvc.perform(get("/api/guthaben/info").header("X-Staff-Token", tablet)).andExpect(status().isForbidden());
+        JsonNode ab = body(scanner(hilfe, "/abbuchen", "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key())
+                .andExpect(status().isOk()));
+        scanner(hilfe, "/storno", "qrPayload", qr(cc), "bookingId", ab.at("/letzteBuchung/id").asText(),
+                "idempotencyKey", key()).andExpect(status().isForbidden());
+        scanner(hilfe, "/kartenlink", "qrPayload", qr(cc)).andExpect(status().isForbidden());
+        stimmt(cc, 4900);
+    }
+
+    @Test
+    void gesperrterLaden_aufladen402_abbuchen200() throws Exception {
+        Shop s = laden("Gesperrt");
+        karte(s);
+        CustomerCard cc = kunde(s, 5000);
+        String g = geraet(s, StaffToken.ROLLE_MITARBEITER);
+        s.setTestBis(Instant.now().minus(Duration.ofDays(Shop.SCHONFRIST_TAGE + 1)));
+        shops.save(s);
+        scanner(g, "/aufladen", "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key())
+                .andExpect(status().isPaymentRequired()).andExpect(jsonPath("$.code").value("TEST_VORBEI"));
+        scanner(g, "/abbuchen", "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key())
+                .andExpect(status().isOk());
+        s.setGuthabenAktiv(false);
+        shops.save(s);
+        scanner(g, "/aufladen", "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key())
+                .andExpect(status().isNotFound());
+        scanner(g, "/abbuchen", "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key())
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/shop/guthaben/uebersicht").header("Authorization", inhaber(s)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.aktiv").value(false))
+                .andExpect(jsonPath("$.offenCents").value(4800));
+    }
+
+    @Test
+    void kunde_verschenkenSperrenNeuerLinkEinloesen_410MitCode(CapturedOutput log) throws Exception {
+        Shop s = laden("Kunde");
+        karte(s);
+        var g = gutscheine.ausstellen(2500, key(), kasse(s));
+        String kasse = token(g.url());
+        JsonNode v = body(mvc.perform(post("/g/" + kasse + "/verschenken").contentType(MediaType.APPLICATION_JSON)
+                .content(json("vonName", "Oma", "nachricht", "Alles Gute"))).andExpect(status().isOk()));
+        String verwalten = token(v.get("verwaltungsUrl").asText()), geschenk = token(v.get("geschenkUrl").asText());
+        mvc.perform(post("/g/" + kasse + "/fuer-mich")).andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value("VERWENDET"));
+        mvc.perform(post("/g/verwalten/" + verwalten + "/sperren")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("GESPERRT"));
+        mvc.perform(post("/geschenk/" + geschenk + "/einloesen")).andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value("GESPERRT"));
+        String neu = token(body(mvc.perform(post("/g/verwalten/" + verwalten + "/neuer-link"))
+                .andExpect(status().isOk())).get("geschenkUrl").asText());
+        mvc.perform(post("/geschenk/" + geschenk + "/einloesen")).andExpect(status().isNotFound());
+        mvc.perform(post("/geschenk/" + neu + "/einloesen").contentType(MediaType.APPLICATION_JSON)
+                .content(json("language", "en"))).andExpect(status().isOk());
+        mvc.perform(post("/g/verwalten/" + verwalten + "/fuer-mich")).andExpect(status().isGone());
+        stimmt(karteVon(g.id()), 2500);
+        for (String t : new String[]{kasse, verwalten, geschenk, neu}) assertThat(log.getAll()).doesNotContain(t);
+    }
+
+    @Test
+    void dashboard_karteAnlegen_listen_undNurDerInhaber() throws Exception {
+        Shop s = laden("Dashboard");
+        MockHttpServletRequestBuilder anlegen = post("/api/shop/cards/balance").contentType(MediaType.APPLICATION_JSON)
+                .content(json("name", "Guthaben", "description", "Guthabenkarte", "colorBackground", "#112233"));
+        mvc.perform(anlegen.header("Authorization", inhaber(s))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("BALANCE")).andExpect(jsonPath("$.guthabenAktiv").value(true));
+        mvc.perform(get("/api/shop/me").header("Authorization", inhaber(s)))
+                .andExpect(jsonPath("$.guthabenAktiv").value(true));
+        CustomerCard cc = kunde(s, 5000);
+        var g = gutscheine.ausstellen(1000, key(), kasse(s));
+        gutscheine.verschenken(token(g.url()), "Oma", "Streng privat");
+        String liste = mvc.perform(get("/api/shop/guthaben/gutscheine").header("Authorization", inhaber(s)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(2))
+                .andExpect(jsonPath("$.items[0].status").value("VERSCHENKT"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(liste).doesNotContain("Oma").doesNotContain("privat").doesNotContainIgnoringCase("hash");
+        mvc.perform(get("/api/shop/guthaben/buchungen").header("Authorization", inhaber(s)))
+                .andExpect(jsonPath("$.items[0].standDanachCents").value(5000))
+                .andExpect(jsonPath("$.items[0].customerCardId").value(cc.getId()));
+        mvc.perform(post("/api/shop/guthaben/gutscheine/" + g.id() + "/neuer-code").header("Authorization", inhaber(s)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.url").value(containsString("/g/")));
+        Shop fremd = laden("Fremd");
+        mvc.perform(post("/api/shop/guthaben/gutscheine/" + g.id() + "/neuer-code").header("Authorization", inhaber(fremd)))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/shop/guthaben/uebersicht").header("X-Staff-Token", geraet(s, StaffToken.ROLLE_MITARBEITER)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void karteMitGuthaben_laesstSichNichtArchivieren() throws Exception {
+        Shop s = laden("Archiv");
+        Card card = karte(s);
+        CustomerCard cc = kunde(s, 500);
+        mvc.perform(delete("/api/shop/cards/" + card.getId()).header("Authorization", inhaber(s)))
+                .andExpect(status().isBadRequest());
+        assertThat(cards.findById(card.getId()).orElseThrow().isActive()).isTrue();
+        abbuchen(s, cc, 500);
+        mvc.perform(delete("/api/shop/cards/" + card.getId()).header("Authorization", inhaber(s)))
+                .andExpect(status().is2xxSuccessful());
+        assertThat(cards.findById(card.getId()).orElseThrow().isActive()).isFalse();
+    }
+
+    @Test
+    void admin_schalterJeLaden_undOffenerBetrag() throws Exception {
+        Shop s = laden("Admin");
+        karte(s);
+        kunde(s, 700);
+        mvc.perform(post("/api/admin/shops/" + s.getId() + "/guthaben").header("Authorization", admin())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"aktiv\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.guthabenAktiv").value(false));
+        assertThat(shops.findById(s.getId()).orElseThrow().isGuthabenAktiv()).isFalse();
+        mvc.perform(get("/api/admin/shops").header("Authorization", admin())).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id=='" + s.getId() + "')].guthabenOffenCents").value(700));
+        mvc.perform(post("/api/admin/shops/" + s.getId() + "/guthaben").header("Authorization", inhaber(s))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"aktiv\":true}")).andExpect(status().isForbidden());
+    }
+}

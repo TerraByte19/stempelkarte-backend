@@ -476,7 +476,7 @@ class DatenExportTest {
 
         zip(shop);
         assertThat(log.getOut()).contains("[EXPORT] Laden " + shop.getId()
-                + " hat alle Daten exportiert (ZIP, 19 Dateien, 1 Kundenkarten)");
+                + " hat alle Daten exportiert (ZIP, 22 Dateien, 1 Kundenkarten)");
         assertThat(log.getOut()).doesNotContain("Geheim Kunde").doesNotContain(adresse);
     }
 }
