@@ -67,8 +67,8 @@ class GuthabenAuffaelligTest extends GuthabenTestBasis {
         zeit("2028-03-07T10:00:00Z");
         var u = guthaben.uebersicht(s);
         assertThat(u.auffaelligAb()).isEqualTo(LocalDate.of(2028, 3, 1));
-        assertThat(u.auffaellig()).containsExactly(new Geraet("Bar", 0, 0, 1, 2000, 1),
-                new Geraet("Theke", 2, 1300, 0, 0, 0), new Geraet("Dashboard", 1, 700, 0, 0, 0));
+        assertThat(u.auffaellig()).containsExactly(new Geraet("Bar", 0, 0, 1, 2000, 1, 0, 0),
+                new Geraet("Theke", 2, 1300, 0, 0, 0, 0, 0), new Geraet("Dashboard", 1, 700, 0, 0, 0, 0, 0));
         zeit("2028-03-08T10:00:00Z");
         assertThat(guthaben.uebersicht(s).auffaellig()).isEmpty();
 
@@ -101,8 +101,8 @@ class GuthabenAuffaelligTest extends GuthabenTestBasis {
         mails(s, 0);
         for (int i = 0; i < 2; i++) auffaellig.lauf(Instant.parse("2028-04-04T05:10:00Z"));
         verify(mail, times(1)).sendGuthabenAuffaelligMail(s.getEmail(), "Tagesmail", LocalDate.of(2028, 4, 3),
-                LocalDate.of(2028, 4, 3), List.of(new Geraet("Bar", 0, 0, 1, 2000, 1),
-                        new Geraet("Theke", 2, 1300, 0, 0, 0), new Geraet("Dashboard", 1, 700, 0, 0, 0)));
+                LocalDate.of(2028, 4, 3), List.of(new Geraet("Bar", 0, 0, 1, 2000, 1, 0, 0),
+                        new Geraet("Theke", 2, 1300, 0, 0, 0, 0, 0), new Geraet("Dashboard", 1, 700, 0, 0, 0, 0, 0)));
         mails(still, 0);
         auffaellig.lauf(Instant.parse("2028-04-05T05:10:00Z"));
         mails(s, 1);
@@ -115,9 +115,30 @@ class GuthabenAuffaelligTest extends GuthabenTestBasis {
         auffaellig.lauf(Instant.parse("2028-04-06T05:10:00Z"));
         auffaellig.lauf(Instant.parse("2028-04-07T05:10:00Z"));
         verify(mail).sendGuthabenAuffaelligMail(s.getEmail(), "Tagesmail", LocalDate.of(2028, 4, 5),
-                LocalDate.of(2028, 4, 5), List.of(new Geraet("Spaet", 0, 0, 0, 0, 1)));
+                LocalDate.of(2028, 4, 5), List.of(new Geraet("Spaet", 0, 0, 0, 0, 1, 0, 0)));
         verify(mail).sendGuthabenAuffaelligMail(s.getEmail(), "Tagesmail", LocalDate.of(2028, 4, 6),
-                LocalDate.of(2028, 4, 6), List.of(new Geraet("Frueh", 0, 0, 0, 0, 1)));
+                LocalDate.of(2028, 4, 6), List.of(new Geraet("Frueh", 0, 0, 0, 0, 1, 0, 0)));
+    }
+
+    @Autowired private GuthabenErsatz ersatz;
+
+    /** Auch das eigene Login des Inhabers: war er es nicht selbst, muss er es merken. */
+    @Test
+    void ersetzteKarte_inUebersichtUndMail_wiederholungZaehltNicht() {
+        antwortet(true);
+        Shop s = laden("Ersetzt");
+        karte(s);
+        zeit("2028-06-01T10:00:00Z");
+        CustomerCard a = kunde(s, 3000), b = kunde(s, 500);
+        String k = key();
+        ersatz.ersetzen(s, a.getId(), k);
+        ersatz.ersetzen(s, a.getId(), k);
+        ersatz.ersetzen(s, b.getId(), key());
+        List<Geraet> erwartet = List.of(new Geraet("Dashboard", 0, 0, 0, 0, 0, 2, 3500));
+        assertThat(guthaben.uebersicht(s).auffaellig()).isEqualTo(erwartet);
+        auffaellig.lauf(Instant.parse("2028-06-02T05:10:00Z"));
+        verify(mail).sendGuthabenAuffaelligMail(s.getEmail(), "Ersetzt", LocalDate.of(2028, 6, 1),
+                LocalDate.of(2028, 6, 1), erwartet);
     }
 
     /** Kontingent leer oder Mailserver weg: nichts geht verloren, aber es wird auch nicht gehaemmert. */
@@ -139,7 +160,7 @@ class GuthabenAuffaelligTest extends GuthabenTestBasis {
         auffaellig.lauf(Instant.parse("2028-05-04T05:10:00Z"));
         auffaellig.lauf(Instant.parse("2028-05-05T05:10:00Z"));
         verify(mail, times(1)).sendGuthabenAuffaelligMail(eq(s.getEmail()), any(), eq(LocalDate.of(2028, 5, 1)), eq(LocalDate.of(2028, 5, 3)),
-                eq(List.of(new Geraet("Theke", 0, 0, 0, 0, 1))));
+                eq(List.of(new Geraet("Theke", 0, 0, 0, 0, 1, 0, 0))));
         verify(mail, never()).sendGuthabenAuffaelligMail(eq(s.getEmail()), any(), any(), eq(LocalDate.of(2028, 5, 4)), any());
     }
 }

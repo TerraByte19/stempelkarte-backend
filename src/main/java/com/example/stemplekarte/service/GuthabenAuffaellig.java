@@ -22,9 +22,11 @@ import java.util.TreeSet;
 
 /**
  * Vorgaenge, mit denen sich ein Mitarbeiter bereichern koennte: Ruecknahmen
- * (Bargeld behalten oder Ware ohne Abbuchung), neue Gutschein-Codes und
- * gezeigte Kartenlinks, je Geraet. Meist ist alles in Ordnung - sehen soll es
- * der Inhaber trotzdem, in der Uebersicht und einmal am Tag per Mail.
+ * (Bargeld behalten oder Ware ohne Abbuchung), neue Gutschein-Codes, gezeigte
+ * Kartenlinks und ersetzte Karten, je Geraet. Meist ist alles in Ordnung -
+ * sehen soll es der Inhaber trotzdem, in der Uebersicht und einmal am Tag per
+ * Mail. Karten ersetzt nur sein eigenes Login: steht da etwas, das er nicht
+ * war, hat es jemand anderes.
  */
 @Component
 public class GuthabenAuffaellig {
@@ -57,29 +59,33 @@ public class GuthabenAuffaellig {
 
     /** geraet = Name des Zugangs zu der Zeit oder "Dashboard". Betraege ohne Vorzeichen. */
     public record Geraet(String geraet, long ruecknahmen, long ruecknahmenCents, long neueCodes, long neueCodesCents,
-                         long kartenlinks) {
+                         long kartenlinks, long ersetzteKarten, long ersetzteKartenCents) {
         private Geraet plus(Geraet g) {
             return new Geraet(geraet, ruecknahmen + g.ruecknahmen, ruecknahmenCents + g.ruecknahmenCents,
-                    neueCodes + g.neueCodes, neueCodesCents + g.neueCodesCents, kartenlinks + g.kartenlinks);
+                    neueCodes + g.neueCodes, neueCodesCents + g.neueCodesCents, kartenlinks + g.kartenlinks,
+                    ersetzteKarten + g.ersetzteKarten, ersetzteKartenCents + g.ersetzteKartenCents);
         }
 
-        private long anzahl() { return ruecknahmen + neueCodes + kartenlinks; }
+        private long anzahl() { return ruecknahmen + neueCodes + kartenlinks + ersetzteKarten; }
     }
 
     /** Von ab (einschliesslich) bis bis (ausschliesslich), das Geraet mit den meisten Vorgaengen zuerst. */
     List<Geraet> jeGeraet(String shopId, Instant ab, Instant bis) {
         Map<String, Geraet> je = new HashMap<>();
         for (Object[] z : buchungen.ruecknahmenJeGeraet(shopId, ab, bis)) {
-            dazu(je, new Geraet(name(z[0]), zahl(z[1]), zahl(z[2]), 0, 0, 0));
+            dazu(je, new Geraet(name(z[0]), zahl(z[1]), zahl(z[2]), 0, 0, 0, 0, 0));
         }
         for (Object[] z : gutscheine.storniertJeGeraet(shopId, ab, bis)) {
-            dazu(je, new Geraet(name(z[0]), zahl(z[1]), zahl(z[2]), 0, 0, 0));
+            dazu(je, new Geraet(name(z[0]), zahl(z[1]), zahl(z[2]), 0, 0, 0, 0, 0));
         }
         for (Object[] z : ereignisse.jeGeraet(shopId, GuthabenEreignisArt.NEUER_CODE, ab, bis)) {
-            dazu(je, new Geraet(name(z[0]), 0, 0, zahl(z[1]), zahl(z[2]), 0));
+            dazu(je, new Geraet(name(z[0]), 0, 0, zahl(z[1]), zahl(z[2]), 0, 0, 0));
         }
         for (Object[] z : ereignisse.jeGeraet(shopId, GuthabenEreignisArt.KARTENLINK, ab, bis)) {
-            dazu(je, new Geraet(name(z[0]), 0, 0, 0, 0, zahl(z[1])));
+            dazu(je, new Geraet(name(z[0]), 0, 0, 0, 0, zahl(z[1]), 0, 0));
+        }
+        for (Object[] z : ereignisse.jeGeraet(shopId, GuthabenEreignisArt.KARTE_ERSETZT, ab, bis)) {
+            dazu(je, new Geraet(name(z[0]), 0, 0, 0, 0, 0, zahl(z[1]), zahl(z[2])));
         }
         return je.values().stream().sorted(java.util.Comparator.comparingLong(Geraet::anzahl).reversed()
                 .thenComparing(Geraet::geraet)).toList();
@@ -116,7 +122,8 @@ public class GuthabenAuffaellig {
             Instant ab = anfang(zuerst), bis = anfang(gestern.plusDays(1));
             ids.addAll(buchungen.ladenMitRuecknahmen(ab, bis));
             ids.addAll(gutscheine.ladenMitStorno(ab, bis));
-            ids.addAll(ereignisse.laden(List.of(GuthabenEreignisArt.NEUER_CODE, GuthabenEreignisArt.KARTENLINK), ab, bis));
+            ids.addAll(ereignisse.laden(List.of(GuthabenEreignisArt.NEUER_CODE, GuthabenEreignisArt.KARTENLINK,
+                    GuthabenEreignisArt.KARTE_ERSETZT), ab, bis));
             return ids;
         });
         int geschickt = 0;

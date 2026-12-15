@@ -80,8 +80,8 @@ speichert, schriebe den alten Stand zurueck. Deshalb:
   (unique), `neue_karte`, `idempotenz_key` (unique je Laden), `created_at`.
   Protokoll von "Karte ersetzen", ohne Codes.
 - `guthaben_ereignisse` (`GuthabenEreignis`): was kein Geld bewegt, der Inhaber
-  aber sehen soll. `id`, `shop_id`, `art` (NEUER_CODE, KARTENLINK, GRENZE_GERAET,
-  GRENZE_LADEN, GERAETE_ABGEMELDET), `staff_label`, `ort_id`, `gutschein_id`,
+  aber sehen soll. `id`, `shop_id`, `art` (NEUER_CODE, KARTENLINK, KARTE_ERSETZT,
+  GRENZE_GERAET, GRENZE_LADEN, GERAETE_ABGEMELDET), `staff_label`, `ort_id`, `gutschein_id`,
   `customer_card_id`, Beträge vorher und nachher, `anzahl`, `created_at`. Ohne
   Codes und ohne Text des Kunden.
 - `shops.guthaben_tagesgrenze_cents` (null = 500 Euro),
@@ -142,6 +142,11 @@ neue Karte aus. Nicht im Support-Zugang, nicht am Scanner.
   zieht deshalb auf eine **neue Kundenkarten-ID** mit neuem Apple-Schlüssel um.
   Die alte wird entwertet wie eine gelöschte Karte (`WalletEntwertung`): Apple
   bekommt eine ungültige Karte, das Google-Objekt wird geleert.
+- Steht im Verlauf (`KARTE_ERSETZT`): Zeit, Stand in dem Moment und "Dashboard",
+  dazu in der Tagesmail. Filial-Logins kommen nicht an `/api/shop`, auslösen kann
+  es also nur das Login des Inhabers.
+- Alte Vorgangs-Schlüssel eines Geräts buchen nach dem Ersetzen nicht doppelt und
+  liefern weder die neue Adresse noch die neue Karten-ID.
 - Stand, Gültigkeit, Nachricht, Buchungen und der Gutschein ziehen mit um.
   Kunden-ID und Karten-ID bleiben.
 - Alter QR-Code, alte Adresse und alte Wallet-Karte sind sofort tot, offene
@@ -175,7 +180,7 @@ Es gilt der kleinere Rest. Abbuchen ist nie begrenzt.
 
 ## Auffälliges
 
-Rücknahmen, neue Gutschein-Codes und gezeigte Kartenlinks, je Gerät
+Rücknahmen, neue Gutschein-Codes, gezeigte Kartenlinks und ersetzte Karten, je Gerät
 (`GuthabenAuffaellig`).
 
 - In der Übersicht heute und die sechs Tage davor, dazu ein Kennzeichen an
@@ -413,7 +418,8 @@ Laden (JWT, `/api/shop`):
   aufgeladenMonatCents, abgebuchtMonatCents, gutscheineOffenCents,
   gutscheineOffen, verkauftMonatCents, tagesgrenzeCents, tagesgrenzeLadenCents,
   verkauftHeuteCents, auffaelligAb, auffaellig[{geraet, ruecknahmen,
-  ruecknahmenCents, neueCodes, neueCodesCents, kartenlinks}]}`. Nicht abgeholte
+  ruecknahmenCents, neueCodes, neueCodesCents, kartenlinks,
+  ersetzteKarten, ersetzteKartenCents}]}`. Nicht abgeholte
   Gutscheine zaehlen zum offenen Geld. `verkauftMonatCents` = Aufladungen plus in diesem Monat
   (Europe/Berlin) verkaufte Gutscheine, beides ohne Storniertes; das Einloesen
   zaehlt nicht noch einmal. `aufgeladenMonatCents` sind nur die Aufladungen.

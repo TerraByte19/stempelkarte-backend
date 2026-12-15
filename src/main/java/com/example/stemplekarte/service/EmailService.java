@@ -641,7 +641,7 @@ public class EmailService {
     private static final int MAX_GERAETE = 20;
 
     /**
-     * Ruecknahmen, neue Codes und Kartenlinks von gestern je Geraet
+     * Ruecknahmen, neue Codes, Kartenlinks und ersetzte Karten von gestern je Geraet
      * (GuthabenAuffaellig). Ohne Kundendaten. Nicht @Async: der Aufrufer muss
      * wissen, ob die Mail raus ist.
      */
@@ -662,6 +662,10 @@ public class EmailService {
             }
             if (g.kartenlinks() > 0) {
                 teile.add(g.kartenlinks() == 1 ? "1 Kartenlink gezeigt" : g.kartenlinks() + " Kartenlinks gezeigt");
+            }
+            if (g.ersetzteKarten() > 0) {
+                teile.add((g.ersetzteKarten() == 1 ? "1 Karte ersetzt" : g.ersetzteKarten() + " Karten ersetzt") + " ("
+                        + Geld.text(g.ersetzteKartenCents()) + ")");
             }
             liste.append("<b>").append(esc(g.geraet())).append("</b>: ").append(String.join(", ", teile)).append("<br>");
         }

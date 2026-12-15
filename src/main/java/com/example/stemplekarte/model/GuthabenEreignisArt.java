@@ -6,6 +6,8 @@ public enum GuthabenEreignisArt {
     NEUER_CODE,
     /** Die Adresse der Kartenseite wurde am Geraet gezeigt. */
     KARTENLINK,
+    /** Verlorene oder kopierte Karte: neue Karte mit demselben Geld, die alte ist tot. */
+    KARTE_ERSETZT,
     GRENZE_GERAET,
     GRENZE_LADEN,
     GERAETE_ABGEMELDET

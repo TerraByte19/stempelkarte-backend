@@ -41,6 +41,7 @@ class GuthabenErsatzTest extends GuthabenTestBasis {
     @Autowired private StaffTokenRepository staff;
     @Autowired private JwtService jwt;
     @Autowired private LadenLoeschung loeschung;
+    @Autowired private GuthabenVerlauf verlauf;
 
     private int status(String pfad) throws Exception { return mvc.perform(get(pfad)).andReturn().getResponse().getStatus(); }
 
@@ -115,6 +116,86 @@ class GuthabenErsatzTest extends GuthabenTestBasis {
         stimmt(neu, 1000);
         assertThat(guthaben.verlauf(qr(neu), kasse(s)).buchungen()).extracting(b -> b.deltaCents())
                 .containsExactly(-300L, -200L, 500L, 1000L);
+    }
+
+    private MockHttpServletResponse geraet(String kasse, String pfad, String body) throws Exception {
+        return mvc.perform(post("/api/guthaben" + pfad).header("X-Staff-Token", kasse).contentType(MediaType.APPLICATION_JSON)
+                .content(body)).andReturn().getResponse();
+    }
+
+    /** Auch der Schluessel einer Ruecknahme bleibt derselbe Vorgang. */
+    @Test
+    void ruecknahme_nachDemErsetzenWiederholt_bleibtEinmal() {
+        Shop s = laden("Ruecknahme wiederholt");
+        karte(s);
+        CustomerCard alt = kunde(s, 1000);
+        String buchung = guthaben.abbuchen(qr(alt), 400, key(), kasse(s)).letzteBuchung().id(), k = key();
+        guthaben.storno(qr(alt), buchung, k, kasse(s));
+        CustomerCard neu = customerCards.findById(ersatz.ersetzen(s, alt.getId(), key()).customerCardId()).orElseThrow();
+        guthaben.storno(qr(neu), buchung, k, kasse(s));
+        stimmt(neu, 1000);
+        konflikt(() -> guthaben.abbuchen(qr(neu), 400, k, kasse(s)));
+    }
+
+    /**
+     * Ein Geraet, das die alte Karte kannte, kommt mit seinen alten Codes und
+     * Schluesseln weder an die neue Adresse noch an die neue Karten-ID.
+     */
+    @Test
+    void alteSchluesselAmGeraet_verratenDieNeueKarteNicht() throws Exception {
+        Shop s = laden("Altes Geraet");
+        karte(s);
+        String kasse = staff.save(StaffToken.create(s, "Kasse", StaffToken.ROLLE_MITARBEITER)).getToken();
+        String verkauf = key(), ab = key();
+        var g = gutscheine.ausstellen(5000, verkauf, kasse(s));
+        gutscheine.fuerMich(token(g.url()), null);
+        CustomerCard alt = karteVon(g.id());
+        String alterCode = qr(alt);
+        var gebucht = guthaben.abbuchen(alterCode, 400, ab, kasse(s));
+        CustomerCard neu = customerCards.findById(ersatz.ersetzen(s, alt.getId(), key()).customerCardId()).orElseThrow();
+        GuthabenKonto konto = konten.findById(neu.getId()).orElseThrow();
+
+        String code = "{\"qrPayload\":\"" + alterCode + "\"";
+        List<MockHttpServletResponse> antworten = List.of(
+                geraet(kasse, "/abbuchen", code + ",\"amountCents\":400,\"idempotencyKey\":\"" + ab + "\"}"),
+                geraet(kasse, "/aufladen", code + ",\"amountCents\":400,\"idempotencyKey\":\"" + key() + "\"}"),
+                geraet(kasse, "/storno", code + ",\"bookingId\":\"" + gebucht.letzteBuchung().id() + "\",\"idempotencyKey\":\"" + key() + "\"}"),
+                geraet(kasse, "/stand", code + "}"), geraet(kasse, "/verlauf", code + "}"), geraet(kasse, "/kartenlink", code + "}"),
+                geraet(kasse, "/gutscheine", "{\"amountCents\":5000,\"idempotencyKey\":\"" + verkauf + "\"}"),
+                geraet(kasse, "/gutscheine/" + g.id() + "/neuer-code", ""),
+                geraet(kasse, "/vorgang", "{\"idempotencyKey\":\"" + ab + "\"}"),
+                geraet(kasse, "/vorgang", "{\"idempotencyKey\":\"" + verkauf + "\"}"),
+                mvc.perform(get("/api/guthaben/gutscheine/" + g.id()).header("X-Staff-Token", kasse)).andReturn().getResponse());
+        assertThat(antworten).extracting(MockHttpServletResponse::getStatus)
+                .containsExactly(404, 404, 404, 404, 404, 404, 409, 400, 200, 200, 200);
+        for (MockHttpServletResponse a : antworten) {
+            assertThat(a.getContentAsString()).doesNotContain(neu.getId(), konto.getSeitenCode(), konto.getZahlCode(), "/g/");
+        }
+        stimmt(neu, 4600);
+    }
+
+    /** Zeit, wer und Stand, auch wenn danach gebucht oder noch einmal ersetzt wird. Kein Code, keine Adresse. */
+    @Test
+    void stehtImVerlauf_mitStandVonDamals() throws Exception {
+        Shop s = laden("Im Verlauf");
+        karte(s);
+        CustomerCard alt = kunde(s, 2000);
+        zeit("2028-07-01T10:00:00Z");
+        String k = key();
+        var eins = ersatz.ersetzen(s, alt.getId(), k);
+        ersatz.ersetzen(s, alt.getId(), k);
+        guthaben.abbuchen(qr(customerCards.findById(eins.customerCardId()).orElseThrow()), 500, key(), kasse(s));
+        zeit("2028-07-02T10:00:00Z");
+        var zwei = ersatz.ersetzen(s, eins.customerCardId(), key());
+
+        assertThat(verlauf.seite(s, 0).items()).extracting(z -> z.art() + " " + z.von() + " " + z.betragCents() + " "
+                + z.createdAt()).containsExactly("KARTE_ERSETZT Dashboard 1500 2028-07-02T10:00:00Z",
+                        "KARTE_ERSETZT Dashboard 2000 2028-07-01T10:00:00Z");
+        assertThat(verlauf.seite(s, 0).items()).allSatisfy(z -> assertThat(z.customerCardId()).isEqualTo(zwei.customerCardId()));
+        GuthabenKonto konto = konten.findById(zwei.customerCardId()).orElseThrow();
+        String json = mvc.perform(get("/api/shop/guthaben/verlauf").header("Authorization", "Bearer "
+                + jwt.generateToken(s.getId(), s.getEmail()))).andReturn().getResponse().getContentAsString();
+        assertThat(json).contains("KARTE_ERSETZT").doesNotContain(konto.getSeitenCode(), konto.getZahlCode(), "/g/");
     }
 
     @Test
