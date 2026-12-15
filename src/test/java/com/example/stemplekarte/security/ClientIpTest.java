@@ -37,4 +37,15 @@ class ClientIpTest {
         assertThat(ClientIp.von(anfrage("  ", " , "))).isEqualTo("192.0.2.9");
         assertThat(ClientIp.von(anfrage("x".repeat(100), null))).isEqualTo("192.0.2.9");
     }
+
+    @Test
+    void netz_ipv4Ganz_ipv6NurDasNetz() {
+        assertThat(ClientIp.netz("203.0.113.7")).isEqualTo("203.0.113.7");
+        assertThat(ClientIp.netz("2001:db8:1:2:aaaa::1")).isEqualTo("2001:db8:1:2::/64")
+                .isEqualTo(ClientIp.netz("2001:0DB8:1:2::ffff")).isEqualTo(ClientIp.netz("2001:db8:1:2::1%eth0"));
+        assertThat(ClientIp.netz("2001:db8:1:3::1")).isNotEqualTo(ClientIp.netz("2001:db8:1:2::1"));
+        assertThat(ClientIp.netz("::ffff:203.0.113.7")).isEqualTo("203.0.113.7");
+        assertThat(ClientIp.netz("kein:unsinn")).isEqualTo("kein:unsinn");
+        assertThat(ClientIp.netz(null)).isNull();
+    }
 }

@@ -55,6 +55,32 @@ public class BetreiberHinweisService {
         }
     }
 
+    /** Wann meldenHoechstensTaeglich je Art zuletzt gemeldet hat. Haelt auch, wenn das Speichern scheitert. */
+    private final java.util.Map<String, java.time.Instant> zuletzt = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Wie melden(), aber hoechstens einmal in 24 Stunden je Art. Geprueft wird
+     * auch an den gespeicherten Hinweisen: ein Neustart des Servers loest so
+     * keine zweite Mail aus. @Async, damit ein Angreifer am Login weder auf
+     * die Mail wartet noch einen Server-Thread damit belegt.
+     */
+    @org.springframework.scheduling.annotation.Async
+    public void meldenHoechstensTaeglich(String art, String betreff, String text) {
+        java.time.Instant jetzt = java.time.Instant.now();
+        java.time.Instant grenze = jetzt.minus(java.time.Duration.ofHours(24));
+        // Erst den Platz belegen, dann melden: zwei Aufrufe zugleich waeren sonst zwei Mails.
+        if (zuletzt.merge(art, jetzt, (alt, neu) -> alt.isAfter(grenze) ? alt : neu) != jetzt) return;
+        try {
+            if (hinweise.existsByArtAndErstelltAmAfter(art, grenze)) {
+                zuletzt.remove(art);
+                return;
+            }
+        } catch (RuntimeException e) {
+            log.warn("[HINWEIS] Letzter Hinweis '{}' nicht lesbar: {}", art, e.getClass().getSimpleName());
+        }
+        melden(art, null, null, betreff, text);
+    }
+
     /** Die neuesten 100, neueste zuerst. Ohne archivierte Laeden (Shop.archiviertAm). */
     public List<BetreiberHinweis> letzte() {
         return hinweise.sichtbareNeuesteZuerst(org.springframework.data.domain.PageRequest.of(0, 100));

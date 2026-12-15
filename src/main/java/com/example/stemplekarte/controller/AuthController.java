@@ -14,10 +14,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
@@ -71,8 +69,7 @@ public class AuthController {
 
         // Brute-Force-Schutz: zaehlt den Versuch, zu viele sofort abweisen
         if (!loginAttemptService.versuchBeginnen(ip, req.email())) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Zu viele fehlgeschlagene Login-Versuche. Bitte in einigen Minuten erneut versuchen.");
+            throw new ZuVieleVersuche(Math.max(1, loginAttemptService.wartenSekunden(ip, req.email())));
         }
 
         AuthResponse antwort = req.email().contains("@")

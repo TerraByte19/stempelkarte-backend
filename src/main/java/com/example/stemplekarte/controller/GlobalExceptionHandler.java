@@ -153,6 +153,13 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", e.getMessage()));
     }
 
+    @ExceptionHandler(ZuVieleVersuche.class)
+    public ResponseEntity<Map<String, Object>> handleZuVieleVersuche(ZuVieleVersuche e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(e.getWartenSekunden()))
+                .body(Map.of("error", e.getReason(), "wartenSekunden", e.getWartenSekunden()));
+    }
+
     // Bewusst gesetzte Status-Codes durchreichen. Ohne diesen Handler faengt
     // der generische unten auch ResponseStatusException ab — ein sauberes
     // 401 "Kein gueltiger Staff-Token" kam dann als 500 "interner Fehler" an

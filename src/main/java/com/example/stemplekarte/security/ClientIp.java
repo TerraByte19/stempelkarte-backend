@@ -51,6 +51,26 @@ public final class ClientIp {
         return request.getRemoteAddr();
     }
 
+    /**
+     * Die Adresse, unter der ein Anschluss gezaehlt wird: IPv4 ganz, IPv6 nur
+     * das Netz (/64). Ein einziger Hausanschluss hat 2^64 IPv6-Adressen - nach
+     * voller Adresse gezaehlt waere jeder Versuch ein neuer Anschluss.
+     */
+    public static String netz(String ip) {
+        if (ip == null || ip.indexOf(':') < 0) return ip;
+        try {
+            // Mit Doppelpunkt nimmt Java den Text nur als Adresse, es fragt nie im DNS nach.
+            int zone = ip.indexOf('%');
+            byte[] b = java.net.InetAddress.getByName(zone < 0 ? ip : ip.substring(0, zone)).getAddress();
+            if (b.length == 4) return java.net.InetAddress.getByAddress(b).getHostAddress();
+            StringBuilder s = new StringBuilder();
+            for (int i = 0; i < 8; i += 2) s.append(Integer.toHexString((b[i] & 0xff) << 8 | b[i + 1] & 0xff)).append(':');
+            return s.append(":/64").toString();
+        } catch (java.net.UnknownHostException e) {
+            return ip;
+        }
+    }
+
     private static String sauber(String wert) {
         if (wert == null) return null;
         String w = wert.strip();

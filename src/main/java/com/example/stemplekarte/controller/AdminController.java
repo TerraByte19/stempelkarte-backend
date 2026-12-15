@@ -24,7 +24,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 // KEIN @CrossOrigin hier — CORS läuft global über SecurityConfig
 @Tag(name = "Admin", description = "Admin-Endpoints")
@@ -62,9 +61,12 @@ public class AdminController {
     @Value("${stempelkarte.admin-secret:admin-geheim-nur-lokal}")
     private String adminSecret;
 
-    private final ConcurrentHashMap<String, long[]> rateLimitMap = new ConcurrentHashMap<>();
-    private static final int MAX_ATTEMPTS = 5;
-    private static final long BLOCK_DURATION_MS = 15 * 60 * 1000L;
+    // Vorbelegt, damit Tests den Controller von Hand bauen koennen.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.security.LoginAttemptService versuche =
+            new com.example.stemplekarte.security.LoginAttemptService();
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.service.BetreiberHinweisService hinweise;
 
     public AdminController(GoogleWalletSetup googleWalletSetup,
                            ShopRepository shopRepo,
@@ -86,46 +88,61 @@ public class AdminController {
         this.kontaktanfragen = kontaktanfragen;
     }
 
+    /** Grenzen und Wartezeiten: LoginAttemptService. Zu viele Versuche: sofort 429, niemand wartet im Server. */
     @PostMapping("/login")
-    // synchronized: gleichzeitige Anfragen sollen nicht an der Sperre vorbeikommen.
-    public synchronized ResponseEntity<Map<String, String>> login(
+    public ResponseEntity<Map<String, Object>> login(
             @RequestBody Map<String, String> body,
             HttpServletRequest http) {
 
         String ip = ClientIp.von(http);
-        String password = body.get("password");
-        long now = System.currentTimeMillis();
-
-        long[] data = rateLimitMap.get(ip);
-
-        if (data != null && (now - data[1]) >= BLOCK_DURATION_MS) {
-            rateLimitMap.remove(ip);
-            data = null;
+        long warten = versuche.adminVersuchBeginnen(ip);
+        if (warten > 0) {
+            return ResponseEntity.status(429).header("Retry-After", String.valueOf(warten)).body(Map.of(
+                    "error", "Zu viele Versuche. Warte "
+                            + com.example.stemplekarte.security.LoginAttemptService.dauerText(warten) + ".",
+                    "wartenSekunden", warten));
         }
 
-        if (data != null && data[0] >= MAX_ATTEMPTS) {
-            long remainingMin = (BLOCK_DURATION_MS - (now - data[1])) / 60000 + 1;
-            return ResponseEntity.status(429).body(
-                    Map.of("error", "Zu viele Versuche. Warte " + remainingMin + " Minuten.")
-            );
-        }
-
-        if (password == null || !adminSecret.equals(password)) {
-            if (data == null) {
-                rateLimitMap.put(ip, new long[]{1L, now});
-            } else {
-                data[0]++;
-            }
-            long attempts = (data == null) ? 1 : data[0];
-            long remaining = Math.max(0, MAX_ATTEMPTS - attempts);
+        if (!passwortStimmt(body.get("password"))) {
+            vieleFehlversucheMelden();
             return ResponseEntity.status(401).body(
-                    Map.of("error", "Falsches Passwort. Noch " + remaining + " Versuche.")
+                    Map.of("error", "Falsches Passwort. Noch " + versuche.adminVersucheUebrig(ip) + " Versuche.")
             );
         }
 
-        rateLimitMap.remove(ip);
-        String token = jwtService.generateAdminToken();
-        return ResponseEntity.ok(Map.of("token", token));
+        versuche.adminErfolgreich(ip);
+        return ResponseEntity.ok(Map.of("token", jwtService.generateAdminToken()));
+    }
+
+    /** In gleichbleibender Zeit und ueber die Hashes: weder Anfang noch Laenge verraten sich an der Antwortzeit. */
+    private boolean passwortStimmt(String gegeben) {
+        if (gegeben == null) return false;
+        return java.security.MessageDigest.isEqual(sha256(adminSecret), sha256(gegeben));
+    }
+
+    private static byte[] sha256(String s) {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Laeuft im Hintergrund (@Async), hoechstens einmal am Tag. Darf den Login nie stoeren. */
+    private void vieleFehlversucheMelden() {
+        if (hinweise == null || !versuche.adminAuffaellig()) return;
+        try {
+            hinweise.meldenHoechstensTaeglich("LOGIN", "Viele falsche Passwörter am Admin-Login",
+                    "Am Admin-Login gab es zuletzt " + versuche.adminFehlversuche()
+                            + " falsche Passwörter, gezählt über alle Adressen. Neue Adressen müssen deshalb "
+                            + "zwischen zwei Versuchen warten, höchstens 3 Minuten. Adressen, von denen du dich seit "
+                            + "dem letzten Server-Neustart schon angemeldet hast, warten nicht mit.\n\n"
+                            + "Warst du das nicht selbst: Setz auf Render ein langes, zufälliges Admin-Passwort, "
+                            + "das du sonst nirgends benutzt. Dieser Hinweis kommt höchstens einmal am Tag.");
+        } catch (RuntimeException e) {
+            log.warn("[LOGIN] Hinweis zu Fehlversuchen nicht gemeldet: {}", e.getClass().getSimpleName());
+        }
     }
 
     @PostMapping("/setup-google-wallet")
