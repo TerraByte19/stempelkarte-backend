@@ -147,11 +147,14 @@ public class AgbService {
         return new Oeffentlich(inKraft, inKraft ? version : null, inKraft ? avvVersion : null);
     }
 
-    /** Was der Dialog mitschickt. Inhaber und Anschrift nur, wenn sie fehlten. */
+    /**
+     * Was der Dialog mitschickt. Inhaber und Anschrift nur, wenn sie fehlten.
+     * unternehmer = der eigene Haken "als Unternehmer" (Rechtspruefung Frage 27).
+     */
     public record Zustimmung(String version, String avvVersion, String inhaber,
-                             String strasse, String plz, String ort, String sprache) {
+                             String strasse, String plz, String ort, String sprache, Boolean unternehmer) {
         public Zustimmung(String version) {
-            this(version, null, null, null, null, null, null);
+            this(version, null, null, null, null, null, null, null);
         }
     }
 
@@ -203,6 +206,11 @@ public class AgbService {
         if (!avvVersion.equals(z.avvVersion().trim())) {
             throw geaendert();
         }
+        // Eigener, deutlicher Haken fuer die Unternehmer-Eigenschaft: die
+        // Zustimmung zu den AGB allein reicht dafuer nicht (Frage 27, OLG Hamm).
+        if (!Boolean.TRUE.equals(z.unternehmer())) {
+            throw new IllegalArgumentException("Bitte bestätige, dass du deinen Laden als Unternehmer führst.");
+        }
 
         boolean geaendert = angabenUebernehmen(shop, z);
         if (shop.vertragsAngabenFehlen()) {
@@ -212,7 +220,7 @@ public class AgbService {
             String sprache = Texts.norm(z.sprache());
             shop.vertragZustimmen(version, avvVersion, login, jetzt);
             shopRepo.save(shop);
-            nachweis(shop, ZustimmungNachweis.Art.LOGIN_DIALOG, avvVersion, null, login, sprache,
+            nachweis(shop, ZustimmungNachweis.Art.LOGIN_DIALOG, avvVersion, true, login, sprache,
                     ZustimmungTexte.loginDialog(sprache), jetzt);
             log.info("AGB {} und AVV {} akzeptiert: Laden {} durch {}", version, avvVersion, shopId, login);
         }

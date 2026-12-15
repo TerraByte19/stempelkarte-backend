@@ -34,7 +34,7 @@ public final class ZustimmungTexte {
             "tr", "Genel İş Koşulları ile Veri İşleme Sözleşmesi (AVV) metnini kabul ediyorum. "
                     + "Sözleşme dili Almancadır, iki metin de yalnızca Almanca olarak mevcuttur.");
 
-    /** Selbst-Anmeldung: eigener Haken fuer die Unternehmer-Eigenschaft (Frage 27). */
+    /** Eigener Haken fuer die Unternehmer-Eigenschaft (Frage 27): Selbst-Anmeldung und Dialog nach dem Login. */
     static final Map<String, String> UNTERNEHMER = Map.of(
             "de", "Ich melde meinen Laden als Unternehmer an, nicht als Privatperson.",
             "en", "I am registering my shop as a business, not as a private individual.",
@@ -64,7 +64,8 @@ public final class ZustimmungTexte {
         return text(AGB_AVV, sprache) + "\n" + text(UNTERNEHMER, sprache);
     }
 
+    /** Beide Haken des Dialogs nach dem Login, je Zeile einer (Unternehmer wie bei der Anmeldung). */
     public static String loginDialog(String sprache) {
-        return text(LOGIN_DIALOG, sprache);
+        return text(LOGIN_DIALOG, sprache) + "\n" + text(UNTERNEHMER, sprache);
     }
 }

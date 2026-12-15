@@ -192,8 +192,8 @@
   "en": "Referral code (optional)"
  },
  "signup.consent": {
-  "de": "Ich möchte Angebote von {0} per E-Mail erhalten. Abmeldung jederzeit über den Link in jeder Mail möglich.",
-  "en": "I would like to receive offers from {0} by email. You can unsubscribe any time via the link in every email."
+  "de": "Ich möchte Angebote von {0} per E-Mail erhalten. Abmeldung jederzeit über den Link in jedem Newsletter möglich.",
+  "en": "I would like to receive offers from {0} by email. You can unsubscribe any time via the link in every newsletter."
  },
  "signup.button": {
   "de": "Karte holen 🎴",

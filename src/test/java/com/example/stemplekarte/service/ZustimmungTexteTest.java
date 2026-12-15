@@ -38,7 +38,8 @@ class ZustimmungTexteTest {
 
     @Test
     void unbekannteSpracheIstDeutsch() {
-        assertThat(ZustimmungTexte.loginDialog("fr")).isEqualTo(ZustimmungTexte.LOGIN_DIALOG.get("de"));
+        assertThat(ZustimmungTexte.loginDialog("fr"))
+                .isEqualTo(ZustimmungTexte.LOGIN_DIALOG.get("de") + "\n" + ZustimmungTexte.UNTERNEHMER.get("de"));
         assertThat(ZustimmungTexte.anmeldung(null))
                 .isEqualTo(ZustimmungTexte.AGB_AVV.get("de") + "\n" + ZustimmungTexte.UNTERNEHMER.get("de"));
     }

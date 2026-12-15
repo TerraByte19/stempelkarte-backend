@@ -38,7 +38,7 @@ class AgbZugangTest {
     // Neuer Dialog: beide Fassungen, dazu Inhaber und Anschrift (fehlen beim neuen Laden).
     private static final String ZUSTIMMUNG = "{\"version\":\"2027-01\",\"avvVersion\":\"2027-01-avv\","
             + "\"inhaber\":\"Erika Muster\",\"strasse\":\"Ringstraße 5\",\"plz\":\"70173\","
-            + "\"ort\":\"Stuttgart\",\"language\":\"de\"}";
+            + "\"ort\":\"Stuttgart\",\"language\":\"de\",\"unternehmer\":true}";
 
     @Autowired private com.example.stemplekarte.repository.ZustimmungNachweisRepository nachweise;
 
@@ -84,7 +84,9 @@ class AgbZugangTest {
         assertThat(n).hasSize(1);
         assertThat(n.get(0).getHakenText())
                 .isEqualTo("Ich stimme den AGB und dem Vertrag zur Auftragsverarbeitung (AVV) zu. "
-                        + "Sie gelten ab heute für meinen Laden.");
+                        + "Sie gelten ab heute für meinen Laden.\n"
+                        + "Ich melde meinen Laden als Unternehmer an, nicht als Privatperson.");
+        assertThat(n.get(0).getUnternehmer()).isTrue();
         assertThat(n.get(0).getEmail()).isEqualTo(s.getEmail());
         assertThat(n.get(0).getSprache()).isEqualTo("de");
 

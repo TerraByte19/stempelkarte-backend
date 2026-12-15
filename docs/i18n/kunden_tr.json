@@ -47,7 +47,7 @@
  "signup.phone": "Cep numarası",
  "signup.optional": " (isteğe bağlı)",
  "signup.ref": "Davet kodu (isteğe bağlı)",
- "signup.consent": "{0} tarafından gönderilen kampanyaları e-posta ile almak istiyorum. Her e-postadaki bağlantıyla istediğim zaman abonelikten çıkabilirim.",
+ "signup.consent": "{0} tarafından gönderilen kampanyaları e-posta ile almak istiyorum. Her bültendeki bağlantıyla istediğim zaman abonelikten çıkabilirim.",
  "signup.button": "Kartı al 🎴",
  "signup.sent_title": "Az kaldı!",
  "signup.sent_text": "Sana bir e-posta gönderdik.<br>Damga kartını direkt telefonuna almak için içindeki bağlantıya dokun.",
