@@ -1,0 +1,51 @@
+package com.example.stemplekarte.service;
+
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Zahlen, Zeiten und Kurzzeichen des Daten-Exports, ohne Datenbank. */
+class DatenExportFormatTest {
+
+    @Test
+    void dezimal_mitKommaUndVorzeichen() {
+        assertThat(DatenExportService.dezimal(1250)).isEqualTo("12,5");
+        assertThat(DatenExportService.dezimal(300)).isEqualTo("3");
+        assertThat(DatenExportService.dezimal(1205)).isEqualTo("12,05");
+        // PointsMath.formatiere verliert hier das Minus - im Verlauf zaehlt es.
+        assertThat(DatenExportService.dezimal(-50)).isEqualTo("-0,5");
+        assertThat(DatenExportService.dezimal(0)).isEqualTo("0");
+    }
+
+    @Test
+    void zeit_isoMitBerlinerZone_ohneBruchteile() {
+        assertThat(DatenExportService.zeit(Instant.parse("2026-12-15T10:04:09.123Z")))
+                .isEqualTo("2026-12-15T11:04:09+01:00");
+        assertThat(DatenExportService.zeit(Instant.parse("2026-07-01T10:00:00Z")))
+                .isEqualTo("2026-07-01T12:00:00+02:00");
+        assertThat(DatenExportService.zeit(null)).isNull();
+    }
+
+    @Test
+    void kurzzeichen_gleichInnerhalb_andersZwischenExporten_leerOhneId() {
+        DatenExportService.Kurzzeichen a = new DatenExportService.Kurzzeichen();
+        DatenExportService.Kurzzeichen b = new DatenExportService.Kurzzeichen();
+        assertThat(a.kunde("CUST-1")).isEqualTo(a.kunde("CUST-1")).matches("KU-[0-9a-f]{12}");
+        assertThat(a.kunde("CUST-1")).isNotEqualTo(a.kunde("CUST-2"));
+        assertThat(a.kunde("CUST-1")).isNotEqualTo(b.kunde("CUST-1"));
+        assertThat(a.kunde(null)).isEmpty();
+        assertThat(a.filialeOderHaupt(null)).isEqualTo("HAUPT");
+        assertThat(a.filialeOderHaupt("ORT-1")).startsWith("FI-");
+    }
+
+    @Test
+    void csvWerte() {
+        assertThat(DatenExportService.Csv.wert(true)).isEqualTo("ja");
+        assertThat(DatenExportService.Csv.wert(false)).isEqualTo("nein");
+        assertThat(DatenExportService.Csv.wert(null)).isEmpty();
+        assertThat(DatenExportService.Csv.wert(Instant.parse("2026-12-15T10:00:00Z")))
+                .isEqualTo("2026-12-15T11:00:00+01:00");
+    }
+}
