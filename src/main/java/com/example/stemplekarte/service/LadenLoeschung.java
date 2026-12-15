@@ -52,6 +52,9 @@ import java.util.function.Function;
  *   <li>Mitteilungen an alle Laeden (shopId null).</li>
  *   <li>Betreiber-Hinweise und das Protokoll der Admin-Zugriffe (nur
  *       Laden-ID und Ladenname).</li>
+ *   <li>Nachweise der Zustimmung zu AGB und AVV (zustimmung_nachweis):
+ *       bekommen hier laden_geloescht_am, ZustimmungNachweisLoeschService
+ *       loescht sie drei Jahre danach (§ 195 BGB).</li>
  * </ul>
  */
 @Service
@@ -96,6 +99,7 @@ public class LadenLoeschung {
     private final ScannerMessungRepository scannerMessungen;
     private final StimmeRepository stimmen;
     private final LadenMitteilungRepository mitteilungen;
+    private final ZustimmungNachweisRepository nachweise;
 
     // Optional, damit Tests ohne diese Teile bauen koennen.
     @Autowired(required = false)
@@ -121,7 +125,7 @@ public class LadenLoeschung {
                           WebhookEreignisRepository webhookEreignisse, ScanLogRepository scanLogs,
                           PointsBookingRepository punkteBuchungen, GeoVorfallRepository geoVorfaelle,
                           ScannerMessungRepository scannerMessungen, StimmeRepository stimmen,
-                          LadenMitteilungRepository mitteilungen) {
+                          LadenMitteilungRepository mitteilungen, ZustimmungNachweisRepository nachweise) {
         this.shops = shops;
         this.cards = cards;
         this.customerCards = customerCards;
@@ -146,6 +150,7 @@ public class LadenLoeschung {
         this.scannerMessungen = scannerMessungen;
         this.stimmen = stimmen;
         this.mitteilungen = mitteilungen;
+        this.nachweise = nachweise;
     }
 
     void nfcTags(NfcTagRepository r) { this.nfcTags = r; }
@@ -248,6 +253,8 @@ public class LadenLoeschung {
         stimmen.findByShop(shop).ifPresent(stimmen::delete);
         // Mitteilungen des Betreibers an genau diesen Laden (an alle bleiben).
         int mitteilungenWeg = mitteilungen.loescheVonLaden(shopId);
+        // Nachweis der Zustimmung bleibt, ab jetzt laufen die drei Jahre.
+        nachweise.markiereLadenGeloescht(shopId, Instant.now());
 
         // Kunden, die nur hier eine Karte hatten. Wer noch bei einem anderen
         // Laden eine Karte hat, bleibt.

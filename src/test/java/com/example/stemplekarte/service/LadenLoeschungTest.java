@@ -56,6 +56,7 @@ class LadenLoeschungTest {
     @Autowired private LadenMitteilungRepository mitteilungen;
     @Autowired private StripeGebuehrRepository gebuehren;
     @Autowired private GratisMonatRepository gratisMonate;
+    @Autowired private ZustimmungNachweisRepository nachweise;
 
     @Test
     void loeschtAllesVomLaden_andererLadenUndGemeinsameKundenBleiben() {
@@ -133,6 +134,41 @@ class LadenLoeschungTest {
         // Gratis-Monat-Merker: HMAC der E-Mail, ueber den Weg aus ShopService.
         assertThat(gratisMonate.existsById(ShopService.gratisMonatSchluessel("weg@laden.test", GEHEIM))).isTrue();
         assertThat(gratisMonate.findAll()).hasSize(1);
+    }
+
+    /**
+     * Nachweis der Zustimmung: bleibt beim Loeschen stehen und bekommt den
+     * Zeitpunkt, ab dem die drei Jahre laufen. Der andere Laden bleibt ohne
+     * Vermerk.
+     */
+    @Test
+    void nachweisBleibt_bekommtLadenGeloeschtAm() {
+        Shop weg = shops.save(Shop.create("nachweis-weg@laden.test", "hash", "Weg", 3));
+        Shop bleibt = shops.save(Shop.create("nachweis-bleibt@laden.test", "hash", "Bleibt", 3));
+        Instant damals = Instant.parse("2026-12-01T10:00:00Z");
+        ZustimmungNachweis n1 = nachweise.save(ZustimmungNachweis.neu(weg, ZustimmungNachweis.Art.ANMELDUNG,
+                "2026-12-15", "2026-12-15", true, "nachweis-weg@laden.test", "de", "Ich stimme zu.", damals));
+        ZustimmungNachweis n2 = nachweise.save(ZustimmungNachweis.neu(weg, ZustimmungNachweis.Art.LOGIN_DIALOG,
+                "2027-01-15", "2027-01-15", null, "nachweis-weg@laden.test", "de", "Ich stimme zu.", damals));
+        ZustimmungNachweis fremd = nachweise.save(ZustimmungNachweis.neu(bleibt, ZustimmungNachweis.Art.ANMELDUNG,
+                "2026-12-15", "2026-12-15", true, "nachweis-bleibt@laden.test", "de", "Ich stimme zu.", damals));
+        em.flush();
+        em.clear();
+
+        Instant vorher = Instant.now();
+        loeschung.loesche(weg.getId());
+        em.flush();
+        em.clear();
+
+        assertThat(shops.findById(weg.getId())).isEmpty();
+        ZustimmungNachweis a = nachweise.findById(n1.getId()).orElseThrow();
+        ZustimmungNachweis b = nachweise.findById(n2.getId()).orElseThrow();
+        assertThat(a.getLadenGeloeschtAm()).isNotNull().isAfterOrEqualTo(vorher.minusSeconds(1));
+        assertThat(b.getLadenGeloeschtAm()).isEqualTo(a.getLadenGeloeschtAm());
+        // Inhalt unveraendert.
+        assertThat(a.getEmail()).isEqualTo("nachweis-weg@laden.test");
+        assertThat(a.getHakenText()).isEqualTo("Ich stimme zu.");
+        assertThat(nachweise.findById(fremd.getId()).orElseThrow().getLadenGeloeschtAm()).isNull();
     }
 
     @Test

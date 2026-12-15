@@ -160,6 +160,16 @@ stempelkarte:
   scanner-messung-loeschung:
     aktiv: ${SCANNER_MESSUNG_LOESCHUNG_AKTIV:false}
     max-pro-lauf: ${SCANNER_MESSUNG_LOESCHUNG_MAX_PRO_LAUF:20000}
+  # ── Nachweis der Zustimmung zu AGB/AVV (service.ZustimmungNachweisLoeschService) ──
+  # Tabelle zustimmung_nachweis. Beim Loeschen eines Ladens bekommen seine
+  # Zeilen laden_geloescht_am; drei Jahre danach (§ 195 BGB) gehen sie.
+  # ZUSTIMMUNG_NACHWEIS_LOESCHUNG_AKTIV=false (Standard): nur Trockenlauf, loggt
+  # [NACHWEIS] mit der Anzahl. true = loeschen, taeglich 4:20 Uhr. Mehr als
+  # ZUSTIMMUNG_NACHWEIS_LOESCHUNG_MAX_PRO_LAUF auf einmal = Notbremse, nichts
+  # wird geloescht. Zeilen ohne Laden markiert der Lauf immer (loescht nichts).
+  zustimmung-nachweis-loeschung:
+    aktiv: ${ZUSTIMMUNG_NACHWEIS_LOESCHUNG_AKTIV:false}
+    max-pro-lauf: ${ZUSTIMMUNG_NACHWEIS_LOESCHUNG_MAX_PRO_LAUF:500}
   # ── Selbst-Anmeldung auf der Website (service.SelbstAnmeldungService) ──
   # SELBST_ANMELDUNG_AKTIV=false (Standard): Website zeigt keinen Anmelde-Weg,
   # die Endpunkte antworten 404. Erst nach dem Test einschalten.
