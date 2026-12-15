@@ -158,7 +158,7 @@ public class PassTemplateGenerator {
         String stampPreset = card.getStampPreset();
         String emptyStampStyle = card.getEmptyStampStyle();
 
-        String passDir = uploadPath + "/pass-templates/" + cc.getId() + ".pass";
+        String passDir = vorlagenOrdner(cc);
         Path templatePath = Paths.get(passDir);
         Files.createDirectories(templatePath);
 
@@ -204,6 +204,11 @@ public class PassTemplateGenerator {
      * "pass-templates/VORSCHAU-*.pass" direkt unter dem Upload-Pfad - nie den
      * einer echten Kundenkarte, auch nicht bei einem falschen Aufruf.
      */
+    /** Ordner, den generateTemplate fuer diese Karte anlegt (zum Wegraeumen, auch nach einem Fehler). */
+    public String vorlagenOrdner(CustomerCard cc) {
+        return uploadPath + "/pass-templates/" + cc.getId() + ".pass";
+    }
+
     public void vorschauVorlageLoeschen(String passDir) {
         if (passDir == null) return;
         Path ordner = Paths.get(passDir).toAbsolutePath().normalize();

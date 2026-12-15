@@ -28,7 +28,7 @@ class WalletVorschauAbholenTest {
         when(vorschau.abholen(eq("tok"), any())).thenReturn(Optional.of(
                 new WalletVorschau.Abholung(new byte[] {1, 2}, "stampit-test-Laden.pkpass", null)));
 
-        var antwort = controller.abholen("tok");
+        var antwort = controller.abholen("tok", null);
 
         assertThat(antwort.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(antwort.getHeaders().getContentType().toString()).isEqualTo("application/vnd.apple.pkpass");
@@ -43,7 +43,7 @@ class WalletVorschauAbholenTest {
         when(vorschau.abholen(eq("tok"), any())).thenReturn(Optional.of(
                 new WalletVorschau.Abholung(null, null, "https://pay.google.com/gp/v/save/abc")));
 
-        var antwort = controller.abholen("tok");
+        var antwort = controller.abholen("tok", null);
 
         assertThat(antwort.getStatusCode()).isEqualTo(HttpStatus.FOUND);
         assertThat(antwort.getHeaders().getLocation()).hasToString("https://pay.google.com/gp/v/save/abc");
@@ -54,10 +54,23 @@ class WalletVorschauAbholenTest {
     void abgelaufen_hinweisseite404() {
         when(vorschau.abholen(any(), any())).thenReturn(Optional.empty());
 
-        var antwort = controller.abholen("weg");
+        var antwort = controller.abholen("weg", null);
 
         assertThat(antwort.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(antwort.getHeaders().getContentType().toString()).startsWith("text/html");
         assertThat((String) antwort.getBody()).contains("Link abgelaufen");
+    }
+
+    @Test
+    void abgelaufen_inDerSpracheDesHandys() {
+        when(vorschau.abholen(any(), any())).thenReturn(Optional.empty());
+
+        assertThat((String) controller.abholen("weg", "en-US,en;q=0.9").getBody()).contains("Link expired");
+        assertThat((String) controller.abholen("weg", "tr-TR").getBody()).contains("Bağlantının süresi doldu");
+        assertThat((String) controller.abholen("weg", "ar").getBody()).contains("انتهت صلاحية الرابط");
+        // Erste Sprache, die wir haben; sonst und bei Unsinn Deutsch.
+        assertThat((String) controller.abholen("weg", "fr-FR,fr;q=0.9,en;q=0.5").getBody()).contains("Link expired");
+        assertThat((String) controller.abholen("weg", "fr-FR").getBody()).contains("Link abgelaufen");
+        assertThat((String) controller.abholen("weg", ";;;q=x").getBody()).contains("Link abgelaufen");
     }
 }

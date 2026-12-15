@@ -1178,5 +1178,9 @@
  "preview.expired_text": {
   "de": "Der Link zur Testkarte gilt nur 10 Minuten. Drück im Karten-Editor noch einmal „In meinem Wallet testen“.",
   "en": "The link to the test card is only valid for 10 minutes. Press \"Test in my wallet\" again in the card editor."
+ },
+ "pass.preview_text_google": {
+  "de": "Diese Karte zeigt dir nur, wie deine Kunden die Karte sehen. Sie sammelt keine Stempel und zählt nirgends mit. Sie ändert sich nur, wenn du im Karten-Editor erneut „In meinem Wallet testen“ drückst. Du kannst sie jederzeit löschen.",
+  "en": "This card only shows you how your customers see the card. It collects no stamps and is not counted anywhere. It only changes when you press \"Test in my wallet\" again in the card editor. You can delete it at any time."
  }
 }

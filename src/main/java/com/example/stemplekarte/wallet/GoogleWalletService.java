@@ -812,7 +812,10 @@ public class GoogleWalletService {
         if (cc.istVorschau()) {
             module.add(new TextModuleData().setId("vorschau")
                     .setHeader(Texts.t(lang, "pass.preview_label"))
-                    .setBody(Texts.t(lang, "pass.preview_text")));
+                    // Eigener Text: anders als die Apple-Testkarte aendert sich
+                    // die Google-Testkarte, wenn der Laden erneut testet
+                    // (gleiches Objekt).
+                    .setBody(Texts.t(lang, "pass.preview_text_google")));
         }
         // Tagesangebot als Textbaustein, nur solange es gilt. Die Mitteilung
         // dazu kommt ueber die Kampagne; abgelaufen faellt der Baustein beim

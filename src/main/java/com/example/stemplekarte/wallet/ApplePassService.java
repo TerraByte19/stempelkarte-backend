@@ -287,13 +287,16 @@ public class ApplePassService {
             throw new IllegalArgumentException("Keine Testkarte");
         }
         synchronized (vorschauSperren.computeIfAbsent(vorschau.getId(), k -> new Object())) {
-            String templatePath = templateGenerator.generateTemplate(vorschau);
+            // Ordner vorher bestimmen: wirft generateTemplate mittendrin,
+            // bleibt sonst ein halber VORSCHAU-Ordner liegen.
+            String ordner = templateGenerator.vorlagenOrdner(vorschau);
             try {
+                String templatePath = templateGenerator.generateTemplate(vorschau);
                 PKPass pass = vorschauPass(vorschau);
                 return new PKFileBasedSigningUtil()
                         .createSignedAndZippedPkPassArchive(pass, new PKPassTemplateFolder(templatePath), signingInfo);
             } finally {
-                templateGenerator.vorschauVorlageLoeschen(templatePath);
+                templateGenerator.vorschauVorlageLoeschen(ordner);
             }
         }
     }

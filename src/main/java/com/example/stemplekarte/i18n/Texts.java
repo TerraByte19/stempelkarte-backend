@@ -388,6 +388,7 @@ public final class Texts {
         m.put("pass.preview_text", "Diese Karte zeigt dir nur, wie deine Kunden die Karte sehen. Sie sammelt keine Stempel, bekommt keine Updates und zählt nirgends mit. Du kannst sie jederzeit löschen. Neues Design testen: im Karten-Editor noch einmal „In meinem Wallet testen“ drücken.");
         m.put("preview.expired_title", "Link abgelaufen");
         m.put("preview.expired_text", "Der Link zur Testkarte gilt nur 10 Minuten. Drück im Karten-Editor noch einmal „In meinem Wallet testen“.");
+        m.put("pass.preview_text_google", "Diese Karte zeigt dir nur, wie deine Kunden die Karte sehen. Sie sammelt keine Stempel und zählt nirgends mit. Sie ändert sich nur, wenn du im Karten-Editor erneut „In meinem Wallet testen“ drückst. Du kannst sie jederzeit löschen.");
         return Map.copyOf(m);
     }
 
@@ -688,6 +689,7 @@ public final class Texts {
         m.put("pass.preview_text", "This card only shows you how your customers see the card. It collects no stamps, gets no updates and is not counted anywhere. You can delete it at any time. To test a new design, press \"Test in my wallet\" again in the card editor.");
         m.put("preview.expired_title", "Link expired");
         m.put("preview.expired_text", "The link to the test card is only valid for 10 minutes. Press \"Test in my wallet\" again in the card editor.");
+        m.put("pass.preview_text_google", "This card only shows you how your customers see the card. It collects no stamps and is not counted anywhere. It only changes when you press \"Test in my wallet\" again in the card editor. You can delete it at any time.");
         return Map.copyOf(m);
     }
 
@@ -988,6 +990,7 @@ public final class Texts {
         m.put("pass.preview_text", "تعرض لك هذه البطاقة فقط كيف يرى عملاؤك البطاقة. لا تجمع أختامًا ولا تتلقى تحديثات ولا تُحتسب في أي مكان. يمكنك حذفها في أي وقت. لتجربة تصميم جديد اضغط مرة أخرى على \"جرّب في محفظتي\" في محرر البطاقات.");
         m.put("preview.expired_title", "انتهت صلاحية الرابط");
         m.put("preview.expired_text", "رابط بطاقة التجربة صالح لمدة 10 دقائق فقط. اضغط مرة أخرى على \"جرّب في محفظتي\" في محرر البطاقات.");
+        m.put("pass.preview_text_google", "تعرض لك هذه البطاقة فقط كيف يرى عملاؤك البطاقة. لا تجمع أختامًا ولا تُحتسب في أي مكان. لا تتغير إلا عندما تضغط مرة أخرى على \"جرّب في محفظتي\" في محرر البطاقات. يمكنك حذفها في أي وقت.");
         return Map.copyOf(m);
     }
 
@@ -1288,6 +1291,7 @@ public final class Texts {
         m.put("pass.preview_text", "Bu kart sana yalnızca müşterilerinin kartı nasıl gördüğünü gösterir. Damga toplamaz, güncelleme almaz ve hiçbir yerde sayılmaz. İstediğin zaman silebilirsin. Yeni bir tasarımı denemek için kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bas.");
         m.put("preview.expired_title", "Bağlantının süresi doldu");
         m.put("preview.expired_text", "Test kartı bağlantısı yalnızca 10 dakika geçerlidir. Kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bas.");
+        m.put("pass.preview_text_google", "Bu kart sana yalnızca müşterilerinin kartı nasıl gördüğünü gösterir. Damga toplamaz ve hiçbir yerde sayılmaz. Yalnızca kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bastığında değişir. İstediğin zaman silebilirsin.");
         return Map.copyOf(m);
     }
 }

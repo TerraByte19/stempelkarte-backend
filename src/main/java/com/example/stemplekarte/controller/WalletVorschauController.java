@@ -16,10 +16,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Locale;
 
 /**
  * "In meinem Wallet testen" (WalletVorschau).
@@ -56,6 +58,24 @@ public class WalletVorschauController {
         return vorschau.apple(laden(auth), cardId, design, Instant.now());
     }
 
+    /**
+     * Sprache der Hinweisseite aus Accept-Language: die erste, die wir
+     * haben (de, en, ar, tr), sonst Deutsch. Unsinn im Kopf ergibt Deutsch.
+     */
+    static String sprache(String acceptLanguage) {
+        if (acceptLanguage == null || acceptLanguage.isBlank()) return Texts.STANDARD;
+        try {
+            for (Locale.LanguageRange r : Locale.LanguageRange.parse(acceptLanguage)) {
+                if (r.getWeight() <= 0) continue;
+                String l = Texts.gewaehlt(r.getRange().split("-")[0]);
+                if (l != null) return l;
+            }
+        } catch (IllegalArgumentException e) {
+            // kaputter Kopf: Standard
+        }
+        return Texts.STANDARD;
+    }
+
     @Operation(summary = "Google-Testkarte bauen",
             description = "Wie apple, aber eigene Google-Klasse je Karte (nie die des Ladens). "
                     + "Antwort: Link, der zu Google weiterleitet, 10 Minuten gueltig.")
@@ -70,14 +90,17 @@ public class WalletVorschauController {
             description = "Apple: der .pkpass (application/vnd.apple.pkpass). Google: Weiterleitung "
                     + "zu pay.google.com. Abgelaufen: Hinweisseite (404).")
     @GetMapping(WalletVorschau.PFAD + "{token}")
-    public ResponseEntity<?> abholen(@PathVariable String token) {
+    public ResponseEntity<?> abholen(@PathVariable String token,
+                                     @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false)
+                                     String acceptLanguage) {
         var abholung = vorschau.abholen(token, Instant.now()).orElse(null);
         if (abholung == null) {
+            String lang = sprache(acceptLanguage);
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .cacheControl(CacheControl.noStore())
                     .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
-                    .body(HinweisSeite.html(Texts.STANDARD, Texts.t(Texts.STANDARD, "preview.expired_title"),
-                            Texts.t(Texts.STANDARD, "preview.expired_text"), null, false, ""));
+                    .body(HinweisSeite.html(lang, Texts.t(lang, "preview.expired_title"),
+                            Texts.t(lang, "preview.expired_text"), null, false, ""));
         }
         if (abholung.googleUrl() != null) {
             return ResponseEntity.status(HttpStatus.FOUND)

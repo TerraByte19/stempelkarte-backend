@@ -293,5 +293,6 @@
  "pass.preview_label": "TEST - SADECE ÖNİZLEME",
  "pass.preview_text": "Bu kart sana yalnızca müşterilerinin kartı nasıl gördüğünü gösterir. Damga toplamaz, güncelleme almaz ve hiçbir yerde sayılmaz. İstediğin zaman silebilirsin. Yeni bir tasarımı denemek için kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bas.",
  "preview.expired_title": "Bağlantının süresi doldu",
- "preview.expired_text": "Test kartı bağlantısı yalnızca 10 dakika geçerlidir. Kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bas."
+ "preview.expired_text": "Test kartı bağlantısı yalnızca 10 dakika geçerlidir. Kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bas.",
+ "pass.preview_text_google": "Bu kart sana yalnızca müşterilerinin kartı nasıl gördüğünü gösterir. Damga toplamaz ve hiçbir yerde sayılmaz. Yalnızca kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bastığında değişir. İstediğin zaman silebilirsin."
 }

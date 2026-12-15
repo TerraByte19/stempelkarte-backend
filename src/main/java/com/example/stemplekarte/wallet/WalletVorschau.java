@@ -178,17 +178,21 @@ public class WalletVorschau {
     }
 
     Link ablegen(Abholung abholung, Instant jetzt) {
-        aufraeumen(jetzt);
         byte[] roh = new byte[24];
         zufall.nextBytes(roh);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(roh);
         Instant bis = jetzt.plus(GUELTIG);
-        links.put(token, new Eintrag(abholung, bis));
+        // Aufraeumen und Ablegen zusammen: sonst koennten zwei gleichzeitige
+        // Aufrufe beide Platz sehen und die Grenze ueberschreiten.
+        synchronized (this) {
+            aufraeumen(jetzt);
+            links.put(token, new Eintrag(abholung, bis));
+        }
         return new Link(props.baseUrl() + PFAD + token, bis);
     }
 
-    /** Abgelaufenes weg; ist es dann noch zu voll, faellt der aelteste Link. */
-    private synchronized void aufraeumen(Instant jetzt) {
+    /** Abgelaufenes weg; ist es dann noch zu voll, faellt der aelteste Link. Nur unter der Sperre. */
+    private void aufraeumen(Instant jetzt) {
         links.entrySet().removeIf(e -> !jetzt.isBefore(e.getValue().bis()));
         while (links.size() >= MAX_LINKS) {
             links.entrySet().stream()

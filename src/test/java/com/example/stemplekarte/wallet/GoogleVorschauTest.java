@@ -132,6 +132,8 @@ class GoogleVorschauTest {
         String alles = String.join("\n", inhalte);
         assertThat(alles).contains("\"vorschau\"").contains("TEST - NUR VORSCHAU")
                 .contains("TEST · Max Muster").contains("3/10")
+                // Google-Text: aendert sich beim erneuten Testen (nicht "keine Updates").
+                .contains("erneut").doesNotContain("keine Updates")
                 .doesNotContain("\"karte\"").doesNotContain("/api/customer/");
     }
 
