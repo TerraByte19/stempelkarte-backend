@@ -144,6 +144,15 @@ stempelkarte:
   admin-protokoll-loeschung:
     aktiv: ${ADMIN_PROTOKOLL_LOESCHUNG_AKTIV:false}
     max-pro-lauf: ${ADMIN_PROTOKOLL_LOESCHUNG_MAX_PRO_LAUF:200}
+  # ── Scanner-Messungen nach 6 Monaten (service.ScannerMessungLoeschService) ──
+  # Die stille Messung beim Stempeln (Tabelle scanner_messungen: Laden, Zugang,
+  # Geraet, Zeiten bis zum Treffer). SCANNER_MESSUNG_LOESCHUNG_AKTIV=false
+  # (Standard): nur Trockenlauf, loggt [SCANMESSUNG] mit der Anzahl. true =
+  # loeschen, taeglich 4:10 Uhr. Mehr als SCANNER_MESSUNG_LOESCHUNG_MAX_PRO_LAUF
+  # auf einmal = Notbremse, nichts wird geloescht.
+  scanner-messung-loeschung:
+    aktiv: ${SCANNER_MESSUNG_LOESCHUNG_AKTIV:false}
+    max-pro-lauf: ${SCANNER_MESSUNG_LOESCHUNG_MAX_PRO_LAUF:20000}
   # ── Selbst-Anmeldung auf der Website (service.SelbstAnmeldungService) ──
   # SELBST_ANMELDUNG_AKTIV=false (Standard): Website zeigt keinen Anmelde-Weg,
   # die Endpunkte antworten 404. Erst nach dem Test einschalten.

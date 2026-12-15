@@ -17,4 +17,13 @@ public interface ScannerMessungRepository extends JpaRepository<ScannerMessung, 
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.data.jpa.repository.Query("delete from ScannerMessung x where x.shopId = :shopId")
     int loescheVonLaden(@org.springframework.data.repository.query.Param("shopId") String shopId);
+
+    // Nur fuer ScannerMessungLoeschService (aelter als sechs Monate).
+    @org.springframework.data.jpa.repository.Query("select count(x) from ScannerMessung x where x.erstelltAm < :grenze")
+    long zaehleAelterAls(@org.springframework.data.repository.query.Param("grenze") Instant grenze);
+
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from ScannerMessung x where x.erstelltAm < :grenze")
+    int loescheAelterAls(@org.springframework.data.repository.query.Param("grenze") Instant grenze);
 }
