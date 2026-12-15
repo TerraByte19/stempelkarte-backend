@@ -139,6 +139,7 @@ public class DatenExportService {
             csv(zip, dateien, "guthaben_konten.csv", c -> guthabenKonten(shop, refs, c));
             csv(zip, dateien, "guthaben_buchungen.csv", c -> guthabenBuchungen(shop, refs, c));
             csv(zip, dateien, "gutscheine.csv", c -> gutscheine(shop, refs, c));
+            csv(zip, dateien, "guthaben_verlauf.csv", c -> guthabenVerlauf(shop, refs, c));
             csv(zip, dateien, "korrekturen.csv", c -> korrekturen(shop, refs, c));
             csv(zip, dateien, "bewertungen.csv", c -> bewertungen(shop, refs, c));
             csv(zip, dateien, "kampagnen.csv", c -> kampagnen(shop, refs, c));
@@ -484,6 +485,22 @@ public class DatenExportService {
             }
         }
     }
+
+    private void guthabenVerlauf(Shop shop, Kurzzeichen refs, Csv c) {
+        c.kopf("zeitpunkt", "art", "von", "filiale_ref", "gutschein_ref", "kundenkarte_ref", "betrag_euro",
+                "status_vorher", "verschenkt_am", "gesperrt_am", "grenze_vorher_euro", "grenze_nachher_euro", "anzahl");
+        try (Stream<Object[]> zeilen = strom("select e.createdAt, e.art, e.staffLabel, e.ortId, e.gutscheinId, "
+                + "e.customerCardId, e.betragCents, e.statusVorher, e.verschenktAm, e.gesperrtAm, e.vorherCents, "
+                + "e.nachherCents, e.anzahl from GuthabenEreignis e where e.shopId = :id order by e.createdAt, e.id", shop)) {
+            for (Object[] z : (Iterable<Object[]>) zeilen::iterator) {
+                c.zeile(z[0], z[1], frei((String) z[2]), refs.filialeOderHaupt((String) z[3]),
+                        refs.ref("GU", (String) z[4]), refs.kundenkarte((String) z[5]), euro(z[6]), z[7], z[8], z[9],
+                        euro(z[10]), euro(z[11]), z[12]);
+            }
+        }
+    }
+
+    private static Object euro(Object cents) { return cents == null ? null : dezimal((Long) cents); }
 
     private void korrekturen(Shop shop, Kurzzeichen refs, Csv c) {
         c.kopf("zeitpunkt", "kundenkarte_ref", "filiale_ref", "wer", "vorher", "nachher");
@@ -888,7 +905,14 @@ public class DatenExportService {
                 "  GESPERRT = Link gesperrt, Geld noch offen, EINGELOEST, STORNIERT), gueltig_bis,",
                 "  mitarbeiter_geraet, filiale_ref, verschenkt_am, eingeloest_am, gesperrt_am,",
                 "  kundenkarte_ref, storniert_am, storniert_von. Nachrichten der Kunden sind privat",
-                "  und stehen nicht drin.",
+                "  und stehen nicht drin. verschenkt_am und gesperrt_am bleiben auch nach einem neuen",
+                "  Code stehen, was gilt, sagt status.",
+                "",
+                "guthaben_verlauf.csv  (neue Codes, gezeigte Kartenlinks, geänderte Tagesgrenzen)",
+                "  zeitpunkt, art (NEUER_CODE, KARTENLINK, GRENZE_GERAET, GRENZE_LADEN,",
+                "  GERAETE_ABGEMELDET), von (Gerät oder Dashboard), filiale_ref, gutschein_ref,",
+                "  kundenkarte_ref, betrag_euro, status_vorher, verschenkt_am, gesperrt_am (vor dem neuen",
+                "  Code), grenze_vorher_euro, grenze_nachher_euro, anzahl (abgemeldete Geräte).",
                 "",
                 "korrekturen.csv  (von Hand geänderte Stempelstände)",
                 "  zeitpunkt, kundenkarte_ref, filiale_ref, wer, vorher, nachher.",

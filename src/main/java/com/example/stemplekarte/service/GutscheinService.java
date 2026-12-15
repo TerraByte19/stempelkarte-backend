@@ -8,6 +8,7 @@ import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Gutschein;
 import com.example.stemplekarte.model.GutscheinStatus;
 import com.example.stemplekarte.model.GuthabenBuchung;
+import com.example.stemplekarte.model.GuthabenEreignis;
 import com.example.stemplekarte.model.GuthabenKonto;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.CardRepository;
@@ -101,6 +102,7 @@ public class GutscheinService {
     private final GuthabenService guthaben;
     private final GuthabenSchalter schalter;
     private final GuthabenTagesgrenze tagesgrenze;
+    private final GuthabenVerlauf verlauf;
     private final GuthabenTx tx;
 
     @Autowired(required = false)
@@ -112,7 +114,7 @@ public class GutscheinService {
     public GutscheinService(GutscheinRepository gutscheine, GuthabenBuchungRepository buchungen,
                             CardRepository karten, CustomerRepository kunden, CustomerCardRepository kundenkarten,
                             GuthabenService guthaben, GuthabenSchalter schalter, GuthabenTagesgrenze tagesgrenze,
-                            GuthabenTx tx) {
+                            GuthabenVerlauf verlauf, GuthabenTx tx) {
         this.gutscheine = gutscheine;
         this.buchungen = buchungen;
         this.karten = karten;
@@ -121,6 +123,7 @@ public class GutscheinService {
         this.guthaben = guthaben;
         this.schalter = schalter;
         this.tagesgrenze = tagesgrenze;
+        this.verlauf = verlauf;
         this.tx = tx;
     }
 
@@ -133,15 +136,21 @@ public class GutscheinService {
 
     public record Storniert(String id, String status, long betragCents) {}
 
-    /** Ohne Nachricht und Namen: die sind privat. customerCardId erst nach dem Einloesen. */
+    /**
+     * Ohne Nachricht und Namen: die sind privat. customerCardId erst nach dem
+     * Einloesen. verschenktAm und gesperrtAm sind Verlauf und bleiben auch nach
+     * einem neuen Code stehen, was gilt, sagt status. neuausstellungen: jeder
+     * neue Code, aelteste zuerst.
+     */
     public record GutscheinZeile(String id, Instant createdAt, long betragCents, String status, LocalDate gueltigBis,
                                  String staffLabel, String ortId, Instant verschenktAm, Instant eingeloestAm,
                                  Instant gesperrtAm, String customerCardId, Instant kassenCodeBis,
-                                 Instant storniertAm, String storniertVon, boolean idVerborgen) {
+                                 Instant storniertAm, String storniertVon,
+                                 List<GuthabenVerlauf.Neuausstellung> neuausstellungen, boolean idVerborgen) {
         /** Support-Zugang: wie GuthabenService.BuchungZeile. Offene Gutscheine haben noch keine Karte. */
         GutscheinZeile ohneId() {
             return new GutscheinZeile(id, createdAt, betragCents, status, gueltigBis, staffLabel, ortId, verschenktAm,
-                    eingeloestAm, gesperrtAm, null, kassenCodeBis, storniertAm, storniertVon, true);
+                    eingeloestAm, gesperrtAm, null, kassenCodeBis, storniertAm, storniertVon, neuausstellungen, true);
         }
     }
 
@@ -210,6 +219,7 @@ public class GutscheinService {
         public String toString() { return "Wiederholung[versuch=" + versuch + "]"; }
     }
 
+    private static final String DASHBOARD = "Dashboard";
     private static final String FUER_MICH = "fuer-mich";
     private static final String VERSCHENKEN = "verschenken";
     private static final String SELBST = "verwalten-fuer-mich";
@@ -224,6 +234,7 @@ public class GutscheinService {
      * einmal zeigen. Ist er schon abgeholt, 409.
      */
     public Ausgestellt ausstellen(long betragCents, String idempotencyKey, Kasse kasse) {
+        GuthabenService.nichtAushilfe(kasse);
         String key = GuthabenRegeln.pruefeKey(idempotencyKey);
         if (betragCents < GuthabenRegeln.GUTSCHEIN_MIN_CENTS || betragCents > GuthabenRegeln.GUTSCHEIN_MAX_CENTS) {
             throw new IllegalArgumentException("Ein Gutschein geht von " + Geld.text(GuthabenRegeln.GUTSCHEIN_MIN_CENTS)
@@ -242,7 +253,9 @@ public class GutscheinService {
                 if (alt.getStatus() != GutscheinStatus.OFFEN) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Gutschein wurde schon abgeholt.");
                 }
-                return GuthabenTx.Ergebnis.von(neuerCode(alt));
+                // Auch das ist ein neuer Code fuer einen bezahlten Gutschein: dieselben Regeln.
+                amGeraetErlaubt(alt);
+                return GuthabenTx.Ergebnis.von(neuAusgeben(alt, kasse.label(), kasse.ortId()));
             }
             if (buchungen.existsByShopIdAndIdempotenzKey(shop.getId(), key)) throw GuthabenService.keyKonflikt();
 
@@ -266,20 +279,38 @@ public class GutscheinService {
     }
 
     /**
-     * Neuer Code vom Scanner. Jeder im Team, solange der Gutschein OFFEN ist;
-     * einen verschenkten oder gesperrten neu auszustellen macht den Link eines
-     * Kunden tot und ist deshalb nichts fuer Aushilfen.
+     * Neuer Code vom Scanner, nicht fuer Aushilfen: nur direkt nach dem Verkauf.
+     * Wer einen verschenkten Gutschein neu ausstellt, macht den Link des Kunden
+     * tot und koennte das Geld selbst einloesen - das darf nur der Inhaber.
      */
     public Ausgestellt neuerCode(String id, Kasse kasse) {
-        return neuAusstellen(id, kasse.shop().getId(), !kasse.aushilfe(), kasse.label());
+        GuthabenService.nichtAushilfe(kasse);
+        return neuAusstellen(id, kasse.shop().getId(), false, kasse.label(), kasse.ortId());
     }
 
     /** Neuer Code aus dem Dashboard (Inhaber). */
     public Ausgestellt neuerCodeLaden(String id, Shop shop) {
-        return neuAusstellen(id, shop.getId(), true, "Dashboard");
+        return neuAusstellen(id, shop.getId(), true, DASHBOARD, null);
     }
 
-    private Ausgestellt neuAusstellen(String id, String shopId, boolean auchVergebene, String wer) {
+    /**
+     * Am Geraet nur ein Gutschein, den noch nie ein Kunde hatte, und nur in den
+     * ersten 24 Stunden. verschenktAm zaehlt mit: hat der Inhaber einen
+     * verschenkten neu ausgestellt, ist er zwar wieder OFFEN, gehoert aber
+     * weiter dem Kunden.
+     */
+    private void amGeraetErlaubt(Gutschein g) {
+        if (g.getStatus() != GutscheinStatus.OFFEN || g.getVerschenktAm() != null) {
+            throw new NurInhaber("Dieser Gutschein wurde schon verschenkt. Einen neuen Code gibt es nur beim Inhaber "
+                    + "im Dashboard.");
+        }
+        if (jetzt().isAfter(g.getCreatedAt().plus(GuthabenRegeln.KASSEN_CODE_FRIST))) {
+            throw new NurInhaber("Am Scanner geht das nur 24 Stunden nach dem Verkauf. Einen neuen Code gibt es beim "
+                    + "Inhaber im Dashboard.");
+        }
+    }
+
+    private Ausgestellt neuAusstellen(String id, String shopId, boolean inhaber, String wer, String ortId) {
         return tx.schreiben(() -> {
             Gutschein g = gutscheine.sperrePerId(id).flatMap(gutscheine::findById)
                     .filter(x -> x.getShopId().equals(shopId)).orElseThrow(GutscheinService::unbekannt);
@@ -290,18 +321,25 @@ public class GutscheinService {
             if (vorher == GutscheinStatus.STORNIERT) {
                 throw new IllegalArgumentException("Dieser Gutschein wurde storniert. Bitte einen neuen verkaufen.");
             }
-            if (vorher != GutscheinStatus.OFFEN && !auchVergebene) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        com.example.stemplekarte.model.StaffToken.NUR_MITARBEITER_TEXT);
-            }
+            if (!inhaber) amGeraetErlaubt(g);
             if (g.abgelaufen(heute())) {
                 throw new IllegalArgumentException("Dieser Gutschein war bis "
                         + GuthabenRegeln.DATUM.format(g.getGueltigBis()) + " gültig.");
             }
-            Ausgestellt out = neuerCode(g);
-            log.info("[GUTSCHEIN] neuer Code id={} laden={} vorher={} von={}", id, shopId, vorher, wer);
-            return GuthabenTx.Ergebnis.von(out);
+            return GuthabenTx.Ergebnis.von(neuAusgeben(g, wer, ortId));
         });
+    }
+
+    /** Neuer Code fuer einen Gutschein, den es schon gab: immer mit Eintrag im Verlauf und Webhook. */
+    private Ausgestellt neuAusgeben(Gutschein g, String wer, String ortId) {
+        GutscheinStatus vorher = g.getStatus();
+        verlauf.merke(GuthabenEreignis.neuerCode(g, wer, ortId, jetzt()));
+        Ausgestellt out = neuerCode(g);
+        log.info("[GUTSCHEIN] neuer Code id={} laden={} vorher={} von={}", g.getId(), g.getShopId(), vorher, wer);
+        Card card = karten.findById(g.getCardId()).orElseThrow(GutscheinService::unbekannt);
+        webhook(card.getShop(), "voucher.reissued", WebhookService.daten("voucherId", g.getId(), "cardId", g.getCardId(),
+                "amountCents", g.getBetragCents(), "previousStatus", vorher.name(), "staff", wer, "locationId", ortId));
+        return out;
     }
 
     /**
@@ -316,7 +354,7 @@ public class GutscheinService {
 
     /** Der Inhaber im Dashboard, ohne Zeitgrenze: auch Gutscheine, die nie jemand abgeholt hat. */
     public Storniert stornierenLaden(String id, Shop shop) {
-        return stornieren(id, shop.getId(), "Dashboard", null, false);
+        return stornieren(id, shop.getId(), DASHBOARD, null, false);
     }
 
     private Storniert stornieren(String id, String shopId, String wer, String ortId, boolean mitFrist) {
@@ -363,10 +401,12 @@ public class GutscheinService {
         return tx.lesen(() -> {
             Page<Gutschein> p = gutscheine.findByShopIdOrderByCreatedAtDescIdDesc(shop.getId(),
                     PageRequest.of(Math.max(0, seite), GuthabenService.SEITE));
+            var neu = verlauf.neuausstellungen(p.getContent().stream().map(Gutschein::getId).toList());
             return new GutscheinSeite(p.getContent().stream().map(g -> new GutscheinZeile(g.getId(), g.getCreatedAt(),
                     g.getBetragCents(), g.getStatus().name(), g.getGueltigBis(), g.getStaffLabel(), g.getOrtId(),
                     g.getVerschenktAm(), g.getEingeloestAm(), g.getGesperrtAm(), g.getCustomerCardId(),
-                    g.getKassenCodeBis(), g.getStorniertAm(), g.getStorniertVon(), false)).toList(),
+                    g.getKassenCodeBis(), g.getStorniertAm(), g.getStorniertVon(),
+                    neu.getOrDefault(g.getId(), List.of()), false)).toList(),
                     p.getNumber(), p.getTotalPages(), p.getTotalElements());
         });
     }

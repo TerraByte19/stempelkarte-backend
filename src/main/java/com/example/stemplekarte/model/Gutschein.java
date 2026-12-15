@@ -145,6 +145,9 @@ public class Gutschein {
      * Neuer Kassen-Code. Macht den Gutschein wieder zu einem offenen: alle
      * alten Links sind danach tot, auch Nachricht und Name sind weg - der
      * naechste Kaeufer am Tresen darf sie nicht zu sehen bekommen.
+     *
+     * verschenktAm und gesperrtAm bleiben: sonst saehe der Inhaber nicht, dass
+     * der Gutschein schon einem Kunden gehoerte. Was gerade gilt, sagt der Status.
      */
     public void neuerKassenCode(String hash, Instant bis) {
         this.kassenHash = hash;
@@ -154,8 +157,6 @@ public class Gutschein {
         this.verwaltungsHash = null;
         this.vonName = null;
         this.nachricht = null;
-        this.verschenktAm = null;
-        this.gesperrtAm = null;
         wiederholung(null, null);
     }
 
@@ -195,7 +196,6 @@ public class Gutschein {
     public void neuerGeschenkLink(String hash) {
         this.status = GutscheinStatus.VERSCHENKT;
         this.geschenkHash = hash;
-        this.gesperrtAm = null;
         wiederholung(null, null);
     }
 

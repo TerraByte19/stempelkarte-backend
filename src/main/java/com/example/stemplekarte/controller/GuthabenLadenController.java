@@ -5,6 +5,7 @@ import com.example.stemplekarte.security.JwtAuthFilter;
 import com.example.stemplekarte.security.NichtImSupport;
 import com.example.stemplekarte.security.SupportSperre;
 import com.example.stemplekarte.service.GuthabenErsatz;
+import com.example.stemplekarte.service.GuthabenVerlauf;
 import com.example.stemplekarte.service.GutscheinService;
 import com.example.stemplekarte.service.GuthabenService;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
@@ -44,11 +45,14 @@ public class GuthabenLadenController {
     private final GuthabenService guthaben;
     private final GutscheinService gutscheine;
     private final GuthabenErsatz ersatz;
+    private final GuthabenVerlauf verlauf;
 
-    public GuthabenLadenController(GuthabenService guthaben, GutscheinService gutscheine, GuthabenErsatz ersatz) {
+    public GuthabenLadenController(GuthabenService guthaben, GutscheinService gutscheine, GuthabenErsatz ersatz,
+                                   GuthabenVerlauf verlauf) {
         this.guthaben = guthaben;
         this.gutscheine = gutscheine;
         this.ersatz = ersatz;
+        this.verlauf = verlauf;
     }
 
     public record TagesgrenzeRequest(@JsonDeserialize(using = GanzeCents.class) Long cents) {}
@@ -91,6 +95,14 @@ public class GuthabenLadenController {
     @GetMapping("/buchungen")
     public GuthabenService.BuchungsSeite buchungen(@RequestParam(defaultValue = "0") int seite, Authentication auth) {
         GuthabenService.BuchungsSeite s = guthaben.buchungen(shop(auth), seite);
+        return SupportSperre.istSupport(auth) ? s.fuerSupport() : s;
+    }
+
+    @Operation(summary = "Verlauf neben den Buchungen, neueste zuerst, 50 je Seite",
+            description = "Neue Codes, am Geraet gezeigte Kartenlinks, geaenderte Tagesgrenzen, abgemeldete Geraete.")
+    @GetMapping("/verlauf")
+    public GuthabenVerlauf.Seite verlauf(@RequestParam(defaultValue = "0") int seite, Authentication auth) {
+        GuthabenVerlauf.Seite s = verlauf.seite(shop(auth), seite);
         return SupportSperre.istSupport(auth) ? s.fuerSupport() : s;
     }
 

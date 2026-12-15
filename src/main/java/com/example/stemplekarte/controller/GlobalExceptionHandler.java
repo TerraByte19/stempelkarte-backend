@@ -121,6 +121,14 @@ public class GlobalExceptionHandler {
                 "offenCents", e.getOffenCents()));
     }
 
+    // Am Scanner nicht erlaubt, im Dashboard schon. Nicht 403, siehe oben.
+    @ExceptionHandler(com.example.stemplekarte.service.NurInhaber.class)
+    public ResponseEntity<Map<String, String>> handleNurInhaber(com.example.stemplekarte.service.NurInhaber e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", e.getMessage(),
+                "code", com.example.stemplekarte.service.NurInhaber.CODE));
+    }
+
     // Geraet hat seine Tagesgrenze erreicht. 409 wie oben: auf 403 meldet das Frontend ab.
     @ExceptionHandler(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht.class)
     public ResponseEntity<Map<String, Object>> handleTagesgrenze(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht e) {

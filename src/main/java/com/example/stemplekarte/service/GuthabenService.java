@@ -5,6 +5,7 @@ import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.GuthabenArt;
 import com.example.stemplekarte.model.GuthabenBuchung;
+import com.example.stemplekarte.model.GuthabenEreignis;
 import com.example.stemplekarte.model.GuthabenKonto;
 import com.example.stemplekarte.model.Gutschein;
 import com.example.stemplekarte.model.ScanLog;
@@ -14,6 +15,7 @@ import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.CustomerCardRepository;
 import com.example.stemplekarte.repository.CustomerRepository;
 import com.example.stemplekarte.repository.GuthabenBuchungRepository;
+import com.example.stemplekarte.repository.GuthabenEreignisRepository;
 import com.example.stemplekarte.repository.GuthabenErsetzungRepository;
 import com.example.stemplekarte.repository.GuthabenKontoRepository;
 import com.example.stemplekarte.repository.GutscheinRepository;
@@ -85,6 +87,8 @@ public class GuthabenService {
     private final ScanLogRepository scanLogs;
     private final GuthabenSchalter schalter;
     private final GuthabenTagesgrenze tagesgrenze;
+    private final GuthabenVerlauf verlauf;
+    private final GuthabenEreignisRepository ereignisse;
     private final GuthabenTx tx;
     // Erst beim Melden aufgeloest: die Wallet-Dienste lesen ihrerseits den Stand hier.
     private final ObjectProvider<GuthabenMeldung> meldungen;
@@ -107,7 +111,8 @@ public class GuthabenService {
                            GuthabenBuchungRepository buchungen, GutscheinRepository gutscheine,
                            GuthabenErsetzungRepository ersetzungen,
                            ScanLogRepository scanLogs, GuthabenSchalter schalter,
-                           GuthabenTagesgrenze tagesgrenze, GuthabenTx tx,
+                           GuthabenTagesgrenze tagesgrenze, GuthabenVerlauf verlauf,
+                           GuthabenEreignisRepository ereignisse, GuthabenTx tx,
                            ObjectProvider<GuthabenMeldung> meldungen) {
         this.kundenkarten = kundenkarten;
         this.kunden = kunden;
@@ -120,6 +125,8 @@ public class GuthabenService {
         this.scanLogs = scanLogs;
         this.schalter = schalter;
         this.tagesgrenze = tagesgrenze;
+        this.verlauf = verlauf;
+        this.ereignisse = ereignisse;
         this.tx = tx;
         this.meldungen = meldungen;
     }
@@ -152,8 +159,18 @@ public class GuthabenService {
                                   long aufladbarCents, boolean darfAufladen, String hinweis,
                                   LetzteBuchung letzteBuchung, long tagesRestCents) {}
 
+    /** rechte: was dieser Zugang nach seiner Rolle darf, unabhaengig davon, ob der Verkauf gerade an ist. */
     public record Info(boolean aktiv, String cardId, String cardName, long minCents, long maxCents,
-                       long tagesRestCents) {}
+                       long tagesRestCents, Rechte rechte) {}
+
+    /** Aushilfe: nur ansehen und abbuchen. */
+    public record Rechte(boolean abbuchen, boolean aufladen, boolean verkaufen, boolean zuruecknehmen,
+                         boolean neuerCode, boolean kartenlink) {
+        static Rechte von(Kasse kasse) {
+            boolean m = !kasse.aushilfe();
+            return new Rechte(true, m, m, m, m, m);
+        }
+    }
 
     /**
      * Monat = Kalendermonat in Berlin, ohne Storniertes. aufgeladen: nur
@@ -287,6 +304,7 @@ public class GuthabenService {
     // ── Buchen ──────────────────────────────────────────────────────────
 
     public GuthabenAntwort aufladen(String qrPayload, long betragCents, String idempotencyKey, Kasse kasse) {
+        nichtAushilfe(kasse);
         String key = GuthabenRegeln.pruefeKey(idempotencyKey);
         pruefeBetrag(betragCents);
         return mitTagesgrenze(kasse, () -> {
@@ -494,14 +512,26 @@ public class GuthabenService {
             return new Info(schalter.darfVerkaufen(shop) && card != null && giltHier(card, kasse, shop),
                     card != null ? card.getId() : null, card != null ? card.getName() : null,
                     GuthabenRegeln.GUTSCHEIN_MIN_CENTS, GuthabenRegeln.GUTSCHEIN_MAX_CENTS,
-                    tagesgrenze.rest(shop, kasse.geraet(), jetzt()));
+                    tagesgrenze.rest(shop, kasse.geraet(), jetzt()), Rechte.von(kasse));
         });
     }
 
-    /** Link zur Kartenseite, falls der Kunde sie verloren hat. Wer ihn hat, hat das Geld - nicht fuer Aushilfen. */
+    /**
+     * Link zur Kartenseite, falls der Kunde sie verloren hat. Wer ihn hat, hat
+     * das Geld: nicht fuer Aushilfen, nur mit dem Zahlcode der Karte (eine
+     * Kartennummer reicht nicht), und jedes Mal mit Eintrag im Verlauf.
+     */
     public String kartenlink(String qrPayload, Kasse kasse) {
         nichtAushilfe(kasse);
-        return tx.lesen(() -> kartenseite(ladeKundenkarte(qrPayload, kasse).getId()));
+        return tx.schreiben(() -> {
+            CustomerCard cc = ladeKundenkarte(qrPayload, kasse);
+            GuthabenKonto konto = konten.findById(cc.getId()).orElseThrow(GuthabenService::keinKonto);
+            verlauf.merke(GuthabenEreignis.kartenlink(kasse.shop().getId(), cc.getId(), konto.getStandCents(),
+                    kasse.label(), kasse.ortId(), jetzt()));
+            log.info("[GUTHABEN] Kartenlink gezeigt karte={} laden={} von={}", cc.getId(), kasse.shop().getId(),
+                    kasse.label());
+            return GuthabenTx.Ergebnis.von(KundenLink.guthabenseite(baseUrl, konto.getSeitenCode()));
+        });
     }
 
     /** Volle Adresse der Kartenseite, mit dem Seitencode der Karte. */
@@ -618,6 +648,7 @@ public class GuthabenService {
         konten.loescheVonLaden(shopId);
         buchungen.loescheVonLaden(shopId);
         ersetzungen.loescheVonLaden(shopId);
+        ereignisse.loescheVonLaden(shopId);
     }
 
     /** Wie offenCents, fuer alle Laeden auf einmal (Admin-Liste). Laeden ohne Guthaben fehlen. */
@@ -644,7 +675,7 @@ public class GuthabenService {
         long tagesRest = tagesgrenze.rest(card.getShop(), kasse.geraet(), jetzt());
         long aufladbar = Math.max(0, Math.min(tagesRest,
                 Math.min(GuthabenRegeln.MAX_STAND_CENTS - konto.getStandCents(), monatsRest(cc.getId()))));
-        boolean darf = card.isActive() && schalter.darfVerkaufen(card.getShop());
+        boolean darf = !kasse.aushilfe() && card.isActive() && schalter.darfVerkaufen(card.getShop());
         GuthabenBuchung b = letzteBuchung(cc.getId());
         return new GuthabenAntwort(cc.getId(), cc.getCustomer().getName(), card.getId(), card.getName(),
                 konto.getStandCents(), konto.getGueltigBis(), konto.abgelaufen(heute()), aufladbar, darf, hinweis,

@@ -306,6 +306,9 @@ public class CustomerService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.repository.GutscheinRepository gutscheine;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.repository.GuthabenEreignisRepository guthabenEreignisse;
+
     // Optional wie der Webhook-Dienst: Tests bauen den Dienst ohne dieses Protokoll.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.repository.KorrekturLogRepository korrekturLogRepo;
@@ -435,6 +438,7 @@ public class CustomerService {
         if (!ids.isEmpty()) {
             if (guthabenKonten != null) guthabenKonten.loesche(ids);
             if (gutscheine != null) gutscheine.karteVergessen(ids);
+            if (guthabenEreignisse != null) guthabenEreignisse.karteVergessen(ids);
         }
         // Wallet-Paesse als ungueltig markieren: Grabstein ohne Personendaten,
         // die Registrierungen der Karten mit iPhone bleiben bis zum Ablauf der

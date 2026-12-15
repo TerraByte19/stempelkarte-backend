@@ -128,7 +128,8 @@ public class GuthabenController {
                 kasse(staff, req.lat(), req.lon()));
     }
 
-    @Operation(summary = "Adresse der Kartenseite", description = "Wenn der Kunde seine Karte verloren hat. Nicht fuer Aushilfen.")
+    @Operation(summary = "Adresse der Kartenseite", description = "Wenn der Kunde seine Karte verloren hat. Der Inhaber sieht jeden Aufruf im Verlauf. "
+            + "Nicht fuer Aushilfen.")
     @PostMapping("/kartenlink")
     public Map<String, String> kartenlink(@Valid @RequestBody KartenRequest req, Authentication auth) {
         StaffToken staff = zumBuchen(auth, req.lat(), req.lon());
@@ -137,7 +138,7 @@ public class GuthabenController {
 
     @Operation(summary = "Gibt es hier Guthaben, und in welchen Grenzen?",
             description = "aktiv = hier laesst sich gerade ein Gutschein verkaufen. Bei false bleiben cardId und "
-                    + "cardName gefuellt, abbuchen und nachsehen gehen weiter.")
+                    + "cardName gefuellt, abbuchen und nachsehen gehen weiter. rechte = was dieser Zugang darf.")
     @GetMapping("/info")
     public GuthabenService.Info info(Authentication auth) {
         return guthaben.info(kasse(staffAus(auth), null, null));
@@ -160,7 +161,8 @@ public class GuthabenController {
     }
 
     @Operation(summary = "Neuer Code fuer einen Gutschein",
-            description = "Alle alten Links sind danach tot. Verschenkte und gesperrte nicht fuer Aushilfen.")
+            description = "Alle alten Links sind danach tot. Nur solange OFFEN, nie verschenkt und bis 24 Stunden nach "
+                    + "dem Verkauf, sonst 409 NUR_INHABER. Nicht fuer Aushilfen.")
     @PostMapping("/gutscheine/{id}/neuer-code")
     public GutscheinService.Ausgestellt neuerCode(@PathVariable String id, @RequestBody(required = false) OrtRequest req,
                                                   Authentication auth) {

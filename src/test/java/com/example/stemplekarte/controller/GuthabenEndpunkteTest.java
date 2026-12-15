@@ -163,7 +163,13 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
                 .andExpect(status().isOk()));
         scanner(hilfe, "/storno", "qrPayload", qr(cc), "bookingId", ab.at("/letzteBuchung/id").asText(),
                 "idempotencyKey", key()).andExpect(status().isForbidden());
-        scanner(hilfe, "/kartenlink", "qrPayload", qr(cc)).andExpect(status().isForbidden());
+        for (String pfad : new String[]{"/kartenlink", "/aufladen", "/gutscheine"}) {
+            scanner(hilfe, pfad, "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key()).andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/api/guthaben/info").header("X-Staff-Token", hilfe)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.rechte.abbuchen").value(true)).andExpect(jsonPath("$.rechte.aufladen").value(false))
+                .andExpect(jsonPath("$.rechte.verkaufen").value(false)).andExpect(jsonPath("$.rechte.zuruecknehmen").value(false))
+                .andExpect(jsonPath("$.rechte.neuerCode").value(false)).andExpect(jsonPath("$.rechte.kartenlink").value(false));
         stimmt(cc, 4900);
     }
 

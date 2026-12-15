@@ -384,20 +384,31 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
     // ── Wer darf, wann ──────────────────────────────────────────────────
 
     @Test
-    void aushilfe_laedtUndBuchtAb_nimmtAberNichtsZurueck() {
+    void aushilfe_siehtStandUndBuchtAb_sonstNichts() {
         Shop s = laden("Aushilfe");
         karte(s);
         CustomerCard cc = kunde(s, 1000);
-        guthaben.aufladen(qr(cc), 100, key(), aushilfe(s));
+        var offen = gutscheine.ausstellen(500, key(), kasse(s));
+        assertThat(guthaben.stand(qr(cc), aushilfe(s)).darfAufladen()).isFalse();
+        assertThat(guthaben.stand(qr(cc), kasse(s)).darfAufladen()).isTrue();
         var ab = guthaben.abbuchen(qr(cc), 100, key(), aushilfe(s));
         assertThat(ab.letzteBuchung().stornierbar()).isFalse();
+        assertThat(guthaben.info(aushilfe(s)).rechte())
+                .isEqualTo(new GuthabenService.Rechte(true, false, false, false, false, false));
+        assertThat(guthaben.info(kasse(s)).rechte())
+                .isEqualTo(new GuthabenService.Rechte(true, true, true, true, true, true));
         for (Runnable r : List.<Runnable>of(
+                () -> guthaben.aufladen(qr(cc), 100, key(), aushilfe(s)),
+                () -> gutscheine.ausstellen(500, key(), aushilfe(s)),
+                () -> gutscheine.neuerCode(offen.id(), aushilfe(s)),
+                () -> gutscheine.stornieren(offen.id(), aushilfe(s)),
                 () -> guthaben.storno(qr(cc), ab.letzteBuchung().id(), key(), aushilfe(s)),
                 () -> guthaben.kartenlink(qr(cc), aushilfe(s)))) {
             assertThatThrownBy(r::run).isInstanceOfSatisfying(ResponseStatusException.class,
                     e -> assertThat(e.getStatusCode().value()).isEqualTo(403));
         }
-        stimmt(cc, 1000);
+        stimmt(cc, 900);
+        assertThat(guthaben.offenCents(s.getId())).isEqualTo(1400);
     }
 
     @Test

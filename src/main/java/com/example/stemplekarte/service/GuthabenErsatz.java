@@ -6,6 +6,7 @@ import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.AppleDeviceRepository;
 import com.example.stemplekarte.repository.CustomerCardRepository;
 import com.example.stemplekarte.repository.GuthabenBuchungRepository;
+import com.example.stemplekarte.repository.GuthabenEreignisRepository;
 import com.example.stemplekarte.repository.GuthabenErsetzungRepository;
 import com.example.stemplekarte.repository.GuthabenKontoRepository;
 import com.example.stemplekarte.repository.GutscheinRepository;
@@ -51,6 +52,7 @@ public class GuthabenErsatz {
     private final AppleDeviceRepository geraete;
     private final CardEventHub kartenseiten;
     private final WalletEntwertung entwertung;
+    private final GuthabenEreignisRepository ereignisse;
 
     @Autowired(required = false)
     private WebhookService webhooks;
@@ -58,7 +60,8 @@ public class GuthabenErsatz {
     public GuthabenErsatz(GuthabenService guthaben, GuthabenTx tx, GuthabenErsetzungRepository ersetzungen,
                           GuthabenKontoRepository konten, GuthabenBuchungRepository buchungen,
                           GutscheinRepository gutscheine, CustomerCardRepository kundenkarten,
-                          AppleDeviceRepository geraete, CardEventHub kartenseiten, WalletEntwertung entwertung) {
+                          AppleDeviceRepository geraete, CardEventHub kartenseiten, WalletEntwertung entwertung,
+                          GuthabenEreignisRepository ereignisse) {
         this.guthaben = guthaben;
         this.tx = tx;
         this.ersetzungen = ersetzungen;
@@ -69,6 +72,7 @@ public class GuthabenErsatz {
         this.geraete = geraete;
         this.kartenseiten = kartenseiten;
         this.entwertung = entwertung;
+        this.ereignisse = ereignisse;
     }
 
     /** url ist der Zugang zum Geld: nur als QR-Code fuer den Kunden zeigen, nie loggen. */
@@ -109,6 +113,7 @@ public class GuthabenErsatz {
             gutscheine.umziehen(customerCardId, neu.getId());
             kundenkarten.umziehen(customerCardId, neu.getId(), neu.getAuthToken(), guthaben.jetzt());
             buchungen.umziehen(customerCardId, neu.getId());
+            ereignisse.umziehen(customerCardId, neu.getId());
             ersetzungen.saveAndFlush(GuthabenErsetzung.neu(shop.getId(), customerCardId, neu.getId(), key,
                     guthaben.jetzt()));
 
