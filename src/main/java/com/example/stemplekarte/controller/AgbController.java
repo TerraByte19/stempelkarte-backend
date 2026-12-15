@@ -72,9 +72,15 @@ public class AgbController {
 
     @Operation(summary = "Inhaber und Anschrift des Ladens aendern (Profil)",
             description = "Beides Pflicht. Die Anschrift ist die im AVV, der Standort fuer das "
-                    + "Scannen bleibt, wie er ist.")
+                    + "Scannen bleibt, wie er ist. Im Support-Zugang 409: die Angaben im Vertrag "
+                    + "macht der Laden selbst.")
     @PutMapping("/api/shop/me/vertragsangaben")
-    public Map<String, Object> angaben(@RequestBody AngabenRequest req, Authentication auth) {
+    public Map<String, Object> angaben(@RequestBody AngabenRequest req, Authentication auth,
+                                       HttpServletRequest request) {
+        if (istSupport(request)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Im Support-Zugang lassen sich die Angaben für den Vertrag nicht ändern. Das macht der Laden selbst.");
+        }
         if (req == null) throw new IllegalArgumentException("Bitte trag Inhaber und Anschrift ein.");
         Shop s = agb.angabenSpeichern(shop(auth).getId(), req.inhaber(), req.strasse(), req.plz(), req.ort());
         Map<String, Object> m = new LinkedHashMap<>();

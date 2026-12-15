@@ -18,6 +18,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.example.stemplekarte.service.AgbService;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -275,6 +277,41 @@ class EinrichtungTest {
         shops.save(s);
         karte(s, "{\"branche\":\"DOENER\",\"logoUebernehmen\":true}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.logoUrl").value("https://res.cloudinary.com/demo/logo.png"));
+    }
+
+    /**
+     * Inhaber erst Pflicht, wenn die Zustimmung scharf ist (AGB_VERSION und
+     * AVV_VERSION gesetzt). Heute (ohne Fassungen) schliesst auch die alte
+     * App ohne Inhaber-Feld ab.
+     */
+    @Test
+    void inhaberPflichtErstMitScharferZustimmung() throws Exception {
+        Shop heute = laden(true);
+        mvc.perform(als(heute, put("/api/shop/me/einrichtung/adresse")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"strasse\":\"Weg 1\",\"plz\":\"10115\",\"ort\":\"Berlin\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(als(heute, get("/api/shop/me/einrichtung"))).andExpect(jsonPath("$.inhaberPflicht").value(false));
+        mvc.perform(als(heute, post("/api/shop/me/einrichtung/fertig"))).andExpect(status().isOk());
+
+        Object vorher = ReflectionTestUtils.getField(service, "agb");
+        AgbService scharf = org.mockito.Mockito.mock(AgbService.class);
+        org.mockito.Mockito.when(scharf.fassungenGesetzt()).thenReturn(true);
+        ReflectionTestUtils.setField(service, "agb", scharf);
+        try {
+            Shop neu = laden(true);
+            mvc.perform(als(neu, put("/api/shop/me/einrichtung/adresse")).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"strasse\":\"Weg 1\",\"plz\":\"10115\",\"ort\":\"Berlin\"}"))
+                    .andExpect(status().isOk());
+            mvc.perform(als(neu, get("/api/shop/me/einrichtung"))).andExpect(jsonPath("$.inhaberPflicht").value(true));
+            mvc.perform(als(neu, post("/api/shop/me/einrichtung/fertig"))).andExpect(status().isBadRequest());
+
+            mvc.perform(als(neu, put("/api/shop/me/einrichtung/adresse")).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"strasse\":\"Weg 1\",\"plz\":\"10115\",\"ort\":\"Berlin\",\"inhaber\":\"Ali Yilmaz\"}"))
+                    .andExpect(status().isOk());
+            mvc.perform(als(neu, post("/api/shop/me/einrichtung/fertig"))).andExpect(status().isOk());
+        } finally {
+            ReflectionTestUtils.setField(service, "agb", vorher);
+        }
     }
 
     @Test

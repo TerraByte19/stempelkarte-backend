@@ -66,6 +66,9 @@ public class EinrichtungService {
     private GoogleWalletService googleWallet;
     @Autowired(required = false)
     private OriginalBilder originalBilder;
+    // Fehlt (Tests ohne Kontext): Inhaber nie Pflicht, wie heute.
+    @Autowired(required = false)
+    private AgbService agb;
 
     public EinrichtungService(ShopRepository shops, CardRepository karten, Geocoder geocoder) {
         this.shops = shops;
@@ -92,6 +95,9 @@ public class EinrichtungService {
         m.put("assistentOffen", shop.isAssistentOffen());
         m.put("adresse", shop.getAdresse());
         m.put("inhaber", shop.getInhaber());
+        // Inhaber Pflicht erst, wenn die Zustimmung scharf ist (AGB_VERSION und
+        // AVV_VERSION gesetzt). Vorher fragt der Assistent ihn nicht ab.
+        m.put("inhaberPflicht", inhaberPflicht());
         m.put("branche", shop.getBranche());
         m.put("standortGesetzt", StandortPflicht.hatStandort(shop));
         m.put("logoUrl", shop.getLogoUrl() != null ? shop.getLogoUrl() : "");
@@ -227,6 +233,11 @@ public class EinrichtungService {
         if (shop.getAdresse() == null || shop.getAdresse().isBlank()) {
             throw new IllegalArgumentException("Bitte trag zuerst die Adresse deines Ladens ein.");
         }
+        // Erst mit scharfer Zustimmung: die App-Store-Version hat kein
+        // Inhaber-Feld und darf neue Laeden heute nicht blockieren.
+        if (inhaberPflicht() && (shop.getInhaber() == null || shop.getInhaber().isBlank())) {
+            throw new IllegalArgumentException("Bitte trag zuerst den Inhaber deines Ladens ein (Vor- und Nachname).");
+        }
         boolean karteFehlt = assistentenKarte(shop).isEmpty();
         if (karteFehlt) karten.save(neueKarte(shop, vorlageVon(shop)));
         shop.setEinrichtungFertigAm(jetzt);
@@ -235,6 +246,11 @@ public class EinrichtungService {
     }
 
     // ── intern ──────────────────────────────────────────────────────────
+
+    /** Inhaber Pflicht? Nur wenn beide Fassungen (AGB_VERSION, AVV_VERSION) gesetzt sind. */
+    boolean inhaberPflicht() {
+        return agb != null && agb.fassungenGesetzt();
+    }
 
     private static void pruefeOffen(Shop shop) {
         if (!shop.isAssistentOffen()) {

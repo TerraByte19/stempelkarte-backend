@@ -188,11 +188,13 @@ public class AgbService {
         Instant jetzt = Instant.now(clock);
 
         if (z.avvVersion() == null || z.avvVersion().isBlank()) {
-            // Aeltere App: nur die AGB.
+            // Aeltere App: nur die AGB. Sie schickt keine Sprache mit, also
+            // bleibt sie im Nachweis leer (nicht geraten). Art LOGIN_DIALOG_NUR_AGB
+            // kennzeichnet den alten Dialog, der Text ist sein deutscher Haken.
             if (!shop.hatAgbAkzeptiert(version)) {
                 shop.agbAkzeptieren(version, login, jetzt);
                 shopRepo.save(shop);
-                nachweis(shop, ZustimmungNachweis.Art.LOGIN_DIALOG_NUR_AGB, null, null, login, "de",
+                nachweis(shop, ZustimmungNachweis.Art.LOGIN_DIALOG_NUR_AGB, null, null, login, null,
                         ZustimmungTexte.LOGIN_DIALOG_NUR_AGB, jetzt);
                 log.info("AGB {} akzeptiert (alter Dialog ohne AVV): Laden {} durch {}", version, shopId, login);
             }
@@ -265,7 +267,10 @@ public class AgbService {
                 .orElseThrow(() -> new java.util.NoSuchElementException("Laden nicht gefunden"));
         shop.setInhaber(name);
         shop.setAdresse(adresse);
-        return shopRepo.save(shop);
+        Shop gespeichert = shopRepo.save(shop);
+        // Ohne Inhalt: Name und Anschrift gehoeren nicht ins Log.
+        log.info("Vertragsangaben geaendert, Laden {}", shopId);
+        return gespeichert;
     }
 
     private void nachweis(Shop shop, ZustimmungNachweis.Art art, String avv, Boolean unternehmer,

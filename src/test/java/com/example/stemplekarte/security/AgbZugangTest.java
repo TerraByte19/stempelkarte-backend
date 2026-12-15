@@ -125,6 +125,14 @@ class AgbZugangTest {
                         .content("{\"inhaber\":\"\",\"strasse\":\"Hauptstraße 1\",\"plz\":\"10115\",\"ort\":\"Berlin\"}"))
                 .andExpect(status().isBadRequest());
         assertThat(shops.findById(s.getId()).orElseThrow().getInhaber()).isEqualTo("Ali Yilmaz");
+
+        // Support-Zugang: 409, die Angaben im Vertrag macht der Laden selbst.
+        mockMvc.perform(put("/api/shop/me/vertragsangaben")
+                        .header("Authorization", bearer(jwt.generateSupportToken(s.getId())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inhaber\":\"Max Fremd\",\"strasse\":\"Weg 9\",\"plz\":\"10115\",\"ort\":\"Berlin\"}"))
+                .andExpect(status().isConflict());
+        assertThat(shops.findById(s.getId()).orElseThrow().getInhaber()).isEqualTo("Ali Yilmaz");
     }
 
     @Test

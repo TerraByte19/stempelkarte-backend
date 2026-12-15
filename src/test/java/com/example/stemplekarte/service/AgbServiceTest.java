@@ -255,6 +255,8 @@ class AgbServiceTest {
         assertThat(n.getValue().getArt()).isEqualTo("LOGIN_DIALOG_NUR_AGB");
         assertThat(n.getValue().getAvvVersion()).isNull();
         assertThat(n.getValue().getHakenText()).isEqualTo("Ich habe die AGB gelesen und stimme zu");
+        // Die alte App schickt keine Sprache: nicht raten.
+        assertThat(n.getValue().getSprache()).isNull();
     }
 
     /** Alles zugestimmt, aber Inhaber fehlt: der Dialog kommt (nur mit Schalter an). */
