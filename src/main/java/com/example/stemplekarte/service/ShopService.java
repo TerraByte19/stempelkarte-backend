@@ -183,7 +183,7 @@ public class ShopService {
         if (!passwordEncoder.matches(password, shop.getPasswordHash())) {
             throw new IllegalArgumentException("E-Mail oder Passwort falsch");
         }
-        return jwtService.generateToken(shop.getId(), shop.getEmail());
+        return jwtService.generateToken(shop.getId(), shop.getEmail(), shop.getTokenVersion());
     }
 
     public Shop getById(String id) {

@@ -974,10 +974,10 @@ public class AdminController {
     @PostMapping("/shops/password")
     public ResponseEntity<Map<String, String>> changePassword(@RequestBody ChangePasswordRequest req) {
         try {
-            Shop shop = shopRepo.findById(req.shopId())
-                    .orElseThrow(() -> new RuntimeException("Shop nicht gefunden"));
-            shop.setPasswordHash(passwordEncoder.encode(req.newPassword()));
-            shopRepo.save(shop);
+            if (shopRepo.passwortSetzen(String.valueOf(req.shopId()), passwordEncoder.encode(req.newPassword()),
+                    java.time.Instant.now()) == 0) {
+                throw new RuntimeException("Shop nicht gefunden");
+            }
             return ResponseEntity.ok(Map.of("message", "Passwort geaendert"));
         } catch (Exception e) {
             return ResponseEntity.status(400).body(Map.of("error", e.getMessage()));

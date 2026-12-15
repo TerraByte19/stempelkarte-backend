@@ -31,6 +31,16 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
     int archivSetzen(@org.springframework.data.repository.query.Param("id") String id,
                      @org.springframework.data.repository.query.Param("am") java.time.Instant am);
 
+    // Neues Passwort: alle Logins von vorher gelten nicht mehr (Shop.tokenVersion).
+    // 1 = gesetzt, 0 = kein Laden.
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Shop s set s.passwordHash = :hash, "
+            + "s.tokenVersion = coalesce(s.tokenVersion, 0) + 1, s.updatedAt = :jetzt where s.id = :id")
+    int passwortSetzen(@org.springframework.data.repository.query.Param("id") String id,
+                       @org.springframework.data.repository.query.Param("hash") String passwordHash,
+                       @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
+
     // Demo-Laeden fuer die Website (DemoService).
     java.util.List<Shop> findByDemoTrue();
 

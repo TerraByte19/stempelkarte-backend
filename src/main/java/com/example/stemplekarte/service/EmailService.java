@@ -602,6 +602,26 @@ public class EmailService {
         return send(an, "Dein Stampit-Konto wird gelöscht", html);
     }
 
+    /**
+     * Ein Geraet hat die Tagesgrenze fuer Guthaben erreicht, oder ein Verkauf
+     * wurde deswegen abgelehnt (GuthabenTagesgrenze, hoechstens eine Mail je
+     * Geraet und Tag). Warnt den Inhaber, falls jemand ohne Bezahlung auflaedt.
+     */
+    @Async
+    public void sendTagesgrenzeMail(String an, String ladenName, String geraet, long verkauftCents, long grenzeCents) {
+        if (an == null || an.isBlank()) return;
+        String ueberschrift = "Tagesgrenze für Guthaben erreicht";
+        String text = "Hallo " + esc(ladenName) + ",<br><br>"
+                + "am Gerät „" + esc(geraet) + "“ wurde heute Guthaben für <b>" + Geld.text(verkauftCents)
+                + "</b> aufgeladen oder als Gutschein verkauft. Erlaubt sind <b>" + Geld.text(grenzeCents)
+                + "</b> je Gerät und Tag. Was darüber geht, lehnt Stampit bis morgen ab. Abbuchen geht weiter.<br><br>"
+                + "Stimmt der Betrag mit deiner Kasse überein? Dann ist alles in Ordnung, und du kannst die Grenze im "
+                + "Dashboard unter „Guthaben“ ändern.<br><br>"
+                + "Stimmt er nicht, lösche das Gerät im Dashboard unter „Team“ und sieh dir die Buchungen an.";
+        String html = seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null);
+        send(an, ueberschrift, html);
+    }
+
     // ── intern ────────────────────────────────────────────────────────────
 
     /** Systemmail ohne Laden: Absender "Stampit", Antworten an info@. */

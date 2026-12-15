@@ -116,14 +116,7 @@ public class PointsService {
             boolean willkommenOffen, String willkommenText,
             // 10er-Karte: Rest des Pakets und Einheit; sonst null. Der Scanner
             // zeigt daran den Aufladen-Knopf.
-            Integer paketRest, String paketEinheit,
-            // Guthabenkarte: Stand in Cent, sonst null. Der Scanner laedt
-            // Buchungen und Grenzen danach ueber /api/guthaben/stand.
-            Long standCents) {}
-
-    // Optional wie der Webhook-Dienst: Tests bauen den Dienst ohne Guthaben.
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.example.stemplekarte.repository.GuthabenKontoRepository guthabenKonten;
+            Integer paketRest, String paketEinheit) {}
 
     /** Ergebnis einer Buchung. */
     public record PointsResult(
@@ -140,8 +133,10 @@ public class PointsService {
     public PointsState state(String qrPayload, Shop shop) {
         QrPayload qr = QrPayload.parse(qrPayload, customerCardRepo);
         Card card = ladeKarteDesLadens(qr.cardId(), shop);
-        // Guthaben bleibt auch auf einer stillgelegten Karte das Geld des Kunden.
-        if (!card.isBalance()) pruefeAktiv(card);
+        // Guthabenkarten zeigt nur /api/guthaben/stand, gegen den Zahlcode. Mit der
+        // Kartennummer allein gibt es hier weder Namen noch Stand.
+        if (card.isBalance()) throw new IllegalArgumentException(GuthabenRegeln.NICHT_STEMPELN);
+        pruefeAktiv(card);
         CustomerCard cc = ladeKundenkarte(qr, card);
 
         if (!card.isPoints()) {
@@ -153,9 +148,7 @@ public class PointsService {
                     null, null, List.of(), null, 0, "0", null,
                     cc.isWillkommenOffen(), cc.isWillkommenOffen() ? cc.getWillkommenText() : null,
                     card.isPackage() ? cc.getPaketRest() : null,
-                    card.isPackage() ? card.getPaketEinheit() : null,
-                    card.isBalance() && guthabenKonten != null ? guthabenKonten.findById(cc.getId())
-                            .map(com.example.stemplekarte.model.GuthabenKonto::getStandCents).orElse(0L) : null);
+                    card.isPackage() ? card.getPaketEinheit() : null);
         }
 
         long stand = cc.getPointsX100();
@@ -173,7 +166,7 @@ public class PointsService {
                 fehlend, PointsMath.formatiere(fehlend),
                 BookingView.von(letzteBuchung(cc.getId())),
                 // Punktekarten haben kein Willkommensgeschenk.
-                false, null, null, null, null);
+                false, null, null, null);
     }
 
     // ── Buchen ────────────────────────────────────────────────────────────

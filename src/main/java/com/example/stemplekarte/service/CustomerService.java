@@ -137,7 +137,7 @@ public class CustomerService {
         if (customerId == null || cardId == null) return false;
         Customer customer = customerRepo.findById(customerId).orElse(null);
         Card card = cardRepo.findById(cardId).orElse(null);
-        if (customer == null || card == null) return false;
+        if (customer == null || card == null || card.isBalance()) return false;
         return customerCardRepo.findByCustomerAndCard(customer, card).isPresent();
     }
 
@@ -240,14 +240,19 @@ public class CustomerService {
         return customerRepo.findById(id);
     }
 
+    /**
+     * Guthabenkarten gibt es hier nie, auch nicht fuer ihren Besitzer, und die
+     * Antwort ist dieselbe wie bei einer unbekannten Karte: Kunden- und
+     * Karten-ID stehen in Webhooks, Listen und Logs und duerfen nicht zur Seite
+     * mit dem QR-Code fuehren. Deren Weg ist GuthabenService.karteZuSeite.
+     */
     @Transactional
     public CustomerCard getOrCreateCustomerCard(String customerId, String cardId) {
         Customer customer = getById(customerId);
-        Card card = cardRepo.findById(cardId)
+        Card card = cardRepo.findById(cardId).filter(k -> !k.isBalance())
                 .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden: " + cardId));
         CustomerCard cc = customerCardRepo.findByCustomerAndCard(customer, card).orElse(null);
         if (cc != null) return cc;
-        keineGuthabenkarte(card);
         if (!darfNachtraeglichAnlegen(customer, card)) {
             throw new NoSuchElementException("Kunde hat diese Karte nicht");
         }
@@ -275,7 +280,7 @@ public class CustomerService {
 
     public CustomerCard getCustomerCard(String customerId, String cardId) {
         Customer customer = getById(customerId);
-        Card card = cardRepo.findById(cardId)
+        Card card = cardRepo.findById(cardId).filter(k -> !k.isBalance())
                 .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden: " + cardId));
         return customerCardRepo.findByCustomerAndCard(customer, card)
                 .orElseThrow(() -> new NoSuchElementException("Kunde hat diese Karte nicht"));
@@ -283,7 +288,7 @@ public class CustomerService {
 
     public List<CustomerCard> getAllCardsOfCustomer(String customerId) {
         Customer customer = getById(customerId);
-        return customerCardRepo.findByCustomer(customer);
+        return customerCardRepo.findOhneGuthabenkarten(customer);
     }
 
     // Optional: Tests bauen den Dienst ohne Wallet.
@@ -335,6 +340,25 @@ public class CustomerService {
         customerRepo.delete(customer);
 
         log.info("DSGVO-Loeschung: Kunde {} mit {} Karte(n) entfernt", customerId, cards.size());
+    }
+
+    /**
+     * Wie deleteCustomerData, aber fuer den Admin: hat der Kunde noch Guthaben,
+     * muss bestaetigt genau dieser Betrag sein (GuthabenOffen), wie beim Loeschen
+     * eines Ladens. Die Konten sind dabei gesperrt: wird gerade aufgeladen,
+     * gilt der Betrag von danach.
+     */
+    @Transactional
+    public void deleteCustomerData(String customerId, Long guthabenCents) {
+        if (guthabenKonten != null) {
+            guthabenKonten.sperreVonKunde(customerId);
+            long offen = guthabenKonten.summeVonKunde(customerId);
+            GuthabenOffen.pruefe(offen, guthabenCents);
+            if (offen > 0) {
+                log.warn("DSGVO-Loeschung: Kunde {} wird mit Guthaben geloescht, bestaetigt: {} Cent", customerId, offen);
+            }
+        }
+        deleteCustomerData(customerId);
     }
 
     /**

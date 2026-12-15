@@ -100,6 +100,7 @@ public class GutscheinService {
     private final CustomerCardRepository kundenkarten;
     private final GuthabenService guthaben;
     private final GuthabenSchalter schalter;
+    private final GuthabenTagesgrenze tagesgrenze;
     private final GuthabenTx tx;
 
     @Autowired(required = false)
@@ -110,7 +111,8 @@ public class GutscheinService {
 
     public GutscheinService(GutscheinRepository gutscheine, GuthabenBuchungRepository buchungen,
                             CardRepository karten, CustomerRepository kunden, CustomerCardRepository kundenkarten,
-                            GuthabenService guthaben, GuthabenSchalter schalter, GuthabenTx tx) {
+                            GuthabenService guthaben, GuthabenSchalter schalter, GuthabenTagesgrenze tagesgrenze,
+                            GuthabenTx tx) {
         this.gutscheine = gutscheine;
         this.buchungen = buchungen;
         this.karten = karten;
@@ -118,6 +120,7 @@ public class GutscheinService {
         this.kundenkarten = kundenkarten;
         this.guthaben = guthaben;
         this.schalter = schalter;
+        this.tagesgrenze = tagesgrenze;
         this.tx = tx;
     }
 
@@ -179,8 +182,11 @@ public class GutscheinService {
                                     LocalDate gueltigBis, String vonName, String nachricht, Instant verschenktAm,
                                     Instant eingeloestAm, Instant gesperrtAm, LadenAnsicht laden) {}
 
-    /** url = Kartenseite, als Pfad auf dieser Adresse ("/karte/CUST-.../CARD-..."). */
-    public record Eingeloest(String url) {}
+    /** url = Kartenseite, als Pfad auf dieser Adresse ("/g/karte/..."). Traegt den Seitencode: nie loggen. */
+    public record Eingeloest(String url) {
+        @Override
+        public String toString() { return "Eingeloest[***]"; }
+    }
 
     public record Verschenkt(String geschenkUrl, String verwaltungsUrl) {}
 
@@ -223,7 +229,7 @@ public class GutscheinService {
             throw new IllegalArgumentException("Ein Gutschein geht von " + Geld.text(GuthabenRegeln.GUTSCHEIN_MIN_CENTS)
                     + " bis " + Geld.text(GuthabenRegeln.GUTSCHEIN_MAX_CENTS) + ".");
         }
-        return tx.schreiben(() -> {
+        return guthaben.mitTagesgrenze(kasse, () -> {
             Shop shop = guthaben.sperreLaden(kasse.shop().getId());
             String alteId = gutscheine.sperrePerKey(shop.getId(), key).orElse(null);
             if (alteId != null) {
@@ -247,8 +253,9 @@ public class GutscheinService {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, KartenGeltung.GILT_NICHT);
             }
             Instant jetzt = jetzt();
+            tagesgrenze.pruefe(shop, kasse, betragCents, jetzt);
             Gutschein g = Gutschein.ausstellen(card, betragCents, GuthabenRegeln.gueltigBis(jetzt), kasse.label(),
-                    kasse.ortId(), key, jetzt);
+                    kasse.geraet(), kasse.ortId(), key, jetzt);
             Ausgestellt out = neuerCode(g);
             log.info("[GUTSCHEIN] ausgestellt id={} laden={} betrag={}", g.getId(), shop.getId(), betragCents);
             webhook(shop, "voucher.created", WebhookService.daten("voucherId", g.getId(), "cardId", card.getId(),
@@ -371,8 +378,7 @@ public class GutscheinService {
      */
     public String kartenlink(String id, Shop shop) {
         return tx.lesen(() -> gutscheine.findById(id).filter(g -> g.getShopId().equals(shop.getId()))
-                .map(Gutschein::getCustomerCardId).flatMap(kundenkarten::findById)
-                .map(guthaben::kartenseite)
+                .map(Gutschein::getCustomerCardId).map(guthaben::kartenseite)
                 .orElseThrow(() -> new NoSuchElementException("Zu diesem Gutschein gibt es keine Karte.")));
     }
 
@@ -547,13 +553,13 @@ public class GutscheinService {
         webhook(card.getShop(), "voucher.redeemed", WebhookService.daten("voucherId", g.getId(),
                 "customerId", kunde.getId(), "cardId", card.getId(), "customerCardId", cc.getId(),
                 "bookingId", b.getId(), "amountCents", g.getBetragCents(), "balanceCents", b.getStandDanachCents()));
-        return new GuthabenTx.Ergebnis<>(kartenadresse(cc), () -> guthaben.melden(b));
+        return new GuthabenTx.Ergebnis<>(kartenadresse(cc.getId()), () -> guthaben.melden(b));
     }
 
     // ── Helfer ──────────────────────────────────────────────────────────
 
-    private static Eingeloest kartenadresse(CustomerCard cc) {
-        return new Eingeloest("/karte/" + cc.getCustomer().getId() + "/" + cc.getCard().getId());
+    private Eingeloest kartenadresse(String customerCardId) {
+        return new Eingeloest(guthaben.kartenpfad(customerCardId));
     }
 
     /**
@@ -564,9 +570,9 @@ public class GutscheinService {
     private Eingeloest schonEingeloest(Gutschein g, String wiederholHash) {
         if (g.getStatus() != GutscheinStatus.EINGELOEST || g.getCustomerCardId() == null
                 || !darfWiederholen(g, wiederholHash, g.getEingeloestAm())) return null;
-        Eingeloest e = kundenkarten.findById(g.getCustomerCardId()).map(GutscheinService::kartenadresse).orElse(null);
-        if (e != null) log.info("[GUTSCHEIN] eingeloest, Antwort wiederholt id={} laden={}", g.getId(), g.getShopId());
-        return e;
+        if (!kundenkarten.existsById(g.getCustomerCardId())) return null;
+        log.info("[GUTSCHEIN] eingeloest, Antwort wiederholt id={} laden={}", g.getId(), g.getShopId());
+        return kartenadresse(g.getCustomerCardId());
     }
 
     private boolean darfWiederholen(Gutschein g, String wiederholHash, Instant seit) {

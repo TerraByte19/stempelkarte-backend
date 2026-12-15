@@ -47,6 +47,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(OutputCaptureExtension.class)
 class GuthabenGoogleTest {
 
+    private static final String ZAHL = "Z".repeat(43), SEITE = "S".repeat(43);
+
     private final GuthabenService guthaben = mock(GuthabenService.class);
     private final CustomerCardRepository repo = mock(CustomerCardRepository.class);
     private final WalletPruefstand.Leitung leitung = new WalletPruefstand.Leitung();
@@ -65,7 +67,8 @@ class GuthabenGoogleTest {
         ReflectionTestUtils.setField(cc, "googleGeholt", true);
         when(repo.findById(cc.getId())).thenReturn(Optional.of(cc));
         when(guthaben.ansicht(eq(cc.getId()), anyInt())).thenAnswer(i -> Optional.of(new KartenAnsicht(cc.getId(),
-                stand.get(), LocalDate.of(2029, 12, 31), abgelaufen.get(), "Geheime Glückwünsche", "Anna", List.of())));
+                stand.get(), LocalDate.of(2029, 12, 31), abgelaufen.get(), "Geheime Glückwünsche", "Anna", List.of(),
+                new com.example.stemplekarte.service.GuthabenService.Codes(ZAHL, SEITE))));
     }
 
     private Aenderung aenderung(GuthabenArt art, long delta, long danach) {

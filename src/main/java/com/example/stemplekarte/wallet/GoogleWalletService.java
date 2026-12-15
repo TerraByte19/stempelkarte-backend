@@ -798,9 +798,10 @@ public class GoogleWalletService {
 
     /** Der heutige Stand der Kundenkarte als Google-Objekt. */
     private LoyaltyObject objektVon(CustomerCard cc, String classId, String objectId) {
-        // Konstanter, kurzer QR-Inhalt "SK:<Kundenkarte>" (QrPayload.fuer).
+        // Konstanter, kurzer QR-Inhalt "SK:<Kundenkarte>" (QrPayload.fuer), bei
+        // der Guthabenkarte ihr geheimer Zahlcode.
         // Alte Karten mit {"cid","cardId"} liest der Scanner weiter.
-        String qrValue = com.example.stemplekarte.service.QrPayload.fuer(cc);
+        String qrValue = GuthabenWallet.qrInhalt(cc, guthabenWallet);
 
         Card card = cc.getCard();
         String lang = Texts.sprache(cc.getCustomer(), card.getShop());
@@ -941,7 +942,7 @@ public class GoogleWalletService {
                 .setTextModulesData(module)
                 // Link "Karte oeffnen" in den Details - Gegenstueck zum
                 // Rueckseitenfeld bei Apple (ApplePassService#kartenLinkFeld).
-                .setLinksModuleData(kartenLinks(cc, props.baseUrl(), lang))
+                .setLinksModuleData(kartenLinks(cc, props.baseUrl(), lang, guthabenWallet))
                 // setAlternateText("") überschreibt den alten CUST-Text bei bestehenden Karten mit leer
                 .setBarcode(new Barcode()
                         .setType("QR_CODE")
@@ -1053,12 +1054,8 @@ public class GoogleWalletService {
      * einem Wechsel der Kundenadresse nicht der alte Link daneben. null =
      * Feld nicht senden (fehlt etwas, bleibt die Karte wie bisher).
      */
-    static LinksModuleData kartenLinks(CustomerCard cc, String baseUrl, String lang) {
-        if (cc.getCustomer() == null || cc.getCard() == null) return null;
-        // Testkarte: es gibt keine Kartenseite, der Link fuehrte ins Leere.
-        if (cc.istVorschau()) return null;
-        String url = com.example.stemplekarte.config.KundenLink.kartenseite(
-                baseUrl, cc.getCustomer().getId(), cc.getCard().getId());
+    static LinksModuleData kartenLinks(CustomerCard cc, String baseUrl, String lang, GuthabenWallet wallet) {
+        String url = GuthabenWallet.kartenLink(cc, baseUrl, wallet);
         if (url == null) return null;
         return new LinksModuleData().setUris(List.of(new Uri()
                 .setId("karte")

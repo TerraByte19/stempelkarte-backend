@@ -165,9 +165,9 @@ class SupportSperreTest extends GuthabenTestBasis {
 
     /**
      * Ein Beschenkter oeffnet die Seite der Stempelkarte mit seiner
-     * Kunden-ID und hat danach beide Karten. Seine Stempelkarte darf die
-     * gemeinsame Kunden-ID nicht verraten: mit ihr und der cardId ginge die
-     * Guthabenkarte auf.
+     * Kunden-ID und hat danach beide Karten. Seine Stempelkarte verraet die
+     * gemeinsame Kunden-ID trotzdem nicht, obwohl sie seit dem Seitencode
+     * nicht mehr zur Guthabenkarte fuehrt.
      */
     @Test
     void zweiKarten_dieStempelkarteVerraetDieGuthabenkarteNicht() throws Exception {
@@ -178,8 +178,7 @@ class SupportSperreTest extends GuthabenTestBasis {
         String kundenId = geld.getCustomer().getId();
         mvc.perform(get("/karte/" + kundenId + "/" + kaffee.getId())).andExpect(status().isOk());
         CustomerCard stempel = customerCards.findByCustomer_IdAndCard_Id(kundenId, kaffee.getId()).orElseThrow();
-        // Darum geht es: mit beiden IDs steht die Karte ohne Anmeldung offen.
-        mvc.perform(get("/karte/" + kundenId + "/" + balance.getId())).andExpect(status().isOk());
+        mvc.perform(get("/karte/" + kundenId + "/" + balance.getId())).andExpect(status().isNotFound());
 
         JsonNode seite = lesen("/api/shop/kunden", support(s));
         assertThat(seite.get("items")).hasSize(2);

@@ -47,13 +47,21 @@ public class PointsController {
     // ── Anfragen ──────────────────────────────────────────────────────────
 
     public record EarnRequest(@NotBlank String qrPayload, long amountCents,
-                              Double lat, Double lon) {}
+                              Double lat, Double lon) {
+        @Override public String toString() { return "EarnRequest[" + com.example.stemplekarte.service.QrPayload.maskiert(qrPayload) + "]"; }
+    }
     public record RedeemRequest(@NotBlank String qrPayload, @NotBlank String rewardId,
-                                Double lat, Double lon) {}
+                                Double lat, Double lon) {
+        @Override public String toString() { return "RedeemRequest[" + com.example.stemplekarte.service.QrPayload.maskiert(qrPayload) + "]"; }
+    }
     public record CorrectRequest(@NotBlank String qrPayload, Long amountCents, Long pointsX100,
-                                 Double lat, Double lon) {}
+                                 Double lat, Double lon) {
+        @Override public String toString() { return "CorrectRequest[" + com.example.stemplekarte.service.QrPayload.maskiert(qrPayload) + "]"; }
+    }
     public record UndoRequest(@NotBlank String qrPayload, @NotBlank String bookingId,
-                              Double lat, Double lon) {}
+                              Double lat, Double lon) {
+        @Override public String toString() { return "UndoRequest[" + com.example.stemplekarte.service.QrPayload.maskiert(qrPayload) + "]"; }
+    }
 
     // ── Antwort ───────────────────────────────────────────────────────────
     //

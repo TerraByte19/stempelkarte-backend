@@ -246,8 +246,9 @@ public class ApplePassService {
 
         // Konstanter, kurzer QR-Inhalt "SK:<Kundenkarte>" (QrPayload.fuer):
         // kleiner Code mit groben Punkten, aendert sich nie. Alte Karten mit
-        // {"cid","cardId"} liest der Scanner weiter.
-        String qrPayload = com.example.stemplekarte.service.QrPayload.fuer(cc);
+        // {"cid","cardId"} liest der Scanner weiter. Guthabenkarte: ihr
+        // geheimer Zahlcode.
+        String qrPayload = GuthabenWallet.qrInhalt(cc, guthabenWallet);
 
         String templatePath = templateGenerator.generateTemplate(cc);
 
@@ -353,7 +354,7 @@ public class ApplePassService {
         String[] farben = PassTemplateGenerator.passFarben(card, shop, vorschau);
         PKBarcode barcode = PKBarcode.builder()
                 .format(PKBarcodeFormat.PKBarcodeFormatQR)
-                .message(com.example.stemplekarte.service.QrPayload.fuer(vorschau))
+                .message(GuthabenWallet.qrInhalt(vorschau, guthabenWallet))
                 .messageEncoding(StandardCharsets.UTF_8)
                 .build();
         return PKPass.builder()
@@ -800,9 +801,7 @@ public class ApplePassService {
 
     /** Adresse der Kartenseite oder null, wenn Kunde, Karte oder Serveradresse fehlen. */
     private String kartenLink(CustomerCard cc) {
-        if (cc.getCustomer() == null || cc.getCard() == null || cc.istVorschau()) return null;
-        return com.example.stemplekarte.config.KundenLink.kartenseite(
-                props.baseUrl(), cc.getCustomer().getId(), cc.getCard().getId());
+        return GuthabenWallet.kartenLink(cc, props.baseUrl(), guthabenWallet);
     }
 
     // Apple nimmt im attributedValue nur <a href>, der Rest ist Text. IDs und

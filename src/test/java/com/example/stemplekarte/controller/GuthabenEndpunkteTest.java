@@ -88,7 +88,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         mvc.perform(post("/g/" + token(gutschein.get("url").asText()) + "/fuer-mich"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
-                .andExpect(jsonPath("$.url").value(containsString("/karte/")));
+                .andExpect(jsonPath("$.url").value(containsString("/g/karte/")));
         mvc.perform(get("/api/guthaben/gutscheine/" + id).header("X-Staff-Token", g))
                 .andExpect(jsonPath("$.status").value("EINGELOEST"));
 
@@ -110,7 +110,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         scanner(g, "/storno", "qrPayload", qr(cc), "bookingId", ab.at("/letzteBuchung/id").asText(),
                 "idempotencyKey", key()).andExpect(status().isOk()).andExpect(jsonPath("$.standCents").value(6000));
         scanner(g, "/kartenlink", "qrPayload", qr(cc)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.url").value(containsString("/karte/" + cc.getCustomer().getId())));
+                .andExpect(jsonPath("$.url").value(org.hamcrest.Matchers.endsWith(kartenseite(cc))));
         stimmt(cc, 6000);
     }
 

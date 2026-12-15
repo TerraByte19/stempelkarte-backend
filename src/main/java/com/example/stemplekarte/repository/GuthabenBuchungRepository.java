@@ -43,6 +43,17 @@ public interface GuthabenBuchungRepository extends JpaRepository<GuthabenBuchung
             + "and b.art = :art and b.storniertAm is null and b.createdAt >= :ab")
     long summeVonLadenSeit(@Param("shopId") String shopId, @Param("art") GuthabenArt art, @Param("ab") Instant ab);
 
+    // Tagesgrenze: Aufladungen je Geraet, ohne stornierte.
+    @Query("select b.geraet, sum(b.deltaCents) from GuthabenBuchung b where b.shopId = :shopId "
+            + "and b.art = com.example.stemplekarte.model.GuthabenArt.AUFLADUNG and b.storniertAm is null "
+            + "and b.createdAt >= :ab and b.geraet is not null group by b.geraet")
+    List<Object[]> aufgeladenJeGeraet(@Param("shopId") String shopId, @Param("ab") Instant ab);
+
+    // Karte ersetzen: der Verlauf zieht mit um.
+    @Modifying
+    @Query("update GuthabenBuchung b set b.customerCardId = :neu where b.customerCardId = :alt")
+    int umziehen(@Param("alt") String alt, @Param("neu") String neu);
+
     @Query("select coalesce(sum(b.deltaCents), 0) from GuthabenBuchung b where b.customerCardId = :id")
     long summeVonKarte(@Param("id") String customerCardId);
 

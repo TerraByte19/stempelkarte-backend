@@ -23,16 +23,55 @@ import java.util.regex.Pattern;
  *   Verraet ausserdem die Kunden-ID nicht mehr.
  * - lang (alt): {"cid":"...","cardId":"..."}. Liegt auf allen bisher
  *   ausgegebenen Karten und wird dauerhaft weiter gelesen.
+ *
+ * Die Guthabenkarte hat eine dritte Form, "SG:" + Zahlcode. Die Kundenkarten-ID
+ * taugt dort nicht: sie steht in Webhooks, Listen, Logs und als Seriennummer im
+ * Wallet, und wer den QR-Inhalt kennt, kann bezahlen. Nur der GuthabenService
+ * liest diese Form (zahlCode); parse und kurzeId lehnen sie ab, damit kein
+ * Stempelweg sie je als "unlesbar" samt Inhalt in eine Meldung schreibt.
  */
 public record QrPayload(String customerId, String cardId) {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     public static final String KURZ = "SK:";
+    public static final String GUTHABEN = "SG:";
     private static final Pattern KARTEN_ID = Pattern.compile("[A-Za-z0-9_-]{1,60}");
+    private static final Pattern ZAHL_CODE = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private static final Pattern GUTHABEN_FORM = Pattern.compile("(?i)(?<![A-Za-z0-9])SG:");
+    // Irgendwo im Text, nicht nur am Anfang: fuers Maskieren zaehlt jede Stelle.
+    private static final Pattern GUTHABEN_STELLE = Pattern.compile("(?i)SG:\\s*\\S*");
 
-    /** Inhalt des QR-Codes auf der Wallet-Karte (kurze Form). */
+    /** Inhalt des QR-Codes auf der Wallet-Karte (kurze Form). Nicht fuer Guthabenkarten. */
     public static String fuer(CustomerCard cc) {
+        if (cc.getCard() != null && cc.getCard().isBalance()) {
+            throw new IllegalStateException("Guthabenkarten zeigen ihren Zahlcode, nicht die Kartennummer");
+        }
         return KURZ + cc.getId();
+    }
+
+    public static String fuerGuthaben(String zahlCode) { return GUTHABEN + zahlCode; }
+
+    public static boolean istGuthaben(String qrPayload) {
+        return qrPayload != null && GUTHABEN_FORM.matcher(qrPayload).find();
+    }
+
+    /** Der Zahlcode einer Guthabenkarte. Null = andere Form. Der Wert steht nie in der Meldung. */
+    static String zahlCode(String qrPayload) {
+        if (!istGuthaben(qrPayload)) return null;
+        String roh = qrPayload.trim();
+        String code = roh.regionMatches(true, 0, GUTHABEN, 0, GUTHABEN.length())
+                ? roh.substring(GUTHABEN.length()).trim() : "";
+        if (!ZAHL_CODE.matcher(code).matches()) throw new IllegalArgumentException("Ungueltiger QR-Code");
+        return code;
+    }
+
+    /** Fuer Logs und toString: der Zahlcode ist Geld, alles andere bleibt lesbar. */
+    public static String maskiert(String qrPayload) {
+        return qrPayload == null ? null : GUTHABEN_STELLE.matcher(qrPayload).replaceAll("SG:***");
+    }
+
+    private static void keineGuthabenkarte(String qrPayload) {
+        if (istGuthaben(qrPayload)) throw new IllegalArgumentException(GuthabenRegeln.NICHT_STEMPELN);
     }
 
     /**
@@ -40,6 +79,7 @@ public record QrPayload(String customerId, String cardId) {
      * Ohne Datenbank: der Kiosk sperrt damit die Zeile, BEVOR er etwas laedt.
      */
     public static String kurzeId(String qrPayload) {
+        keineGuthabenkarte(qrPayload);
         String roh = qrPayload == null ? "" : qrPayload.trim();
         if (!roh.regionMatches(true, 0, KURZ, 0, KURZ.length())) return null;
         String id = roh.substring(KURZ.length()).trim();
@@ -63,6 +103,7 @@ public record QrPayload(String customerId, String cardId) {
 
 
     public static QrPayload parse(String qrPayload) {
+        keineGuthabenkarte(qrPayload);
         String customerId;
         String cardId;
         try {

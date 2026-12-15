@@ -115,6 +115,10 @@ public class KioskService {
 
     /** Kurzer QR: ueber die Kundenkarten-ID. Langer QR: ueber Kunde und Karte. Beides ohne Laden. */
     private void sperren(String qrPayload) {
+        // Ohne Sprache des Kunden: wer es ist, darf der Zahlcode hier nicht verraten.
+        if (QrPayload.istGuthaben(qrPayload)) {
+            throw new Ablehnung(Texts.t(Texts.STANDARD, "kiosk.not_stamp"), null);
+        }
         String id;
         QrPayload qr = null;
         try {

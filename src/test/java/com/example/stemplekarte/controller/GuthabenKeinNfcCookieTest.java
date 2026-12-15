@@ -20,9 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 /**
- * Das NFC-Cookie traegt die Kunden-ID, und mit der oeffnet sich eine
- * Guthabenkarte ohne Anmeldung. Deren Seite setzt es deshalb nicht; alle
- * anderen Kartenarten setzen es wie bisher. Und liegt doch eines im Handy,
+ * Eine Guthabenkarte hat keinen NFC-Weg, ihre Seite setzt deshalb kein
+ * NFC-Cookie; alle anderen Kartenarten setzen es wie bisher. Und liegt doch
+ * eines im Handy,
  * kommt man damit am Tresen nicht an das Guthaben.
  */
 @TestPropertySource(properties = {
@@ -45,8 +45,12 @@ class GuthabenKeinNfcCookieTest extends GuthabenTestBasis {
     void kartenseite_setztDasCookie_nurNichtBeiDerGuthabenkarte() throws Exception {
         Shop s = laden("Cookie");
         Card balance = karte(s);
-        String kundenId = kunde(s, 900).getCustomer().getId();
-        assertThat(seite(kundenId, balance).getHeaders("Set-Cookie")).isEmpty();
+        CustomerCard cc = kunde(s, 900);
+        String kundenId = cc.getCustomer().getId();
+        for (String pfad : List.of(kartenseite(cc), "/karte/" + kundenId + "/" + balance.getId())) {
+            assertThat(mvc.perform(get(pfad).header("Sec-Fetch-Dest", "document")).andReturn().getResponse()
+                    .getHeaders("Set-Cookie")).isEmpty();
+        }
 
         for (Card neu : List.of(Card.create(s, "Stempel", "x", 10, "Kaffee"),
                 Card.createPoints(s, "Punkte", "x", 100, PointsRounding.values()[0]),

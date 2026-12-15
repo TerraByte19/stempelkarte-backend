@@ -62,6 +62,20 @@ public interface GutscheinRepository extends JpaRepository<Gutschein, String> {
             + "and g.status <> com.example.stemplekarte.model.GutscheinStatus.STORNIERT and g.createdAt >= :ab")
     long verkauftVonLadenSeit(@Param("shopId") String shopId, @Param("ab") Instant ab);
 
+    // Tagesgrenze: verkaufte Gutscheine je Geraet, ohne stornierte.
+    @Query("select g.geraet, sum(g.betragCents) from Gutschein g where g.shopId = :shopId "
+            + "and g.status <> com.example.stemplekarte.model.GutscheinStatus.STORNIERT "
+            + "and g.createdAt >= :ab and g.geraet is not null group by g.geraet")
+    List<Object[]> verkauftJeGeraet(@Param("shopId") String shopId, @Param("ab") Instant ab);
+
+    // Karte ersetzen: der Gutschein zeigt auf die neue Karte. Der
+    // Wiederhol-Schluessel geht weg - sonst holte sich der Browser, der ihn
+    // eingeloest hat, damit die NEUE Adresse.
+    @Modifying
+    @Query("update versioned Gutschein g set g.customerCardId = :neu, g.wiederholHash = null "
+            + "where g.customerCardId = :alt")
+    int umziehen(@Param("alt") String alt, @Param("neu") String neu);
+
     @Query("select g.shopId, sum(g.betragCents) from Gutschein g where " + OFFENES_GELD + " group by g.shopId")
     List<Object[]> offenJeLaden();
 

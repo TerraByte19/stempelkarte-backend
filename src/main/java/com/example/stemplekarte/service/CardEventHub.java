@@ -76,6 +76,12 @@ public class CardEventHub {
         }
     }
 
+    /** Guthabenkarte ersetzt: alle offenen Seiten der alten Karte trennen. Beim Neuverbinden gibt es 404. */
+    public void beende(String customerCardId) {
+        List<SseEmitter> list = emitters.remove(customerCardId);
+        if (list != null) list.forEach(SseEmitter::complete);
+    }
+
     /**
      * Neuen Punktestand an alle offenen Kartenseiten dieser Karte pushen.
      *

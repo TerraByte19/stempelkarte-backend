@@ -55,6 +55,46 @@ class QrPayloadTest {
         verify(repo, never()).findById(anyString());
     }
 
+    private static final String CODE = "a-_9".repeat(10) + "xyz";
+
+    /** Guthabenkarte: nur zahlCode liest die Form, alle anderen Wege sagen klar ab und fragen nichts nach. */
+    @Test
+    void zahlcode_nurEinWegLiestIhn() {
+        String inhalt = QrPayload.fuerGuthaben(CODE);
+        assertThat(inhalt).isEqualTo("SG:" + CODE);
+        assertThat(QrPayload.zahlCode("  sg:" + CODE + "\n")).isEqualTo(CODE);
+        assertThat(QrPayload.zahlCode("SK:CC-1A2B3C4D")).isNull();
+        assertThat(QrPayload.zahlCode(null)).isNull();
+        for (String kaputt : new String[]{"SG:", "SG:kurz", inhalt + "x", "x " + inhalt, "SG:" + CODE.replace('a', '/')}) {
+            assertThatThrownBy(() -> QrPayload.zahlCode(kaputt)).as(kaputt).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Ungueltiger QR-Code");
+        }
+        for (String s : new String[]{inhalt, " sg:" + CODE, "{\"cid\":\"" + inhalt + "\"}", "{" + inhalt}) {
+            for (org.assertj.core.api.ThrowableAssert.ThrowingCallable r : java.util.List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                    () -> QrPayload.parse(s, repo), () -> QrPayload.parse(s), () -> QrPayload.kurzeId(s))) {
+                assertThatThrownBy(r).isInstanceOf(IllegalArgumentException.class).hasMessage(GuthabenRegeln.NICHT_STEMPELN);
+            }
+        }
+        verify(repo, never()).findById(anyString());
+    }
+
+    @Test
+    void maskiert_nimmtNurDenZahlcodeHeraus() {
+        for (String s : new String[]{"SG:" + CODE, "sg: " + CODE, "SG:\n" + CODE, "x{\"a\":\"SG:" + CODE + "\"}"}) {
+            assertThat(QrPayload.maskiert(s)).contains("SG:***").doesNotContain(CODE);
+        }
+        for (String s : new String[]{"SK:CC-1A2B3C4D", "{\"cid\":\"CUST-9\",\"cardId\":\"CARD-9\"}", "", null}) {
+            assertThat(QrPayload.maskiert(s)).isEqualTo(s);
+        }
+    }
+
+    @Test
+    void guthabenkarte_bekommtNieDieKartennummerInDenQr() {
+        CustomerCard cc = karte();
+        when(cc.getCard().isBalance()).thenReturn(true);
+        assertThatThrownBy(() -> QrPayload.fuer(cc)).isInstanceOf(IllegalStateException.class);
+    }
+
     @Test
     void kurz_unbekanntOderKaputt() {
         when(repo.findById("CC-00000000")).thenReturn(Optional.empty());

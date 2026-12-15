@@ -56,9 +56,6 @@ public class LandingController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.AppleAnmeldung appleAnmeldung;
 
-    // Stand der Guthabenkarten. Optional wie oben: Tests ohne Guthaben bauen den Controller von Hand.
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.example.stemplekarte.service.GuthabenService guthabenService;
 
     @Value("${stempelkarte.base-url:http://localhost:8080}")
     private String baseUrl;
@@ -600,10 +597,9 @@ public class LandingController {
             // Link nicht schon gibt. Es darf nur nicht STILL gesetzt werden -
             // siehe KundenCookie#darfSetzen.
             //
-            // Nicht bei der Guthabenkarte: sie hat keinen NFC-Weg
-            // (NfcController), und die Kunden-ID im Cookie ist der Schluessel
-            // zu ihrem Geld. Was keiner liest, soll nicht ein Jahr herumliegen.
-            if (!card.isBalance() && nfcCookieSecret != null && !nfcCookieSecret.isBlank()
+            // Guthabenkarten kommen hier nie an (getOrCreateCustomerCard): ihre
+            // Seite ist /g/karte/..., und die setzt kein Cookie.
+            if (nfcCookieSecret != null && !nfcCookieSecret.isBlank()
                     && request != null && response != null
                     && KundenCookie.darfSetzen(request)) {
                 String bisher = KundenCookie.lesen(request, cardId, nfcCookieSecret).orElse(null);
@@ -635,9 +631,7 @@ public class LandingController {
             if (card.isPackage()) {
                 return paketSeite(cc, card, customer, customerId, cardId);
             }
-            if (card.isBalance()) {
-                return guthabenSeite(cc, card, lang, customerId, cardId);
-            }
+
 
             String shopName = card.getShop().getName();
             String bgColor = farbeVon(card);
@@ -1484,15 +1478,6 @@ public class LandingController {
                 + t(lang, "card.review_google") + "</a>";
     }
 
-    /** Kundenseite einer Guthabenkarte (GuthabenSeiten#karte). */
-    private ResponseEntity<String> guthabenSeite(CustomerCard cc, Card card, String lang,
-                                                 String customerId, String cardId) {
-        var ansicht = guthabenService.ansicht(cc.getId(), GutscheinSeitenController.BUCHUNGEN)
-                .orElseThrow(() -> new java.util.NoSuchElementException("Kein Guthaben-Konto: " + cc.getId()));
-        return GuthabenSeiten.karte(lang, com.example.stemplekarte.service.GutscheinService.LadenAnsicht.von(card),
-                ansicht, baseUrl + "/api/customer/" + customerId + "/card/" + cardId + "/apple-pass",
-                googleLink(customerId, cardId), bewertungsLink(lang, card.getShop()));
-    }
 
     /**
      * Kundenseite einer Mitgliedskarte: Name, Mitglied seit, Besuche, die

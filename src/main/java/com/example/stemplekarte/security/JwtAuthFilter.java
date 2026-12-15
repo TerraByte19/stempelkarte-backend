@@ -63,7 +63,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     // filter(isActive): ein vom Admin gesperrter Laden fliegt
                     // sofort raus, nicht erst wenn sein Token ablaeuft.
                     String shopId = jwtService.extractShopId(token);
-                    shopRepo.findById(shopId).filter(com.example.stemplekarte.model.Shop::isActive).ifPresent(shop -> {
+                    // Nach einem neuen Passwort gelten die Logins von vorher nicht
+                    // mehr. Ohne Angabe = Version 0: Logins von vor dieser Pruefung.
+                    Integer ver = jwtService.extractVersion(token);
+                    int version = ver == null ? 0 : ver;
+                    shopRepo.findById(shopId).filter(com.example.stemplekarte.model.Shop::isActive)
+                            .filter(s -> s.getTokenVersion() == version).ifPresent(shop -> {
                         var auth = new UsernamePasswordAuthenticationToken(
                                 new ShopPrincipal(shop, jwtService.isSupport(token)),
                                 null,

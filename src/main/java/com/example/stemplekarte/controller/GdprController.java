@@ -28,10 +28,13 @@ public class GdprController {
             description = "Kunde und Kundenkarten sofort. Fuer Karten mit registriertem iPhone bleiben "
                     + "ein Grabstein ohne Personendaten und die Apple-Geraete-Registrierung hoechstens "
                     + "stempelkarte.wallet.grabstein-tage-dsgvo Tage (Standard 30), damit der Pass "
-                    + "ungueltig wird; alle anderen Registrierungen sofort.")
+                    + "ungueltig wird; alle anderen Registrierungen sofort. Hat der Kunde noch Guthaben: "
+                    + "409 mit code GUTHABEN_OFFEN und offenCents. Geloescht wird erst, wenn guthabenCents "
+                    + "genau dieser Betrag ist.")
     @DeleteMapping("/customers/{customerId}")
-    public ResponseEntity<Map<String, String>> deleteCustomer(@PathVariable String customerId) {
-        customerService.deleteCustomerData(customerId);
+    public ResponseEntity<Map<String, String>> deleteCustomer(@PathVariable String customerId,
+                                                              @RequestParam(required = false) Long guthabenCents) {
+        customerService.deleteCustomerData(customerId, guthabenCents);
         return ResponseEntity.ok(Map.of("message", "Kundendaten geloescht"));
     }
 }

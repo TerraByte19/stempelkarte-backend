@@ -20,7 +20,7 @@ function merke(neu, name) {
     return localStorage.getItem(k) !== null
   } catch (e) { return false }
 }
-const istKarte = u => /^\/karte\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(u || '')
+const istKarte = u => /^\/g\/karte\/[A-Za-z0-9_-]{43}$/.test(u || '')
 const istVerwaltung = u => /^\/g\/verwalten\/[A-Za-z0-9_-]{43}$/.test(u || '')
 const istGeschenk = u => /^https?:\/\/[^\s\/?#]+\/geschenk\/[A-Za-z0-9_-]{43}$/.test(u || '')
 const mitSprache = u => D.sprache ? u + '?lang=' + D.sprache : u

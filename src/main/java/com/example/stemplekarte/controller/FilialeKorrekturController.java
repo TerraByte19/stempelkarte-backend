@@ -29,7 +29,9 @@ public class FilialeKorrekturController {
         this.geltung = geltung;
     }
 
-    public record KarteRequest(@NotBlank String qrPayload) {}
+    public record KarteRequest(@NotBlank String qrPayload) {
+        @Override public String toString() { return "KarteRequest[" + com.example.stemplekarte.service.QrPayload.maskiert(qrPayload) + "]"; }
+    }
     public record StempelRequest(int stamps) {}
 
     @Operation(summary = "Karte nachschlagen: Stand ohne Kundenname",

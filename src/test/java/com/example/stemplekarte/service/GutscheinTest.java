@@ -55,7 +55,7 @@ class GutscheinTest extends GuthabenTestBasis {
         var e = gutscheine.fuerMich(token(g.url()), "tr");
         CustomerCard cc = karteVon(g.id());
         stimmt(cc, 5000);
-        assertThat(e.url()).isEqualTo("/karte/" + cc.getCustomer().getId() + "/" + cc.getCard().getId());
+        assertThat(e.url()).isEqualTo(kartenseite(cc)).startsWith("/g/karte/");
         assertThat(customers.findById(cc.getCustomer().getId()).orElseThrow().getLanguage()).isEqualTo("tr");
         assertThat(zeile(g.id()).getStatus()).isEqualTo(GutscheinStatus.EINGELOEST);
         assertThat(guthaben.offenCents(s.getId())).isEqualTo(5000);
@@ -430,7 +430,7 @@ class GutscheinTest extends GuthabenTestBasis {
         assertThat(gutscheine.liste(fremd, 0).items()).isEmpty();
         gutscheine.fuerMich(token(g.url()), null);
         assertThat(gutscheine.status(g.id(), s).status()).isEqualTo("EINGELOEST");
-        assertThat(gutscheine.kartenlink(g.id(), s)).contains("/karte/");
+        assertThat(gutscheine.kartenlink(g.id(), s)).endsWith(kartenseite(karteVon(g.id())));
     }
 
     @Test

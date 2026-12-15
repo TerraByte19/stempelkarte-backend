@@ -54,6 +54,7 @@ public class FilialKorrekturService {
         CustomerCard cc = customerCardRepo.findByCustomer_IdAndCard_Id(qr.customerId(), qr.cardId())
                 .filter(c -> c.getCard().getShop().getId().equals(shop.getId()))
                 .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden"));
+        if (cc.getCard().isBalance()) throw new IllegalArgumentException(GuthabenRegeln.NICHT_STEMPELN);
         return ansicht(cc);
     }
 

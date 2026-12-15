@@ -59,21 +59,28 @@ speichert, schriebe den alten Stand zurueck. Deshalb:
 
 - `guthaben_konten` (`GuthabenKonto`): `customer_card_id` (PK), `shop_id`,
   `stand_cents` bigint, `gueltig_bis` date, `nachricht` (300), `nachricht_von`
-  (40), `@Version`. Nur `GuthabenService` schreibt.
+  (40), `zahl_code` und `seiten_code` (je 43, unique), `@Version`. Nur
+  `GuthabenService` und `GuthabenErsatz` schreiben.
 - `guthaben_buchungen` (`GuthabenBuchung`): `id`, `customer_card_id`,
   `card_id`, `shop_id`, `customer_id`, `art` (AUFLADUNG, ABBUCHUNG, STORNO,
   GUTSCHEIN), `delta_cents`, `stand_danach_cents`, `staff_label` (nie das
-  Token), `ort_id`, `gutschein_id`, `storno_von_id`, `storniert_am`,
+  Token), `geraet` (Kennung des Geräts, für die Tagesgrenze), `ort_id`,
+  `gutschein_id`, `storno_von_id`, `storniert_am`,
   `created_at`, `idempotenz_key` mit Unique (`shop_id`, `idempotenz_key`).
   Nie aendern ausser `storniert_am` und Anonymisieren.
 - `gutscheine` (`Gutschein`): `id`, `shop_id`, `card_id`, `betrag_cents`,
   `status` (OFFEN, VERSCHENKT, EINGELOEST, GESPERRT, STORNIERT), `kassen_hash`,
   `geschenk_hash`, `verwaltungs_hash` (je SHA-256 hex, unique, nullable),
   `kassen_code_bis`, `von_name` (40), `nachricht` (300), `gueltig_bis`,
-  `staff_label`, `ort_id`, `customer_card_id`, `created_at`, `verschenkt_am`,
+  `staff_label`, `geraet`, `ort_id`, `customer_card_id`, `created_at`, `verschenkt_am`,
   `eingeloest_am`, `gesperrt_am`, `storniert_am`, `storniert_von`,
   `idempotenz_key` (unique je Laden), `wiederhol_hash` (SHA-256, nullable),
   `wiederhol_versuch` (nullable), `@Version`.
+- `guthaben_ersetzungen` (`GuthabenErsetzung`): `id`, `shop_id`, `alte_karte`
+  (unique), `neue_karte`, `idempotenz_key` (unique je Laden), `created_at`.
+  Protokoll von "Karte ersetzen", ohne Codes.
+- `shops.guthaben_tagesgrenze_cents` (null = 500 Euro), `shops.token_version`
+  (null = 0), `staff_tokens.zaehl_nummer` und `staff_tokens.grenz_mail_am`.
 
 `status` und `art` sind einfacher Text ohne CHECK-Regel (Converter statt
 `@Enumerated`): Hibernate legt sonst eine Werteliste an, die `ddl-auto: update`
@@ -86,6 +93,71 @@ Invariante: `stand_cents` = Summe `delta_cents` der Buchungen einer Karte, nie
 negativ. Nur Ganzzahlen in Cent, nirgends double.
 
 Tokens: 32 Byte `SecureRandom`, base64url, in der DB nur der Hash. Nie loggen.
+
+## Zahlcode und Seitencode
+
+`CustomerCard.id`, Kunden-ID und Karten-ID stehen in Webhooks, Listen, Logs, als
+Seriennummer bei Apple und in der Objekt-ID bei Google. Sie sind bei der
+Guthabenkarte deshalb kein Ausweis. Je Konto gibt es zwei eigene Codes, je 32
+Byte `SecureRandom`, voneinander unabhängig:
+
+- **Zahlcode**: Inhalt des QR-Codes, `SG:<code>`. Er steht nur im Barcode der
+  Apple- und der Google-Karte. Bezahlt, aufgeladen und zurückgenommen wird nur
+  mit ihm. `SK:<Kundenkarte>` und `{"cid","cardId"}` geben bei Guthabenkarten 400
+  ohne Namen und Stand. Alle anderen Scan-Wege (Stempel, Punkte, 10er-Karte,
+  Kiosk, Filial-Korrektur) lehnen `SG:` mit 400 ab.
+- **Seitencode**: die Kartenadresse `/g/karte/<code>`. Nur über ihn gibt es
+  Seite, Stand, Live-Stand und die Karten für Apple und Google. Alle Adressen
+  mit Kunden- und Karten-ID antworten bei einer Guthabenkarte wie bei einer
+  Karte, die es nie gab. Der Seitencode steht in der Antwort beim Einlösen, im
+  Kartenlink, in der Antwort auf "Karte ersetzen" und als Link auf der
+  Wallet-Karte, sonst nirgends.
+
+Beide Codes stehen im Klartext in `guthaben_konten`, anders als die Gutschein-
+Tokens: die Wallet-Karte wird nach jeder Buchung neu gebaut und braucht beide,
+der Kartenlink den Seitencode. `QrPayload.maskiert` macht aus jedem `SG:...` in
+Logs und `toString` ein `SG:***`. `GuthabenCodesTest` sucht beide Codes in Logs,
+Webhooks, Exporten und allen lesenden Adressen.
+
+Falsche Zahlcodes: nach 20 in 10 Minuten nimmt der Server von diesem Gerät keinen
+QR-Code einer Guthabenkarte mehr an (429), andere Geräte arbeiten weiter.
+Beschädigte Codes (falsche Länge) zählen nicht.
+
+## Karte ersetzen
+
+Verloren, gestohlen oder als Bild im Umlauf: der Inhaber gibt im Dashboard eine
+neue Karte aus. Nicht im Support-Zugang, nicht am Scanner.
+
+- Neue Codes allein reichen nicht: Apple und Google kennen die Karte unter ihrer
+  Kundenkarten-ID und holten sich den neuen QR-Code aufs alte Handy. Das Konto
+  zieht deshalb auf eine **neue Kundenkarten-ID** mit neuem Apple-Schlüssel um.
+  Die alte wird entwertet wie eine gelöschte Karte (`WalletEntwertung`): Apple
+  bekommt eine ungültige Karte, das Google-Objekt wird geleert.
+- Stand, Gültigkeit, Nachricht, Buchungen und der Gutschein ziehen mit um.
+  Kunden-ID und Karten-ID bleiben.
+- Alter QR-Code, alte Adresse und alte Wallet-Karte sind sofort tot, offene
+  Seiten werden getrennt. Auch die Wiederholung einer verlorenen Einlöse-Antwort
+  führt nicht zur neuen Adresse.
+- Unter der Sperre von Laden und Konto: wer im selben Moment abbucht, kommt
+  vorher dran oder findet die Karte nicht mehr.
+- Gleicher `idempotencyKey`: dieselbe neue Karte. Karte schon ersetzt: 409.
+
+## Tagesgrenze je Gerät
+
+Aufladungen und verkaufte Gutscheine eines Geräts zusammen, je Kalendertag in
+Berlin. Standard 500 Euro, der Inhaber stellt je Laden 50 bis 5000 Euro ein (nicht
+im Support-Zugang). Abbuchen ist nie begrenzt.
+
+- Am selben Tag Zurückgenommenes zählt nicht mit. Geprüft wird unter der Sperre
+  des Ladens, die jeder Verkauf hält.
+- Gezählt wird je Gerät, nicht je Name: Umbenennen und der neue Schlüssel nach
+  einer Login-Sperre der Filiale setzen nichts zurück.
+- Löschen und neu anlegen kann außer dem Inhaber auch ein Filial-Login. Ein heute
+  angelegtes Gerät erbt deshalb, was heute mit inzwischen gelöschten Geräten
+  verkauft wurde. Nicht verhindert: viele Geräte nebeneinander anlegen.
+- Darüber: 409 mit `code: "TAGESGRENZE"` und `restCents`. Dazu eine Mail an den
+  Inhaber, höchstens eine je Gerät und Tag, auch wenn genau der letzte Cent
+  verkauft wurde.
 
 ## Buchen (GuthabenService)
 
@@ -153,7 +225,7 @@ OFFEN --stornieren--> STORNIERT
   `anmeldungOhneMail` des Ladens. Kein Willkommensgeschenk, kein Kunde wirbt
   Kunde, keine Werbe-Einwilligung. `nachricht` und `von_name` wandern ins Konto.
 - Nach dem Einloesen Weiterleitung auf die Kartenseite
-  `/karte/{customerId}/{cardId}`. Die Seite merkt sich die Adresse im Browser:
+  `/g/karte/{seitenCode}`. Die Seite merkt sich die Adresse im Browser:
   oeffnet derselbe Browser den verbrauchten Link noch einmal, geht es zur Karte.
   Alle anderen sehen nur "Dieses Geschenk wurde schon abgeholt".
 - **Antwort verloren** (Funkloch, Abbruch nach 25 Sekunden): der Gutschein ist
@@ -214,8 +286,12 @@ mit `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
 3. `GET /geschenk/{geschenkToken}` - Geschenk zum Antippen, es geht auf:
    Nachricht, Name, Betrag, Laden, Knopf **"Pack mich in dein Wallet"**.
    Hinweis "Diese Karte ist wie Bargeld" und Gueltigkeit.
-4. Kartenseite fuer BALANCE: Stand gross, gueltig bis, die letzten Buchungen,
-   Nachricht, Wallet-Knoepfe, Status. Loesch-Seite warnt mit dem Betrag.
+4. `GET /g/karte/{seitenCode}` - Kartenseite fuer BALANCE: Stand gross, gueltig
+   bis, die letzten Buchungen, Nachricht, Wallet-Knoepfe, Status. Dazu
+   `/stand` (JSON), `/live` (SSE, Ereignis `balance`), `/apple` (pkpass) und
+   `/google` (Weiterleitung zu Google). Unbekannter oder ersetzter Code: 404.
+   Je Adresse (IP) 300 Aufrufe in 10 Minuten, `/stand` und `/live` zusammen
+   3000. Loesch-Seite warnt mit dem Betrag.
 
 POSTs (JSON, offen, je IP gedrosselt wie `DIREKT_DROSSEL`):
 `POST /g/{kassenToken}/fuer-mich {language}` -> `{url}`;
@@ -236,15 +312,18 @@ Alle Betraege in Cent. `X-Staff-Token` wie `/api/points`, optional `lat`, `lon`.
 `"1250"` geben 400, nichts wird gebucht (`GanzeCents`, nur an diesen Feldern).
 Nachsehen (`stand`, `info`) fragt nicht nach dem Ort, wie `/api/scan/state`.
 
+`qrPayload` ist immer `SG:<Zahlcode>`.
+
 - `POST /api/guthaben/stand {qrPayload}` -> `GuthabenAntwort`
 - `POST /api/guthaben/aufladen {qrPayload, amountCents, idempotencyKey}`
 - `POST /api/guthaben/abbuchen {qrPayload, amountCents, idempotencyKey}`
 - `POST /api/guthaben/storno {qrPayload, bookingId, idempotencyKey}`
 - `GuthabenAntwort {customerCardId, customerName, cardId, cardName,
   standCents, gueltigBis, abgelaufen, aufladbarCents, darfAufladen, hinweis,
-  letzteBuchung{id, art, deltaCents, createdAt, stornierbar}}`
+  letzteBuchung{id, art, deltaCents, createdAt, stornierbar}, tagesRestCents}`
 - `POST /api/guthaben/kartenlink {qrPayload}` -> `{url}` (nicht AUSHILFE)
-- `GET /api/guthaben/info` -> `{aktiv, cardId, cardName, minCents, maxCents}`.
+- `GET /api/guthaben/info` -> `{aktiv, cardId, cardName, minCents, maxCents,
+  tagesRestCents}`. `tagesRestCents` = was dieses Geraet heute noch verkaufen darf.
   `aktiv` ist auch false, solange Aufladen und Ausstellen 402 gaeben
   (Testphase vorbei, Nichtzahlung, Loeschantrag); `darfAufladen` nutzt dieselbe
   Regel (`GuthabenSchalter.darfVerkaufen`)
@@ -256,15 +335,17 @@ Nachsehen (`stand`, `info`) fragt nicht nach dem Ort, wie `/api/scan/state`.
 - `POST /api/guthaben/gutscheine/{id}/storno` -> `{id, status, betragCents}`
   (nicht AUSHILFE, 24 Stunden). Schon abgeholt: 409 mit `code` = Status
   (`VERSCHENKT`, `GESPERRT`, `EINGELOEST`)
-- `POST /api/scan/state` liefert bei BALANCE `type: "BALANCE"` und additiv
-  `standCents`; Scanner holt dann `/api/guthaben/stand`.
+- `POST /api/scan/state` lehnt Guthabenkarten mit 400 ab. Der Scanner erkennt
+  `SG:` selbst und ruft direkt `/api/guthaben/stand`.
+- Tagesgrenze erreicht (Aufladen, Ausstellen): 409 `{error, code: "TAGESGRENZE",
+  restCents}`. Zu viele falsche Codes: 429.
 
 Laden (JWT, `/api/shop`):
 - `POST /api/shop/cards/balance {name, description, Farben, logoUrl,
   heroImageUrl}` -> `CardResponse` mit `type: BALANCE`
 - `GET /api/shop/guthaben/uebersicht` -> `{aktiv, offenCents, karten,
   aufgeladenMonatCents, abgebuchtMonatCents, gutscheineOffenCents,
-  gutscheineOffen, verkauftMonatCents}`. Nicht abgeholte Gutscheine zaehlen zum
+  gutscheineOffen, verkauftMonatCents, tagesgrenzeCents}`. Nicht abgeholte Gutscheine zaehlen zum
   offenen Geld. `verkauftMonatCents` = Aufladungen plus in diesem Monat
   (Europe/Berlin) verkaufte Gutscheine, beides ohne Storniertes; das Einloesen
   zaehlt nicht noch einmal. `aufgeladenMonatCents` sind nur die Aufladungen.
@@ -273,8 +354,13 @@ Laden (JWT, `/api/shop`):
 - `POST /api/shop/guthaben/gutscheine/{id}/neuer-code`
 - `POST /api/shop/guthaben/gutscheine/{id}/storno` -> wie am Scanner, ohne
   Zeitgrenze
+- `PUT /api/shop/guthaben/tagesgrenze {cents}` -> Uebersicht. 5000 bis 500000,
+  sonst 400
+- `POST /api/shop/guthaben/karten/{customerCardId}/ersetzen {idempotencyKey}` ->
+  `{url, customerCardId, standCents}`. `url` nur als QR-Code zeigen. Schon
+  ersetzt: 409, unbekannt oder fremd: 404
 - Der Support-Zugang des Betreibers darf unter `/api/shop/guthaben` nur lesen:
-  409 bei `neuer-code`, `storno` und `kartenlink` (409 statt 403: auf 403 meldet
+  409 bei jeder schreibenden Adresse (409 statt 403: auf 403 meldet
   das Frontend ab). Gesperrte Wege tragen `@NichtImSupport`, geprüft in
   `SupportSperre`; `SupportSchreibwegeTest` kennt jede schreibende Adresse unter
   `/api/shop` und wird bei einer neuen ohne Eintrag rot. Dazu im Support-Zugang (für
@@ -287,18 +373,30 @@ Laden (JWT, `/api/shop`):
     der Adresse, Sperren und Löschen von Logins und Schlüsseln bleibt offen.
   - Kundenliste: bei der Guthabenkarte `customerCardId` und `customerId` null,
     `idVerborgen` true. Hat der Kunde noch andere Karten, fehlt auch dort die
-    `customerId` (sie gilt für alle seine Karten, mit der `cardId` ginge die
-    Guthabenkarte auf); die `customerCardId` der anderen Karte bleibt.
+    `customerId` (sie gilt für alle seine Karten); die `customerCardId` der
+    anderen Karte bleibt.
   - Buchungen und Gutscheine: `customerCardId` null, `idVerborgen` true.
 - `/api/admin/debug/dupes` zeigt dieselben Kennungen ebenfalls nicht (null).
 - Die Seite einer Guthabenkarte setzt kein NFC-Cookie: es gibt dort keinen
-  NFC-Weg, und das Cookie trägt die Kunden-ID.
+  NFC-Weg.
 - Kundenliste (`Kunde`): additiv `standCents`.
 - `CardResponse`, `GET /api/shop/me`: additiv `guthabenAktiv`
   (= beide Schalter an).
 
 Admin: `POST /api/admin/shops/{id}/guthaben {aktiv}`; `GET /shops` additiv
 `guthabenAktiv` und `guthabenOffenCents`.
+`DELETE /api/admin/customers/{id}?guthabenCents=`: hat der Kunde noch Guthaben,
+409 `GUTHABEN_OFFEN` mit `offenCents`, bis genau dieser Betrag bestaetigt ist.
+
+## Logins und Geheimnisse
+
+- Laden-Login und Support-Login tragen die Versionszahl `ver`
+  (`shops.token_version`), wie der Filial-Login. Ein neues Passwort zaehlt sie
+  hoch, alle bisherigen Logins des Ladens sind damit abgemeldet. Tokens ohne
+  Angabe gelten als Version 0, deshalb meldet der Deploy niemanden ab.
+- Im Profil `prod` startet der Server nicht, wenn `JWT_SECRET` oder
+  `ADMIN_SECRET` leer ist oder auf dem Wert aus application.yml steht
+  (`GeheimnisPruefung`). Die Meldung nennt nur den Namen der Variable.
 
 ## Loeschen und Export
 
@@ -313,6 +411,9 @@ Admin: `POST /api/admin/shops/{id}/guthaben {aktiv}`; `GET /shops` additiv
   {Datum} und erst, wenn kein Guthaben mehr offen ist, dazu den offenen Betrag
   und dass Abbuchen am Scanner weitergeht. Ohne Guthaben bleibt die Mail, wie
   sie war.
+- Codes stehen nicht im Export.
+- Loescht der Admin einen Kunden mit Guthaben: nur mit genau bestaetigtem Betrag,
+  unter der Sperre der Konten.
 - Kunde loescht seine Daten selbst: erlaubt, vorher Warnung mit Betrag. Konto
   geht mit, Buchungen bleiben anonymisiert (wie `PointsBooking`).
 - Karte archivieren/loeschen durch den Laden: bei offenem Guthaben ablehnen.
@@ -334,8 +435,9 @@ Wie MEMBER/PACKAGE: kein Willkommensgeschenk, kein Kunde-wirbt-Kunde, kein
 Praemien- oder Fast-voll-Text, Stempel-Statistik unberuehrt. `switch` ueber
 `CardType` und alle `isMember() || isPackage()`-Stellen einzeln durchgehen.
 Webhooks: `balance.topup`, `balance.debited`, `balance.reversed`,
-`voucher.created`, `voucher.redeemed`, `voucher.cancelled` (ohne Tokens, ohne
-Nachricht).
+`balance.card_replaced` (`customerId`, `cardId`, `previousCustomerCardId`,
+`customerCardId`), `voucher.created`, `voucher.redeemed`, `voucher.cancelled`
+(ohne Tokens und Codes, ohne Nachricht).
 
 ## Frontend
 

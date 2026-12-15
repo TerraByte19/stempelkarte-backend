@@ -149,6 +149,7 @@ public class FilialZugangService {
         for (StaffToken alt : alte) {
             StaffToken neu = StaffToken.create(shop, alt.getLabel(), alt.getRolle());
             neu.ort(ortId);
+            neu.zaehltWeiterWie(alt);
             staffTokens.delete(alt);
             staffTokens.save(neu);
         }

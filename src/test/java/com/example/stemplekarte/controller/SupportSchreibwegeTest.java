@@ -57,7 +57,9 @@ class SupportSchreibwegeTest extends GuthabenTestBasis {
             "POST /api/shop/api-keys",
             "POST /api/shop/guthaben/gutscheine/{id}/neuer-code",
             "POST /api/shop/guthaben/gutscheine/{id}/storno",
-            "POST /api/shop/guthaben/gutscheine/{id}/kartenlink");
+            "POST /api/shop/guthaben/gutscheine/{id}/kartenlink",
+            "PUT /api/shop/guthaben/tagesgrenze",
+            "POST /api/shop/guthaben/karten/{customerCardId}/ersetzen");
 
     private static final Set<String> ERLAUBT = Set.of(
             // Sperren und Entfernen oeffnet nichts.

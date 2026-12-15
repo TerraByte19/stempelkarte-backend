@@ -87,9 +87,6 @@ class GuthabenSeitenTest extends GuthabenTestBasis {
 
     private String offen(Shop s) { return "/g/" + token(gutscheine.ausstellen(2550, key(), kasse(s)).url()); }
 
-    private static String kartenseite(CustomerCard cc) {
-        return "/karte/" + cc.getCustomer().getId() + "/" + cc.getCard().getId();
-    }
 
     /** Alle Seiten, auf denen Name und Nachricht stehen koennten. */
     private Map<String, String> seitenMit(Shop s, String name, String nachricht) {
@@ -198,7 +195,7 @@ class GuthabenSeitenTest extends GuthabenTestBasis {
         List<List<Map<String, Object>>> vorher = new ArrayList<>();
         for (String t : tabellen) vorher.add(jdbc.queryForList("select * from " + t + " order by 1"));
         for (String p : List.of(offen, g.kasse(), g.verwalten(), g.geschenk(), kartenseite(cc),
-                "/api/customer/" + cc.getCustomer().getId() + "/card/" + cc.getCard().getId() + "/balance")) {
+                kartenseite(cc) + "/stand")) {
             for (HttpMethod m : List.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.GET)) hole(m, p);
         }
         for (int i = 0; i < tabellen.size(); i++) {
@@ -310,13 +307,12 @@ class GuthabenSeitenTest extends GuthabenTestBasis {
         abbuchen(s, cc, 450);
         String html = seite(kartenseite(cc), 200);
         assertThat(html).contains("21,00 €", "+25,50 €", "-4,50 €", "Bezahlt", "Kauf dir was Schönes", "id='inapp'",
-                "/api/customer/" + cc.getCustomer().getId() + "/card/" + cc.getCard().getId() + "/apple-pass");
+                kartenseite(cc) + "/apple").doesNotContain(cc.getId(), cc.getCustomer().getId(), cc.getCard().getId());
         // "#neu" in der Adresse blendet den Hinweis ein. Hiesse ein Element so, spraenge der Browser dorthin.
         assertThat(html).contains("id=\"willkommen\"").doesNotContain("id=\"neu\"");
         // Datum und Uhrzeit drehen sich auf der arabischen Seite sonst um.
         assertThat(html).containsPattern("<span class=\"wann\"><bdi dir=\"ltr\">\\d\\d\\.\\d\\d\\.\\d{4}, \\d\\d:\\d\\d</bdi>");
-        MockHttpServletResponse r = hole(HttpMethod.GET, "/api/customer/" + cc.getCustomer().getId() + "/card/"
-                + cc.getCard().getId() + "/balance");
+        MockHttpServletResponse r = hole(HttpMethod.GET, kartenseite(cc) + "/stand");
         assertThat(r.getHeader("Cache-Control")).contains("no-store");
         JsonNode j = JSON.readTree(r.getContentAsString());
         assertThat(j.get("standCents").asLong()).isEqualTo(2100);
@@ -334,12 +330,7 @@ class GuthabenSeitenTest extends GuthabenTestBasis {
         String api = "/api/customer/" + fremd.getId() + "/card/" + c.getId();
         seite("/karte/" + fremd.getId() + "/" + c.getId(), 404);
         assertThat(hole(HttpMethod.GET, api + "/stream").getStatus()).isEqualTo(404);
-        assertThat(hole(HttpMethod.GET, api + "/balance").getStatus()).isEqualTo(404);
         assertThat(customerCards.count()).isEqualTo(vorher);
-        // Der Stand einer Stempelkarte geht ueber diese Adresse nicht.
-        CustomerCard stempel = stempelkunde(s);
-        assertThat(hole(HttpMethod.GET, "/api/customer/" + stempel.getCustomer().getId() + "/card/"
-                + stempel.getCard().getId() + "/balance").getStatus()).isEqualTo(404);
     }
 
     @Test
@@ -405,7 +396,7 @@ class GuthabenSeitenTest extends GuthabenTestBasis {
         pfade.add(offen(s));
         for (String p : pfade) {
             hole(HttpMethod.GET, p);
-            if (!p.startsWith("/karte/")) assertThat(log.getAll()).doesNotContain(token(p));
+            assertThat(log.getAll()).doesNotContain(token(p));
         }
     }
 

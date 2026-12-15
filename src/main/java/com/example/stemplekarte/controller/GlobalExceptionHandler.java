@@ -121,6 +121,15 @@ public class GlobalExceptionHandler {
                 "offenCents", e.getOffenCents()));
     }
 
+    // Geraet hat seine Tagesgrenze erreicht. 409 wie oben: auf 403 meldet das Frontend ab.
+    @ExceptionHandler(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht.class)
+    public ResponseEntity<Map<String, Object>> handleTagesgrenze(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", e.getMessage(),
+                "code", "TAGESGRENZE",
+                "restCents", e.getRestCents()));
+    }
+
     // Gutschein-Link verbraucht, gesperrt oder abgelaufen: 410 mit code, den
     // Text in der Sprache des Kunden setzt die Seite.
     @ExceptionHandler(com.example.stemplekarte.service.GutscheinService.Vorbei.class)

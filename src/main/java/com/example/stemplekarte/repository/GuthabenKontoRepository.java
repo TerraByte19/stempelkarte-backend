@@ -19,6 +19,21 @@ public interface GuthabenKontoRepository extends JpaRepository<GuthabenKonto, St
             nativeQuery = true)
     Optional<String> sperrePerId(@Param("id") String id);
 
+    // Nur die ID: das Konto selbst wird erst unter der Sperre geladen.
+    @Query("select k.customerCardId from GuthabenKonto k where k.zahlCode = :code")
+    Optional<String> idZuZahlCode(@Param("code") String code);
+
+    @Query("select k.customerCardId from GuthabenKonto k where k.seitenCode = :code")
+    Optional<String> idZuSeitenCode(@Param("code") String code);
+
+    // Karte ersetzen: dasselbe Konto unter neuer Kundenkarte mit neuen Codes.
+    // Nativ, weil JPA einen Primaerschluessel nie aendert.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update guthaben_konten set customer_card_id = :neu, zahl_code = :zahl, seiten_code = :seite, "
+            + "version = version + 1 where customer_card_id = :alt", nativeQuery = true)
+    int umziehen(@Param("alt") String alt, @Param("neu") String neu, @Param("zahl") String zahlCode,
+                 @Param("seite") String seitenCode);
+
     // Offenes Guthaben eines Ladens, auch abgelaufenes: geloescht wird
     // dadurch nichts, also bleibt es auch beim Loeschen des Ladens im Weg.
     @Query("select coalesce(sum(k.standCents), 0) from GuthabenKonto k where k.shopId = :shopId")
@@ -32,6 +47,10 @@ public interface GuthabenKontoRepository extends JpaRepository<GuthabenKonto, St
     @Query("select coalesce(sum(k.standCents), 0) from GuthabenKonto k where k.customerCardId in "
             + "(select cc.id from CustomerCard cc where cc.customer.id = :customerId)")
     long summeVonKunde(@Param("customerId") String customerId);
+
+    @Query(value = "select customer_card_id from guthaben_konten where customer_card_id in "
+            + "(select id from customer_cards where customer_id = :customerId) for update", nativeQuery = true)
+    List<String> sperreVonKunde(@Param("customerId") String customerId);
 
     @Query("select coalesce(sum(k.standCents), 0) from GuthabenKonto k where k.shopId = :shopId "
             + "and k.customerCardId in (select cc.id from CustomerCard cc where cc.customer.id = :customerId)")

@@ -8,7 +8,7 @@ import com.example.stemplekarte.service.GutscheinService;
 import com.example.stemplekarte.service.GuthabenService;
 import com.example.stemplekarte.service.GuthabenService.GuthabenAntwort;
 import com.example.stemplekarte.service.GuthabenService.Kasse;
-import com.example.stemplekarte.service.KartenGeltung;
+import com.example.stemplekarte.service.QrPayload;
 import com.example.stemplekarte.service.StandortPflicht;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,8 +31,9 @@ import java.util.Map;
 
 /**
  * Guthabenkarte am Scanner. Alle Routen brauchen den X-Staff-Token-Header,
- * mit denselben Pruefungen wie PointsController (Tablet nie, Filiale an,
- * Karte gilt hier, im Laden).
+ * mit denselben Pruefungen wie PointsController (Tablet nie, Filiale an, im
+ * Laden). Ob die Karte in der Filiale gilt, prueft der Dienst: nur er liest
+ * den Zahlcode.
  *
  * Schalter und Testphase prueft der Dienst und nicht diese Klasse: dort
  * kommen sie nach dem Vorgangs-Schluessel, und Abbuchen fragt sie gar nicht.
@@ -51,8 +52,6 @@ public class GuthabenController {
 
     @Autowired(required = false)
     private FilialenService filialen;
-    @Autowired(required = false)
-    private KartenGeltung kartenGeltung;
 
     public GuthabenController(GuthabenService guthaben, GutscheinService gutscheine, GeoPruefung geoPruefung) {
         this.guthaben = guthaben;
@@ -60,12 +59,23 @@ public class GuthabenController {
         this.geoPruefung = geoPruefung;
     }
 
-    public record KartenRequest(@NotBlank String qrPayload, Double lat, Double lon) {}
+    // toString ohne den Zahlcode: er ist Geld und gehoert in kein Log.
+    public record KartenRequest(@NotBlank String qrPayload, Double lat, Double lon) {
+        @Override public String toString() { return "KartenRequest[" + QrPayload.maskiert(qrPayload) + "]"; }
+    }
     public record BuchenRequest(@NotBlank String qrPayload, @JsonDeserialize(using = GanzeCents.class) Long amountCents,
                                 String idempotencyKey,
-                                Double lat, Double lon) {}
+                                Double lat, Double lon) {
+        @Override public String toString() {
+            return "BuchenRequest[" + QrPayload.maskiert(qrPayload) + ", amountCents=" + amountCents + "]";
+        }
+    }
     public record StornoRequest(@NotBlank String qrPayload, @NotBlank String bookingId, String idempotencyKey,
-                                Double lat, Double lon) {}
+                                Double lat, Double lon) {
+        @Override public String toString() {
+            return "StornoRequest[" + QrPayload.maskiert(qrPayload) + ", bookingId=" + bookingId + "]";
+        }
+    }
     public record GutscheinRequest(@JsonDeserialize(using = GanzeCents.class) Long amountCents, String idempotencyKey,
                                    Double lat, Double lon) {}
     public record OrtRequest(Double lat, Double lon) {}
@@ -74,7 +84,6 @@ public class GuthabenController {
     @PostMapping("/stand")
     public GuthabenAntwort stand(@Valid @RequestBody KartenRequest req, Authentication auth) {
         StaffToken staff = staffAus(auth);
-        pruefeKarte(staff, req.qrPayload());
         return guthaben.stand(req.qrPayload(), kasse(staff, req.lat(), req.lon()));
     }
 
@@ -83,7 +92,7 @@ public class GuthabenController {
                     + "zweites Aufladen, sondern der aktuelle Stand. Mit anderen Werten: 409.")
     @PostMapping("/aufladen")
     public GuthabenAntwort aufladen(@Valid @RequestBody BuchenRequest req, Authentication auth) {
-        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        StaffToken staff = zumBuchen(auth, req.lat(), req.lon());
         return guthaben.aufladen(req.qrPayload(), cents(req.amountCents()), req.idempotencyKey(),
                 kasse(staff, req.lat(), req.lon()));
     }
@@ -92,7 +101,7 @@ public class GuthabenController {
             description = "Geht auch bei ausgeschaltetem Guthaben und nach der Testphase: das Geld gehoert dem Kunden.")
     @PostMapping("/abbuchen")
     public GuthabenAntwort abbuchen(@Valid @RequestBody BuchenRequest req, Authentication auth) {
-        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        StaffToken staff = zumBuchen(auth, req.lat(), req.lon());
         return guthaben.abbuchen(req.qrPayload(), cents(req.amountCents()), req.idempotencyKey(),
                 kasse(staff, req.lat(), req.lon()));
     }
@@ -100,7 +109,7 @@ public class GuthabenController {
     @Operation(summary = "Letzte Buchung zuruecknehmen", description = "Hoechstens 24 Stunden alt. Nicht fuer Aushilfen.")
     @PostMapping("/storno")
     public GuthabenAntwort storno(@Valid @RequestBody StornoRequest req, Authentication auth) {
-        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        StaffToken staff = zumBuchen(auth, req.lat(), req.lon());
         return guthaben.storno(req.qrPayload(), req.bookingId(), req.idempotencyKey(),
                 kasse(staff, req.lat(), req.lon()));
     }
@@ -108,7 +117,7 @@ public class GuthabenController {
     @Operation(summary = "Adresse der Kartenseite", description = "Wenn der Kunde seine Karte verloren hat. Nicht fuer Aushilfen.")
     @PostMapping("/kartenlink")
     public Map<String, String> kartenlink(@Valid @RequestBody KartenRequest req, Authentication auth) {
-        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        StaffToken staff = zumBuchen(auth, req.lat(), req.lon());
         return Map.of("url", guthaben.kartenlink(req.qrPayload(), kasse(staff, req.lat(), req.lon())));
     }
 
@@ -166,20 +175,16 @@ public class GuthabenController {
     /** Fehlt der Betrag, meldet der Dienst seinen gewohnten Text (400). */
     private static long cents(Long betrag) { return betrag == null ? 0 : betrag; }
 
-    private StaffToken zumBuchen(Authentication auth, String qrPayload, Double lat, Double lon) {
+    private StaffToken zumBuchen(Authentication auth, Double lat, Double lon) {
         StaffToken staff = staffAus(auth);
-        pruefeKarte(staff, qrPayload);
         pruefeStandort(staff, lat, lon);
         return staff;
     }
 
     private Kasse kasse(StaffToken staff, Double lat, Double lon) {
         String ort = filialen != null ? filialen.ortFuer(staff, staff.getShop(), lat, lon) : staff.getOrtId();
-        return new Kasse(staff.getShop(), staff.getLabel(), ort, staff.getOrtId(), staff.istAushilfe());
-    }
-
-    private void pruefeKarte(StaffToken staff, String qrPayload) {
-        if (kartenGeltung != null) kartenGeltung.pruefe(staff.getShop(), staff.getOrtId(), qrPayload);
+        return new Kasse(staff.getShop(), staff.getLabel(), ort, staff.getOrtId(), staff.istAushilfe(),
+                staff.getZaehlNummer());
     }
 
     private void pruefeStandort(StaffToken staff, Double lat, Double lon) {

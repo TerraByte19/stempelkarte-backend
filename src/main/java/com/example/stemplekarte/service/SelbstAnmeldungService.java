@@ -341,7 +341,7 @@ public class SelbstAnmeldungService {
         a.bestaetigt(shop.getId(), jetzt);
         anmeldungen.save(a);
         log.info("[ANMELDUNG] Laden {} selbst angemeldet, Gratis-Monat={}", shop.getId(), anlage.gratisMonat());
-        return new Bestaetigt(jwtService.generateToken(shop.getId(), shop.getEmail()),
+        return new Bestaetigt(jwtService.generateToken(shop.getId(), shop.getEmail(), shop.getTokenVersion()),
                 shop.getId(), shop.getName(), anlage.gratisMonat());
     }
 
