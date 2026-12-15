@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -55,6 +56,11 @@ public interface GutscheinRepository extends JpaRepository<Gutschein, String> {
 
     @Query("select coalesce(sum(g.betragCents), 0) from Gutschein g where g.cardId = :cardId and " + OFFENES_GELD)
     long offenVonKarte(@Param("cardId") String cardId);
+
+    // Verkaufte Gutscheine seit ab, auch schon eingeloeste. Zaehlt der Verkauf, nicht das Einloesen.
+    @Query("select coalesce(sum(g.betragCents), 0) from Gutschein g where g.shopId = :shopId "
+            + "and g.status <> com.example.stemplekarte.model.GutscheinStatus.STORNIERT and g.createdAt >= :ab")
+    long verkauftVonLadenSeit(@Param("shopId") String shopId, @Param("ab") Instant ab);
 
     @Query("select g.shopId, sum(g.betragCents) from Gutschein g where " + OFFENES_GELD + " group by g.shopId")
     List<Object[]> offenJeLaden();

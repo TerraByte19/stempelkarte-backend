@@ -499,6 +499,54 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
         assertThatThrownBy(() -> karte(aus)).isInstanceOf(NoSuchElementException.class);
     }
 
+    private void monat(Shop s, long verkauft, long aufgeladen) {
+        var u = guthaben.uebersicht(s);
+        assertThat(u.verkauftMonatCents()).as("verkauft").isEqualTo(verkauft);
+        assertThat(u.aufgeladenMonatCents()).as("aufgeladen").isEqualTo(aufgeladen);
+    }
+
+    /** Verkauft = kassiert: Aufladungen und Gutscheine, jeder einmal, Storniertes nicht. */
+    @Test
+    void uebersicht_verkauftImMonat_gutscheineUndAufladungen() {
+        Shop s = laden("Verkauft"), fremd = laden("Fremd");
+        karte(s);
+        karte(fremd);
+        // 23:30 Uhr am 30.11. in Berlin.
+        zeit("2026-11-30T22:30:00Z");
+        kunde(fremd, 9900);
+        var alt = gutscheine.ausstellen(1000, key(), kasse(s));
+        monat(s, 1000, 0);
+
+        // 00:30 Uhr am 1.12. in Berlin, in UTC noch November: der Verkauf von eben zaehlt nicht mehr.
+        zeit("2026-11-30T23:30:00Z");
+        monat(s, 0, 0);
+        gutscheine.fuerMich(token(alt.url()), "de");
+        monat(s, 0, 0);
+
+        var g = gutscheine.ausstellen(2500, key(), kasse(s));
+        monat(s, 2500, 0);
+        var v = gutscheine.verschenken(token(g.url()), null, null);
+        gutscheine.einloesen(token(v.geschenkUrl()), "de");
+        monat(s, 2500, 0);
+
+        CustomerCard cc = karteVon(g.id());
+        aufladen(s, cc, 2000);
+        monat(s, 4500, 2000);
+        abbuchen(s, cc, 700);
+        monat(s, 4500, 2000);
+
+        var falsch = aufladen(s, cc, 300);
+        var versehen = gutscheine.ausstellen(800, key(), kasse(s));
+        monat(s, 5600, 2300);
+        guthaben.storno(qr(cc), falsch.letzteBuchung().id(), key(), kasse(s));
+        monat(s, 5300, 2000);
+        gutscheine.stornieren(versehen.id(), kasse(s));
+        monat(s, 4500, 2000);
+
+        zeit("2026-12-31T23:00:00Z");
+        monat(s, 0, 0);
+    }
+
     @Test
     void uebersicht_zaehltKartenUndNichtAbgeholteGutscheine() {
         Shop s = laden("Uebersicht");

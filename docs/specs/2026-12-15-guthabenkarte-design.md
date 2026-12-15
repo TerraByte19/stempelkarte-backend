@@ -236,7 +236,10 @@ Laden (JWT, `/api/shop`):
   heroImageUrl}` -> `CardResponse` mit `type: BALANCE`
 - `GET /api/shop/guthaben/uebersicht` -> `{aktiv, offenCents, karten,
   aufgeladenMonatCents, abgebuchtMonatCents, gutscheineOffenCents,
-  gutscheineOffen}`. Nicht abgeholte Gutscheine zaehlen zum offenen Geld.
+  gutscheineOffen, verkauftMonatCents}`. Nicht abgeholte Gutscheine zaehlen zum
+  offenen Geld. `verkauftMonatCents` = Aufladungen plus in diesem Monat
+  (Europe/Berlin) verkaufte Gutscheine, beides ohne Storniertes; das Einloesen
+  zaehlt nicht noch einmal. `aufgeladenMonatCents` sind nur die Aufladungen.
 - `GET /api/shop/guthaben/buchungen?seite=0` (50 je Seite, neueste zuerst)
 - `GET /api/shop/guthaben/gutscheine?seite=0` (ohne Nachricht: die ist privat)
 - `POST /api/shop/guthaben/gutscheine/{id}/neuer-code`
