@@ -44,6 +44,35 @@ public final class Drossel {
     }
 
     /**
+     * Nur nachsehen, nicht zaehlen: true = im Fenster sind schon max
+     * Eintraege. Zusammen mit merke() fuer Faelle, in denen nur ein
+     * GELUNGENER Vorgang zaehlen soll (Daten-Export: ein im Mobilnetz
+     * abgebrochener Download soll nicht eine Stunde sperren).
+     */
+    public boolean voll(String key, Instant jetzt) {
+        Deque<Instant> zeiten = versuche.get(schluessel(key));
+        if (zeiten == null) return false;
+        synchronized (zeiten) {
+            Instant grenze = jetzt.minus(fenster);
+            while (!zeiten.isEmpty() && zeiten.peekFirst().isBefore(grenze)) zeiten.pollFirst();
+            return zeiten.size() >= max;
+        }
+    }
+
+    /** Einen Vorgang zaehlen, ohne zu pruefen (siehe voll). */
+    public void merke(String key, Instant jetzt) {
+        Deque<Instant> zeiten = versuche.computeIfAbsent(schluessel(key), x -> new ArrayDeque<>());
+        synchronized (zeiten) {
+            zeiten.addLast(jetzt);
+        }
+        if (versuche.size() > MAX_SCHLUESSEL) aufraeumen(jetzt);
+    }
+
+    private static String schluessel(String key) {
+        return (key == null || key.isBlank()) ? "?" : key;
+    }
+
+    /**
      * Alte Schluessel nicht ewig behalten. Frueher hiess das versuche.clear():
      * wer 5000 Schluessel erzeugte (erfundene IPs oder E-Mails), setzte damit
      * ALLE Zaehler auf null, auch den der E-Mail, die er gerade bombardierte.

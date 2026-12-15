@@ -359,8 +359,8 @@ public class DatenExportService {
         for (ShopOrt o : em.createQuery("select o from ShopOrt o where o.shop.id = :id order by o.createdAt, o.id",
                 ShopOrt.class).setParameter("id", shop.getId()).getResultList()) {
             c.zeile(refs.filiale(o.getId()), frei(o.getLabel()), frei(o.getAdresse()),
-                    o.isOhneStandort() ? "" : String.valueOf(o.getLatitude()).replace('.', ','),
-                    o.isOhneStandort() ? "" : String.valueOf(o.getLongitude()).replace('.', ','),
+                    o.isOhneStandort() ? "" : koordinate(o.getLatitude()),
+                    o.isOhneStandort() ? "" : koordinate(o.getLongitude()),
                     o.isOhneStandort(), o.isAktiv(), o.isBestaetigt(), o.getCreatedAt());
         }
     }
@@ -387,7 +387,7 @@ public class DatenExportService {
                 boolean werbung = Boolean.TRUE.equals(z[15]);
                 c.zeile(refs.kundenkarte((String) z[0]), refs.kunde((String) z[1]), refs.karte((String) z[2]),
                         ohneMail ? "" : frei((String) z[3]), ohneMail ? "" : frei(email),
-                        ohneMail ? null : z[5], frei((String) z[6]), z[7], z[8], typ.name(),
+                        ohneMail ? null : z[5], frei((String) z[6]), z[7], frei((String) z[8]), typ.name(),
                         typ == CardType.POINTS ? null : z[10],
                         typ == CardType.POINTS ? dezimal((Long) z[11]) : null,
                         typ == CardType.PACKAGE ? (z[12] != null ? z[12] : 0) : null,
@@ -488,7 +488,7 @@ public class DatenExportService {
                 + "order by n.sentAt, n.id", SentNewsletter.class).setParameter("id", shop.getId()).getResultList()) {
             c.zeile(n.getSentAt(), n.getStatus(), frei(n.getSubject()), frei(n.getHeadline()), frei(n.getBody()),
                     frei(n.getButtonText()), frei(n.getButtonUrl()),
-                    n.getImageUrls() == null ? "" : String.join(" ", n.getImageUrls()),
+                    n.getImageUrls() == null ? "" : frei(String.join(" ", n.getImageUrls())),
                     n.getRecipientCount(), n.getFailedCount());
         }
     }
@@ -498,7 +498,7 @@ public class DatenExportService {
                 "erstellt_am", "geaendert_am", "zuletzt_am", "gesendet");
         for (Automation a : em.createQuery("select a from Automation a where a.shop.id = :id "
                 + "order by a.erstelltAm, a.id", Automation.class).setParameter("id", shop.getId()).getResultList()) {
-            c.zeile(refs.ref("AU", a.getId()), frei(a.getName()), a.isAktiv(), a.getAusloeser(), a.getWert(),
+            c.zeile(refs.ref("AU", a.getId()), frei(a.getName()), a.isAktiv(), frei(a.getAusloeser()), a.getWert(),
                     refs.karte(a.getCardId()), frei(a.getGruppe()), frei(a.getText()), a.getErstelltAm(),
                     a.getGeaendertAm(), a.getZuletztAm(), a.getGesendet());
         }
@@ -508,7 +508,7 @@ public class DatenExportService {
         c.kopf("typ", "aktiv", "text", "geaendert_am");
         for (AutoNachricht a : em.createQuery("select a from AutoNachricht a where a.shop.id = :id order by a.typ",
                 AutoNachricht.class).setParameter("id", shop.getId()).getResultList()) {
-            c.zeile(a.getTyp(), a.isAktiv(), frei(a.getText()), a.getUpdatedAt());
+            c.zeile(frei(a.getTyp()), a.isAktiv(), frei(a.getText()), a.getUpdatedAt());
         }
     }
 
@@ -517,7 +517,7 @@ public class DatenExportService {
         c.kopf("name", "rolle", "filiale_ref", "angelegt_am", "zuletzt_benutzt");
         for (StaffToken t : em.createQuery("select t from StaffToken t where t.shop.id = :id order by t.createdAt",
                 StaffToken.class).setParameter("id", shop.getId()).getResultList()) {
-            c.zeile(frei(t.getLabel()), t.getRolle(), refs.filialeOderHaupt(t.getOrtId()), t.getCreatedAt(),
+            c.zeile(frei(t.getLabel()), frei(t.getRolle()), refs.filialeOderHaupt(t.getOrtId()), t.getCreatedAt(),
                     t.getLastUsedAt());
         }
     }
@@ -651,6 +651,11 @@ public class DatenExportService {
     /** 2026-12-15T11:04:09+01:00, ohne Bruchteile. Null bleibt null (JSON) bzw. leer (CSV). */
     static String zeit(Instant t) {
         return t == null ? null : ZEIT.format(t.truncatedTo(ChronoUnit.SECONDS).atZone(BERLIN).toOffsetDateTime());
+    }
+
+    /** Grad mit Komma, nie als 1.0E-4: 52.5 -> "52,5", 0.0001 -> "0,0001". */
+    static String koordinate(double grad) {
+        return BigDecimal.valueOf(grad).stripTrailingZeros().toPlainString().replace('.', ',');
     }
 
     /** Hundertstel als Zahl mit Komma: 1250 -> "12,5", -50 -> "-0,5", 300 -> "3". */

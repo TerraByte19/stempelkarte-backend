@@ -41,6 +41,30 @@ class DatenExportFormatTest {
     }
 
     @Test
+    void koordinate_ohneExponent() {
+        assertThat(DatenExportService.koordinate(52.5)).isEqualTo("52,5");
+        assertThat(DatenExportService.koordinate(0.0001)).isEqualTo("0,0001");
+        assertThat(DatenExportService.koordinate(-0.00001)).isEqualTo("-0,00001");
+        assertThat(DatenExportService.koordinate(100.0)).isEqualTo("100");
+        assertThat(DatenExportService.koordinate(0.0)).isEqualTo("0");
+    }
+
+    @Test
+    void drossel_vollUndMerke_zaehlenNurGemerkte() {
+        Drossel d = new Drossel(2, java.time.Duration.ofHours(1));
+        Instant t = Instant.parse("2026-12-15T10:00:00Z");
+        assertThat(d.voll("a", t)).isFalse();
+        assertThat(d.voll("a", t)).isFalse();   // nachsehen zaehlt nicht
+        d.merke("a", t);
+        assertThat(d.voll("a", t)).isFalse();
+        d.merke("a", t);
+        assertThat(d.voll("a", t)).isTrue();
+        assertThat(d.voll("b", t)).isFalse();
+        // Nach dem Fenster wieder frei.
+        assertThat(d.voll("a", t.plusSeconds(3601))).isFalse();
+    }
+
+    @Test
     void csvWerte() {
         assertThat(DatenExportService.Csv.wert(true)).isEqualTo("ja");
         assertThat(DatenExportService.Csv.wert(false)).isEqualTo("nein");
