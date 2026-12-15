@@ -77,7 +77,9 @@ speichert, schriebe den alten Stand zurueck. Deshalb:
 `status` und `art` sind einfacher Text ohne CHECK-Regel (Converter statt
 `@Enumerated`): Hibernate legt sonst eine Werteliste an, die `ddl-auto: update`
 nie erweitert. An `cards.type` gibt es sie schon, dort entfernt
-`KartenTypSpalte` beim Start eine veraltete.
+`KartenTypSpalte` beim Start eine veraltete. Auf Postgres wartet sie dafuer
+hoechstens 3 Sekunden auf die Tabelle (`lock_timeout`), sonst versucht sie es
+im Hintergrund bis zu fuenfmal wieder (nach 30 s, 1, 2, 5 und 10 Minuten).
 
 Invariante: `stand_cents` = Summe `delta_cents` der Buchungen einer Karte, nie
 negativ. Nur Ganzzahlen in Cent, nirgends double.
