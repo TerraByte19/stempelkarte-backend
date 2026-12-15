@@ -1,0 +1,145 @@
+package com.example.stemplekarte.service;
+
+import com.example.stemplekarte.model.CustomerCard;
+import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.service.GuthabenAuffaellig.Geraet;
+import com.example.stemplekarte.service.GuthabenService.Kasse;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Was dem Inhaber auffallen soll. Haelt fest: Ruecknahmen, neue Codes und
+ * Kartenlinks stehen je Geraet in der Uebersicht und als Kennzeichen an Buchung
+ * und Gutschein; die Mail kommt einmal am Tag, nur wenn etwas war, und holt
+ * nach, was gestern nicht rausging.
+ *
+ * Der Lauf nimmt alle Laeden der gemeinsamen Datenbank mit: geprueft wird
+ * deshalb immer nur die Mail an den eigenen Laden.
+ */
+class GuthabenAuffaelligTest extends GuthabenTestBasis {
+
+    @Autowired private GuthabenAuffaellig auffaellig;
+    @MockitoBean private EmailService mail;
+
+    private static Kasse an(Shop s, String name) { return new Kasse(s, name, null, null, false, name); }
+
+    private void antwortet(boolean raus) {
+        when(mail.sendGuthabenAuffaelligMail(any(), any(), any(), any(), any())).thenReturn(raus);
+    }
+
+    private void mails(Shop s, int n) {
+        verify(mail, times(n)).sendGuthabenAuffaelligMail(eq(s.getEmail()), any(), any(), any(), any());
+    }
+
+    /** Je eine Ruecknahme von Aufladung, Abbuchung und Gutschein, ein neuer Code, ein Kartenlink. */
+    private CustomerCard vorgaenge(Shop s) {
+        CustomerCard cc = kunde(s, 5000);
+        var auf = guthaben.aufladen(qr(cc), 1000, key(), an(s, "Theke"));
+        guthaben.storno(qr(cc), auf.letzteBuchung().id(), key(), an(s, "Theke"));
+        var ab = guthaben.abbuchen(qr(cc), 300, key(), an(s, "Theke"));
+        guthaben.storno(qr(cc), ab.letzteBuchung().id(), key(), an(s, "Theke"));
+        gutscheine.stornierenLaden(gutscheine.ausstellen(700, key(), an(s, "Theke")).id(), s);
+        var g = gutscheine.ausstellen(2000, key(), an(s, "Theke"));
+        gutscheine.fuerMich(token(gutscheine.neuerCode(g.id(), an(s, "Bar")).url()), null);
+        guthaben.kartenlink(qr(cc), an(s, "Bar"));
+        return cc;
+    }
+
+    @Test
+    void uebersichtJeGeraet_sechsTageZurueck_undKennzeichenInDenListen() {
+        Shop s = laden("Uebersicht");
+        karte(s);
+        zeit("2028-03-01T10:00:00Z");
+        vorgaenge(s);
+        zeit("2028-03-07T10:00:00Z");
+        var u = guthaben.uebersicht(s);
+        assertThat(u.auffaelligAb()).isEqualTo(LocalDate.of(2028, 3, 1));
+        assertThat(u.auffaellig()).containsExactly(new Geraet("Bar", 0, 0, 1, 2000, 1),
+                new Geraet("Theke", 2, 1300, 0, 0, 0), new Geraet("Dashboard", 1, 700, 0, 0, 0));
+        zeit("2028-03-08T10:00:00Z");
+        assertThat(guthaben.uebersicht(s).auffaellig()).isEmpty();
+
+        var b = guthaben.buchungen(s, 0).items();
+        assertThat(b).filteredOn(z -> z.art().equals("STORNO")).hasSize(2).allSatisfy(z -> {
+            assertThat(z.auffaellig()).containsExactly("RUECKNAHME");
+            assertThat(z.staffLabel()).isEqualTo("Theke");
+        });
+        assertThat(b).filteredOn(z -> z.auffaellig().contains("NEUER_CODE")).singleElement().satisfies(z -> {
+            assertThat(z.art()).isEqualTo("GUTSCHEIN");
+            assertThat(z.deltaCents()).isEqualTo(2000);
+            assertThat(z.neuerCodeVon()).isEqualTo("Bar");
+        });
+        assertThat(b).filteredOn(z -> z.auffaellig().isEmpty()).hasSize(3);
+        assertThat(gutscheine.liste(s, 0).items()).extracting(g -> g.betragCents() + " " + g.auffaellig())
+                .containsExactlyInAnyOrder("5000 []", "700 [RUECKNAHME]", "2000 [NEUER_CODE]");
+    }
+
+    @Test
+    void mailFuerGestern_einmalAmTag_nurWennEtwasWar() {
+        antwortet(true);
+        Shop s = laden("Tagesmail"), still = laden("Nichts los");
+        karte(s);
+        karte(still);
+        zeit("2028-04-03T10:00:00Z");
+        kunde(still, 1000);
+        vorgaenge(s);
+        // Am selben Tag noch nicht, am naechsten Morgen genau einmal.
+        auffaellig.lauf(Instant.parse("2028-04-03T20:00:00Z"));
+        mails(s, 0);
+        for (int i = 0; i < 2; i++) auffaellig.lauf(Instant.parse("2028-04-04T05:10:00Z"));
+        verify(mail, times(1)).sendGuthabenAuffaelligMail(s.getEmail(), "Tagesmail", LocalDate.of(2028, 4, 3),
+                LocalDate.of(2028, 4, 3), List.of(new Geraet("Bar", 0, 0, 1, 2000, 1),
+                        new Geraet("Theke", 2, 1300, 0, 0, 0), new Geraet("Dashboard", 1, 700, 0, 0, 0)));
+        mails(still, 0);
+        auffaellig.lauf(Instant.parse("2028-04-05T05:10:00Z"));
+        mails(s, 1);
+        // Kurz vor und kurz nach Mitternacht in Berlin: jeder Vorgang genau einmal.
+        CustomerCard cc = kunde(s, 1000);
+        zeit("2028-04-05T21:59:00Z");
+        guthaben.kartenlink(qr(cc), an(s, "Spaet"));
+        zeit("2028-04-05T22:01:00Z");
+        guthaben.kartenlink(qr(cc), an(s, "Frueh"));
+        auffaellig.lauf(Instant.parse("2028-04-06T05:10:00Z"));
+        auffaellig.lauf(Instant.parse("2028-04-07T05:10:00Z"));
+        verify(mail).sendGuthabenAuffaelligMail(s.getEmail(), "Tagesmail", LocalDate.of(2028, 4, 5),
+                LocalDate.of(2028, 4, 5), List.of(new Geraet("Spaet", 0, 0, 0, 0, 1)));
+        verify(mail).sendGuthabenAuffaelligMail(s.getEmail(), "Tagesmail", LocalDate.of(2028, 4, 6),
+                LocalDate.of(2028, 4, 6), List.of(new Geraet("Frueh", 0, 0, 0, 0, 1)));
+    }
+
+    /** Kontingent leer oder Mailserver weg: nichts geht verloren, aber es wird auch nicht gehaemmert. */
+    @Test
+    void mailNichtAngenommen_kommtAmNaechstenMorgenMit() {
+        antwortet(false);
+        Shop s = laden("Nachholen");
+        karte(s);
+        zeit("2028-05-01T10:00:00Z");
+        CustomerCard cc = kunde(s, 1000);
+        guthaben.kartenlink(qr(cc), an(s, "Theke"));
+        auffaellig.lauf(Instant.parse("2028-05-02T05:10:00Z"));
+        mails(s, 1);
+        when(mail.sendGuthabenAuffaelligMail(any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("weg"));
+        auffaellig.lauf(Instant.parse("2028-05-03T05:10:00Z"));
+        mails(s, 2);
+        org.mockito.Mockito.reset(mail);
+        antwortet(true);
+        auffaellig.lauf(Instant.parse("2028-05-04T05:10:00Z"));
+        auffaellig.lauf(Instant.parse("2028-05-05T05:10:00Z"));
+        verify(mail, times(1)).sendGuthabenAuffaelligMail(eq(s.getEmail()), any(), eq(LocalDate.of(2028, 5, 1)), eq(LocalDate.of(2028, 5, 3)),
+                eq(List.of(new Geraet("Theke", 0, 0, 0, 0, 1))));
+        verify(mail, never()).sendGuthabenAuffaelligMail(eq(s.getEmail()), any(), any(), eq(LocalDate.of(2028, 5, 4)), any());
+    }
+}

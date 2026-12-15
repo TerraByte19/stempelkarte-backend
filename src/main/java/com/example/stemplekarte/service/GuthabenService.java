@@ -90,6 +90,7 @@ public class GuthabenService {
     private final GuthabenSchalter schalter;
     private final GuthabenTagesgrenze tagesgrenze;
     private final GuthabenVerlauf verlauf;
+    private final GuthabenAuffaellig auffaellig;
     private final GuthabenEreignisRepository ereignisse;
     private final GuthabenTx tx;
     // Erst beim Melden aufgeloest: die Wallet-Dienste lesen ihrerseits den Stand hier.
@@ -113,7 +114,7 @@ public class GuthabenService {
                            GuthabenBuchungRepository buchungen, GutscheinRepository gutscheine,
                            GuthabenErsetzungRepository ersetzungen,
                            ScanLogRepository scanLogs, GuthabenSchalter schalter,
-                           GuthabenTagesgrenze tagesgrenze, GuthabenVerlauf verlauf,
+                           GuthabenTagesgrenze tagesgrenze, GuthabenVerlauf verlauf, GuthabenAuffaellig auffaellig,
                            GuthabenEreignisRepository ereignisse, GuthabenTx tx,
                            ObjectProvider<GuthabenMeldung> meldungen) {
         this.kundenkarten = kundenkarten;
@@ -128,6 +129,7 @@ public class GuthabenService {
         this.schalter = schalter;
         this.tagesgrenze = tagesgrenze;
         this.verlauf = verlauf;
+        this.auffaellig = auffaellig;
         this.ereignisse = ereignisse;
         this.tx = tx;
         this.meldungen = meldungen;
@@ -177,21 +179,28 @@ public class GuthabenService {
     /**
      * Monat = Kalendermonat in Berlin, ohne Storniertes. aufgeladen: nur
      * Aufladungen. verkauft: alles Guthaben, das der Laden kassiert hat, also
-     * dazu die in diesem Monat verkauften Gutscheine.
+     * dazu die in diesem Monat verkauften Gutscheine. auffaellig: Ruecknahmen,
+     * neue Codes und Kartenlinks je Geraet seit auffaelligAb (Berlin, bis jetzt).
      */
     public record Uebersicht(boolean aktiv, long offenCents, long karten, long aufgeladenMonatCents,
                              long abgebuchtMonatCents, long gutscheineOffenCents, long gutscheineOffen,
                              long verkauftMonatCents, long tagesgrenzeCents, long tagesgrenzeLadenCents,
-                             long verkauftHeuteCents) {}
+                             long verkauftHeuteCents, List<GuthabenAuffaellig.Geraet> auffaellig,
+                             LocalDate auffaelligAb) {}
 
+    /**
+     * auffaellig: RUECKNAHME (das Geraet steht in staffLabel) oder NEUER_CODE,
+     * wenn der eingeloeste Gutschein vorher neu ausgestellt wurde (neuerCodeVon
+     * = zuletzt von wem). Sonst leer.
+     */
     public record BuchungZeile(String id, Instant createdAt, String art, long deltaCents, long standDanachCents,
                                String customerCardId, String customerName, String staffLabel, String ortId,
                                String gutscheinId, String stornoVonId, Instant storniertAm, String cardName,
-                               boolean idVerborgen) {
+                               List<String> auffaellig, String neuerCodeVon, boolean idVerborgen) {
         /** Support-Zugang: keine Kennung der Guthabenkarte. */
         BuchungZeile ohneId() {
             return new BuchungZeile(id, createdAt, art, deltaCents, standDanachCents, null, customerName, staffLabel,
-                    ortId, gutscheinId, stornoVonId, storniertAm, cardName, true);
+                    ortId, gutscheinId, stornoVonId, storniertAm, cardName, auffaellig, neuerCodeVon, true);
         }
     }
 
@@ -561,6 +570,7 @@ public class GuthabenService {
             Shop shop = ladeLaden(laden.getId());
             String id = shop.getId();
             Instant ab = GuthabenRegeln.monatsanfang(jetzt());
+            LocalDate seit = heute().minusDays(GuthabenAuffaellig.TAGE - 1);
             long inGutscheinen = gutscheine.offenVonLaden(id);
             long aufgeladen = buchungen.summeVonLadenSeit(id, GuthabenArt.AUFLADUNG, ab);
             return new Uebersicht(schalter.aktiv(shop), inGutscheinen + konten.summeVonLaden(id),
@@ -569,7 +579,9 @@ public class GuthabenService {
                     Math.abs(buchungen.summeVonLadenSeit(id, GuthabenArt.ABBUCHUNG, ab)),
                     inGutscheinen, gutscheine.anzahlOffenVonLaden(id),
                     aufgeladen + gutscheine.verkauftVonLadenSeit(id, ab), shop.getGuthabenTagesgrenzeCents(),
-                    shop.getGuthabenLadengrenzeCents(), tagesgrenze.heuteVerkauft(shop, jetzt()));
+                    shop.getGuthabenLadengrenzeCents(), tagesgrenze.heuteVerkauft(shop, jetzt()),
+                    auffaellig.jeGeraet(id, seit.atStartOfDay(GuthabenRegeln.ZONE).toInstant(),
+                            jetzt().plus(1, ChronoUnit.MINUTES)), seit);
         });
     }
 
@@ -616,11 +628,18 @@ public class GuthabenService {
             Map<String, String> kartenNamen = new HashMap<>();
             karten.findAllById(p.getContent().stream().map(GuthabenBuchung::getCardId).distinct().toList())
                     .forEach(k -> kartenNamen.put(k.getId(), k.getName()));
-            return new BuchungsSeite(p.getContent().stream().map(b -> new BuchungZeile(b.getId(), b.getCreatedAt(),
-                    b.getArt().name(), b.getDeltaCents(), b.getStandDanachCents(), b.getCustomerCardId(),
-                    namen.get(b.getCustomerId()), b.getStaffLabel(), b.getOrtId(), b.getGutscheinId(),
-                    b.getStornoVonId(), b.getStorniertAm(), kartenNamen.get(b.getCardId()), false)).toList(),
-                    p.getNumber(), p.getTotalPages(), p.getTotalElements());
+            var neueCodes = verlauf.neuausstellungen(p.getContent().stream().map(GuthabenBuchung::getGutscheinId)
+                    .filter(Objects::nonNull).toList());
+            return new BuchungsSeite(p.getContent().stream().map(b -> {
+                var neu = b.getGutscheinId() == null ? null : neueCodes.get(b.getGutscheinId());
+                return new BuchungZeile(b.getId(), b.getCreatedAt(), b.getArt().name(), b.getDeltaCents(),
+                        b.getStandDanachCents(), b.getCustomerCardId(), namen.get(b.getCustomerId()), b.getStaffLabel(),
+                        b.getOrtId(), b.getGutscheinId(), b.getStornoVonId(), b.getStorniertAm(),
+                        kartenNamen.get(b.getCardId()),
+                        b.getArt() == GuthabenArt.STORNO ? List.of(GuthabenAuffaellig.RUECKNAHME)
+                                : neu != null ? List.of(GuthabenAuffaellig.NEUER_CODE) : List.of(),
+                        neu == null ? null : neu.get(neu.size() - 1).von(), false);
+            }).toList(), p.getNumber(), p.getTotalPages(), p.getTotalElements());
         });
     }
 

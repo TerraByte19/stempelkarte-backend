@@ -62,6 +62,22 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
     @org.springframework.data.jpa.repository.Query("select s from Shop s where s.id = :id")
     Optional<Shop> ladeMitSperre(@org.springframework.data.repository.query.Param("id") String id);
 
+    /** Bis zu welchem Tag die Tagesmail zum Guthaben verschickt ist (GuthabenAuffaellig). */
+    @org.springframework.data.jpa.repository.Query("select s.guthabenMailBis from Shop s where s.id = :id")
+    Optional<java.time.LocalDate> guthabenMailBis(@org.springframework.data.repository.query.Param("id") String id);
+
+    /** 1 = jetzt vorgemerkt. Von zwei gleichzeitigen Laeufen gewinnt einer. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Shop s set s.guthabenMailBis = :tag "
+            + "where s.id = :id and (s.guthabenMailBis is null or s.guthabenMailBis < :tag)")
+    int guthabenMailVormerken(@org.springframework.data.repository.query.Param("id") String id,
+                              @org.springframework.data.repository.query.Param("tag") java.time.LocalDate tag);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Shop s set s.guthabenMailBis = :tag where s.id = :id")
+    int guthabenMailZurueck(@org.springframework.data.repository.query.Param("id") String id,
+                            @org.springframework.data.repository.query.Param("tag") java.time.LocalDate tag);
+
     /** Wie StaffTokenRepository.grenzMailAm, fuer die Grenze des Ladens. */
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.data.jpa.repository.Query("update Shop s set s.guthabenGrenzMailAm = :heute "

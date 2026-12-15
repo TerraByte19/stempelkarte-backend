@@ -297,6 +297,11 @@ public class Shop {
     @Column(name = "guthaben_grenz_mail_am", insertable = false, updatable = false)
     private java.time.LocalDate guthabenGrenzMailAm;
 
+    // Bis zu welchem Tag die Tagesmail zum Guthaben verschickt ist. Wie oben
+    // nur gezielt geschrieben (ShopRepository.guthabenMailVormerken).
+    @Column(name = "guthaben_mail_bis", insertable = false, updatable = false)
+    private java.time.LocalDate guthabenMailBis;
+
     // Zaehlt mit jedem neuen Passwort hoch. Logins tragen die Nummer (Claim
     // "ver"), aeltere gelten danach nicht mehr (JwtAuthFilter). Null = 0, wie
     // ein Login von vor dieser Spalte: beim Einfuehren fliegt niemand raus.

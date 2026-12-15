@@ -49,6 +49,16 @@ public interface GuthabenBuchungRepository extends JpaRepository<GuthabenBuchung
             + "and b.createdAt >= :ab group by b.geraet")
     List<Object[]> aufgeladenJeGeraet(@Param("shopId") String shopId, @Param("ab") Instant ab);
 
+    // GuthabenAuffaellig: Ruecknahmen je Geraet, das zurueckgenommen hat.
+    @Query("select b.staffLabel, count(b), sum(abs(b.deltaCents)) from GuthabenBuchung b where b.shopId = :shopId "
+            + "and b.art = com.example.stemplekarte.model.GuthabenArt.STORNO and b.createdAt >= :ab and b.createdAt < :bis "
+            + "group by b.staffLabel")
+    List<Object[]> ruecknahmenJeGeraet(@Param("shopId") String shopId, @Param("ab") Instant ab, @Param("bis") Instant bis);
+
+    @Query("select distinct b.shopId from GuthabenBuchung b "
+            + "where b.art = com.example.stemplekarte.model.GuthabenArt.STORNO and b.createdAt >= :ab and b.createdAt < :bis")
+    List<String> ladenMitRuecknahmen(@Param("ab") Instant ab, @Param("bis") Instant bis);
+
     // Karte ersetzen: der Verlauf zieht mit um.
     @Modifying
     @Query("update GuthabenBuchung b set b.customerCardId = :neu where b.customerCardId = :alt")

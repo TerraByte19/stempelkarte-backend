@@ -20,6 +20,14 @@ public interface GuthabenEreignisRepository extends JpaRepository<GuthabenEreign
     List<GuthabenEreignis> findByGutscheinIdInAndArtOrderByCreatedAtAscIdAsc(Collection<String> gutscheinIds,
                                                                              GuthabenEreignisArt art);
 
+    @Query("select e.staffLabel, count(e), sum(e.betragCents) from GuthabenEreignis e where e.shopId = :shopId "
+            + "and e.art = :art and e.createdAt >= :ab and e.createdAt < :bis group by e.staffLabel")
+    List<Object[]> jeGeraet(@Param("shopId") String shopId, @Param("art") GuthabenEreignisArt art,
+                            @Param("ab") Instant ab, @Param("bis") Instant bis);
+
+    @Query("select distinct e.shopId from GuthabenEreignis e where e.art in :arten and e.createdAt >= :ab and e.createdAt < :bis")
+    List<String> laden(@Param("arten") Collection<GuthabenEreignisArt> arten, @Param("ab") Instant ab, @Param("bis") Instant bis);
+
     // Nur Erhoehungen: sonst verbrauchte mehrmaliges Senken die Mails, und die Erhoehung danach bliebe still.
     @Query("select count(e) from GuthabenEreignis e where e.shopId = :shopId and e.nachherCents > e.vorherCents "
             + "and e.createdAt >= :ab")

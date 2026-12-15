@@ -637,6 +637,44 @@ public class EmailService {
         send(an, ueberschrift, seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null));
     }
 
+    /** Mehr Geraete nennt die Mail nicht einzeln. */
+    private static final int MAX_GERAETE = 20;
+
+    /**
+     * Ruecknahmen, neue Codes und Kartenlinks von gestern je Geraet
+     * (GuthabenAuffaellig). Ohne Kundendaten. Nicht @Async: der Aufrufer muss
+     * wissen, ob die Mail raus ist.
+     */
+    public boolean sendGuthabenAuffaelligMail(String an, String ladenName, LocalDate von, LocalDate bis,
+                                              java.util.List<GuthabenAuffaellig.Geraet> geraete) {
+        if (an == null || an.isBlank()) return false;
+        String ueberschrift = "Guthaben: bitte kurz prüfen";
+        StringBuilder liste = new StringBuilder();
+        for (GuthabenAuffaellig.Geraet g : geraete.subList(0, Math.min(MAX_GERAETE, geraete.size()))) {
+            java.util.List<String> teile = new java.util.ArrayList<>();
+            if (g.ruecknahmen() > 0) {
+                teile.add((g.ruecknahmen() == 1 ? "1 Rücknahme" : g.ruecknahmen() + " Rücknahmen") + " ("
+                        + Geld.text(g.ruecknahmenCents()) + ")");
+            }
+            if (g.neueCodes() > 0) {
+                teile.add((g.neueCodes() == 1 ? "1 neuer Gutschein-Code" : g.neueCodes() + " neue Gutschein-Codes") + " ("
+                        + Geld.text(g.neueCodesCents()) + ")");
+            }
+            if (g.kartenlinks() > 0) {
+                teile.add(g.kartenlinks() == 1 ? "1 Kartenlink gezeigt" : g.kartenlinks() + " Kartenlinks gezeigt");
+            }
+            liste.append("<b>").append(esc(g.geraet())).append("</b>: ").append(String.join(", ", teile)).append("<br>");
+        }
+        if (geraete.size() > MAX_GERAETE) liste.append("und ").append(geraete.size() - MAX_GERAETE).append(" weitere<br>");
+        String wann = von.equals(bis) ? "am " + GuthabenRegeln.DATUM.format(bis)
+                : "vom " + GuthabenRegeln.DATUM.format(von) + " bis " + GuthabenRegeln.DATUM.format(bis);
+        String text = "Hallo " + esc(ladenName) + ",<br><br>"
+                + wann + " gab es beim Guthaben diese Vorgänge:<br><br>" + liste + "<br>"
+                + "Meist ist das in Ordnung, zum Beispiel nach einem Tippfehler. Kommt dir etwas komisch vor, sieh dir im "
+                + "Dashboard unter „Guthaben“ die Buchungen und den Verlauf an.";
+        return send(an, ueberschrift, seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null));
+    }
+
     /** Sicherheitshinweis: jemand mit dem Login des Inhabers hat eine Tagesgrenze erhoeht (GuthabenTagesgrenze). */
     @Async
     public void sendGrenzeErhoehtMail(String an, String ladenName, boolean laden, long vorherCents, long nachherCents) {

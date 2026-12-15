@@ -69,6 +69,14 @@ public interface GutscheinRepository extends JpaRepository<Gutschein, String> {
             + "and g.createdAt >= :ab group by g.geraet")
     List<Object[]> verkauftJeGeraet(@Param("shopId") String shopId, @Param("ab") Instant ab);
 
+    // GuthabenAuffaellig: stornierte Gutscheine je Geraet, das storniert hat.
+    @Query("select g.storniertVon, count(g), sum(g.betragCents) from Gutschein g where g.shopId = :shopId "
+            + "and g.storniertAm >= :ab and g.storniertAm < :bis group by g.storniertVon")
+    List<Object[]> storniertJeGeraet(@Param("shopId") String shopId, @Param("ab") Instant ab, @Param("bis") Instant bis);
+
+    @Query("select distinct g.shopId from Gutschein g where g.storniertAm >= :ab and g.storniertAm < :bis")
+    List<String> ladenMitStorno(@Param("ab") Instant ab, @Param("bis") Instant bis);
+
     // Karte ersetzen: der Gutschein zeigt auf die neue Karte. Der
     // Wiederhol-Schluessel geht weg - sonst holte sich der Browser, der ihn
     // eingeloest hat, damit die NEUE Adresse.

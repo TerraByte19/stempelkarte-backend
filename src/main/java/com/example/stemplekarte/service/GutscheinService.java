@@ -30,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -140,17 +141,20 @@ public class GutscheinService {
      * Ohne Nachricht und Namen: die sind privat. customerCardId erst nach dem
      * Einloesen. verschenktAm und gesperrtAm sind Verlauf und bleiben auch nach
      * einem neuen Code stehen, was gilt, sagt status. neuausstellungen: jeder
-     * neue Code, aelteste zuerst.
+     * neue Code, aelteste zuerst. auffaellig: RUECKNAHME (Geraet in
+     * storniertVon) und NEUER_CODE (Geraet in neuausstellungen), sonst leer.
      */
     public record GutscheinZeile(String id, Instant createdAt, long betragCents, String status, LocalDate gueltigBis,
                                  String staffLabel, String ortId, Instant verschenktAm, Instant eingeloestAm,
                                  Instant gesperrtAm, String customerCardId, Instant kassenCodeBis,
                                  Instant storniertAm, String storniertVon,
-                                 List<GuthabenVerlauf.Neuausstellung> neuausstellungen, boolean idVerborgen) {
+                                 List<GuthabenVerlauf.Neuausstellung> neuausstellungen, List<String> auffaellig,
+                                 boolean idVerborgen) {
         /** Support-Zugang: wie GuthabenService.BuchungZeile. Offene Gutscheine haben noch keine Karte. */
         GutscheinZeile ohneId() {
             return new GutscheinZeile(id, createdAt, betragCents, status, gueltigBis, staffLabel, ortId, verschenktAm,
-                    eingeloestAm, gesperrtAm, null, kassenCodeBis, storniertAm, storniertVon, neuausstellungen, true);
+                    eingeloestAm, gesperrtAm, null, kassenCodeBis, storniertAm, storniertVon, neuausstellungen,
+                    auffaellig, true);
         }
     }
 
@@ -406,9 +410,16 @@ public class GutscheinService {
                     g.getBetragCents(), g.getStatus().name(), g.getGueltigBis(), g.getStaffLabel(), g.getOrtId(),
                     g.getVerschenktAm(), g.getEingeloestAm(), g.getGesperrtAm(), g.getCustomerCardId(),
                     g.getKassenCodeBis(), g.getStorniertAm(), g.getStorniertVon(),
-                    neu.getOrDefault(g.getId(), List.of()), false)).toList(),
+                    neu.getOrDefault(g.getId(), List.of()), auffaellig(g, neu.containsKey(g.getId())), false)).toList(),
                     p.getNumber(), p.getTotalPages(), p.getTotalElements());
         });
+    }
+
+    private static List<String> auffaellig(Gutschein g, boolean neuAusgestellt) {
+        List<String> out = new ArrayList<>();
+        if (g.getStatus() == GutscheinStatus.STORNIERT) out.add(GuthabenAuffaellig.RUECKNAHME);
+        if (neuAusgestellt) out.add(GuthabenAuffaellig.NEUER_CODE);
+        return out;
     }
 
     /**
