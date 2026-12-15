@@ -234,6 +234,101 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         assertThat(guthaben.offenCents(s.getId())).isZero();
     }
 
+    private void verkaufGesperrt(Shop s, CustomerCard cc, String cardId) throws Exception {
+        String g = geraet(s, StaffToken.ROLLE_MITARBEITER);
+        scanner(g, "/gutscheine", "amountCents", 500, "idempotencyKey", key()).andExpect(status().isPaymentRequired());
+        scanner(g, "/aufladen", "qrPayload", qr(cc), "amountCents", 500, "idempotencyKey", key())
+                .andExpect(status().isPaymentRequired());
+        mvc.perform(get("/api/guthaben/info").header("X-Staff-Token", g)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.aktiv").value(false))
+                .andExpect(jsonPath("$.cardId").value(cardId)).andExpect(jsonPath("$.cardName").value("Guthaben"));
+        scanner(g, "/stand", "qrPayload", qr(cc)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.darfAufladen").value(false));
+        scanner(g, "/kartenlink", "qrPayload", qr(cc)).andExpect(status().isOk());
+        String b = body(scanner(g, "/abbuchen", "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key())
+                .andExpect(status().isOk())).at("/letzteBuchung/id").asText();
+        scanner(g, "/storno", "qrPayload", qr(cc), "bookingId", b, "idempotencyKey", key()).andExpect(status().isOk());
+    }
+
+    /** Der Scanner blendet "Gutschein verkaufen" nach info.aktiv aus: genau dann false, wenn Verkaufen 402 gaebe. */
+    @Test
+    void info_aktivNurWennDerLadenVerkaufenDarf() throws Exception {
+        Shop test = laden("Testphase"), zahlung = laden("Zahlung"), loeschung = laden("Antrag");
+        for (Shop s : new Shop[]{test, zahlung, loeschung}) {
+            String cardId = karte(s).getId();
+            CustomerCard cc = kunde(s, 1000);
+            String g = geraet(s, StaffToken.ROLLE_MITARBEITER);
+            // In der Schonfrist ist noch nichts gesperrt.
+            s.setTestBis(Instant.now().minus(Duration.ofDays(1)));
+            shops.save(s);
+            mvc.perform(get("/api/guthaben/info").header("X-Staff-Token", g)).andExpect(jsonPath("$.aktiv").value(true));
+            scanner(g, "/stand", "qrPayload", qr(cc)).andExpect(jsonPath("$.darfAufladen").value(true));
+
+            if (s == test) s.setTestBis(Instant.now().minus(Duration.ofDays(Shop.SCHONFRIST_TAGE + 1)));
+            if (s == zahlung) org.springframework.test.util.ReflectionTestUtils.setField(s, "zahlungGesperrtAb",
+                    Instant.now().minus(Duration.ofDays(Shop.SCHONFRIST_TAGE + 1)));
+            if (s == loeschung) s.loeschungBeantragen(Instant.now());
+            shops.save(s);
+            verkaufGesperrt(s, cc, cardId);
+        }
+    }
+
+    /** Wer Euro statt Cent oder Text schickt, wird abgewiesen statt still umgerechnet. */
+    @Test
+    void betragNurAlsGanzeZahl_sonst400OhneBuchung() throws Exception {
+        Shop s = laden("Cents");
+        karte(s);
+        CustomerCard cc = kunde(s, 5000);
+        String g = geraet(s, StaffToken.ROLLE_MITARBEITER);
+        String qr = JSON.writeValueAsString(qr(cc));
+        for (String betrag : new String[]{"19.99", "20.0", "1e3", "\"1250\"", "\"\"", "true", "null", "[1250]", "{}",
+                "99999999999999999999", "-5", "0"}) {
+            for (String pfad : new String[]{"/aufladen", "/abbuchen", "/gutscheine"}) {
+                mvc.perform(post("/api/guthaben" + pfad).header("X-Staff-Token", g).contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"qrPayload\":" + qr + ",\"amountCents\":" + betrag
+                                        + ",\"idempotencyKey\":\"" + key() + "\"}"))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").isNotEmpty());
+            }
+        }
+        scanner(g, "/aufladen", "qrPayload", qr(cc), "idempotencyKey", key()).andExpect(status().isBadRequest());
+        stimmt(cc, 5000);
+        assertThat(gutscheinRepo.findAll()).filteredOn(x -> x.getShopId().equals(s.getId())).hasSize(1);
+
+        // Auch die Bestaetigung beim Konto-Loeschen; sonst waere "5000" als Text ein Ja.
+        for (String betrag : new String[]{"5000.0", "5e3", "\"5000\""}) {
+            mvc.perform(post("/api/shop/konto/loeschen").header("Authorization", inhaber(s))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"bestaetigung\":\"LOESCHEN\",\"passwort\":\"x\",\"guthabenCents\":" + betrag + "}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("Ungültige Eingabe"));
+        }
+        assertThat(shops.findById(s.getId()).orElseThrow().getLoeschungBeantragtAm()).isNull();
+    }
+
+    /** Wer einen dieser Links hat, hat das Geld des Kunden: der Support-Token sieht nur zu. */
+    @Test
+    void supportZugang_darfNurLesen() throws Exception {
+        Shop s = laden("Support");
+        karte(s);
+        var offen = gutscheine.ausstellen(500, key(), kasse(s));
+        CustomerCard cc = kunde(s, 900);
+        String eingeloest = gutscheinRepo.findAll().stream().filter(x -> cc.getId().equals(x.getCustomerCardId()))
+                .findFirst().orElseThrow().getId();
+        String support = "Bearer " + jwt.generateSupportToken(s.getId());
+        for (String lesen : new String[]{"/uebersicht", "/buchungen", "/gutscheine"}) {
+            mvc.perform(get("/api/shop/guthaben" + lesen).header("Authorization", support)).andExpect(status().isOk());
+        }
+        for (String pfad : new String[]{offen.id() + "/neuer-code", offen.id() + "/storno", eingeloest + "/kartenlink"}) {
+            mvc.perform(post("/api/shop/guthaben/gutscheine/" + pfad).header("Authorization", support))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value(containsString("Support-Zugang")));
+        }
+        // Nichts passiert: der alte Code gilt noch, der Gutschein ist offen.
+        assertThat(gutscheine.ansehenKasse(token(offen.url()))).isNotNull();
+        for (String pfad : new String[]{eingeloest + "/kartenlink", offen.id() + "/neuer-code", offen.id() + "/storno"}) {
+            mvc.perform(post("/api/shop/guthaben/gutscheine/" + pfad).header("Authorization", inhaber(s)))
+                    .andExpect(status().isOk());
+        }
+    }
+
     @Test
     void gutscheinStorno_scannerUndDashboard() throws Exception {
         Shop s = laden("Storno");

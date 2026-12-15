@@ -116,8 +116,13 @@ public class GuthabenService {
 
     // ── Ein- und Ausgabe, bewusst ohne JPA-Entitaeten (siehe PointsService) ──
 
-    /** Wer an welchem Geraet bucht. label = Name des Zugangs, nie das Token. ortId null = Hauptstandort. */
-    public record Kasse(Shop shop, String label, String ortId, boolean aushilfe) {}
+    /**
+     * Wer an welchem Geraet bucht. label = Name des Zugangs, nie das Token.
+     * ortId: fuers Protokoll, notfalls aus dem GPS geraten. filialeId: die
+     * feste Filiale des Geraets; nur sie entscheidet, ob die Karte hier gilt
+     * (wie KartenGeltung). Beide null = Hauptstandort.
+     */
+    public record Kasse(Shop shop, String label, String ortId, String filialeId, boolean aushilfe) {}
 
     public record LetzteBuchung(String id, String art, long deltaCents, Instant createdAt, boolean stornierbar) {}
 
@@ -203,8 +208,7 @@ public class GuthabenService {
             if (schonGebucht(shop.getId(), key, cc, GuthabenArt.AUFLADUNG, betragCents, null)) {
                 return GuthabenTx.Ergebnis.von(antwort(cc, konto, kasse, GuthabenRegeln.KASSEN_HINWEIS));
             }
-            schalter.pruefe(shop);
-            TarifPruefung.pruefeTestphase(shop);
+            schalter.pruefeVerkauf(shop);
             if (!cc.getCard().isActive()) throw new IllegalArgumentException("Diese Karte ist nicht mehr aktiv");
 
             long platz = GuthabenRegeln.MAX_STAND_CENTS - konto.getStandCents();
@@ -362,6 +366,9 @@ public class GuthabenService {
      * zeigen. Derselbe Schluessel mit anderer Karte, Aktion oder Betrag: 409,
      * da stimmt etwas am Geraet nicht. delta null = beim Storno zaehlt die
      * zurueckgenommene Buchung statt des Betrags.
+     *
+     * Inzwischen zurueckgenommen: auch 409. "Gebucht" waere gelogen - hat ein
+     * Kollege die Aufladung storniert, ist das Geld nicht auf der Karte.
      */
     private boolean schonGebucht(String shopId, String key, CustomerCard cc, GuthabenArt art, Long delta,
                                  String stornoVon) {
@@ -374,6 +381,10 @@ public class GuthabenService {
                 && (delta == null || alt.getDeltaCents() == delta)
                 && Objects.equals(alt.getStornoVonId(), stornoVon);
         if (!gleich) throw keyKonflikt();
+        if (alt.istStorniert()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Diese Buchung wurde inzwischen zurückgenommen. Bitte neu scannen.");
+        }
         return true;
     }
 
@@ -384,12 +395,15 @@ public class GuthabenService {
 
     // ── Fuer Scanner und Laden ──────────────────────────────────────────
 
-    /** aktiv = hier laesst sich ein Gutschein verkaufen (Schalter an, Karte da, Karte gilt in der Filiale). */
+    /**
+     * aktiv = hier laesst sich gerade ein Gutschein verkaufen (Schalter an,
+     * Laden nicht gesperrt, Karte da, Karte gilt in der Filiale).
+     */
     public Info info(Kasse kasse) {
         return tx.lesen(() -> {
             Shop shop = ladeLaden(kasse.shop().getId());
             Card card = aktiveKarte(shop).orElse(null);
-            return new Info(schalter.aktiv(shop) && card != null && giltHier(card, shop, kasse.ortId()),
+            return new Info(schalter.darfVerkaufen(shop) && card != null && giltHier(card, kasse, shop),
                     card != null ? card.getId() : null, card != null ? card.getName() : null,
                     GuthabenRegeln.GUTSCHEIN_MIN_CENTS, GuthabenRegeln.GUTSCHEIN_MAX_CENTS);
         });
@@ -508,8 +522,7 @@ public class GuthabenService {
         Card card = cc.getCard();
         long aufladbar = Math.max(0, Math.min(GuthabenRegeln.MAX_STAND_CENTS - konto.getStandCents(),
                 monatsRest(cc.getId())));
-        boolean darf = card.isActive() && schalter.aktiv(card.getShop())
-                && !TarifPruefung.testVorbei(card.getShop(), Instant.now());
+        boolean darf = card.isActive() && schalter.darfVerkaufen(card.getShop());
         GuthabenBuchung b = letzteBuchung(cc.getId());
         return new GuthabenAntwort(cc.getId(), cc.getCustomer().getName(), card.getId(), card.getName(),
                 konto.getStandCents(), konto.getGueltigBis(), konto.abgelaufen(heute()), aufladbar, darf, hinweis,
@@ -566,8 +579,8 @@ public class GuthabenService {
     }
 
     /** Dieselbe Regel wie KartenGeltung: nur bei einer Kette zaehlt die Filiale. */
-    static boolean giltHier(Card card, Shop shop, String ortId) {
-        return !OrteService.kette(shop) || card.giltIn(ortId);
+    static boolean giltHier(Card card, Kasse kasse, Shop shop) {
+        return !OrteService.kette(shop) || card.giltIn(kasse.filialeId());
     }
 
     private GuthabenKonto sperreKonto(String customerCardId) {

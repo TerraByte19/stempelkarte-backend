@@ -28,7 +28,12 @@ Laden an seiner eigenen Kasse ein. Stampit fuehrt nur den Stand.
   wie bei den anderen Karten).
 - Guthaben gilt bis 31.12. des dritten Jahres nach der letzten Aufladung. Bei
   Gutscheinen zaehlt der Tag des Verkaufs. Danach lehnt das Abbuchen ab;
-  geloescht wird dadurch nichts.
+  geloescht wird dadurch nichts. Aufladen macht abgelaufenes Guthaben wieder
+  gueltig, und das bleibt so, auch wenn die Aufladung zurueckgenommen wird:
+  Absicht, zugunsten des Kunden.
+- Ob die Karte in einer Filiale gilt, entscheidet beim Buchen, beim
+  Gutschein-Verkauf und in `info` die feste Filiale des Geraets. Der aus dem
+  GPS geratene Ort steht nur im Protokoll (`ort_id`).
 
 ## Schalter
 
@@ -90,6 +95,8 @@ erst nach dem Commit, ein Push-Fehler bricht nie eine Buchung.
   Ausstellen, Storno. Gleicher Key mit gleicher Aktion, Karte und Betrag: das
   alte Ergebnis noch einmal, keine zweite Buchung. Gleicher Key mit anderen
   Werten: 409. Auch der echte Wettlauf zweier gleicher Anfragen muss so enden.
+  Wurde die Buchung oder der Gutschein zu diesem Key inzwischen storniert:
+  ebenfalls 409, denn "gebucht" stimmt dann nicht mehr.
 - Abbuchen: Betrag 1 Cent bis Stand. Zu wenig: 400 mit "Nur noch 13,50 EUR
   Guthaben", nichts gebucht, kein Teilabzug.
 - Storno: nur die **letzte** nicht stornierte Buchung der Karte (AUFLADUNG
@@ -195,6 +202,9 @@ Unbekannter Token 404, verbraucht/gesperrt/abgelaufen 410 mit `code`
 ## API fuer Laden und Scanner
 
 Alle Betraege in Cent. `X-Staff-Token` wie `/api/points`, optional `lat`, `lon`.
+`amountCents` und `guthabenCents` nur als ganze JSON-Zahl: `19.99`, `1e3` oder
+`"1250"` geben 400, nichts wird gebucht (`GanzeCents`, nur an diesen Feldern).
+Nachsehen (`stand`, `info`) fragt nicht nach dem Ort, wie `/api/scan/state`.
 
 - `POST /api/guthaben/stand {qrPayload}` -> `GuthabenAntwort`
 - `POST /api/guthaben/aufladen {qrPayload, amountCents, idempotencyKey}`
@@ -204,7 +214,10 @@ Alle Betraege in Cent. `X-Staff-Token` wie `/api/points`, optional `lat`, `lon`.
   standCents, gueltigBis, abgelaufen, aufladbarCents, darfAufladen, hinweis,
   letzteBuchung{id, art, deltaCents, createdAt, stornierbar}}`
 - `POST /api/guthaben/kartenlink {qrPayload}` -> `{url}` (nicht AUSHILFE)
-- `GET /api/guthaben/info` -> `{aktiv, cardId, cardName, minCents, maxCents}`
+- `GET /api/guthaben/info` -> `{aktiv, cardId, cardName, minCents, maxCents}`.
+  `aktiv` ist auch false, solange Aufladen und Ausstellen 402 gaeben
+  (Testphase vorbei, Nichtzahlung, Loeschantrag); `darfAufladen` nutzt dieselbe
+  Regel (`GuthabenSchalter.darfVerkaufen`)
 - `POST /api/guthaben/gutscheine {amountCents, idempotencyKey}` ->
   `{id, url, betragCents, codeBis}`
 - `GET /api/guthaben/gutscheine/{id}` -> `{id, status}` (Scanner fragt alle
@@ -227,6 +240,8 @@ Laden (JWT, `/api/shop`):
 - `POST /api/shop/guthaben/gutscheine/{id}/neuer-code`
 - `POST /api/shop/guthaben/gutscheine/{id}/storno` -> wie am Scanner, ohne
   Zeitgrenze
+- Der Support-Zugang des Betreibers darf unter `/api/shop/guthaben` nur lesen:
+  403 bei `neuer-code`, `storno` und `kartenlink`.
 - Kundenliste (`Kunde`): additiv `standCents`.
 - `CardResponse`, `GET /api/shop/me`: additiv `guthabenAktiv`
   (= beide Schalter an).

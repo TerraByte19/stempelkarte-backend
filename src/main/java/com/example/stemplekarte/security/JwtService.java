@@ -93,6 +93,11 @@ public class JwtService {
         }
     }
 
+    /** Dasselbe fuer den ganzen Authorization-Kopf. null = kein Support. */
+    public boolean isSupportKopf(String kopf) {
+        return kopf != null && kopf.startsWith("Bearer ") && isSupport(kopf.substring(7).trim());
+    }
+
     public String extractShopId(String token) {
         return parseClaims(token).getSubject();
     }

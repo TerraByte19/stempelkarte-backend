@@ -4,6 +4,7 @@ import com.example.stemplekarte.model.Shop;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.NoSuchElementException;
 
 /**
@@ -26,6 +27,20 @@ public class GuthabenSchalter {
 
     public boolean aktiv(Shop shop) {
         return aktiv && shop != null && shop.isGuthabenAktiv();
+    }
+
+    /**
+     * Darf der Laden gerade Geld annehmen (aufladen, Gutschein verkaufen)?
+     * Fuer Anzeigen; gebucht wird nur nach pruefeVerkauf, mit derselben Regel.
+     */
+    public boolean darfVerkaufen(Shop shop) {
+        return aktiv(shop) && !TarifPruefung.testVorbei(shop, Instant.now());
+    }
+
+    /** 404 ohne Schalter, 402 nach der Testphase, bei offener Zahlung und nach dem Loeschantrag. */
+    public void pruefeVerkauf(Shop shop) {
+        pruefe(shop);
+        TarifPruefung.pruefeTestphase(shop);
     }
 
     /** 404 wie eine unbekannte Adresse: ohne Schalter gibt es die Funktion fuer diesen Laden nicht. */

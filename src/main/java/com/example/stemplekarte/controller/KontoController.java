@@ -5,6 +5,7 @@ import com.example.stemplekarte.security.JwtService;
 import com.example.stemplekarte.security.LoginAttemptService;
 import com.example.stemplekarte.service.KontoLoeschung;
 import com.example.stemplekarte.service.LadenLoeschService;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
@@ -78,7 +79,8 @@ public class KontoController {
      * gesehen und bestaetigt hat. Fehlt er oder stimmt er nicht: 409
      * GUTHABEN_OFFEN mit offenCents.
      */
-    public record LoeschenRequest(String bestaetigung, String passwort, Long guthabenCents) {
+    public record LoeschenRequest(String bestaetigung, String passwort,
+                                  @JsonDeserialize(using = GanzeCents.class) Long guthabenCents) {
         public LoeschenRequest(String bestaetigung, String passwort) { this(bestaetigung, passwort, null); }
     }
 
@@ -89,7 +91,7 @@ public class KontoController {
     @PostMapping("/loeschen")
     public Map<String, String> loeschen(@RequestBody(required = false) LoeschenRequest req, Authentication auth,
                                         @RequestHeader(value = "Authorization", required = false) String kopf) {
-        if (kopf != null && kopf.startsWith("Bearer ") && jwt.isSupport(kopf.substring(7).trim())) {
+        if (jwt.isSupportKopf(kopf)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Im Support-Zugang lässt sich kein Konto löschen.");
         }
         if (req == null || !"LOESCHEN".equals(req.bestaetigung())) {

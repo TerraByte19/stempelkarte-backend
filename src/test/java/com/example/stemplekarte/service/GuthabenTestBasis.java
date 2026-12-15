@@ -116,9 +116,9 @@ public abstract class GuthabenTestBasis {
         return guthaben.karteAnlegen(s, "Guthaben", "Guthabenkarte", new KartenDesign(null, null, null, null, null));
     }
 
-    protected static Kasse kasse(Shop s) { return new Kasse(s, "Kasse 1", null, false); }
+    protected static Kasse kasse(Shop s) { return new Kasse(s, "Kasse 1", null, null, false); }
 
-    protected static Kasse aushilfe(Shop s) { return new Kasse(s, "Aushilfe", null, true); }
+    protected static Kasse aushilfe(Shop s) { return new Kasse(s, "Aushilfe", null, null, true); }
 
     protected static String qr(CustomerCard cc) {
         return "{\"cid\":\"" + cc.getCustomer().getId() + "\",\"cardId\":\"" + cc.getCard().getId() + "\"}";

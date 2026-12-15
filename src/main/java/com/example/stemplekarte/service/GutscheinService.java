@@ -181,7 +181,8 @@ public class GutscheinService {
                 Gutschein alt = gutscheine.findById(alteId).orElseThrow(GutscheinService::unbekannt);
                 if (alt.getBetragCents() != betragCents) throw GuthabenService.keyKonflikt();
                 if (alt.getStatus() == GutscheinStatus.STORNIERT) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Gutschein wurde storniert.");
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Gutschein wurde inzwischen storniert. "
+                            + "Bitte einen neuen verkaufen.");
                 }
                 if (alt.getStatus() != GutscheinStatus.OFFEN) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Gutschein wurde schon abgeholt.");
@@ -190,11 +191,10 @@ public class GutscheinService {
             }
             if (buchungen.existsByShopIdAndIdempotenzKey(shop.getId(), key)) throw GuthabenService.keyKonflikt();
 
-            schalter.pruefe(shop);
-            TarifPruefung.pruefeTestphase(shop);
+            schalter.pruefeVerkauf(shop);
             Card card = guthaben.aktiveKarte(shop).orElseThrow(() -> new IllegalArgumentException(
                     "Bitte zuerst im Dashboard eine Guthabenkarte anlegen."));
-            if (!GuthabenService.giltHier(card, shop, kasse.ortId())) {
+            if (!GuthabenService.giltHier(card, kasse, shop)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, KartenGeltung.GILT_NICHT);
             }
             Instant jetzt = jetzt();

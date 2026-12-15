@@ -69,6 +69,40 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
 
     // ── Wiederholte Vorgaenge ───────────────────────────────────────────
 
+    /**
+     * Erstes Geraet bucht, die Antwort geht verloren, ein Kollege nimmt die
+     * Buchung zurueck, das erste Geraet wiederholt: "gebucht" waere gelogen.
+     */
+    @Test
+    void wiederholungNachRuecknahme_409_nichtsGebucht() {
+        Shop s = laden("Zurueckgenommen");
+        karte(s);
+        CustomerCard cc = kunde(s, 1000);
+        String auf = key(), ab = key(), zurueck = key(), verkauf = key();
+        String a = guthaben.aufladen(qr(cc), 500, auf, kasse(s)).letzteBuchung().id();
+        guthaben.storno(qr(cc), a, zurueck, kasse(s));
+        String b = guthaben.abbuchen(qr(cc), 300, ab, kasse(s)).letzteBuchung().id();
+        guthaben.storno(qr(cc), b, key(), kasse(s));
+        var g = gutscheine.ausstellen(700, verkauf, kasse(s));
+        gutscheine.stornieren(g.id(), kasse(s));
+
+        for (Runnable r : List.<Runnable>of(() -> guthaben.aufladen(qr(cc), 500, auf, kasse(s)),
+                () -> guthaben.abbuchen(qr(cc), 300, ab, kasse(s)))) {
+            assertThatThrownBy(r::run).isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                assertThat(e.getStatusCode().value()).isEqualTo(409);
+                assertThat(e.getReason()).isEqualTo("Diese Buchung wurde inzwischen zurückgenommen. Bitte neu scannen.");
+            });
+        }
+        assertThatThrownBy(() -> gutscheine.ausstellen(700, verkauf, kasse(s))).isInstanceOfSatisfying(
+                ResponseStatusException.class, e -> {
+                    assertThat(e.getStatusCode().value()).isEqualTo(409);
+                    assertThat(e.getReason()).contains("inzwischen storniert");
+                });
+        // Die Ruecknahme selbst bleibt wiederholbar.
+        assertThat(guthaben.storno(qr(cc), a, zurueck, kasse(s)).standCents()).isEqualTo(1000);
+        stimmt(cc, 1000);
+    }
+
     @Test
     void derselbeVorgangNocheinmal_buchtNichtZweimal() {
         Shop s = laden("Nochmal");
@@ -283,7 +317,13 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
         stimmt(cc, 2000);
         assertThat(guthaben.offenCents(s.getId())).isEqualTo(2000);
         // Aufladen verlaengert, das alte Geld gilt wieder.
-        assertThat(aufladen(s, cc, 100).gueltigBis()).isEqualTo(LocalDate.of(2033, 12, 31));
+        var auf = aufladen(s, cc, 100);
+        assertThat(auf.gueltigBis()).isEqualTo(LocalDate.of(2033, 12, 31));
+        // Absicht, zugunsten des Kunden: auch zurueckgenommen bleibt das alte Guthaben wieder gueltig.
+        var danach = guthaben.storno(qr(cc), auf.letzteBuchung().id(), key(), kasse(s));
+        assertThat(danach.abgelaufen()).isFalse();
+        assertThat(danach.gueltigBis()).isEqualTo(LocalDate.of(2033, 12, 31));
+        aufladen(s, cc, 100);
         abbuchen(s, cc, 2100);
         stimmt(cc, 0);
     }
