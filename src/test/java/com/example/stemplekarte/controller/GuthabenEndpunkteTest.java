@@ -213,6 +213,27 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
                 .andExpect(status().isForbidden());
     }
 
+    /** Das verspricht die Mail zum Konto-Loeschen: kein neues Geld, aber abbuchen und stornieren gehen weiter. */
+    @Test
+    void loeschungBeantragt_aufladen402_abbuchenUndStornoGehen() throws Exception {
+        Shop s = laden("Loeschung");
+        karte(s);
+        var cc = kunde(s, 1000);
+        String g = geraet(s, StaffToken.ROLLE_MITARBEITER);
+        String a = gutscheine.ausstellen(500, key(), kasse(s)).id();
+        String b = gutscheine.ausstellen(600, key(), kasse(s)).id();
+        s.loeschungBeantragen(Instant.now());
+        shops.save(s);
+        scanner(g, "/aufladen", "qrPayload", qr(cc), "amountCents", 500, "idempotencyKey", key())
+                .andExpect(status().isPaymentRequired());
+        scanner(g, "/abbuchen", "qrPayload", qr(cc), "amountCents", 1000, "idempotencyKey", key())
+                .andExpect(status().isOk());
+        scanner(g, "/gutscheine/" + a + "/storno").andExpect(status().isOk());
+        mvc.perform(post("/api/shop/guthaben/gutscheine/" + b + "/storno").header("Authorization", inhaber(s)))
+                .andExpect(status().isOk());
+        assertThat(guthaben.offenCents(s.getId())).isZero();
+    }
+
     @Test
     void gutscheinStorno_scannerUndDashboard() throws Exception {
         Shop s = laden("Storno");
