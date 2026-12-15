@@ -1639,6 +1639,14 @@
   "de": "Wir wissen nicht, ob es geklappt hat. Lade die Seite neu, dann siehst du den aktuellen Stand.",
   "en": "We do not know whether it worked. Reload the page to see the current status."
  },
+ "guthaben.js_again": {
+  "de": "Es kam keine Antwort zurück. Vielleicht hat es trotzdem geklappt. Versuch es noch einmal, es passiert nichts doppelt.",
+  "en": "We got no answer. It may have worked anyway. Try again, nothing will happen twice."
+ },
+ "guthaben.retry": {
+  "de": "Noch einmal versuchen",
+  "en": "Try again"
+ },
  "guthaben.js_busy": {
   "de": "Das waren zu viele Versuche. Warte ein paar Minuten, dann geht es wieder.",
   "en": "Too many attempts. Wait a few minutes, then it will work again."

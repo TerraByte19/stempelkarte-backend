@@ -33,9 +33,28 @@ final class GutscheinToken {
     /** 404 bei allem, was kein Token sein kann. Der Wert selbst steht nie in der Meldung. */
     static String hash(String token) {
         if (token == null || !FORM.matcher(token).matches()) throw unbekannt();
+        return sha256(token);
+    }
+
+    /**
+     * Hash zum Wiederhol-Schluessel eines Browsers. Der Vorgang steckt mit
+     * drin: ein Schluessel von "Verschenken" taugt nicht fuer "Fuer mich".
+     * Null, wenn keiner mitkam oder er keiner sein kann - dann eben ohne.
+     */
+    static String wiederholHash(String vorgang, String schluessel) {
+        return schluessel == null || !FORM.matcher(schluessel).matches() ? null : sha256(vorgang + ":" + schluessel);
+    }
+
+    /** In konstanter Zeit. Fehlt einer der beiden, passt es nie. */
+    static boolean gleich(String a, String b) {
+        return a != null && b != null && MessageDigest.isEqual(a.getBytes(StandardCharsets.US_ASCII),
+                b.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private static String sha256(String s) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(token.getBytes(StandardCharsets.UTF_8)));
+                    .digest(s.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

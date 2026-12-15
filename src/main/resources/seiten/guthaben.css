@@ -293,6 +293,7 @@ html.geht-auf .geschenk .innen > .karte ~ * { transition-delay: .86s; }
 .zettel .siegel img { padding: 12px; }
 .zettel p { margin-top: 10px; }
 .zettel .knopf { margin-top: 20px; }
+.zettel .meldung button { margin-inline: auto; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

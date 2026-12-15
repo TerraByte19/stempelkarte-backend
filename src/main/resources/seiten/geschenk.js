@@ -16,6 +16,6 @@ $('auf').addEventListener('click', () => {
   setTimeout(fertig, 1500)
 })
 $('einloesen').addEventListener('click', async e => {
-  const j = await sende(e.currentTarget, 'einloesen', { language: D.sprache })
-  if (j) zurKarte(j.url)
+  const j = await sende(e.currentTarget, 'einloesen', { language: D.sprache }, true)
+  if (j) zurKarte(j)
 })

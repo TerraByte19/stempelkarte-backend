@@ -23,6 +23,8 @@ public final class GuthabenRegeln {
     public static final Duration STORNO_FRIST = Duration.ofHours(24);
     /** So lange gilt der QR-Code vom Scanner. */
     public static final Duration KASSEN_CODE_FRIST = Duration.ofHours(24);
+    /** So lange holt sich der Browser ein verlorenes Ergebnis noch einmal, ab dem ersten Mal. */
+    public static final Duration WIEDERHOL_FRIST = Duration.ofHours(24);
 
     public static final String KASSEN_HINWEIS = "Bitte auch in deiner Kasse buchen.";
     /** Jeder Stempelweg, auch aus alten Laden-Apps: 400 mit diesem Text. */

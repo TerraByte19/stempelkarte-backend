@@ -98,7 +98,7 @@ final class GuthabenSeiten {
         s.setze("nachrichtMax", GuthabenKonto.NACHRICHT_MAX);
         s.setze("anbieter", anbieter(s.lang, a.laden(), a.gueltigBis()));
         s.druck("druckUnten", 66, 10).druck("druckOben", -24, 10).druck("druckEcke", -24, 12);
-        s.text("moment", "js_wait").text("zeichen", "count").text("fuerDich", "for_you")
+        s.text("zeichen", "count").text("fuerDich", "for_you")
                 .text("von", "from").text("geschenkVon", "gift_from");
         return s.fertig(200, "choice_tab", "choice_preview");
     }
@@ -128,7 +128,8 @@ final class GuthabenSeiten {
         s.setze("anbieter", anbieter(s.lang, a.laden(), a.gueltigBis()));
         s.druck("druckUnten", 66, 14).druck("druckOben", -24, 14);
         s.wert("stand", a.status().name() + (a.abgelaufen() ? "-ABGELAUFEN" : ""));
-        s.text("moment", "js_wait").text("teilenText", "share_text").text("kopiert", "copied")
+        s.wert("abgeholt", abgeholt);
+        s.text("teilenText", "share_text").text("kopiert", "copied")
                 .text("vonHand", "copy_manual");
         return s.fertig(200, "manage_tab", "choice_preview");
     }
@@ -152,7 +153,6 @@ final class GuthabenSeiten {
                 : "<h1 class=\"nur-vorleser\" id=\"anfang\" tabindex=\"-1\">" + text(s.lang, "gift_tab") + "</h1>"
                 + "<div>" + worte + "</div>");
         s.druck("druckUnten", 66, 17).druck("druckOben", -24, 17).druck("druckLinks", -24, 17).druck("druckRechts", 66, 17);
-        s.text("moment", "js_wait");
         s.kopfSkript = GESCHENK_KOPF;
         return s.fertig(200, "gift_tab", "gift_preview");
     }
@@ -253,7 +253,8 @@ final class GuthabenSeiten {
             daten.put("sprache", sp.gewaehlt());
             daten.put("texte", texte);
             text("offline", "js_offline").text("unklar", "js_unclear").text("zuViel", "js_busy")
-                    .text("eingabe", "js_input").text("neuLaden", "reload");
+                    .text("eingabe", "js_input").text("neuLaden", "reload").text("moment", "js_wait")
+                    .text("nochmal", "js_again").text("nochmalKnopf", "retry");
             setze("laden", esc(name()));
             setze("logo", BildUrl.istHttps(logo()) ? "<img class=\"logo\" src=\"" + esc(logo()) + "\" alt=\"\">" : "");
             setze("siegel", siegel());
