@@ -145,6 +145,12 @@ public class DebugController {
         Map<String, Customer> custById = customerRepo.findAllById(customerIds).stream()
                 .collect(Collectors.toMap(Customer::getId, c -> c));
 
+        // Kennungen, die zu Kundengeld fuehren, zeigt auch die Diagnose nicht:
+        // an einer Guthabenkarte keine, und die Kunden-ID auch nicht an den
+        // anderen Karten desselben Kunden (wie KundenService#fuerSupport).
+        Set<String> mitGuthaben = customerIds.isEmpty() ? Set.of()
+                : customerCardRepo.kundenMitKartentyp(customerIds, com.example.stemplekarte.model.CardType.BALANCE);
+
         List<CardBlock> cardBlocks = new ArrayList<>();
         int ccTotal = 0;
         Map<String, List<CardRow>> byPersonAndCard = new LinkedHashMap<>();
@@ -163,7 +169,9 @@ public class DebugController {
                 boolean confirmed = cust != null && cust.isEmailConfirmed();
                 String norm = normEmail(email);
                 CardRow row = new CardRow(
-                        cc.getId(), cc.getCustomer().getId(), name, email, norm,
+                        card.isBalance() ? null : cc.getId(),
+                        mitGuthaben.contains(cc.getCustomer().getId()) ? null : cc.getCustomer().getId(),
+                        name, email, norm,
                         confirmed, cc.getStamps(), cc.getTotalRewards(),
                         cc.isMarketingConsent(), cc.getCreatedAt(), cc.getUpdatedAt());
                 rows.add(row);
@@ -188,7 +196,8 @@ public class DebugController {
         List<ScanRow> scans = scanLogRepo.findByShopIdOrderByScannedAtDesc(shop.getId()).stream()
                 .limit(Math.max(0, scanLimit))
                 .map(sl -> new ScanRow(sl.getScannedAt(), sl.getCardId(),
-                        sl.getCustomerId(), sl.getStampsAdded(), sl.getRewardsEarned()))
+                        mitGuthaben.contains(sl.getCustomerId()) ? null : sl.getCustomerId(),
+                        sl.getStampsAdded(), sl.getRewardsEarned()))
                 .toList();
 
         return new ShopReport(shop.getId(), shop.getName(), shop.getEmail(), shop.isActive(),

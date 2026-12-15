@@ -3,6 +3,7 @@ package com.example.stemplekarte.controller;
 import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.security.JwtAuthFilter;
+import com.example.stemplekarte.security.SupportSperre;
 import com.example.stemplekarte.service.Kundengruppe;
 import com.example.stemplekarte.service.KundenService;
 import com.example.stemplekarte.wallet.WalletNotifier;
@@ -42,7 +43,7 @@ public class KundenController {
     /** Support-Zugang: ohne Kennungen, die zu einer Guthabenkarte fuehren (KundenService#fuerSupport). */
     private KundenService.Kunde zeile(CustomerCard cc, Authentication auth) {
         KundenService.Kunde k = kundenService.kunde(cc);
-        return TeamController.support(auth) ? kundenService.fuerSupport(k) : k;
+        return SupportSperre.istSupport(auth) ? kundenService.fuerSupport(k) : k;
     }
 
     @Operation(summary = "Kundenliste",
@@ -56,7 +57,7 @@ public class KundenController {
                                      @RequestParam(defaultValue = "25") int size,
                                      Authentication auth) {
         KundenService.Seite seite = kundenService.suche(currentShop(auth), q, Kundengruppe.von(gruppe), page, size);
-        return TeamController.support(auth) ? kundenService.fuerSupport(seite) : seite;
+        return SupportSperre.istSupport(auth) ? kundenService.fuerSupport(seite) : seite;
     }
 
     @Operation(summary = "Kundengruppen", description = "Kundenkarten je Gruppe und die Regeln des Ladens.")

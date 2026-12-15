@@ -2,9 +2,10 @@ package com.example.stemplekarte.controller;
 
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.security.JwtAuthFilter;
+import com.example.stemplekarte.security.NichtImSupport;
+import com.example.stemplekarte.security.SupportSperre;
 import com.example.stemplekarte.service.TeamService;
 import io.swagger.v3.oas.annotations.Operation;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,7 +15,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
@@ -46,16 +46,8 @@ public class TeamController {
         return ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).shop();
     }
 
-    static boolean support(Authentication auth) {
-        return ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).support();
-    }
-
-    static void nichtSupport(Authentication auth) {
-        if (support(auth)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, SUPPORT_LEGT_NICHTS_AN);
-    }
-
     private static TeamService.Zugang sichtbar(TeamService.Zugang z, Authentication auth) {
-        return support(auth) ? z.ohneToken() : z;
+        return SupportSperre.istSupport(auth) ? z.ohneToken() : z;
     }
 
     /** ortId: HAUPT oder leer = Hauptstandort, sonst eine Ort-ID aus /api/shop/me/orte; null = nicht aendern. */
@@ -69,9 +61,9 @@ public class TeamController {
         return teamService.liste(currentShop(auth), Instant.now()).stream().map(z -> sichtbar(z, auth)).toList();
     }
 
+    @NichtImSupport(SUPPORT_LEGT_NICHTS_AN)
     @PostMapping
     public TeamService.Zugang anlegen(@RequestBody ZugangRequest req, Authentication auth) {
-        nichtSupport(auth);
         Shop shop = currentShop(auth);
         var t = teamService.anlegen(shop, req.label(), req.rolle(), req.ortId());
         return teamService.zugang(t, shop.getId(), Instant.now());

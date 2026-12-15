@@ -274,16 +274,25 @@ Laden (JWT, `/api/shop`):
 - `POST /api/shop/guthaben/gutscheine/{id}/storno` -> wie am Scanner, ohne
   Zeitgrenze
 - Der Support-Zugang des Betreibers darf unter `/api/shop/guthaben` nur lesen:
-  403 bei `neuer-code`, `storno` und `kartenlink`. Dazu im Support-Zugang (für
+  409 bei `neuer-code`, `storno` und `kartenlink` (409 statt 403: auf 403 meldet
+  das Frontend ab). Gesperrte Wege tragen `@NichtImSupport`, geprüft in
+  `SupportSperre`; `SupportSchreibwegeTest` kennt jede schreibende Adresse unter
+  `/api/shop` und wird bei einer neuen ohne Eintrag rot. Dazu im Support-Zugang (für
   den Inhaber unverändert):
   - `GET /api/shop/team`, `GET /api/shop/staff-tokens` und die Antwort auf
     `PUT /api/shop/team/{token}`: `token` leer, `tokenVerborgen` true.
-    `POST /api/shop/team` und `POST /api/shop/staff-token`: 403.
+    `POST /api/shop/team` und `POST /api/shop/staff-token`: 409.
+  - Filial-Logins anlegen und Passwort setzen, Webhook ändern, entfernen und
+    testen, API-Schlüssel anlegen: 409. Der Webhook-Stand zeigt nur den Rechner
+    der Adresse, Sperren und Löschen von Logins und Schlüsseln bleibt offen.
   - Kundenliste: bei der Guthabenkarte `customerCardId` und `customerId` null,
     `idVerborgen` true. Hat der Kunde noch andere Karten, fehlt auch dort die
     `customerId` (sie gilt für alle seine Karten, mit der `cardId` ginge die
     Guthabenkarte auf); die `customerCardId` der anderen Karte bleibt.
   - Buchungen und Gutscheine: `customerCardId` null, `idVerborgen` true.
+- `/api/admin/debug/dupes` zeigt dieselben Kennungen ebenfalls nicht (null).
+- Die Seite einer Guthabenkarte setzt kein NFC-Cookie: es gibt dort keinen
+  NFC-Weg, und das Cookie trägt die Kunden-ID.
 - Kundenliste (`Kunde`): additiv `standCents`.
 - `CardResponse`, `GET /api/shop/me`: additiv `guthabenAktiv`
   (= beide Schalter an).

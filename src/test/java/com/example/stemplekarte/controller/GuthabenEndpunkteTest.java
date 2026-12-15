@@ -320,7 +320,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         }
         for (String pfad : new String[]{offen.id() + "/neuer-code", offen.id() + "/storno", eingeloest + "/kartenlink"}) {
             mvc.perform(post("/api/shop/guthaben/gutscheine/" + pfad).header("Authorization", support))
-                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value(containsString("Support-Zugang")));
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value(containsString("Support-Zugang")));
         }
         // Nichts passiert: der alte Code gilt noch, der Gutschein ist offen.
         assertThat(gutscheine.ansehenKasse(token(offen.url()))).isNotNull();

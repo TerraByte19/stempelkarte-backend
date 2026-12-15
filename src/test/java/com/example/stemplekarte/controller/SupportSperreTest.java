@@ -97,12 +97,12 @@ class SupportSperreTest extends GuthabenTestBasis {
     }
 
     @Test
-    void geraetAnlegen_support403_undEsEntstehtKeins() throws Exception {
+    void geraetAnlegen_support409_undEsEntstehtKeins() throws Exception {
         Shop s = laden("Anlegen");
         geraet(s);
         for (String pfad : new String[]{"/api/shop/team", "/api/shop/staff-token"}) {
             mvc.perform(mitBody(post(pfad), support(s), "{\"label\":\"Neu\",\"rolle\":\"MITARBEITER\"}"))
-                    .andExpect(status().isForbidden())
+                    .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error").value(containsString("Support-Zugang")));
         }
         assertThat(staff.findByShop(s)).hasSize(1);

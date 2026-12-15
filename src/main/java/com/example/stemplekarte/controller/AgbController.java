@@ -2,19 +2,16 @@ package com.example.stemplekarte.controller;
 
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.security.JwtAuthFilter;
-import com.example.stemplekarte.security.JwtService;
+import com.example.stemplekarte.security.NichtImSupport;
 import com.example.stemplekarte.service.AgbService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -29,11 +26,9 @@ import java.util.Map;
 public class AgbController {
 
     private final AgbService agb;
-    private final JwtService jwt;
 
-    public AgbController(AgbService agb, JwtService jwt) {
+    public AgbController(AgbService agb) {
         this.agb = agb;
-        this.jwt = jwt;
     }
 
     // avvVersion, Inhaber, Anschrift und Sprache sind neu und optional: eine
@@ -57,15 +52,11 @@ public class AgbController {
                     + "Support-Zugang des Betreibers zustimmen will. Fehlen Inhaber oder Anschrift, "
                     + "muessen sie mitkommen (400). Mit avvVersion muss unternehmer=true kommen "
                     + "(Haken \"als Unternehmer\", sonst 400). Ohne avvVersion (aeltere App) zaehlt nur die AGB.")
+    // Der Betreiber darf nicht im Namen des Ladens zustimmen.
+    @NichtImSupport("Im Support-Zugang kann den AGB nicht zugestimmt werden. Das macht der Laden selbst.")
     @PostMapping("/api/shop/agb")
     public AgbService.Stand akzeptieren(@RequestBody ZustimmungRequest req,
-                                        Authentication auth, HttpServletRequest request) {
-        // Der Betreiber darf nicht im Namen des Ladens zustimmen. Bewusst 409
-        // und nicht 403: auf 403 meldet das Frontend ab.
-        if (istSupport(request)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Im Support-Zugang kann den AGB nicht zugestimmt werden. Das macht der Laden selbst.");
-        }
+                                        Authentication auth) {
         Shop shop = shop(auth);
         AgbService.Zustimmung z = req == null ? new AgbService.Zustimmung(null)
                 : new AgbService.Zustimmung(req.version(), req.avvVersion(), req.inhaber(),
@@ -77,13 +68,9 @@ public class AgbController {
             description = "Beides Pflicht. Die Anschrift ist die im AVV, der Standort fuer das "
                     + "Scannen bleibt, wie er ist. Im Support-Zugang 409: die Angaben im Vertrag "
                     + "macht der Laden selbst.")
+    @NichtImSupport("Im Support-Zugang lassen sich die Angaben für den Vertrag nicht ändern. Das macht der Laden selbst.")
     @PutMapping("/api/shop/me/vertragsangaben")
-    public Map<String, Object> angaben(@RequestBody AngabenRequest req, Authentication auth,
-                                       HttpServletRequest request) {
-        if (istSupport(request)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Im Support-Zugang lassen sich die Angaben für den Vertrag nicht ändern. Das macht der Laden selbst.");
-        }
+    public Map<String, Object> angaben(@RequestBody AngabenRequest req, Authentication auth) {
         if (req == null) throw new IllegalArgumentException("Bitte trag Inhaber und Anschrift ein.");
         Shop s = agb.angabenSpeichern(shop(auth).getId(), req.inhaber(), req.strasse(), req.plz(), req.ort());
         Map<String, Object> m = new LinkedHashMap<>();
@@ -100,11 +87,5 @@ public class AgbController {
 
     private static Shop shop(Authentication auth) {
         return ((JwtAuthFilter.ShopPrincipal) auth.getPrincipal()).shop();
-    }
-
-    private boolean istSupport(HttpServletRequest request) {
-        String header = request.getHeader("Authorization");
-        return header != null && header.startsWith("Bearer ")
-                && jwt.isSupport(header.substring(7).trim());
     }
 }

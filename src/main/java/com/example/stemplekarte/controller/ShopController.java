@@ -830,10 +830,10 @@ public class ShopController {
     }
 
     @Operation(summary = "Staff-Token erstellen")
+    @com.example.stemplekarte.security.NichtImSupport(TeamController.SUPPORT_LEGT_NICHTS_AN)
     @PostMapping("/staff-token")
     public StaffTokenResponse createStaffToken(@RequestBody Map<String, String> body,
                                                Authentication auth) {
-        TeamController.nichtSupport(auth);
         Shop shop = currentShop(auth);
         String label = body.getOrDefault("label", "Mitarbeiter");
         StaffToken token = shopService.createStaffToken(shop.getId(), label);
@@ -844,7 +844,7 @@ public class ShopController {
     @GetMapping("/staff-tokens")
     public List<StaffTokenResponse> listStaffTokens(Authentication auth) {
         Shop shop = currentShop(auth);
-        boolean verborgen = TeamController.support(auth);
+        boolean verborgen = com.example.stemplekarte.security.SupportSperre.istSupport(auth);
         return shopService.getStaffTokens(shop.getId()).stream()
                 .map(t -> StaffTokenResponse.from(t, verborgen)).toList();
     }

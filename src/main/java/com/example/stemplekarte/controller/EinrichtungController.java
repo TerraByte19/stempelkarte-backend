@@ -2,12 +2,10 @@ package com.example.stemplekarte.controller;
 
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.security.JwtAuthFilter;
-import com.example.stemplekarte.security.JwtService;
+import com.example.stemplekarte.security.NichtImSupport;
 import com.example.stemplekarte.service.EinrichtungService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,7 +13,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -41,11 +38,9 @@ import java.util.Map;
 public class EinrichtungController {
 
     private final EinrichtungService service;
-    private final JwtService jwt;
 
-    public EinrichtungController(EinrichtungService service, JwtService jwt) {
+    public EinrichtungController(EinrichtungService service) {
         this.service = service;
-        this.jwt = jwt;
     }
 
     // inhaber: Vor- und Nachname fuer den AVV. Optional, damit eine aeltere
@@ -82,27 +77,19 @@ public class EinrichtungController {
     }
 
     @Operation(summary = "Schritte 2 bis 6: Karte aus Vorlage anlegen oder aendern")
+    @NichtImSupport("Im Support-Zugang kann keine Vorlage angewendet werden. Das macht der Laden selbst.")
     @PutMapping("/karte")
-    public Map<String, Object> karte(@RequestBody KarteRequest req, Authentication auth,
-                                     HttpServletRequest request) {
-        keinSupport(request, "Im Support-Zugang kann keine Vorlage angewendet werden. Das macht der Laden selbst.");
+    public Map<String, Object> karte(@RequestBody KarteRequest req, Authentication auth) {
         return service.karte(laden(auth).getId(), new EinrichtungService.KartenWunsch(
                 req.branche(), req.rewardThreshold(), req.rewardText(),
                 req.colorBackground(), req.colorForeground(), req.colorLabel(), req.logoUebernehmen()));
     }
 
     @Operation(summary = "Assistent abschliessen (auch ueberspringen), legt eine fehlende Karte an")
+    @NichtImSupport("Im Support-Zugang kann der Assistent nicht abgeschlossen werden. Das macht der Laden selbst.")
     @PostMapping("/fertig")
-    public Map<String, Object> fertig(Authentication auth, HttpServletRequest request) {
-        keinSupport(request, "Im Support-Zugang kann der Assistent nicht abgeschlossen werden. Das macht der Laden selbst.");
+    public Map<String, Object> fertig(Authentication auth) {
         service.fertig(laden(auth).getId(), Instant.now());
         return Map.of("ok", true);
-    }
-
-    private void keinSupport(HttpServletRequest request, String text) {
-        String header = request.getHeader("Authorization");
-        if (header != null && header.startsWith("Bearer ") && jwt.isSupport(header.substring(7).trim())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, text);
-        }
     }
 }

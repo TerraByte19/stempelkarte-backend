@@ -207,10 +207,10 @@ class KontoLoeschenTest {
     }
 
     @Test
-    void supportZugang_403() throws Exception {
+    void supportZugang_409() throws Exception {
         Shop s = laden();
         mockMvc.perform(loeschen(JA).header("Authorization", "Bearer " + jwt.generateSupportToken(s.getId())))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isConflict());
         assertThat(frisch(s).getLoeschungBeantragtAm()).isNull();
     }
 
