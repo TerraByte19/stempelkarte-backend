@@ -63,10 +63,17 @@ stempelkarte:
   # Erst einschalten, wenn der Anwalt die AGB geprueft hat. AGB_VERSION:
   # Kennung der geltenden Fassung, z.B. 2027-01-15. Die Pflicht greift nur
   # mit BEIDEN. Neue Fassung = neue Kennung, dann stimmen alle Laeden neu zu.
-  # Gesperrt wird nie etwas, das Dashboard zeigt nur den Dialog.
+  # Gesperrt wird nie etwas, das Dashboard zeigt nur den Dialog. AGB_PFLICHT
+  # gilt nur fuer Laeden, die schon da sind; neue stimmen bei der Anmeldung zu.
   agb:
     pflicht: ${AGB_PFLICHT:false}
     version: ${AGB_VERSION:}
+  # AVV_VERSION: Kennung der geltenden AVV-Fassung, wie AGB_VERSION. Erst
+  # wenn BEIDE gesetzt sind, gelten AGB und AVV als in Kraft: vorher kann
+  # niemand zustimmen, die Selbst-Anmeldung bleibt aus und AGB_PFLICHT wirkt
+  # nicht. Muss zu AVV_FASSUNG im Frontend passen (src/pages/Landing/rechtliches.js).
+  avv:
+    version: ${AVV_VERSION:}
   # ── Loeschung 30 Tage nach Vertragsende (service.LadenLoeschService) ──
   # LOESCHUNG_AKTIV=false (Standard): nur Trockenlauf, loggt [LOESCHUNG],
   # schickt keine Mail und loescht nichts. true = Mail 7 Tage vorher, dann

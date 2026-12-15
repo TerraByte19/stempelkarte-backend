@@ -174,11 +174,14 @@ public class DatenExportService {
         m.put("login_email", s.getEmail());
         m.put("sprache", s.getLanguage());
         m.put("adresse", s.getAdresse());
+        m.put("inhaber", s.getInhaber());
         m.put("branche", s.getBranche());
         m.put("tarif", s.getTarif() != null ? s.getTarif().name() : null);
         m.put("angelegt_am", zeit(s.getCreatedAt()));
         m.put("agb_version", s.getAgbVersion());
         m.put("agb_akzeptiert_am", zeit(s.getAgbAkzeptiertAm()));
+        m.put("avv_version", s.getAvvVersion());
+        m.put("avv_akzeptiert_am", zeit(s.getAvvAkzeptiertAm()));
         m.put("loeschung_beantragt_am", zeit(s.getLoeschungBeantragtAm()));
 
         Map<String, Object> design = new LinkedHashMap<>();

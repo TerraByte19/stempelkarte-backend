@@ -47,7 +47,7 @@ public class SelbstAnmeldungController {
     // website = Honigtopf, wie im Kontaktformular: nur Bots fuellen es aus.
     // Kein Passwort: das legt erst fest, wer den Link aus dem Postfach oeffnet
     // (siehe SelbstAnmeldungService). Ein mitgeschicktes Feld wird ignoriert.
-    // zustimmung = Haken "AGB und AVV, Datenschutz gelesen", Pflicht (400 ZUSTIMMUNG).
+    // zustimmung = Haken "AGB und AVV", Pflicht (400 ZUSTIMMUNG). Gespeichert wird er hier nicht.
     public record AnmeldenRequest(String name, String email, String language, String website,
                                   Boolean zustimmung) {}
 
@@ -57,12 +57,24 @@ public class SelbstAnmeldungController {
 
     // zustimmung = derselbe Haken noch einmal hinter dem Link. Pflicht (400
     // ZUSTIMMUNG), und nur dieser wird gespeichert: erst hier ist die E-Mail bewiesen.
-    public record BestaetigenRequest(String token, String password, Boolean zustimmung) {}
+    // unternehmer = eigener Haken "als Unternehmer", Pflicht (400 UNTERNEHMER).
+    // Neu und trotzdem Pflicht: die Anmeldung gibt es nur auf der Website, nie
+    // in der App, und sie ist aus, bis AGB und AVV feststehen.
+    // language = Sprache der Oberflaeche beim Klick, fuer den Nachweis.
+    public record BestaetigenRequest(String token, String password, Boolean zustimmung,
+                                     Boolean unternehmer, String language) {}
 
-    @Operation(summary = "Ist die Selbst-Anmeldung eingeschaltet?")
+    @Operation(summary = "Ist die Selbst-Anmeldung eingeschaltet? Mit den Fassungen von AGB und AVV",
+            description = "aktiv nur mit Schalter UND gesetzten Fassungen. Das Frontend zeigt die Haken "
+                    + "nur, wenn agbVersion/avvVersion zu seinen Texten passen.")
     @GetMapping
     public Map<String, Object> stand() {
-        return Map.of("aktiv", service.istAktiv());
+        boolean aktiv = service.istAktiv();
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("aktiv", aktiv);
+        m.put("agbVersion", aktiv ? service.agbVersion() : null);
+        m.put("avvVersion", aktiv ? service.avvVersion() : null);
+        return m;
     }
 
     @Operation(summary = "Anmelden: schickt eine Mail mit Bestaetigungs-Link",
@@ -99,11 +111,13 @@ public class SelbstAnmeldungController {
 
     @Operation(summary = "Link bestaetigen und Passwort festlegen: legt den Laden an und meldet ihn an",
             description = "Antwort wie beim Login (token, shopId, name, rolle). zustimmung=true "
-                    + "(AGB, AVV, Datenschutz) ist Pflicht und wird als AGB-Zustimmung gespeichert.")
+                    + "(AGB und AVV) und unternehmer=true sind Pflicht; gespeichert werden beide "
+                    + "Fassungen mit Zeitpunkt, E-Mail, Sprache und Haken-Text (ZustimmungNachweis).")
     @PostMapping("/bestaetigen")
     public Map<String, Object> bestaetigen(@RequestBody BestaetigenRequest req, HttpServletRequest http) {
         SelbstAnmeldungService.Bestaetigt b = service.bestaetigen(req.token(), req.password(),
-                Boolean.TRUE.equals(req.zustimmung()), ClientIp.von(http), Instant.now());
+                Boolean.TRUE.equals(req.zustimmung()), Boolean.TRUE.equals(req.unternehmer()), req.language(),
+                ClientIp.von(http), Instant.now());
         return Map.of("token", b.token(), "shopId", b.shopId(), "name", b.name(),
                 "rolle", "SHOP", "gratisMonat", b.gratisMonat());
     }

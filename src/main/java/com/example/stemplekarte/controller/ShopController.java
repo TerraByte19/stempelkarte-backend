@@ -255,6 +255,9 @@ public class ShopController {
         map.put("schonfristTage", shop.schonfristTageUebrig(java.time.Instant.now()));
         // Konto loeschen beantragt: Tag der endgueltigen Loeschung (Profil, Dashboard). Sonst null.
         map.put("loeschungAm", shop.loeschungAm() != null ? shop.loeschungAm().toString() : null);
+        // Angaben fuer den AVV (Profil "Angaben fuer den Vertrag", AVV-Seite).
+        map.put("inhaber", shop.getInhaber());
+        map.put("adresse", shop.getAdresse());
         // AGB: zustimmungNoetig = Dialog zeigen. Sperrt nichts.
         if (agb != null) map.put("agb", agb.stand(shop));
         return map;

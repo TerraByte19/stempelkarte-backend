@@ -60,9 +60,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   <li>Nie eine Kette: Tarif bleibt der Standard.</li>
  *   <li>Mails gehen erst nach dem Commit raus. Ist das Tageskontingent
  *       leer, sagt das Formular es ehrlich (503, SelbstAnmeldungKontingentTest).</li>
- *   <li>Ohne Haken (AGB, AVV, Datenschutz) keine Anmeldung und keine
- *       Bestaetigung. Gespeichert wird der Haken beim Bestaetigen: der neue
- *       Laden hat der aktuellen AGB-Fassung zugestimmt, wie im AGB-Dialog.</li>
+ *   <li>Ohne Haken (AGB und AVV) keine Anmeldung und keine Bestaetigung.
+ *       Gespeichert wird der Haken beim Bestaetigen: der neue Laden hat den
+ *       aktuellen Fassungen von AGB und AVV zugestimmt.</li>
+ *   <li>Beim Bestaetigen zusaetzlich der Haken "als Unternehmer"
+ *       (Rechtspruefung Frage 27): ohne ihn 400 UNTERNEHMER, kein Laden.
+ *       Nachweis mit Fassungen, Zeitpunkt, E-Mail, Sprache und genauem
+ *       Haken-Text (ZustimmungNachweis).</li>
+ *   <li>Fehlt AGB_VERSION oder AVV_VERSION, ist die Anmeldung aus (404):
+ *       sonst entstuende ein Laden, der einem Entwurf oder nichts zugestimmt
+ *       hat. Vorher entstand er dann ohne Zustimmung.</li>
  * </ul>
  */
 @SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:selbstanmeldung;DB_CLOSE_DELAY=-1",
@@ -71,6 +78,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "stempelkarte.selbst-anmeldung.mails-pro-tag=1000",
         "stempelkarte.agb.pflicht=true",
         "stempelkarte.agb.version=2026-12-01",
+        "stempelkarte.avv.version=2026-12-01-avv",
         "FRONTEND_URL=https://app.test"})
 @AutoConfigureMockMvc
 class SelbstAnmeldungTest {
@@ -148,7 +156,7 @@ class SelbstAnmeldungTest {
         return mvc.perform(post("/api/public/anmeldung/bestaetigen").header("X-Forwarded-For", neueIp())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(java.util.Map.of("token", token, "password", passwort,
-                        "zustimmung", true))));
+                        "zustimmung", true, "unternehmer", true, "language", "de"))));
     }
 
     private ResultActions login(String email, String passwort) throws Exception {
@@ -159,7 +167,9 @@ class SelbstAnmeldungTest {
     @Test
     void statusSagtAktiv() throws Exception {
         mvc.perform(get("/api/public/anmeldung")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.aktiv").value(true));
+                .andExpect(jsonPath("$.aktiv").value(true))
+                .andExpect(jsonPath("$.agbVersion").value("2026-12-01"))
+                .andExpect(jsonPath("$.avvVersion").value("2026-12-01-avv"));
     }
 
     @Test
@@ -446,6 +456,7 @@ class SelbstAnmeldungTest {
         JsonNode a = json.readTree(antwort);
         Shop s = shops.findById(a.path("shopId").asText()).orElseThrow();
         assertThat(s.hatAgbAkzeptiert("2026-12-01")).isTrue();
+        assertThat(s.hatAvvAkzeptiert("2026-12-01-avv")).isTrue();
         assertThat(s.getAgbAkzeptiertVon()).isEqualTo(e);
         // Zeitpunkt der Bestaetigung, nicht des Formulars.
         assertThat(s.getAgbAkzeptiertAm()).isAfter(vorher).isBeforeOrEqualTo(nachher);
@@ -453,30 +464,92 @@ class SelbstAnmeldungTest {
         mvc.perform(get("/api/shop/me").header("Authorization", "Bearer " + a.path("token").asText()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.agb.akzeptiert").value(true))
+                .andExpect(jsonPath("$.agb.avvAkzeptiert").value(true))
+                // Inhaber und Anschrift fehlen noch, die fragt Schritt 1 des
+                // Assistenten - kein Dialog darueber.
+                .andExpect(jsonPath("$.agb.angabenFehlen").value(true))
                 .andExpect(jsonPath("$.agb.zustimmungNoetig").value(false));
     }
 
     @Autowired private com.example.stemplekarte.service.AgbService agbDienst;
+    @Autowired private com.example.stemplekarte.repository.ZustimmungNachweisRepository nachweise;
 
     /**
-     * AGB_VERSION leer (Fassung noch nicht gesetzt): der Haken wird trotzdem
-     * verlangt, gespeichert wird aber keine Zustimmung - es gibt keine Fassung,
-     * der zugestimmt wurde. Der Laden entsteht trotzdem.
+     * Der Unternehmer-Haken hat ein eigenes Pflichtfeld (OLG Hamm: die
+     * Bestaetigung darf nicht im AGB-Haken untergehen). Ohne ihn kein Laden,
+     * und der Link gilt weiter.
      */
     @Test
-    void ohneAgbFassung_entstehtDerLadenOhneZustimmung() throws Exception {
+    void bestaetigenOhneUnternehmerHakenLegtKeinenLadenAn() throws Exception {
+        String e = email();
+        anmelden("Ohne Unternehmer", e, "de", neueIp()).andExpect(status().isOk());
+        String t = token(e);
+        for (String body : new String[]{
+                "{\"token\":\"%s\",\"password\":\"geheim123\",\"zustimmung\":true}",
+                "{\"token\":\"%s\",\"password\":\"geheim123\",\"zustimmung\":true,\"unternehmer\":false}"}) {
+            mvc.perform(post("/api/public/anmeldung/bestaetigen").header("X-Forwarded-For", neueIp())
+                            .contentType(MediaType.APPLICATION_JSON).content(body.formatted(t)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fehler").value("UNTERNEHMER"));
+        }
+        assertThat(shops.existsByEmail(e)).isFalse();
+        bestaetigen(t).andExpect(status().isOk());
+    }
+
+    /**
+     * Nachweis nach Frage 3: beide Fassungen, Zeitpunkt, Laden, E-Mail,
+     * Sprache der Oberflaeche beim Klick (hier Arabisch, angemeldet auf
+     * Deutsch) und der genaue Text beider Haken in dieser Sprache.
+     */
+    @Test
+    void nachweisHaeltFassungenSpracheUndHakenText() throws Exception {
+        String e = email();
+        anmelden("Nachweis Laden", e, "de", neueIp()).andExpect(status().isOk());
+        String antwort = mvc.perform(post("/api/public/anmeldung/bestaetigen").header("X-Forwarded-For", neueIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(java.util.Map.of("token", token(e), "password", "geheim123",
+                                "zustimmung", true, "unternehmer", true, "language", "ar"))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String shopId = json.readTree(antwort).path("shopId").asText();
+        Shop s = shops.findById(shopId).orElseThrow();
+        assertThat(s.hatAvvAkzeptiert("2026-12-01-avv")).isTrue();
+        assertThat(s.getAvvAkzeptiertAm()).isEqualTo(s.getAgbAkzeptiertAm());
+
+        var liste = nachweise.findByShopIdOrderByZeitpunktAsc(shopId);
+        assertThat(liste).hasSize(1);
+        var n = liste.get(0);
+        assertThat(n.getArt()).isEqualTo("ANMELDUNG");
+        assertThat(n.getAgbVersion()).isEqualTo("2026-12-01");
+        assertThat(n.getAvvVersion()).isEqualTo("2026-12-01-avv");
+        assertThat(n.getEmail()).isEqualTo(e);
+        assertThat(n.getSprache()).isEqualTo("ar");
+        assertThat(n.getUnternehmer()).isTrue();
+        assertThat(n.getZeitpunkt()).isEqualTo(s.getAgbAkzeptiertAm());
+        assertThat(n.getHakenText()).isEqualTo(
+                com.example.stemplekarte.service.ZustimmungTexte.anmeldung("ar"));
+        assertThat(n.getHakenText()).contains("(AVV)").contains("\n");
+    }
+
+    /**
+     * AVV_VERSION leer (Fassung noch nicht gesetzt): die Anmeldung ist aus,
+     * auch mit Schalter. Vorher entstand der Laden dann ohne Zustimmung - er
+     * haette einem Entwurf zugestimmt, der spaeter als Vertrag gaelte.
+     */
+    @Test
+    void ohneFassungIstDieAnmeldungAus() throws Exception {
         Object ziel = org.springframework.test.util.AopTestUtils.getTargetObject(service);
+        String e = email();
+        anmelden("Vorher", e, "de", neueIp()).andExpect(status().isOk());
+        String t = token(e);
         org.springframework.test.util.ReflectionTestUtils.setField(ziel, "agb",
-                new com.example.stemplekarte.service.AgbService(true, "", shops));
+                new com.example.stemplekarte.service.AgbService(true, "2026-12-01", "", shops, nachweise));
         try {
-            String e = email();
-            anmelden("Ohne Fassung", e, "de", neueIp()).andExpect(status().isOk());
-            String antwort = bestaetigen(token(e)).andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsString();
-            Shop s = shops.findById(json.readTree(antwort).path("shopId").asText()).orElseThrow();
-            assertThat(s.getAgbAkzeptiertVon()).isNull();
-            assertThat(s.getAgbAkzeptiertAm()).isNull();
-            assertThat(s.hatAgbAkzeptiert("2026-12-01")).isFalse();
+            mvc.perform(get("/api/public/anmeldung")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.aktiv").value(false))
+                    .andExpect(jsonPath("$.agbVersion").doesNotExist());
+            anmelden("Ohne Fassung", email(), "de", neueIp()).andExpect(status().isNotFound());
+            bestaetigen(t).andExpect(status().isNotFound());
+            assertThat(shops.existsByEmail(e)).isFalse();
         } finally {
             org.springframework.test.util.ReflectionTestUtils.setField(ziel, "agb", agbDienst);
         }

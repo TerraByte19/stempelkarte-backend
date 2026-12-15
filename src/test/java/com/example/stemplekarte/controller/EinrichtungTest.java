@@ -148,6 +148,34 @@ class EinrichtungTest {
         assertThat(neu.getLatitude()).isEqualTo(48.1);
     }
 
+    /**
+     * Schritt 1 nimmt den Inhaber mit (AVV, Rechtspruefung Frage 3: vor der
+     * ersten Karte). Ohne Feld (aeltere App) bleibt der Schritt wie bisher;
+     * ein ungueltiger Name ist 400 und speichert auch die Adresse nicht.
+     */
+    @Test
+    void inhaberKommtMitDerAdresse() throws Exception {
+        Shop s = laden(true);
+        mvc.perform(als(s, put("/api/shop/me/einrichtung/adresse")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"strasse\":\"Weg 1\",\"plz\":\"10115\",\"ort\":\"Berlin\",\"inhaber\":\" Ali  Yilmaz \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inhaber").value("Ali Yilmaz"));
+        assertThat(shops.findById(s.getId()).orElseThrow().getInhaber()).isEqualTo("Ali Yilmaz");
+        mvc.perform(als(s, get("/api/shop/me/einrichtung")))
+                .andExpect(jsonPath("$.inhaber").value("Ali Yilmaz"));
+
+        // Aeltere App ohne Feld: Adresse geht, der Inhaber bleibt.
+        mvc.perform(als(s, put("/api/shop/me/einrichtung/adresse")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"strasse\":\"Weg 2\",\"plz\":\"10115\",\"ort\":\"Berlin\"}"))
+                .andExpect(status().isOk());
+        assertThat(shops.findById(s.getId()).orElseThrow().getInhaber()).isEqualTo("Ali Yilmaz");
+
+        mvc.perform(als(s, put("/api/shop/me/einrichtung/adresse")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"strasse\":\"Weg 3\",\"plz\":\"10115\",\"ort\":\"Berlin\",\"inhaber\":\"--\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(shops.findById(s.getId()).orElseThrow().getAdresse()).isEqualTo("Weg 2, 10115 Berlin");
+    }
+
     @Test
     void adresseMussVollstaendigSein() throws Exception {
         Shop s = laden(true);

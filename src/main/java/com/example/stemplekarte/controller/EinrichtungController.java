@@ -48,7 +48,10 @@ public class EinrichtungController {
         this.jwt = jwt;
     }
 
-    public record AdresseRequest(String strasse, String plz, String ort) {}
+    // inhaber: Vor- und Nachname fuer den AVV. Optional, damit eine aeltere
+    // App (ohne das Feld) den Schritt weiter speichern kann; das Frontend
+    // verlangt es.
+    public record AdresseRequest(String strasse, String plz, String ort, String inhaber) {}
 
     public record KarteRequest(String branche, Integer rewardThreshold, String rewardText,
                                String colorBackground, String colorForeground, String colorLabel,
@@ -64,13 +67,15 @@ public class EinrichtungController {
         return service.stand(laden(auth).getId());
     }
 
-    @Operation(summary = "Schritt 1: Adresse speichern und Standort suchen")
+    @Operation(summary = "Schritt 1: Inhaber und Adresse speichern und Standort suchen",
+            description = "inhaber ist optional (aeltere App), das Frontend verlangt ihn.")
     @PutMapping("/adresse")
     public Map<String, Object> adresse(@RequestBody AdresseRequest req, Authentication auth) {
         EinrichtungService.AdressErgebnis e = service.adresse(laden(auth).getId(),
-                req.strasse(), req.plz(), req.ort(), Instant.now());
+                req.strasse(), req.plz(), req.ort(), req.inhaber(), Instant.now());
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("adresse", e.adresse());
+        m.put("inhaber", e.inhaber());
         m.put("standortGefunden", e.standortGefunden());
         m.put("anzeige", e.anzeige());
         return m;

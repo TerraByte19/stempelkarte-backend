@@ -35,8 +35,11 @@ class SelbstAnmeldungKontingentTest {
     private final BetreiberHinweisService betreiber = mock(BetreiberHinweisService.class);
 
     private SelbstAnmeldungService dienst(int proTag) {
+        // Ohne gesetzte Fassungen waere die Anmeldung aus (404).
+        AgbService agb = mock(AgbService.class);
+        when(agb.fassungenGesetzt()).thenReturn(true);
         SelbstAnmeldungService s = new SelbstAnmeldungService(anmeldungen, shops, mock(ShopService.class),
-                mock(JwtService.class), mail, mock(AgbService.class), Runnable::run, true, "https://app.test", proTag,
+                mock(JwtService.class), mail, agb, Runnable::run, true, "https://app.test", proTag,
                 SelbstAnmeldungService.JE_IP_UND_TAG);
         ReflectionTestUtils.setField(s, "betreiber", betreiber);
         return s;

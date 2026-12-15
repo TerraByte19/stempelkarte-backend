@@ -62,7 +62,10 @@ import java.util.concurrent.Executor;
  * raus: kein Weg wartet auf den Mailserver.
  *
  * <p>Alles hinter SELBST_ANMELDUNG_AKTIV (Standard aus): dann antworten die
- * Endpunkte 404, auch der Link aus einer alten Mail.
+ * Endpunkte 404, auch der Link aus einer alten Mail. Ebenso, solange
+ * AGB_VERSION oder AVV_VERSION fehlt: ohne gueltige Fassung wuerde ein neuer
+ * Laden einem Entwurf zustimmen (oder gar nichts), und das darf nie als
+ * Vertrag gelten (Rechtspruefung Frage 3, AgbService).
  */
 @Service
 public class SelbstAnmeldungService {
@@ -166,9 +169,17 @@ public class SelbstAnmeldungService {
         this.frontendUrl = erste.endsWith("/") ? erste.substring(0, erste.length() - 1) : erste;
         this.mailsProTag = Math.max(0, mailsProTag);
         this.jeIpUndTag = new Drossel(Math.max(1, proIpTag), Duration.ofDays(1));
+        if (aktiv && !agb.fassungenGesetzt()) {
+            log.error("SELBST_ANMELDUNG_AKTIV ist an, aber AGB_VERSION oder AVV_VERSION fehlt - "
+                    + "die Selbst-Anmeldung bleibt aus, bis beide Fassungen gesetzt sind.");
+        }
     }
 
-    public boolean istAktiv() { return aktiv; }
+    public String agbVersion() { return agb.version(); }
+    public String avvVersion() { return agb.avvVersion(); }
+
+    /** Schalter an UND gueltige Fassungen von AGB und AVV. */
+    public boolean istAktiv() { return aktiv && agb.fassungenGesetzt(); }
 
     // ── Anmelden ────────────────────────────────────────────────────────
 
@@ -177,8 +188,7 @@ public class SelbstAnmeldungService {
      * ohne Zustimmung, 429 zu oft, 503 Tageskontingent leer). Kein Fehler =
      * die Mail ist nach dem Commit unterwegs.
      *
-     * @param zustimmung Haken im Formular: AGB und AVV zugestimmt,
-     *                   Datenschutzerklaerung zur Kenntnis genommen. Pflicht,
+     * @param zustimmung Haken im Formular: AGB und AVV zugestimmt. Pflicht,
      *                   gespeichert wird er aber nicht: die E-Mail ist hier
      *                   noch nicht bestaetigt, jeder kann eine fremde Adresse
      *                   eintippen. Es zaehlt der Haken beim Bestaetigen.
@@ -284,13 +294,18 @@ public class SelbstAnmeldungService {
      * anmelden. Fehler: 400 UNGUELTIG, PASSWORT oder ZUSTIMMUNG,
      * 410 ABGELAUFEN, 409 SCHON_BESTAETIGT oder KONTO_GIBT_ES.
      *
-     * @param zustimmung Haken auf der Seite hinter dem Link (AGB, AVV,
-     *                   Datenschutz). Pflicht. Erst hier ist klar, dass der
-     *                   Inhaber des Postfachs zustimmt - deshalb wird diese
-     *                   Zustimmung am Laden gespeichert, mit Zeitpunkt jetzt.
+     * @param zustimmung  Haken AGB und AVV auf der Seite hinter dem Link.
+     *                    Pflicht. Erst hier ist klar, dass der Inhaber des
+     *                    Postfachs zustimmt - deshalb wird diese Zustimmung am
+     *                    Laden gespeichert, mit Zeitpunkt jetzt.
+     * @param unternehmer eigener Haken "als Unternehmer, nicht als
+     *                    Privatperson" (Rechtspruefung Frage 27). Pflicht.
+     * @param sprache     Sprache der Oberflaeche beim Klick (fuer den Nachweis
+     *                    des Haken-Texts), sonst die der Anmeldung.
      */
     @Transactional
-    public Bestaetigt bestaetigen(String token, String passwort, boolean zustimmung, String ip, Instant jetzt) {
+    public Bestaetigt bestaetigen(String token, String passwort, boolean zustimmung, boolean unternehmer,
+                                  String sprache, String ip, Instant jetzt) {
         pruefeAktiv();
         drossel(bestaetigenJeIp, ip, jetzt);
         // Mit Zeilensperre: zwei Tabs laufen nacheinander, der zweite sieht
@@ -298,6 +313,10 @@ public class SelbstAnmeldungService {
         SelbstAnmeldung a = offen(token, jetzt, true);
         pruefePasswort(passwort);
         if (!zustimmung) throw ohneZustimmung();
+        if (!unternehmer) {
+            throw new AnmeldeFehler(400, "UNTERNEHMER",
+                    "Bitte bestätige, dass du deinen Laden als Unternehmer anmeldest.");
+        }
         ShopService.Anlage anlage;
         try {
             anlage = shopService.anlegen(a.getEmail(), passwort, a.getName(), MAX_TOKENS);
@@ -308,7 +327,8 @@ public class SelbstAnmeldungService {
         // Tarif bleibt der Standard: Kette (KETTE) gibt es nur ueber den Admin.
         shop.setLanguage(Texts.norm(a.getLanguage()));
         shop.setSelbstAngemeldetAm(jetzt);
-        agbZustimmen(shop, a.getEmail(), jetzt);
+        String oberflaeche = Texts.gewaehlt(sprache) != null ? Texts.gewaehlt(sprache) : Texts.norm(a.getLanguage());
+        agb.anmeldungZustimmen(shop, a.getEmail(), oberflaeche, jetzt);
         shops.save(shop);
         try {
             // Jetzt schreiben, nicht erst beim Commit: legt der Admin den Laden
@@ -368,29 +388,12 @@ public class SelbstAnmeldungService {
         return a;
     }
 
-    /**
-     * Haken beim Bestaetigen = AGB-Zustimmung des Ladens: derselbe Nachweis
-     * wie nach dem AGB-Dialog (aktuelle Fassung, Zeitpunkt, E-Mail des
-     * Inhabers, die er gerade mit dem Link bewiesen hat). Ohne Fassung
-     * (AGB_VERSION leer) gibt es nichts, dem zugestimmt wurde - dann bleibt
-     * der Laden ohne, und der Dialog fragt, sobald eine gesetzt ist.
-     */
-    private void agbZustimmen(Shop shop, String email, Instant jetzt) {
-        String version = agb.version();
-        if (version == null || version.isBlank()) {
-            log.warn("[ANMELDUNG] Laden {} ohne AGB-Fassung angelegt (AGB_VERSION leer)", shop.getId());
-            return;
-        }
-        shop.agbAkzeptieren(version, email, jetzt);
-    }
-
     private static AnmeldeFehler ohneZustimmung() {
-        return new AnmeldeFehler(400, "ZUSTIMMUNG",
-                "Bitte stimme den AGB und dem AVV zu und bestätige, dass du die Datenschutzerklärung gelesen hast.");
+        return new AnmeldeFehler(400, "ZUSTIMMUNG", "Bitte stimme den AGB und dem AVV zu.");
     }
 
     private void pruefeAktiv() {
-        if (!aktiv) throw new AnmeldeFehler(404, "AUS", "Die Anmeldung ist gerade nicht möglich.");
+        if (!istAktiv()) throw new AnmeldeFehler(404, "AUS", "Die Anmeldung ist gerade nicht möglich.");
     }
 
     private AnmeldeFehler ungueltig() {

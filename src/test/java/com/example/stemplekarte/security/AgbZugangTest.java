@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -28,12 +29,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:agbzugang;DB_CLOSE_DELAY=-1",
         "stempelkarte.agb.pflicht=true",
-        "stempelkarte.agb.version=2027-01"
+        "stempelkarte.agb.version=2027-01",
+        "stempelkarte.avv.version=2027-01-avv"
 })
 @AutoConfigureMockMvc
 class AgbZugangTest {
 
-    private static final String ZUSTIMMUNG = "{\"version\":\"2027-01\"}";
+    // Neuer Dialog: beide Fassungen, dazu Inhaber und Anschrift (fehlen beim neuen Laden).
+    private static final String ZUSTIMMUNG = "{\"version\":\"2027-01\",\"avvVersion\":\"2027-01-avv\","
+            + "\"inhaber\":\"Erika Muster\",\"strasse\":\"Ringstraße 5\",\"plz\":\"70173\","
+            + "\"ort\":\"Stuttgart\",\"language\":\"de\"}";
+
+    @Autowired private com.example.stemplekarte.repository.ZustimmungNachweisRepository nachweise;
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ShopRepository shops;
@@ -56,6 +63,8 @@ class AgbZugangTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.agb.pflicht").value(true))
                 .andExpect(jsonPath("$.agb.version").value("2027-01"))
+                .andExpect(jsonPath("$.agb.avvVersion").value("2027-01-avv"))
+                .andExpect(jsonPath("$.agb.angabenFehlen").value(true))
                 .andExpect(jsonPath("$.agb.zustimmungNoetig").value(true));
 
         mockMvc.perform(post("/api/shop/agb").header("Authorization", token)
@@ -68,10 +77,54 @@ class AgbZugangTest {
         assertThat(gespeichert.getAgbVersion()).isEqualTo("2027-01");
         assertThat(gespeichert.getAgbAkzeptiertVon()).isEqualTo(s.getEmail());
         assertThat(gespeichert.getAgbAkzeptiertAm()).isNotNull();
+        assertThat(gespeichert.hatAvvAkzeptiert("2027-01-avv")).isTrue();
+        assertThat(gespeichert.getInhaber()).isEqualTo("Erika Muster");
+        assertThat(gespeichert.getAdresse()).isEqualTo("Ringstraße 5, 70173 Stuttgart");
+        var n = nachweise.findByShopIdOrderByZeitpunktAsc(s.getId());
+        assertThat(n).hasSize(1);
+        assertThat(n.get(0).getHakenText())
+                .isEqualTo("Ich stimme den AGB und dem Vertrag zur Auftragsverarbeitung (AVV) zu. "
+                        + "Sie gelten ab heute für meinen Laden.");
+        assertThat(n.get(0).getEmail()).isEqualTo(s.getEmail());
+        assertThat(n.get(0).getSprache()).isEqualTo("de");
 
         mockMvc.perform(get("/api/shop/me").header("Authorization", token))
                 .andExpect(jsonPath("$.agb.zustimmungNoetig").value(false))
-                .andExpect(jsonPath("$.agb.akzeptierteVersion").value("2027-01"));
+                .andExpect(jsonPath("$.agb.akzeptierteVersion").value("2027-01"))
+                .andExpect(jsonPath("$.inhaber").value("Erika Muster"))
+                .andExpect(jsonPath("$.adresse").value("Ringstraße 5, 70173 Stuttgart"));
+    }
+
+    /** Fehlen Inhaber und Anschrift, nimmt der neue Dialog die Zustimmung nicht an (400). */
+    @Test
+    void neuerDialog_ohneAngaben_400_undNichtsGespeichert() throws Exception {
+        Shop s = neuerLaden();
+        mockMvc.perform(post("/api/shop/agb").header("Authorization", bearer(jwt.generateToken(s.getId(), s.getEmail())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":\"2027-01\",\"avvVersion\":\"2027-01-avv\"}"))
+                .andExpect(status().isBadRequest());
+        Shop g = shops.findById(s.getId()).orElseThrow();
+        assertThat(g.getAgbVersion()).isNull();
+        assertThat(g.getAvvVersion()).isNull();
+        assertThat(nachweise.findByShopIdOrderByZeitpunktAsc(s.getId())).isEmpty();
+    }
+
+    /** Profil: Inhaber und Anschrift aendern, beides Pflicht. */
+    @Test
+    void profil_vertragsangabenAendern() throws Exception {
+        Shop s = neuerLaden();
+        String token = bearer(jwt.generateToken(s.getId(), s.getEmail()));
+        mockMvc.perform(put("/api/shop/me/vertragsangaben").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inhaber\":\"Ali Yilmaz\",\"strasse\":\"Hauptstraße 1\",\"plz\":\"10115\",\"ort\":\"Berlin\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inhaber").value("Ali Yilmaz"))
+                .andExpect(jsonPath("$.adresse").value("Hauptstraße 1, 10115 Berlin"));
+        mockMvc.perform(put("/api/shop/me/vertragsangaben").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inhaber\":\"\",\"strasse\":\"Hauptstraße 1\",\"plz\":\"10115\",\"ort\":\"Berlin\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(shops.findById(s.getId()).orElseThrow().getInhaber()).isEqualTo("Ali Yilmaz");
     }
 
     @Test

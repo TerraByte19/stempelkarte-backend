@@ -11,9 +11,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * AGB-Zustimmung. Das Akzeptieren liegt unter /api/shop/** und ist damit nur
@@ -32,7 +36,12 @@ public class AgbController {
         this.jwt = jwt;
     }
 
-    public record ZustimmungRequest(String version) {}
+    // avvVersion, Inhaber, Anschrift und Sprache sind neu und optional: eine
+    // aeltere App schickt nur version (dann zaehlt nur die AGB, AgbService).
+    public record ZustimmungRequest(String version, String avvVersion, String inhaber,
+                                    String strasse, String plz, String ort, String language) {}
+
+    public record AngabenRequest(String inhaber, String strasse, String plz, String ort) {}
 
     @Operation(summary = "AGB-Stand des eigenen Ladens")
     @GetMapping("/api/shop/agb")
@@ -40,10 +49,11 @@ public class AgbController {
         return agb.stand(shop(auth));
     }
 
-    @Operation(summary = "Der Inhaber stimmt der aktuellen AGB-Fassung zu",
-            description = "version = die Fassung, die der Dialog gezeigt hat. 409, wenn die "
-                    + "Pflicht aus ist, die Fassung nicht mehr aktuell ist oder der "
-                    + "Support-Zugang des Betreibers zustimmen will.")
+    @Operation(summary = "Der Inhaber stimmt den aktuellen Fassungen von AGB und AVV zu",
+            description = "version/avvVersion = die Fassungen, die der Dialog gezeigt hat. 409, wenn "
+                    + "die Pflicht aus ist, eine Fassung nicht mehr aktuell ist oder der "
+                    + "Support-Zugang des Betreibers zustimmen will. Fehlen Inhaber oder Anschrift, "
+                    + "muessen sie mitkommen (400). Ohne avvVersion (aeltere App) zaehlt nur die AGB.")
     @PostMapping("/api/shop/agb")
     public AgbService.Stand akzeptieren(@RequestBody ZustimmungRequest req,
                                         Authentication auth, HttpServletRequest request) {
@@ -54,10 +64,26 @@ public class AgbController {
                     "Im Support-Zugang kann den AGB nicht zugestimmt werden. Das macht der Laden selbst.");
         }
         Shop shop = shop(auth);
-        return agb.akzeptieren(shop.getId(), req == null ? null : req.version(), shop.getEmail());
+        AgbService.Zustimmung z = req == null ? new AgbService.Zustimmung(null)
+                : new AgbService.Zustimmung(req.version(), req.avvVersion(), req.inhaber(),
+                        req.strasse(), req.plz(), req.ort(), req.language());
+        return agb.akzeptieren(shop.getId(), z, shop.getEmail());
     }
 
-    @Operation(summary = "Ob die AGB in Kraft sind (Seite /agb und Footer)")
+    @Operation(summary = "Inhaber und Anschrift des Ladens aendern (Profil)",
+            description = "Beides Pflicht. Die Anschrift ist die im AVV, der Standort fuer das "
+                    + "Scannen bleibt, wie er ist.")
+    @PutMapping("/api/shop/me/vertragsangaben")
+    public Map<String, Object> angaben(@RequestBody AngabenRequest req, Authentication auth) {
+        if (req == null) throw new IllegalArgumentException("Bitte trag Inhaber und Anschrift ein.");
+        Shop s = agb.angabenSpeichern(shop(auth).getId(), req.inhaber(), req.strasse(), req.plz(), req.ort());
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("inhaber", s.getInhaber());
+        m.put("adresse", s.getAdresse());
+        return m;
+    }
+
+    @Operation(summary = "Ob AGB und AVV in Kraft sind, mit Fassungen (Seite /agb und Footer)")
     @GetMapping("/api/public/agb")
     public AgbService.Oeffentlich oeffentlich() {
         return agb.oeffentlich();

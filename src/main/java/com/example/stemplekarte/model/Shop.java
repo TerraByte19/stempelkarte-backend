@@ -421,6 +421,22 @@ public class Shop {
     @Column(name = "agb_akzeptiert_von", length = 255)
     private String agbAkzeptiertVon;
 
+    // AVV-Zustimmung (Rechtspruefung Frage 3 und 4): Fassung und Zeitpunkt.
+    // Kommt immer zusammen mit der AGB-Zustimmung (agbAkzeptiertVon gilt fuer
+    // beide). Den genauen Haken-Text und die Sprache haelt ZustimmungNachweis.
+    @Column(name = "avv_version", length = 40)
+    private String avvVersion;
+
+    @Column(name = "avv_akzeptiert_am")
+    private Instant avvAkzeptiertAm;
+
+    // Inhaber des Ladens (Vor- und Nachname). Mit Name und Adresse bestimmt
+    // er den Verantwortlichen im AVV (Art. 28 DSGVO) und steht in Stampits
+    // eigenem Verzeichnis (Art. 30 Abs. 2). Neue Laeden geben ihn im ersten
+    // Schritt des Assistenten an, Bestandslaeden im AGB-Dialog oder im Profil.
+    @Column(name = "inhaber", length = 100)
+    private String inhaber;
+
     // Selbst-Anmeldung (service.SelbstAnmeldungService, Einrichtungs-
     // Assistent). Alles null bei Laeden, die der Admin angelegt hat - die
     // sehen weder Assistent noch Schild im Admin-Panel.
@@ -1381,6 +1397,34 @@ public class Shop {
         this.agbAkzeptiertAm = wann;
         this.agbAkzeptiertVon = login;
         this.updatedAt = wann;
+    }
+
+    public String getAvvVersion() { return avvVersion; }
+    public Instant getAvvAkzeptiertAm() { return avvAkzeptiertAm; }
+
+    /** Hat der Laden genau diese AVV-Fassung akzeptiert? Leere Fassung = nein. */
+    public boolean hatAvvAkzeptiert(String version) {
+        return version != null && !version.isBlank() && version.equals(avvVersion);
+    }
+
+    /** AGB und AVV mit einem Haken: beide Fassungen, ein Zeitpunkt, ein Login. */
+    public void vertragZustimmen(String agb, String avv, String login, Instant wann) {
+        agbAkzeptieren(agb, login, wann);
+        this.avvVersion = avv;
+        this.avvAkzeptiertAm = wann;
+    }
+
+    // ── Angaben fuer den Vertrag (Inhaber, Anschrift) ────────────────────
+
+    public String getInhaber() { return inhaber; }
+    public void setInhaber(String inhaber) {
+        this.inhaber = inhaber;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Fehlt Inhaber oder Anschrift? Dann ist der Laden im AVV nicht bestimmt. */
+    public boolean vertragsAngabenFehlen() {
+        return inhaber == null || inhaber.isBlank() || adresse == null || adresse.isBlank();
     }
 
     // ── Selbst-Anmeldung und Einrichtungs-Assistent ─────────────────────

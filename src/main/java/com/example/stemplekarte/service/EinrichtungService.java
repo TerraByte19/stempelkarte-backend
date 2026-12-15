@@ -74,7 +74,7 @@ public class EinrichtungService {
     }
 
     /** Ergebnis von "Adresse speichern". anzeige = was die Ortssuche gefunden hat. */
-    public record AdressErgebnis(String adresse, boolean standortGefunden, String anzeige) {}
+    public record AdressErgebnis(String adresse, boolean standortGefunden, String anzeige, String inhaber) {}
 
     /** Eingaben des Assistenten fuer die Karte. null = nicht aendern. */
     public record KartenWunsch(String branche, Integer rewardThreshold, String rewardText,
@@ -91,6 +91,7 @@ public class EinrichtungService {
         m.put("selbstAngemeldetAm", shop.getSelbstAngemeldetAm() != null ? shop.getSelbstAngemeldetAm().toString() : null);
         m.put("assistentOffen", shop.isAssistentOffen());
         m.put("adresse", shop.getAdresse());
+        m.put("inhaber", shop.getInhaber());
         m.put("branche", shop.getBranche());
         m.put("standortGesetzt", StandortPflicht.hatStandort(shop));
         m.put("logoUrl", shop.getLogoUrl() != null ? shop.getLogoUrl() : "");
@@ -103,15 +104,21 @@ public class EinrichtungService {
 
     // ── Schritt 1: Adresse ──────────────────────────────────────────────
 
-    @Transactional
+    /** Ohne Inhaber: wie eine aeltere App, die das Feld noch nicht kennt. */
     public AdressErgebnis adresse(String shopId, String strasse, String plz, String ort, Instant jetzt) {
-        String s = feld(strasse, 3, 100, "Straße und Hausnummer");
-        String p = feld(plz, 4, 10, "Postleitzahl");
-        if (!p.matches("[0-9A-Za-z -]{4,10}")) {
-            throw new IllegalArgumentException("Bitte prüfe die Postleitzahl.");
-        }
-        String o = feld(ort, 2, 60, "Ort");
-        String adresse = s + ", " + p + " " + o;
+        return adresse(shopId, strasse, plz, ort, null, jetzt);
+    }
+
+    /**
+     * Schritt 1. Der Inhaber steht hier, weil der AVV den Laden mit Inhaber
+     * und Anschrift bestimmen muss, und zwar vor der ersten Karte
+     * (Rechtspruefung Frage 3). Leer = nicht aendern: eine aeltere App
+     * schickt ihn nicht, und die soll den Schritt nicht verlieren.
+     */
+    @Transactional
+    public AdressErgebnis adresse(String shopId, String strasse, String plz, String ort, String inhaber, Instant jetzt) {
+        String adresse = LadenAngaben.adresse(strasse, plz, ort);
+        String name = LadenAngaben.sauber(inhaber).isEmpty() ? null : LadenAngaben.inhaber(inhaber);
         Shop shop = laden(shopId);
         pruefeOffen(shop);
         try {
@@ -123,12 +130,14 @@ public class EinrichtungService {
         }
 
         shop.setAdresse(adresse);
+        if (name != null) shop.setInhaber(name);
         Optional<Geocoder.Punkt> punkt = geocoder.suche(adresse);
         // Nicht gefunden: einen schon gesetzten Standort NICHT loeschen.
         punkt.ifPresent(pt -> shop.updateLockScreen(null, pt.latitude(), pt.longitude()));
         shops.save(shop);
         log.info("[EINRICHTUNG] Laden {} Adresse gespeichert, Standort gefunden={}", shopId, punkt.isPresent());
-        return new AdressErgebnis(adresse, punkt.isPresent(), punkt.map(Geocoder.Punkt::anzeige).orElse(null));
+        return new AdressErgebnis(adresse, punkt.isPresent(), punkt.map(Geocoder.Punkt::anzeige).orElse(null),
+                shop.getInhaber());
     }
 
     // ── Schritte 2 bis 6: Karte ─────────────────────────────────────────
@@ -275,14 +284,6 @@ public class EinrichtungService {
 
     private static boolean hatEigenesStempelbild(Card karte) {
         return "upload".equals(karte.getStampIconType()) && !karte.getStampIconListe().isEmpty();
-    }
-
-    private static String feld(String wert, int min, int max, String name) {
-        String w = wert == null ? "" : wert.replaceAll("\\p{Cntrl}", " ").replaceAll("\\s+", " ").strip();
-        if (w.length() < min || w.length() > max) {
-            throw new IllegalArgumentException("Bitte prüfe das Feld „" + name + "“.");
-        }
-        return w;
     }
 
     private static String strip(String s) {

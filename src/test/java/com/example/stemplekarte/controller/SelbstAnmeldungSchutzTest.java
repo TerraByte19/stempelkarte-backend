@@ -75,6 +75,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "stempelkarte.selbst-anmeldung.aktiv=true",
         "stempelkarte.gratis-monat-schluessel=test-geheimnis",
         "stempelkarte.selbst-anmeldung.mails-pro-tag=1000",
+        // Ohne beide Fassungen ist die Anmeldung aus (AgbService.fassungenGesetzt).
+        "stempelkarte.agb.version=2026-12-01",
+        "stempelkarte.avv.version=2026-12-01-avv",
         "FRONTEND_URL=https://app.test"})
 @AutoConfigureMockMvc
 class SelbstAnmeldungSchutzTest {
@@ -239,7 +242,8 @@ class SelbstAnmeldungSchutzTest {
         String t = token(e);
         mvc.perform(post("/api/public/anmeldung/bestaetigen").header("X-Forwarded-For", SelbstAnmeldungTest.neueIp())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("token", t, "password", "geheim123", "zustimmung", true))))
+                        .content(json.writeValueAsString(Map.of("token", t, "password", "geheim123", "zustimmung", true,
+                                "unternehmer", true))))
                 .andExpect(status().isOk());
     }
 
@@ -308,7 +312,7 @@ class SelbstAnmeldungSchutzTest {
         Runnable tab = () -> {
             try {
                 start.await(5, TimeUnit.SECONDS);
-                ergebnisse.add(service.bestaetigen(t, "geheim123", true, SelbstAnmeldungTest.neueIp(), Instant.now()));
+                ergebnisse.add(service.bestaetigen(t, "geheim123", true, true, "de", SelbstAnmeldungTest.neueIp(), Instant.now()));
             } catch (Throwable ex) {
                 ergebnisse.add(ex);
             }

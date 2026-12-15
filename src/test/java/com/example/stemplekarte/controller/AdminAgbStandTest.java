@@ -38,7 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.url=jdbc:h2:mem:adminagb;DB_CLOSE_DELAY=-1",
         "stempelkarte.google.service-account-path=",
         "stempelkarte.agb.pflicht=true",
-        "stempelkarte.agb.version=2027-07"
+        "stempelkarte.agb.version=2027-07",
+        "stempelkarte.avv.version=2027-07-avv"
 })
 @AutoConfigureMockMvc
 class AdminAgbStandTest {
