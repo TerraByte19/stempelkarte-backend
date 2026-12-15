@@ -154,7 +154,8 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
                 .andExpect(status().isOk());
         mvc.perform(get("/api/shop/guthaben/uebersicht").header("Authorization", inhaber(s)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.aktiv").value(false))
-                .andExpect(jsonPath("$.offenCents").value(4800));
+                .andExpect(jsonPath("$.offenCents").value(4800))
+                .andExpect(jsonPath("$.verkauftMonatCents").value(5000));
     }
 
     @Test

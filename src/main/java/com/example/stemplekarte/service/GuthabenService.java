@@ -134,8 +134,14 @@ public class GuthabenService {
 
     public record Info(boolean aktiv, String cardId, String cardName, long minCents, long maxCents) {}
 
+    /**
+     * Monat = Kalendermonat in Berlin, ohne Storniertes. aufgeladen: nur
+     * Aufladungen. verkauft: alles Guthaben, das der Laden kassiert hat, also
+     * dazu die in diesem Monat verkauften Gutscheine.
+     */
     public record Uebersicht(boolean aktiv, long offenCents, long karten, long aufgeladenMonatCents,
-                             long abgebuchtMonatCents, long gutscheineOffenCents, long gutscheineOffen) {}
+                             long abgebuchtMonatCents, long gutscheineOffenCents, long gutscheineOffen,
+                             long verkauftMonatCents) {}
 
     public record BuchungZeile(String id, Instant createdAt, String art, long deltaCents, long standDanachCents,
                                String customerCardId, String customerName, String staffLabel, String ortId,
@@ -425,11 +431,13 @@ public class GuthabenService {
             String id = shop.getId();
             Instant ab = GuthabenRegeln.monatsanfang(jetzt());
             long inGutscheinen = gutscheine.offenVonLaden(id);
+            long aufgeladen = buchungen.summeVonLadenSeit(id, GuthabenArt.AUFLADUNG, ab);
             return new Uebersicht(schalter.aktiv(shop), inGutscheinen + konten.summeVonLaden(id),
                     konten.countByShopId(id),
-                    buchungen.summeVonLadenSeit(id, GuthabenArt.AUFLADUNG, ab),
+                    aufgeladen,
                     Math.abs(buchungen.summeVonLadenSeit(id, GuthabenArt.ABBUCHUNG, ab)),
-                    inGutscheinen, gutscheine.anzahlOffenVonLaden(id));
+                    inGutscheinen, gutscheine.anzahlOffenVonLaden(id),
+                    aufgeladen + gutscheine.verkauftVonLadenSeit(id, ab));
         });
     }
 
