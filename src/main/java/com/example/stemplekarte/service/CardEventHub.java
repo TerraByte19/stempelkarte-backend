@@ -6,7 +6,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,13 +41,13 @@ public class CardEventHub {
 
         emitter.onCompletion(() -> remove(customerCardId, emitter));
         emitter.onTimeout(() -> remove(customerCardId, emitter));
-        emitter.onError(e -> remove(customerCardId, emitter));
-
-        try {
-            emitter.send(SseEmitter.event().name("hello").data("ok"));
-        } catch (IOException e) {
+        // Kunde hat die Seite geschlossen (Tomcat meldet das als Fehler): normal.
+        emitter.onError(e -> {
+            log.debug("SSE-Verbindung fuer {} vom Browser getrennt: {}", customerCardId, e.toString());
             remove(customerCardId, emitter);
-        }
+        });
+
+        senden(customerCardId, emitter, SseEmitter.event().name("hello").data("ok"));
         return emitter;
     }
 
@@ -62,11 +61,7 @@ public class CardEventHub {
                 stamps, totalRewards, threshold);
 
         for (SseEmitter emitter : list) {
-            try {
-                emitter.send(SseEmitter.event().name("stamps").data(json));
-            } catch (Exception e) {
-                remove(customerCardId, emitter);
-            }
+            senden(customerCardId, emitter, SseEmitter.event().name("stamps").data(json));
         }
         log.debug("SSE-Push stamps={} an {} Verbindung(en) fuer {}", stamps, list.size(), customerCardId);
     }
@@ -93,14 +88,31 @@ public class CardEventHub {
                 fehlendX100);
 
         for (SseEmitter emitter : list) {
-            try {
-                emitter.send(SseEmitter.event().name("points").data(json));
-            } catch (Exception e) {
-                remove(customerCardId, emitter);
-            }
+            senden(customerCardId, emitter, SseEmitter.event().name("points").data(json));
         }
         log.debug("SSE-Push points={} an {} Verbindung(en) fuer {}",
                 pointsX100, list.size(), customerCardId);
+    }
+
+    /**
+     * Ein Ereignis an eine Kartenseite. Scheitert es, ist die Seite fast immer
+     * einfach zu (Broken pipe, Emitter schon beendet) - das ist kein Fehler,
+     * also nur DEBUG und die Verbindung austragen. Das Polling der Seite
+     * bleibt ohnehin als Rueckfall.
+     */
+    private void senden(String customerCardId, SseEmitter emitter, SseEmitter.SseEventBuilder event) {
+        try {
+            emitter.send(event);
+        } catch (Exception e) {
+            log.debug("SSE-Verbindung fuer {} weg, ausgetragen: {}", customerCardId, e.toString());
+            remove(customerCardId, emitter);
+        }
+    }
+
+    /** Offene Live-Verbindungen fuer eine Karte (fuer Tests). */
+    public int offeneVerbindungen(String customerCardId) {
+        List<SseEmitter> list = emitters.get(customerCardId);
+        return list == null ? 0 : list.size();
     }
 
     private void remove(String customerCardId, SseEmitter emitter) {
@@ -116,11 +128,7 @@ public class CardEventHub {
     public void heartbeat() {
         emitters.forEach((key, list) -> {
             for (SseEmitter emitter : list) {
-                try {
-                    emitter.send(SseEmitter.event().comment("ping"));
-                } catch (Exception e) {
-                    remove(key, emitter);
-                }
+                senden(key, emitter, SseEmitter.event().comment("ping"));
             }
         });
     }
