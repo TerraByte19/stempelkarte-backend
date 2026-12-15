@@ -3,7 +3,7 @@ package com.example.stemplekarte.service;
 import com.example.stemplekarte.model.GuthabenEreignisArt;
 import com.example.stemplekarte.repository.GuthabenBuchungRepository;
 import com.example.stemplekarte.repository.GuthabenEreignisRepository;
-import com.example.stemplekarte.repository.GuthabenKontoRepository;
+
 import com.example.stemplekarte.repository.GutscheinRepository;
 import com.example.stemplekarte.repository.ShopRepository;
 import org.slf4j.Logger;
@@ -44,8 +44,7 @@ public class GuthabenAuffaellig {
     private final GutscheinRepository gutscheine;
     private final GuthabenEreignisRepository ereignisse;
     private final ShopRepository laeden;
-    private final GuthabenKontoRepository konten;
-    private final GuthabenSchalter schalter;
+    private final GuthabenNutzung nutzung;
     private final GuthabenTx tx;
 
     @Autowired(required = false)
@@ -53,13 +52,12 @@ public class GuthabenAuffaellig {
 
     public GuthabenAuffaellig(GuthabenBuchungRepository buchungen, GutscheinRepository gutscheine,
                               GuthabenEreignisRepository ereignisse, ShopRepository laeden,
-                              GuthabenKontoRepository konten, GuthabenSchalter schalter, GuthabenTx tx) {
+                              GuthabenNutzung nutzung, GuthabenTx tx) {
         this.buchungen = buchungen;
         this.gutscheine = gutscheine;
         this.ereignisse = ereignisse;
         this.laeden = laeden;
-        this.konten = konten;
-        this.schalter = schalter;
+        this.nutzung = nutzung;
         this.tx = tx;
     }
 
@@ -148,19 +146,6 @@ public class GuthabenAuffaellig {
         return geschickt;
     }
 
-    private static boolean nurAbmeldungen(List<Geraet> geraete) {
-        return geraete.stream().allMatch(g -> g.anzahl() == g.abmeldungen());
-    }
-
-    /**
-     * "Alle Geraete abmelden" hat jeder Laden, auch einer nur mit Stempelkarten.
-     * Der soll keine Mail ueber Guthaben bekommen. Dieselbe Regel, nach der das
-     * Dashboard den Bereich "Guthaben" zeigt.
-     */
-    private boolean nutztGuthaben(String shopId) {
-        return konten.countByShopId(shopId) > 0 || gutscheine.anzahlOffenVonLaden(shopId) > 0
-                || laeden.findById(shopId).filter(schalter::aktiv).isPresent();
-    }
 
     private boolean schicke(String shopId, LocalDate zuerst, LocalDate gestern) {
         record Post(String an, String laden, LocalDate von, LocalDate vorher, List<Geraet> geraete) {}
@@ -170,7 +155,7 @@ public class GuthabenAuffaellig {
             LocalDate von = vorher == null || vorher.isBefore(zuerst) ? zuerst : vorher.plusDays(1);
             if (von.isAfter(gestern)) return GuthabenTx.Ergebnis.von(Optional.<Post>empty());
             List<Geraet> geraete = jeGeraet(shopId, anfang(von), anfang(gestern.plusDays(1)));
-            if (geraete.isEmpty() || (nurAbmeldungen(geraete) && !nutztGuthaben(shopId))
+            if (geraete.isEmpty() || laeden.findById(shopId).filter(nutzung::nutzt).isEmpty()
                     || laeden.guthabenMailVormerken(shopId, gestern) == 0) {
                 return GuthabenTx.Ergebnis.von(Optional.<Post>empty());
             }

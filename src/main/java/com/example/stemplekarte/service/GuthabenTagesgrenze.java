@@ -80,6 +80,7 @@ public class GuthabenTagesgrenze {
     private final StaffTokenRepository geraete;
     private final ShopRepository laeden;
     private final GuthabenEreignisRepository ereignisse;
+    private final GuthabenNutzung nutzung;
     private final GuthabenTx tx;
 
     @Autowired(required = false)
@@ -88,12 +89,13 @@ public class GuthabenTagesgrenze {
 
     public GuthabenTagesgrenze(GuthabenBuchungRepository buchungen, GutscheinRepository gutscheine,
                                StaffTokenRepository geraete, ShopRepository laeden,
-                               GuthabenEreignisRepository ereignisse, GuthabenTx tx) {
+                               GuthabenEreignisRepository ereignisse, GuthabenNutzung nutzung, GuthabenTx tx) {
         this.buchungen = buchungen;
         this.gutscheine = gutscheine;
         this.geraete = geraete;
         this.laeden = laeden;
         this.ereignisse = ereignisse;
+        this.nutzung = nutzung;
         this.tx = tx;
     }
 
@@ -236,6 +238,8 @@ public class GuthabenTagesgrenze {
      */
     void erhoeht(Shop shop, List<Aenderung> aenderungen, Instant jetzt) {
         if (mail == null || aenderungen.stream().noneMatch(Aenderung::erhoeht)) return;
+        // Die Adresse laesst sich auch ohne Guthaben aufrufen, im Dashboard sieht so ein Laden sie nicht.
+        if (!tx.lesen(() -> nutzung.nutzt(shop))) return;
         long heute = tx.lesen(() -> ereignisse.grenzeErhoehtSeit(shop.getId(), GuthabenRegeln.tagesanfang(jetzt)));
         // Jede Erhoehung von heute steht schon im Verlauf, auch diese.
         if (heute > MAX_ERHOEHT_MAILS) {
