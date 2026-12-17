@@ -1714,5 +1714,37 @@
  "pass.preview_text_google": {
   "de": "Diese Karte zeigt dir nur, wie deine Kunden die Karte sehen. Sie sammelt keine Stempel und zählt nirgends mit. Sie ändert sich nur, wenn du im Karten-Editor erneut „In meinem Wallet testen“ drückst. Du kannst sie jederzeit löschen.",
   "en": "This card only shows you how your customers see the card. It collects no stamps and is not counted anywhere. It only changes when you press \"Test in my wallet\" again in the card editor. You can delete it at any time."
+ },
+ "selbst.off_title": {
+  "de": "Selbst-Scan ist abgeschaltet",
+  "en": "Self-scan is switched off"
+ },
+ "selbst.off_text": {
+  "de": "Bitte zeig deine Karte an der Kasse.",
+  "en": "Please show your card at the till."
+ },
+ "selbst.expired_title": {
+  "de": "Bitte nochmal scannen",
+  "en": "Please scan again"
+ },
+ "selbst.expired_text": {
+  "de": "Dieser Code ist abgelaufen. Scanne den QR-Code am Bildschirm einfach nochmal.",
+  "en": "This code has expired. Just scan the QR code on the screen again."
+ },
+ "selbst.denied_title": {
+  "de": "Kein Stempel",
+  "en": "No stamp"
+ },
+ "selbst.unknown_customer_text": {
+  "de": "Öffne deine Karte in der Wallet und zeig den QR-Code an der Kasse. Im privaten Tab funktioniert Selbst-Scan nicht – nutze einen normalen Tab.",
+  "en": "Open your card in your wallet and show the QR code at the till. Self-scan doesn't work in a private tab – use a normal tab."
+ },
+ "selbst.no_card_text": {
+  "de": "Leg kurz deine Treuekarte an (im normalen Tab, nicht privat) und scanne dann nochmal.",
+  "en": "Quickly create your loyalty card (in a normal tab, not a private one) and then scan again."
+ },
+ "signup.normal_tab": {
+  "de": "Bitte in einem normalen Tab anmelden, nicht privat – sonst wirst du beim nächsten Besuch nicht erkannt.",
+  "en": "Please sign up in a normal tab, not a private one – otherwise we won't recognise you on your next visit."
  }
 }

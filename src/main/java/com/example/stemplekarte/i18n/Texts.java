@@ -531,6 +531,14 @@ public final class Texts {
         m.put("preview.expired_title", "Link abgelaufen");
         m.put("preview.expired_text", "Der Link zur Testkarte gilt nur 10 Minuten. Drück im Karten-Editor noch einmal „In meinem Wallet testen“.");
         m.put("pass.preview_text_google", "Diese Karte zeigt dir nur, wie deine Kunden die Karte sehen. Sie sammelt keine Stempel und zählt nirgends mit. Sie ändert sich nur, wenn du im Karten-Editor erneut „In meinem Wallet testen“ drückst. Du kannst sie jederzeit löschen.");
+        m.put("selbst.off_title", "Selbst-Scan ist abgeschaltet");
+        m.put("selbst.off_text", "Bitte zeig deine Karte an der Kasse.");
+        m.put("selbst.expired_title", "Bitte nochmal scannen");
+        m.put("selbst.expired_text", "Dieser Code ist abgelaufen. Scanne den QR-Code am Bildschirm einfach nochmal.");
+        m.put("selbst.denied_title", "Kein Stempel");
+        m.put("selbst.unknown_customer_text", "Öffne deine Karte in der Wallet und zeig den QR-Code an der Kasse. Im privaten Tab funktioniert Selbst-Scan nicht – nutze einen normalen Tab.");
+        m.put("selbst.no_card_text", "Leg kurz deine Treuekarte an (im normalen Tab, nicht privat) und scanne dann nochmal.");
+        m.put("signup.normal_tab", "Bitte in einem normalen Tab anmelden, nicht privat – sonst wirst du beim nächsten Besuch nicht erkannt.");
         return Map.copyOf(m);
     }
 
@@ -974,6 +982,14 @@ public final class Texts {
         m.put("preview.expired_title", "Link expired");
         m.put("preview.expired_text", "The link to the test card is only valid for 10 minutes. Press \"Test in my wallet\" again in the card editor.");
         m.put("pass.preview_text_google", "This card only shows you how your customers see the card. It collects no stamps and is not counted anywhere. It only changes when you press \"Test in my wallet\" again in the card editor. You can delete it at any time.");
+        m.put("selbst.off_title", "Self-scan is switched off");
+        m.put("selbst.off_text", "Please show your card at the till.");
+        m.put("selbst.expired_title", "Please scan again");
+        m.put("selbst.expired_text", "This code has expired. Just scan the QR code on the screen again.");
+        m.put("selbst.denied_title", "No stamp");
+        m.put("selbst.unknown_customer_text", "Open your card in your wallet and show the QR code at the till. Self-scan doesn't work in a private tab – use a normal tab.");
+        m.put("selbst.no_card_text", "Quickly create your loyalty card (in a normal tab, not a private one) and then scan again.");
+        m.put("signup.normal_tab", "Please sign up in a normal tab, not a private one – otherwise we won't recognise you on your next visit.");
         return Map.copyOf(m);
     }
 
@@ -1417,6 +1433,14 @@ public final class Texts {
         m.put("preview.expired_title", "انتهت صلاحية الرابط");
         m.put("preview.expired_text", "رابط بطاقة التجربة صالح لمدة 10 دقائق فقط. اضغط مرة أخرى على \"جرّب في محفظتي\" في محرر البطاقات.");
         m.put("pass.preview_text_google", "تعرض لك هذه البطاقة فقط كيف يرى عملاؤك البطاقة. لا تجمع أختامًا ولا تُحتسب في أي مكان. لا تتغير إلا عندما تضغط مرة أخرى على \"جرّب في محفظتي\" في محرر البطاقات. يمكنك حذفها في أي وقت.");
+        m.put("selbst.off_title", "المسح الذاتي متوقف");
+        m.put("selbst.off_text", "يرجى إظهار بطاقتك عند الكاشير.");
+        m.put("selbst.expired_title", "يرجى المسح مرة أخرى");
+        m.put("selbst.expired_text", "انتهت صلاحية هذا الرمز. امسح رمز QR الظاهر على الشاشة مرة أخرى.");
+        m.put("selbst.denied_title", "لا يوجد ختم");
+        m.put("selbst.unknown_customer_text", "افتح بطاقتك في المحفظة وأظهر رمز QR عند الكاشير. لا يعمل المسح الذاتي في علامة التبويب الخاصة – استخدم علامة تبويب عادية.");
+        m.put("selbst.no_card_text", "أنشئ بطاقة الولاء الخاصة بك بسرعة (في علامة تبويب عادية، وليست خاصة) ثم امسح الرمز مرة أخرى.");
+        m.put("signup.normal_tab", "يرجى التسجيل في علامة تبويب عادية وليست خاصة – وإلا فلن نتعرّف عليك في زيارتك القادمة.");
         return Map.copyOf(m);
     }
 
@@ -1860,6 +1884,14 @@ public final class Texts {
         m.put("preview.expired_title", "Bağlantının süresi doldu");
         m.put("preview.expired_text", "Test kartı bağlantısı yalnızca 10 dakika geçerlidir. Kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bas.");
         m.put("pass.preview_text_google", "Bu kart sana yalnızca müşterilerinin kartı nasıl gördüğünü gösterir. Damga toplamaz ve hiçbir yerde sayılmaz. Yalnızca kart düzenleyicide tekrar \"Cüzdanımda dene\" düğmesine bastığında değişir. İstediğin zaman silebilirsin.");
+        m.put("selbst.off_title", "Kendi kendine tarama kapalı");
+        m.put("selbst.off_text", "Lütfen kartını kasada göster.");
+        m.put("selbst.expired_title", "Lütfen tekrar tara");
+        m.put("selbst.expired_text", "Bu kodun süresi doldu. Ekrandaki QR kodu tekrar tara.");
+        m.put("selbst.denied_title", "Damga yok");
+        m.put("selbst.unknown_customer_text", "Kartını cüzdanında aç ve QR kodu kasada göster. Gizli sekmede kendi kendine tarama çalışmaz – normal bir sekme kullan.");
+        m.put("selbst.no_card_text", "Hemen sadakat kartını oluştur (normal sekmede, gizli değil) ve sonra tekrar tara.");
+        m.put("signup.normal_tab", "Lütfen gizli değil, normal bir sekmede kaydol – yoksa bir sonraki ziyaretinde tanınmazsın.");
         return Map.copyOf(m);
     }
 }

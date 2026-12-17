@@ -1,0 +1,185 @@
+package com.example.stemplekarte.controller;
+
+import com.example.stemplekarte.config.AppProperties;
+import com.example.stemplekarte.config.KundenLink;
+import com.example.stemplekarte.model.Card;
+import com.example.stemplekarte.model.Shop;
+import com.example.stemplekarte.model.StaffToken;
+import com.example.stemplekarte.repository.CardRepository;
+import com.example.stemplekarte.security.StaffTokenFilter;
+import com.example.stemplekarte.service.SelbstScanCode;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * Endpunkte des Scan-Displays: Liste der Stempelkarten und der gerade
+ * gueltige Code. Nur fuer Zugaenge mit Rolle ANZEIGE, nur eigene Karten,
+ * nur Stempelkarten, und nur wenn NFC samt Geheimwert an ist.
+ */
+class AnzeigeControllerTest {
+
+    private static final String SECRET = "test-geheim-mindestens-32-zeichen-lang-ok";
+
+    private final CardRepository cards = mock(CardRepository.class);
+    private Shop shop;
+    private StaffToken display;
+    private Card stempel;
+
+    @BeforeEach
+    void aufbau() {
+        KundenLink.setze("https://karte.test");
+        shop = Shop.create("a@laden.de", "HASH", "Laden A", 5);
+        display = StaffToken.create(shop, "Display Tresen", "ANZEIGE");
+        stempel = karte("CARD-S", shop, true, true);
+        Card punkte = karte("CARD-P", shop, false, true);
+        Card aus = karte("CARD-AUS", shop, true, false);
+        Shop fremderLaden = Shop.create("b@laden.de", "HASH", "Laden B", 5);
+        karte("CARD-F", fremderLaden, true, true);
+        when(cards.findByShopAndActiveTrue(shop)).thenReturn(List.of(stempel, punkte));
+        when(cards.findByShop(shop)).thenReturn(List.of(stempel, punkte, aus));
+    }
+
+    @AfterEach
+    void aufraeumen() {
+        KundenLink.setze(null);
+    }
+
+    private Card karte(String id, Shop laden, boolean istStempel, boolean aktiv) {
+        Card c = mock(Card.class);
+        when(c.getId()).thenReturn(id);
+        when(c.getName()).thenReturn("Karte " + id);
+        when(c.getShop()).thenReturn(laden);
+        when(c.isStamp()).thenReturn(istStempel);
+        when(c.isPoints()).thenReturn(!istStempel);
+        when(c.isActive()).thenReturn(aktiv);
+        when(c.giltIn(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(cards.findById(id)).thenReturn(Optional.of(c));
+        return c;
+    }
+
+    private AnzeigeController controller(boolean nfcAn, String secret) {
+        AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
+                new AppProperties.Nfc(nfcAn, secret, 43200));
+        return new AnzeigeController(cards, props);
+    }
+
+    private AnzeigeController controller() {
+        return controller(true, SECRET);
+    }
+
+    private static Authentication als(StaffToken t) {
+        return new UsernamePasswordAuthenticationToken(new StaffTokenFilter.StaffPrincipal(t), null, List.of());
+    }
+
+    private static void status(HttpStatus erwartet, Runnable r) {
+        assertThatThrownBy(r::run).isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode()).isEqualTo(erwartet));
+    }
+
+    @Test
+    void code_urlAufKundenadresse_undGueltigFuerDiesesDisplay() {
+        Instant vorher = Instant.now();
+        ResponseEntity<Map<String, Object>> r = controller().code("CARD-S", als(display));
+
+        assertThat(r.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)).contains("no-store");
+        String url = (String) r.getBody().get("url");
+        assertThat(url).startsWith("https://karte.test/s/");
+        String code = url.substring("https://karte.test/s/".length());
+        assertThat(SelbstScanCode.pruefen(code, SECRET, vorher))
+                .contains(new SelbstScanCode.Inhalt(shop.getId(), display.getKennung(), "CARD-S"));
+        long rest = ((Number) r.getBody().get("restSekunden")).longValue();
+        assertThat(rest).isBetween(1L, 60L);
+    }
+
+    @Test
+    void code_ohneEigeneKundenadresse_aufServeradresse() {
+        KundenLink.setze(null);
+        String url = (String) controller().code("CARD-S", als(display)).getBody().get("url");
+        assertThat(url).startsWith("http://localhost:8080/s/");
+    }
+
+    @Test
+    void code_fremdeOderUnbekannteKarte_404() {
+        status(HttpStatus.NOT_FOUND, () -> controller().code("CARD-F", als(display)));
+        status(HttpStatus.NOT_FOUND, () -> controller().code("CARD-GIBTSNICHT", als(display)));
+        status(HttpStatus.NOT_FOUND, () -> controller().code(null, als(display)));
+    }
+
+    @Test
+    void code_punktekarte_400() {
+        status(HttpStatus.BAD_REQUEST, () -> controller().code("CARD-P", als(display)));
+    }
+
+    @Test
+    void code_inaktiveKarte_400() {
+        status(HttpStatus.BAD_REQUEST, () -> controller().code("CARD-AUS", als(display)));
+    }
+
+    @Test
+    void code_nfcAusOderOhneGeheimwert_400() {
+        status(HttpStatus.BAD_REQUEST, () -> controller(false, SECRET).code("CARD-S", als(display)));
+        status(HttpStatus.BAD_REQUEST, () -> controller(true, "").code("CARD-S", als(display)));
+        status(HttpStatus.BAD_REQUEST, () -> controller(true, null).code("CARD-S", als(display)));
+    }
+
+    @Test
+    void code_kette_karteGiltNichtInDerFiliale_400() {
+        Shop kette = mock(Shop.class);
+        when(kette.getId()).thenReturn("SHOP-K");
+        when(kette.getTarif()).thenReturn(com.example.stemplekarte.model.Tarif.KETTE);
+        StaffToken filialDisplay = StaffToken.create(kette, "Display Nord", "ANZEIGE");
+        filialDisplay.ort("ORT-N");
+        Card k = karte("CARD-K", kette, true, true);
+        when(k.giltIn("ORT-N")).thenReturn(false);
+        status(HttpStatus.BAD_REQUEST, () -> controller().code("CARD-K", als(filialDisplay)));
+    }
+
+    @Test
+    void nurRolleAnzeige() {
+        StaffToken mitarbeiter = StaffToken.create(shop, "Kasse");
+        status(HttpStatus.UNAUTHORIZED, () -> controller().code("CARD-S", als(mitarbeiter)));
+        status(HttpStatus.UNAUTHORIZED, () -> controller().karten(als(mitarbeiter)));
+        status(HttpStatus.UNAUTHORIZED, () -> controller().karten(null));
+    }
+
+    @Test
+    void karten_nurAktiveStempelkartenDesLadens() {
+        ResponseEntity<List<Map<String, String>>> r = controller().karten(als(display));
+        assertThat(r.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)).contains("no-store");
+        assertThat(r.getBody()).extracting(m -> m.get("id")).containsExactly("CARD-S");
+        assertThat(r.getBody().get(0)).containsEntry("name", "Karte CARD-S");
+    }
+
+    @Test
+    void karten_kette_nurWasInDerFilialeGilt() {
+        Shop kette = mock(Shop.class);
+        when(kette.getId()).thenReturn("SHOP-K");
+        when(kette.getTarif()).thenReturn(com.example.stemplekarte.model.Tarif.KETTE);
+        StaffToken filialDisplay = StaffToken.create(kette, "Display Nord", "ANZEIGE");
+        filialDisplay.ort("ORT-N");
+        Card gilt = karte("CARD-K1", kette, true, true);
+        Card giltNicht = karte("CARD-K2", kette, true, true);
+        when(giltNicht.giltIn("ORT-N")).thenReturn(false);
+        when(cards.findByShopAndActiveTrue(kette)).thenReturn(List.of(gilt, giltNicht));
+
+        assertThat(controller().karten(als(filialDisplay)).getBody())
+                .extracting(m -> m.get("id")).containsExactly("CARD-K1");
+    }
+}

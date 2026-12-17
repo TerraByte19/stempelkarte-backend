@@ -25,6 +25,11 @@ public class StaffToken {
     // Tablet an der Theke, der Kunde stempelt selbst (KioskService). Darf
     // nur stempeln: keine Praemie, keine Punkte, kein Aufladen, kein Reset.
     public static final String ROLLE_KIOSK = "KIOSK";
+    // Scan-Display (Selbst-Scan): zeigt nur den wechselnden QR-Code. Darf
+    // nichts ausser den Anzeige-Pfaden - das sperrt der StaffTokenFilter
+    // zentral (Erlaubnisliste), weil die Controller nur KIOSK und AUSHILFE
+    // kennen und alles andere als Mitarbeiter behandeln.
+    public static final String ROLLE_ANZEIGE = "ANZEIGE";
     public static final String NUR_PERSONAL_TEXT = "Das macht das Personal am Tresen.";
     public static final String NUR_MITARBEITER_TEXT =
             "Dieser Zugang darf nur stempeln. Dafür braucht es einen Mitarbeiter-Zugang.";
@@ -91,7 +96,8 @@ public class StaffToken {
     public static String rolleSauber(String rolle) {
         if (rolle == null || rolle.isBlank()) return ROLLE_MITARBEITER;
         String r = rolle.trim().toUpperCase(Locale.ROOT);
-        if (!ROLLE_MITARBEITER.equals(r) && !ROLLE_AUSHILFE.equals(r) && !ROLLE_KIOSK.equals(r)) {
+        if (!ROLLE_MITARBEITER.equals(r) && !ROLLE_AUSHILFE.equals(r) && !ROLLE_KIOSK.equals(r)
+                && !ROLLE_ANZEIGE.equals(r)) {
             throw new IllegalArgumentException("Unbekannte Rolle: " + rolle);
         }
         return r;
@@ -148,8 +154,11 @@ public class StaffToken {
     /** Tablet zum Selbst-Stempeln: nur Stempel, alles andere macht das Personal. */
     public boolean istKiosk() { return ROLLE_KIOSK.equals(getRolle()); }
 
+    /** Scan-Display: nur Codes und Kartenliste abrufen (StaffTokenFilter). */
+    public boolean istAnzeige() { return ROLLE_ANZEIGE.equals(getRolle()); }
+
     /** Praemie einloesen, Karte zuruecksetzen, Punkte korrigieren: nur MITARBEITER. */
-    public boolean darfEinloesen() { return !istAushilfe() && !istKiosk(); }
+    public boolean darfEinloesen() { return !istAushilfe() && !istKiosk() && !istAnzeige(); }
 
     public void umbenennen(String label) { this.label = label; }
     public void rolle(String rolle) { this.rolle = rolleSauber(rolle); }
