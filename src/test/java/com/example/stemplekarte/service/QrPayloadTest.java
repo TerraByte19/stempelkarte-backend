@@ -92,6 +92,30 @@ class QrPayloadTest {
         }
     }
 
+    /** Ohne "SG:" ist der Code genauso Geld: im Log nur "***", die laengste echte ID bleibt lesbar. */
+    @Test
+    void maskiert_auchDenNacktenZahlcode() {
+        for (String s : new String[]{CODE, " " + CODE + "\n", CODE + "x", "x" + CODE, "{\"cid\":\"" + CODE + "\"}", "SK:" + CODE}) {
+            assertThat(QrPayload.maskiert(s)).as(s).contains("***").doesNotContain(CODE.substring(1, 42));
+        }
+        String kunde = "{\"cid\":\"CUST-" + java.util.UUID.randomUUID().toString().toUpperCase() + "\",\"cardId\":\"CARD-1A2B3C4D\"}";
+        assertThat(QrPayload.maskiert(kunde)).isEqualTo(kunde);
+    }
+
+    /**
+     * Der JSON-Leser zitiert in seiner Meldung die Eingabe. Die Meldung geht
+     * als 400 an den Scanner, deshalb ein fester Text ohne Eingabe und ohne Parserdetails.
+     */
+    @Test
+    void unlesbar_festeMeldungOhneEingabe() {
+        for (String s : new String[]{CODE, "kein json", "{\"cid\":", "[1,2", "SK"}) {
+            assertThatThrownBy(() -> QrPayload.parse(s)).as(s).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(QrPayload.UNGUELTIG);
+            assertThatThrownBy(() -> QrPayload.parse(s, repo)).as(s).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(QrPayload.UNGUELTIG);
+        }
+    }
+
     @Test
     void guthabenkarte_bekommtNieDieKartennummerInDenQr() {
         CustomerCard cc = karte();

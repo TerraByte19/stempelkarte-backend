@@ -17,6 +17,7 @@ import com.example.stemplekarte.service.Drossel;
 import com.example.stemplekarte.service.GuthabenErsatz;
 import com.example.stemplekarte.service.GuthabenRegeln;
 import com.example.stemplekarte.service.GuthabenTestBasis;
+import com.example.stemplekarte.service.QrPayload;
 import com.example.stemplekarte.wallet.GuthabenWallet;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -128,6 +129,38 @@ class GuthabenCodesTest extends GuthabenTestBasis {
             assertThat(a.getStatus()).as(pfad).isEqualTo(400);
             assertThat(a.getContentAsString()).as(pfad).contains(GuthabenRegeln.NICHT_STEMPELN).doesNotContain(code);
         }
+        stimmt(cc, 1234);
+    }
+
+    /**
+     * Der Zahlcode ohne "SG:" (abgetippt, oder die Scanner-App schneidet den
+     * Vorsatz ab). Bis 12/2026 lief er in den JSON-Leser, und dessen Meldung
+     * ("Unrecognized token '<Code>': was expecting ...") ging samt Code als
+     * 400 zurueck. Jetzt: fester Text, im Log nur "***".
+     */
+    @Test
+    void nackterZahlcode_festeMeldung_ohneCodeUndParsertext(CapturedOutput log) throws Exception {
+        Shop s = laden("Nackter Code");
+        karte(s);
+        CustomerCard cc = kunde(s, 1234);
+        String g = geraet(s), code = konten.findById(cc.getId()).orElseThrow().getZahlCode();
+        for (String inhalt : List.of(code, " " + code + "\n", code + "x", "x" + code, "\t" + code + " ")) {
+            for (String pfad : GUTHABEN_WEGE) {
+                MockHttpServletResponse a = scanner(pfad, g, inhalt);
+                assertThat(a.getStatus()).as(pfad).isEqualTo(400);
+                assertThat(JSON.readTree(a.getContentAsString()).get("error").asText()).as(pfad).isEqualTo(QrPayload.UNGUELTIG);
+            }
+            for (String pfad : List.of("/api/scan", "/api/scan/state", "/api/scan/aufladen", "/api/scan/willkommen",
+                    "/api/scan/reset", "/api/points/earn", "/api/points/redeem", "/api/points/correct", "/api/points/undo",
+                    "/api/filiale/korrektur/karte")) {
+                MockHttpServletResponse a = scanner(pfad, g, inhalt);
+                assertThat(a.getStatus()).as(pfad).isBetween(400, 499);
+                assertThat(a.getContentAsString()).as(pfad).doesNotContain(code.substring(1, 40))
+                        .doesNotContain("Unrecognized", "expecting", "Source", "token '");
+            }
+        }
+        assertThat(log.getAll()).contains("[SCAN] eingang").contains("payload=***");
+        assertThat(log.getAll()).doesNotContain(code.substring(1, 40)).doesNotContain("Unrecognized", "was expecting");
         stimmt(cc, 1234);
     }
 
@@ -306,7 +339,8 @@ class GuthabenCodesTest extends GuthabenTestBasis {
                 "{\"qrPayload\":\"" + qr + "\",\"bookingId\":\"" + ab + "\",\"idempotencyKey\":\"" + key() + "\"}"), "storno");
         // Der Zahlcode dort, wo er nicht hingehoert, heil und beschaedigt, mit und ohne gueltiges Geraet.
         for (String inhalt : List.of(qr, "  " + qr.toLowerCase().substring(0, 3) + erstes.getZahlCode(), qr + "x", "x " + qr,
-                "{\"cid\":\"" + qr + "\"}", "{" + qr, "SG: " + erstes.getZahlCode(), "SK:" + qr)) {
+                "{\"cid\":\"" + qr + "\"}", "{" + qr, "SG: " + erstes.getZahlCode(), "SK:" + qr,
+                erstes.getZahlCode(), erstes.getZahlCode() + "x", "{\"cid\":\"" + erstes.getZahlCode() + "\"}")) {
             for (String pfad : List.of("/api/scan", "/api/scan/state", "/api/scan/aufladen", "/api/scan/willkommen",
                     "/api/scan/reset", "/api/points/earn", "/api/points/redeem", "/api/points/correct", "/api/points/undo",
                     "/api/guthaben/stand", "/api/guthaben/abbuchen", "/api/filiale/korrektur/karte")) {

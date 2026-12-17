@@ -243,8 +243,10 @@ OFFEN --stornieren--> STORNIERT
   Wechsel ist ein POST unter Zeilensperre; von zwei gleichzeitigen gewinnt
   genau einer, der andere sieht "schon verwendet".
 - Kassen-Code gilt 24 Stunden. Das Personal kann einen neuen Code holen, der alte
-  ist dann tot: nur solange OFFEN, nie verschenkt, bis 24 Stunden nach dem Verkauf
-  und nicht als AUSHILFE. Sonst 409 `NUR_INHABER`. Ein wiederholter
+  ist dann tot: nur solange OFFEN, nie verschenkt, nur am Geraet, das den
+  Gutschein verkauft hat (Zaehlnummer, bleibt bei neuem Schluessel gleich), bis
+  30 Minuten nach dem Verkauf und nicht als AUSHILFE. Sonst 409 `NUR_INHABER`,
+  danach nur der Inhaber im Dashboard. Ein wiederholter
   Ausstellen-Aufruf mit gleichem Idempotenz-Key erzeugt keinen zweiten Gutschein,
   sondern einen neuen Code fuer denselben, unter denselben Bedingungen.
 - "Verschenken" verbraucht den Kassen-Code und erzeugt Geschenk-Token und
@@ -392,8 +394,11 @@ Nachsehen (`stand`, `info`) fragt nicht nach dem Ort, wie `/api/scan/state`.
   standCents, gueltigBis, abgelaufen, aufladbarCents, darfAufladen, hinweis,
   letzteBuchung{id, art, deltaCents, createdAt, stornierbar}, tagesRestCents}`
 - `POST /api/guthaben/kartenlink {qrPayload}` -> `{url}` (nicht AUSHILFE)
-- `POST /api/guthaben/verlauf {qrPayload}` -> die letzten 10 Buchungen der Karte
-- `POST /api/guthaben/vorgang {idempotencyKey}` -> was aus diesem Vorgang wurde
+- `POST /api/guthaben/verlauf {qrPayload}` -> die letzten 10 Buchungen der Karte,
+  fuer AUSHILFE nur die letzte (gleiche Form, ein Eintrag)
+- `POST /api/guthaben/vorgang {idempotencyKey}` -> was aus diesem Vorgang wurde;
+  AUSHILFE nur fuer Vorgaenge des eigenen Geraets; fremde: `{gebucht: null,
+  code: FREMDES_GERAET}` = keine Auskunft (nie false, sonst sendet der Scanner nach).
 - `GET /api/guthaben/info` -> `{aktiv, cardId, cardName, minCents, maxCents,
   tagesRestCents, rechte{abbuchen, aufladen, verkaufen, zuruecknehmen, neuerCode,
   kartenlink}}`. `tagesRestCents` = was dieses Geraet heute noch verkaufen darf,

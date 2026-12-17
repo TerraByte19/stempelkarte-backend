@@ -6,6 +6,7 @@ import com.example.stemplekarte.model.GuthabenArt;
 import com.example.stemplekarte.model.GuthabenBuchung;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.ScanLogRepository;
+import com.example.stemplekarte.service.GuthabenService.Kasse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.server.ResponseStatusException;
@@ -466,6 +467,37 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
         guthaben.abbuchen(qr(kb), 300, k, kasse(b));
         stimmt(ka, 900);
         stimmt(kb, 700);
+    }
+
+    /**
+     * Im selben Laden gilt der Schluessel fuer alle Geraete: ein zweites Geraet
+     * mit demselben Schluessel bucht nicht noch einmal. Wichtig fuer einen
+     * Browser, der von Kasse auf Aushilfe umgestellt wurde und den offenen
+     * Vorgang der Kasse noch einmal sendet.
+     */
+    @Test
+    void schluesselGiltJeLaden_nichtJeGeraet() {
+        Shop s = laden("Ein Schluessel");
+        karte(s);
+        CustomerCard cc = kunde(s, 2000);
+        Kasse zweite = new Kasse(s, "Kasse 2", null, null, false, "GERAET-KASSE2");
+        String ab = key(), auf = key();
+        var erste = guthaben.abbuchen(qr(cc), 700, ab, kasse(s));
+        for (Kasse wer : List.of(zweite, aushilfe(s))) {
+            var nochmal = guthaben.abbuchen(qr(cc), 700, ab, wer);
+            assertThat(nochmal.letzteBuchung().id()).isEqualTo(erste.letzteBuchung().id());
+            assertThat(nochmal.standCents()).isEqualTo(1300);
+            assertThatThrownBy(() -> guthaben.abbuchen(qr(cc), 701, ab, wer)).isInstanceOfSatisfying(
+                    ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+        }
+        guthaben.aufladen(qr(cc), 500, auf, kasse(s));
+        assertThat(guthaben.aufladen(qr(cc), 500, auf, zweite).standCents()).isEqualTo(1800);
+        // Die Aushilfe darf nicht aufladen: 403, bevor der Schluessel nachgeschlagen wird.
+        assertThatThrownBy(() -> guthaben.aufladen(qr(cc), 500, auf, aushilfe(s))).isInstanceOfSatisfying(
+                ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(403));
+        assertThat(buchungen.findAll().stream().filter(b -> b.getCustomerCardId().equals(cc.getId())
+                && (ab.equals(b.getIdempotenzKey()) || auf.equals(b.getIdempotenzKey())))).hasSize(2);
+        stimmt(cc, 1800);
     }
 
     // ── Drumherum ───────────────────────────────────────────────────────

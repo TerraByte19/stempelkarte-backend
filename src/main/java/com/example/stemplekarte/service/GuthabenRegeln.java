@@ -23,6 +23,12 @@ public final class GuthabenRegeln {
     public static final Duration STORNO_FRIST = Duration.ofHours(24);
     /** So lange gilt der QR-Code vom Scanner. */
     public static final Duration KASSEN_CODE_FRIST = Duration.ofHours(24);
+    /**
+     * So lange holt das verkaufende Geraet einen neuen Code fuer einen offenen
+     * Gutschein. Danach nur der Inhaber: ein neuer Code macht den alten tot, und
+     * wer den Gutschein spaeter neu ausstellt, koennte das Geld selbst einloesen.
+     */
+    public static final Duration NEUER_CODE_FRIST = Duration.ofMinutes(30);
     /** So lange holt sich der Browser ein verlorenes Ergebnis noch einmal, ab dem ersten Mal. */
     public static final Duration WIEDERHOL_FRIST = Duration.ofHours(24);
 

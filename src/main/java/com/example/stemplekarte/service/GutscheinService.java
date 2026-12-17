@@ -262,7 +262,7 @@ public class GutscheinService {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Gutschein wurde schon abgeholt.");
                 }
                 // Auch das ist ein neuer Code fuer einen bezahlten Gutschein: dieselben Regeln.
-                amGeraetErlaubt(alt);
+                amGeraetErlaubt(alt, kasse);
                 return GuthabenTx.Ergebnis.von(neuAusgeben(alt, kasse.label(), kasse.ortId()));
             }
             if (buchungen.existsByShopIdAndIdempotenzKey(shop.getId(), key)) throw GuthabenService.keyKonflikt();
@@ -293,32 +293,40 @@ public class GutscheinService {
      */
     public Ausgestellt neuerCode(String id, Kasse kasse) {
         GuthabenService.nichtAushilfe(kasse);
-        return neuAusstellen(id, kasse.shop().getId(), false, kasse.label(), kasse.ortId());
+        return neuAusstellen(id, kasse.shop().getId(), kasse, kasse.label(), kasse.ortId());
     }
 
     /** Neuer Code aus dem Dashboard (Inhaber). */
     public Ausgestellt neuerCodeLaden(String id, Shop shop) {
-        return neuAusstellen(id, shop.getId(), true, DASHBOARD, null);
+        return neuAusstellen(id, shop.getId(), null, DASHBOARD, null);
     }
 
+    static final String NUR_VERKAUFSGERAET = "Einen neuen Code gibt es am Scanner nur 30 Minuten nach dem Verkauf "
+            + "und nur an dem Gerät, das den Gutschein verkauft hat. Danach beim Inhaber im Dashboard.";
+
     /**
-     * Am Geraet nur ein Gutschein, den noch nie ein Kunde hatte, und nur in den
-     * ersten 24 Stunden. verschenktAm zaehlt mit: hat der Inhaber einen
-     * verschenkten neu ausgestellt, ist er zwar wieder OFFEN, gehoert aber
-     * weiter dem Kunden.
+     * Am Geraet nur ein Gutschein, den noch nie ein Kunde hatte, nur am Geraet,
+     * das ihn verkauft hat, und nur in den ersten 30 Minuten. Ein neuer Code
+     * macht den alten tot: ein anderes Geraet oder ein spaeterer Griff zum
+     * Scanner koennte so einen bezahlten Gutschein an sich ziehen. verschenktAm
+     * zaehlt mit: hat der Inhaber einen verschenkten neu ausgestellt, ist er
+     * zwar wieder OFFEN, gehoert aber weiter dem Kunden. Geraet = Zaehlnummer,
+     * die bleibt bei einem neuen Schluessel fuer dasselbe Geraet gleich. Alte
+     * Gutscheine ohne Geraet: nur der Inhaber.
      */
-    private void amGeraetErlaubt(Gutschein g) {
+    private void amGeraetErlaubt(Gutschein g, Kasse kasse) {
         if (g.getStatus() != GutscheinStatus.OFFEN || g.getVerschenktAm() != null) {
             throw new NurInhaber("Dieser Gutschein wurde schon verschenkt. Einen neuen Code gibt es nur beim Inhaber "
                     + "im Dashboard.");
         }
-        if (jetzt().isAfter(g.getCreatedAt().plus(GuthabenRegeln.KASSEN_CODE_FRIST))) {
-            throw new NurInhaber("Am Scanner geht das nur 24 Stunden nach dem Verkauf. Einen neuen Code gibt es beim "
-                    + "Inhaber im Dashboard.");
+        boolean selbesGeraet = g.getGeraet() != null && g.getGeraet().equals(kasse.geraet());
+        if (!selbesGeraet || jetzt().isAfter(g.getCreatedAt().plus(GuthabenRegeln.NEUER_CODE_FRIST))) {
+            throw new NurInhaber(NUR_VERKAUFSGERAET);
         }
     }
 
-    private Ausgestellt neuAusstellen(String id, String shopId, boolean inhaber, String wer, String ortId) {
+    /** kasse null = Inhaber im Dashboard, ohne Geraete- und Zeitgrenze. */
+    private Ausgestellt neuAusstellen(String id, String shopId, Kasse kasse, String wer, String ortId) {
         return tx.schreiben(() -> {
             Gutschein g = gutscheine.sperrePerId(id).flatMap(gutscheine::findById)
                     .filter(x -> x.getShopId().equals(shopId)).orElseThrow(GutscheinService::unbekannt);
@@ -329,7 +337,7 @@ public class GutscheinService {
             if (vorher == GutscheinStatus.STORNIERT) {
                 throw new IllegalArgumentException("Dieser Gutschein wurde storniert. Bitte einen neuen verkaufen.");
             }
-            if (!inhaber) amGeraetErlaubt(g);
+            if (kasse != null) amGeraetErlaubt(g, kasse);
             if (g.abgelaufen(heute())) {
                 throw new IllegalArgumentException("Dieser Gutschein war bis "
                         + GuthabenRegeln.DATUM.format(g.getGueltigBis()) + " gültig.");
