@@ -84,6 +84,19 @@ class GuthabenDesignTest extends GuthabenTestBasis {
     }
 
     @Test
+    void vorschauMitDesignDerStempelkarteBringtAuchDasLogoOriginalMit() {
+        Shop s = laden("Vorschau");
+        stempelkarte(s, "#112233", "#F0F0F0", "#AABBCC", "https://bilder.test/logo.png", "https://bilder.test/logo-orig.png");
+
+        // Das Dashboard zeigt in der Vorschau schon die Stempelkarte und schickt deren Werte.
+        Card k = neu(s, new KartenDesign("#112233", "#F0F0F0", "#AABBCC", "https://bilder.test/logo.png", ""));
+
+        assertThat(k.getColorBackground()).isEqualTo("#112233");
+        assertThat(k.getLogoUrl()).isEqualTo("https://bilder.test/logo.png");
+        assertThat(k.getLogoOriginalUrl()).isEqualTo("https://bilder.test/logo-orig.png");
+    }
+
+    @Test
     void eigeneFarbenUndEigenesLogoBleiben() {
         Shop s = laden("Eigen");
         stempelkarte(s, "#112233", "#F0F0F0", "#AABBCC", "https://bilder.test/logo.png", "https://bilder.test/logo-orig.png");

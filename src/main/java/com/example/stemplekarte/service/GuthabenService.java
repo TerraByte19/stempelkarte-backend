@@ -276,7 +276,10 @@ public class GuthabenService {
             } else {
                 card.updateColors(design.colorBackground(), design.colorForeground(), design.colorLabel());
             }
-            if (vorbild != null && nurVorgabeLogo(design, shop) && hat(vorbild.getLogoUrl())) {
+            if (vorbild != null && hat(vorbild.getLogoUrl())
+                    && (nurVorgabeLogo(design, shop) || design.logoUrl().strip().equals(vorbild.getLogoUrl()))) {
+                // Auch das Logo der Stempelkarte selbst (Vorschau im Dashboard) zaehlt als geerbt,
+                // damit das Original fuers Neu-Zuschneiden mitkommt.
                 card.setLogoUrl(vorbild.getLogoUrl());
                 card.setLogoOriginalUrl(vorbild.getLogoOriginalUrl());
             } else if (design.logoUrl() != null) {
