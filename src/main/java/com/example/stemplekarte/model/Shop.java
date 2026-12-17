@@ -818,18 +818,12 @@ public class Shop {
 
     public static final int KIOSK_SPERRE_STANDARD = 2;
     public static final int KIOSK_SPERRE_MAX = 24;
-    /** 0 = "keine Sperre": nur der Mindestabstand gilt. */
+    /** 0 = keine Sperre. Am Scan-Display gilt dann nur: ein Code, ein Stempel (KioskService). */
     public static final int KIOSK_SPERRE_KEINE = 0;
-    /**
-     * Auch ohne Sperre hoechstens ein Stempel je Minute und Karte: sonst gaebe
-     * Neuladen der Selbst-Scan-Seite (der Code gilt bis zu 2 Minuten) oder
-     * ein am Tablet liegen gelassenes Handy beliebig viele Stempel.
-     */
-    public static final Duration KIOSK_MINDESTABSTAND = Duration.ofMinutes(1);
 
-    /** Wie lange eine Karte nach einem Stempel gesperrt ist; 0 Stunden = Mindestabstand. */
+    /** Wie lange eine Karte nach einem Stempel gesperrt ist; 0 Stunden = gar nicht. */
     public static Duration kioskSperreDauer(int stunden) {
-        return stunden <= KIOSK_SPERRE_KEINE ? KIOSK_MINDESTABSTAND : Duration.ofHours(stunden);
+        return stunden <= KIOSK_SPERRE_KEINE ? Duration.ZERO : Duration.ofHours(stunden);
     }
 
     /** Stunden Sperre nach einem Stempel am Tablet, 0 (keine) bis 24. */

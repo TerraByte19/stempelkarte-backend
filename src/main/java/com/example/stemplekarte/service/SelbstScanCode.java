@@ -93,6 +93,27 @@ public final class SelbstScanCode {
         return pruefen(code, geheim, jetzt).map(i -> new Ziel(i.shopId(), i.cardId(), i.kennung()));
     }
 
+    /**
+     * Ab wann der Code gilt (Anfang seines Fensters). Leer bei jedem Fehler.
+     * Damit gibt ein Code einer Karte nur einen Stempel: Neuladen der Seite
+     * zaehlt nicht, der naechste Code des Displays schon.
+     */
+    public static Optional<Instant> beginn(String code, String geheim, Instant jetzt) {
+        if (lesen(code, geheim, jetzt).isEmpty()) return Optional.empty();
+        long f = fenster(jetzt);
+        if (code.length() == KURZ_LAENGE && code.indexOf('.') < 0) {
+            byte[] b = base32Lesen(code);
+            byte[] ziel = Arrays.copyOf(b, 8);
+            byte[] sig = Arrays.copyOfRange(b, 8, 8 + KURZ_SIG);
+            if (!MessageDigest.isEqual(kurzSig(ziel, f, geheim), sig)) f = f - 1;
+        } else {
+            String[] t = new String(Base64.getUrlDecoder().decode(code.split("\\.", -1)[0]),
+                    StandardCharsets.UTF_8).split("\\|", -1);
+            f = Long.parseLong(t[3]);
+        }
+        return Optional.of(Instant.ofEpochSecond(f * FENSTER));
+    }
+
     static Optional<Ziel> pruefenKurz(String code, String geheim, Instant jetzt) {
         if (code == null || code.length() != KURZ_LAENGE || geheim == null || geheim.isBlank()) {
             return Optional.empty();

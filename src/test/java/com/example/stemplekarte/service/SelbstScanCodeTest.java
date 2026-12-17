@@ -168,4 +168,19 @@ class SelbstScanCodeTest {
         assertThat(SelbstScanCode.restSekunden(T.plusSeconds(45))).isEqualTo(15);
         assertThat(SelbstScanCode.restSekunden(T.plusSeconds(59))).isEqualTo(1);
     }
+
+    @Test
+    void beginn_nenntDenAnfangDesCodes_beideFormate() {
+        java.time.Instant t = java.time.Instant.ofEpochSecond(1_800_000_000L - (1_800_000_000L % 60) + 10);
+        java.time.Instant anfang = t.minusSeconds(10);
+        String lang = SelbstScanCode.erzeugen(new SelbstScanCode.Inhalt("SHOP-1", "abcdef0123456789", "CARD-1"), G, t);
+        String kurz = SelbstScanCode.kurz("CARD-0A1B2C3D", "abcdef0123456789", G, t).orElseThrow();
+        // im eigenen Fenster und im naechsten: immer der Anfang des Codes
+        for (String c : new String[]{lang, kurz}) {
+            assertThat(SelbstScanCode.beginn(c, G, t.plusSeconds(20))).contains(anfang);
+            assertThat(SelbstScanCode.beginn(c, G, t.plusSeconds(80))).contains(anfang);
+            assertThat(SelbstScanCode.beginn(c, G, t.plusSeconds(140))).isEmpty();
+        }
+        assertThat(SelbstScanCode.beginn("unsinn", G, t)).isEmpty();
+    }
 }

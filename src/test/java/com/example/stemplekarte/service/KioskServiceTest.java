@@ -319,25 +319,40 @@ class KioskServiceTest {
     }
 
     @Test
-    void keineSperre_nurEineMinuteMindestabstand() {
+    void keineSperre_sofortWiederStempeln() {
         when(shop.getKioskSperreStunden()).thenReturn(0);
         karte(3);
         ScanLog letzter = mock(ScanLog.class);
         when(logRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(eq("SHOP-1"), eq("CUST-1"), anyString()))
                 .thenReturn(Optional.of(letzter));
-
-        // Neuladen der Seite 30 Sekunden spaeter: kein zweiter Stempel
-        when(letzter.getScannedAt()).thenReturn(JETZT.minus(Duration.ofSeconds(30)));
-        assertThatThrownBy(() -> dienst.pruefe(shop, QR, JETZT)).isInstanceOf(IllegalArgumentException.class);
-
-        // Nach einer Minute: naechster Stempel (zweiter Kaffee)
-        when(letzter.getScannedAt()).thenReturn(JETZT.minus(Duration.ofSeconds(61)));
+        when(letzter.getScannedAt()).thenReturn(JETZT.minus(Duration.ofSeconds(2)));
         assertThatCode(() -> dienst.pruefe(shop, QR, JETZT)).doesNotThrowAnyException();
     }
 
     @Test
-    void sperrzeitEinstellung_keineIstNullStunden_eineMinuteAbstand() {
-        assertThat(Shop.kioskSperreDauer(0)).isEqualTo(Duration.ofMinutes(1));
+    void scanDisplay_einCodeEinStempel_auchOhneSperre() {
+        when(shop.getKioskSperreStunden()).thenReturn(0);
+        karte(3);
+        ScanLog letzter = mock(ScanLog.class);
+        when(logRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(eq("SHOP-1"), eq("CUST-1"), anyString()))
+                .thenReturn(Optional.of(letzter));
+        Instant codeSeit = JETZT.minus(Duration.ofSeconds(40));
+
+        // Stempel mit diesem Code schon geholt: Neuladen gibt keinen zweiten
+        when(letzter.getScannedAt()).thenReturn(JETZT.minus(Duration.ofSeconds(10)));
+        assertThatThrownBy(() -> dienst.stempelnProCode(shop, QR, JETZT, null, null, codeSeit))
+                .isInstanceOf(KioskService.Ablehnung.class);
+        verify(kundenDienst, never()).processScan(anyString(), any(), anyInt(), any(), any());
+
+        // Letzter Stempel stammt von einem aelteren Code: der neue Code zaehlt
+        when(letzter.getScannedAt()).thenReturn(JETZT.minus(Duration.ofSeconds(50)));
+        assertThatCode(() -> dienst.stempelnProCode(shop, QR, JETZT, null, null, codeSeit))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void sperrzeitEinstellung_keineIstNullStunden() {
+        assertThat(Shop.kioskSperreDauer(0)).isEqualTo(Duration.ZERO);
         assertThat(Shop.kioskSperreDauer(2)).isEqualTo(Duration.ofHours(2));
         Shop echt = Shop.create("a@b.de", "hash", "Laden", 3);
         echt.updateKioskSperre(0);

@@ -100,7 +100,7 @@ class SelbstScanControllerTest {
         when(cc.getStamps()).thenReturn(4);
         when(kunden.getOrCreateCustomerCard(KUNDE, KARTE)).thenReturn(cc);
         when(kunden.findById(KUNDE)).thenReturn(Optional.of(customer));
-        when(kiosk.stempeln(any(), anyString(), any(), anyString(), any()))
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any()))
                 .thenReturn(new ScanResult.Stamped(cc, "ok", 0));
     }
 
@@ -141,14 +141,14 @@ class SelbstScanControllerTest {
     }
 
     private void keinStempel() {
-        verify(kiosk, never()).stempeln(any(), anyString(), any(), anyString(), any());
+        verify(kiosk, never()).stempelnProCode(any(), anyString(), any(), anyString(), any(), any());
         verify(kunden, never()).processScan(anyString(), any(), org.mockito.ArgumentMatchers.anyInt(),
                 any(), any());
         verify(notifier, never()).nachStempelAenderung(any());
     }
 
     private void ablehnung(String text) {
-        when(kiosk.stempeln(any(), anyString(), any(), anyString(), any()))
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any()))
                 .thenThrow(new KioskService.Ablehnung(text, null));
     }
 
@@ -160,7 +160,7 @@ class SelbstScanControllerTest {
 
         assertThat(r.getBody()).contains("Stempel erhalten").contains("4 von 10");
         assertThat(r.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)).contains("no-store");
-        verify(kiosk).stempeln(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull());
+        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull(), any());
         verify(notifier).nachStempelAenderung(cc);
         verify(notifier, never()).googleKarteVoll(anyString(), anyString());
     }
@@ -173,7 +173,7 @@ class SelbstScanControllerTest {
 
     @Test
     void karteWirdVoll_googleBekommtDenAnstoss() {
-        when(kiosk.stempeln(any(), anyString(), any(), anyString(), any()))
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any()))
                 .thenReturn(new ScanResult.Stamped(cc, "voll", 1));
         ResponseEntity<String> r = scannen(code());
         assertThat(r.getBody()).contains("Karte voll").contains("1 Kaffee gratis");
@@ -191,7 +191,7 @@ class SelbstScanControllerTest {
         ResponseEntity<String> r = scannen(code());
 
         assertThat(r.getBody()).contains("Stempel erhalten");
-        verify(kiosk).stempeln(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), eq("ORT-N"));
+        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), eq("ORT-N"), any());
     }
 
     // ── Code ungueltig: immer dieselbe Seite ──────────────────────────────
@@ -271,7 +271,7 @@ class SelbstScanControllerTest {
         kurzeKarte();
         ResponseEntity<String> r = scannenKurz(kurz(display, Instant.now()));
         assertThat(r.getBody()).contains("Stempel erhalten");
-        verify(kiosk).stempeln(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull());
+        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull(), any());
     }
 
     @Test
@@ -290,7 +290,7 @@ class SelbstScanControllerTest {
         when(orte.findById("ORT-N")).thenReturn(Optional.of(nord));
         display.ort("ORT-N");
         assertThat(scannenKurz(kurz(display, Instant.now())).getBody()).contains("Stempel erhalten");
-        verify(kiosk).stempeln(eq(shop), eq("SK:CC-1"), any(), anyString(), eq("ORT-N"));
+        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), anyString(), eq("ORT-N"), any());
     }
 
     @Test
@@ -385,7 +385,7 @@ class SelbstScanControllerTest {
 
     @Test
     void kioskMeldetFremd_cookieWirdGeloescht() {
-        when(kiosk.stempeln(any(), anyString(), any(), anyString(), any()))
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any()))
                 .thenThrow(new KioskService.Ablehnung("fremd", KioskService.FREMD));
         MockHttpServletResponse res = new MockHttpServletResponse();
         ResponseEntity<String> r = controller().scannen(code(), mitCookie(), res);

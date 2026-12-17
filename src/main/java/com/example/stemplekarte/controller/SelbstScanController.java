@@ -166,7 +166,8 @@ public class SelbstScanController {
         if (protokoll.length() > PROTOKOLL_MAX) protokoll = protokoll.substring(0, PROTOKOLL_MAX);
         ScanResult result;
         try {
-            result = kioskService.stempeln(shop, QrPayload.fuer(cc), jetzt, protokoll, ortId);
+            result = kioskService.stempelnProCode(shop, QrPayload.fuer(cc), jetzt, protokoll, ortId,
+                    SelbstScanCode.beginn(code, geheim, jetzt).orElse(jetzt));
         } catch (KioskService.Ablehnung a) {
             if (KioskService.FREMD.equals(a.getCode())) {
                 log.warn("[{}] Kundenkarte weg, Cookie wird geloescht, kunde={}", QUELLE, customerId);

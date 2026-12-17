@@ -29,8 +29,8 @@ import java.util.Optional;
  * - Karte voll: nicht stempeln, denn ein Scan auf einer vollen Karte wuerde
  *   die Praemie einloesen - die gibt das Personal
  * - Sperrzeit: nach einem Stempel (egal von wem) so viele Stunden Pause, wie
- *   der Laden eingestellt hat (Shop.kioskSperreStunden, Standard 2; 0 = keine,
- *   dann nur Shop.KIOSK_MINDESTABSTAND)
+ *   der Laden eingestellt hat (Shop.kioskSperreStunden, Standard 2; 0 = keine).
+ *   Am Scan-Display gibt ein Code einer Karte immer nur einen Stempel
  *
  * stempeln() macht Pruefung und Stempel in EINER Transaktion mit Zeilensperre,
  * damit zwei Tablets mit derselben Karte im selben Moment nicht beide durch
@@ -104,8 +104,19 @@ public class KioskService {
      */
     @Transactional
     public ScanResult stempeln(Shop shop, String qrPayload, Instant jetzt, String staffLabel, String ortId) {
+        return stempelnProCode(shop, qrPayload, jetzt, staffLabel, ortId, null);
+    }
+
+    /**
+     * Wie stempeln, fuer das Scan-Display: codeSeit ist der Anfang des
+     * gescannten Codes. Hat die Karte seitdem schon einen Stempel, gibt es
+     * keinen zweiten - auch ohne Sperrzeit bringt Neuladen der Seite nichts.
+     */
+    @Transactional
+    public ScanResult stempelnProCode(Shop shop, String qrPayload, Instant jetzt, String staffLabel,
+                                      String ortId, Instant codeSeit) {
         sperren(qrPayload);
-        pruefe(shop, qrPayload, jetzt);
+        pruefe(shop, qrPayload, jetzt, codeSeit);
         try {
             return customerService.processScan(qrPayload, shop, 1, staffLabel, ortId);
         } catch (NoSuchElementException e) {
@@ -135,6 +146,10 @@ public class KioskService {
 
     /** Wirft, wenn der Kiosk NICHT stempeln darf. Sonst passiert nichts. */
     public void pruefe(Shop shop, String qrPayload, Instant jetzt) {
+        pruefe(shop, qrPayload, jetzt, null);
+    }
+
+    private void pruefe(Shop shop, String qrPayload, Instant jetzt, Instant codeSeit) {
         QrPayload qr;
         try {
             qr = QrPayload.parse(qrPayload, customerCardRepo);
@@ -163,9 +178,16 @@ public class KioskService {
         scanLogRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(
                         shop.getId(), qr.customerId(), card.getId())
                 .map(ScanLog::getScannedAt)
-                .filter(letzter -> letzter != null && letzter.plus(sperre).isAfter(jetzt))
                 .ifPresent(letzter -> {
-                    throw new Ablehnung(sperrText(lang, letzter.plus(sperre), jetzt), null);
+                    if (letzter == null) return;
+                    if (letzter.plus(sperre).isAfter(jetzt)) {
+                        throw new Ablehnung(sperrText(lang, letzter.plus(sperre), jetzt), null);
+                    }
+                    // Ein Code, ein Stempel: weiter geht es mit dem naechsten Code des Displays.
+                    if (codeSeit != null && !letzter.isBefore(codeSeit)) {
+                        throw new Ablehnung(sperrText(lang,
+                                codeSeit.plusSeconds(SelbstScanCode.FENSTER), jetzt), null);
+                    }
                 });
     }
 
