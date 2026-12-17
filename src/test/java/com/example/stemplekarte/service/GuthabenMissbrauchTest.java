@@ -63,7 +63,7 @@ class GuthabenMissbrauchTest extends GuthabenTestBasis {
         Shop s = laden("Diebstahl");
         karte(s);
         String kasse = geraet(s, "Kasse 1"), vorgang = key();
-        String verkauf = "{\"amountCents\":10000,\"idempotencyKey\":\"" + vorgang + "\"}";
+        String verkauf = "{\"amountCents\":10000,\"name\":\"Kim Muster\",\"idempotencyKey\":\"" + vorgang + "\"}";
         JsonNode g = JSON.readTree(ruf(post("/api/guthaben/gutscheine").header("X-Staff-Token", kasse).content(verkauf)).getContentAsString());
         String id = g.get("id").asText();
         var v = gutscheine.verschenken(token(g.get("url").asText()), "Oma", "Alles Gute");
@@ -87,11 +87,11 @@ class GuthabenMissbrauchTest extends GuthabenTestBasis {
         Shop s = laden("Zurueck am Tresen");
         karte(s);
         String vorgang = key();
-        var g = gutscheine.ausstellen(2500, vorgang, kasse(s));
+        var g = gutscheine.ausstellen(2500, "Kim Muster", vorgang, kasse(s));
         gutscheine.verschenken(token(g.url()), "Oma", null);
         var neu = gutscheine.neuerCodeLaden(g.id(), s);
         nurInhaber(() -> gutscheine.neuerCode(g.id(), kasse(s)));
-        nurInhaber(() -> gutscheine.ausstellen(2500, vorgang, kasse(s)));
+        nurInhaber(() -> gutscheine.ausstellen(2500, "Kim Muster", vorgang, kasse(s)));
         gutscheine.fuerMich(token(neu.url()), null);
         stimmt(karteVon(g.id()), 2500);
     }
@@ -111,18 +111,18 @@ class GuthabenMissbrauchTest extends GuthabenTestBasis {
         Kasse andere = new Kasse(s, "Kasse 2", null, null, false, "GERAET-KASSE2");
         Kasse umbenannt = new Kasse(s, "Theke neu", null, null, false, kasse(s).geraet());
         zeit("2027-01-10T10:00:00Z");
-        var g = gutscheine.ausstellen(2500, vorgang, kasse(s));
+        var g = gutscheine.ausstellen(2500, "Kim Muster", vorgang, kasse(s));
         zeit("2027-01-10T10:05:00Z");
         nurInhaber(() -> gutscheine.neuerCode(g.id(), andere));
-        nurInhaber(() -> gutscheine.ausstellen(2500, vorgang, andere));
+        nurInhaber(() -> gutscheine.ausstellen(2500, "Kim Muster", vorgang, andere));
         assertThatThrownBy(() -> gutscheine.neuerCode(g.id(), andere)).hasMessage(GutscheinService.NUR_VERKAUFSGERAET);
         gutscheine.neuerCode(g.id(), umbenannt);
-        gutscheine.ausstellen(2500, vorgang, kasse(s));
+        gutscheine.ausstellen(2500, "Kim Muster", vorgang, kasse(s));
         zeit("2027-01-10T10:30:00Z");
         gutscheine.neuerCode(g.id(), kasse(s));
         zeit("2027-01-10T10:30:01Z");
         nurInhaber(() -> gutscheine.neuerCode(g.id(), kasse(s)));
-        nurInhaber(() -> gutscheine.ausstellen(2500, vorgang, kasse(s)));
+        nurInhaber(() -> gutscheine.ausstellen(2500, "Kim Muster", vorgang, kasse(s)));
         assertThat(gutscheine.neuerCodeLaden(g.id(), s).id()).isEqualTo(g.id());
         assertThat(guthaben.offenCents(s.getId())).isEqualTo(2500);
         assertThat(gutscheinRepo.findAll().stream().filter(x -> x.getShopId().equals(s.getId()))).hasSize(1);
@@ -133,7 +133,7 @@ class GuthabenMissbrauchTest extends GuthabenTestBasis {
     void gutscheinOhneGeraet_nurInhaber() {
         Shop s = laden("Ohne Geraet");
         karte(s);
-        var g = gutscheine.ausstellen(2500, key(), kasse(s));
+        var g = gutscheine.ausstellen(2500, "Kim Muster", key(), kasse(s));
         jdbc.update("update gutscheine set geraet = null where id = ?", g.id());
         nurInhaber(() -> gutscheine.neuerCode(g.id(), kasse(s)));
         assertThat(gutscheine.neuerCodeLaden(g.id(), s).id()).isEqualTo(g.id());
@@ -146,7 +146,7 @@ class GuthabenMissbrauchTest extends GuthabenTestBasis {
         karte(s);
         StaffToken eins = staff.save(StaffToken.create(s, "Kasse 1", StaffToken.ROLLE_MITARBEITER));
         String zwei = geraet(s, "Kasse 2"), vorgang = key();
-        String verkauf = "{\"amountCents\":2500,\"idempotencyKey\":\"" + vorgang + "\"}";
+        String verkauf = "{\"amountCents\":2500,\"name\":\"Kim Muster\",\"idempotencyKey\":\"" + vorgang + "\"}";
         String id = JSON.readTree(ruf(post("/api/guthaben/gutscheine").header("X-Staff-Token", eins.getToken())
                 .content(verkauf)).getContentAsString()).get("id").asText();
 
@@ -172,9 +172,9 @@ class GuthabenMissbrauchTest extends GuthabenTestBasis {
         Shop laden = s;
         karte(s);
         String vorgang = key();
-        var g = gutscheine.ausstellen(2500, vorgang, kasse(s));
+        var g = gutscheine.ausstellen(2500, "Kim Muster", vorgang, kasse(s));
         var zwei = gutscheine.neuerCode(g.id(), kasse(s));
-        var drei = gutscheine.ausstellen(2500, vorgang, kasse(s));
+        var drei = gutscheine.ausstellen(2500, "Kim Muster", vorgang, kasse(s));
         var v = gutscheine.verschenken(token(drei.url()), "Geheime Oma", "Streng privat");
         gutscheine.sperren(token(v.verwaltungsUrl()));
         var vier = gutscheine.neuerCodeLaden(g.id(), s);

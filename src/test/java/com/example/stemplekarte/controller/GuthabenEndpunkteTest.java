@@ -6,6 +6,7 @@ import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.StaffTokenRepository;
 import com.example.stemplekarte.security.JwtService;
+import com.example.stemplekarte.service.GuthabenRegeln;
 import com.example.stemplekarte.service.GuthabenTestBasis;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -79,7 +80,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         String g = geraet(s, StaffToken.ROLLE_MITARBEITER);
         mvc.perform(get("/api/guthaben/info").header("X-Staff-Token", g)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.aktiv").value(true));
-        JsonNode gutschein = body(scanner(g, "/gutscheine", "amountCents", 5000, "idempotencyKey", key())
+        JsonNode gutschein = body(scanner(g, "/gutscheine", "name", "Kim Muster", "amountCents", 5000, "idempotencyKey", key())
                 .andExpect(status().isOk()).andExpect(jsonPath("$.betragCents").value(5000))
                 .andExpect(jsonPath("$.codeBis").isNotEmpty()));
         String id = gutschein.get("id").asText();
@@ -122,7 +123,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         String g = geraet(s, StaffToken.ROLLE_AUSHILFE), ab = key(), verkauf = key(), nie = key();
         for (int i = 0; i < 11; i++) abbuchen(s, cc, 100);
         guthaben.abbuchen(qr(cc), 50, ab, kasse(s));
-        var gs = gutscheine.ausstellen(700, verkauf, kasse(s));
+        var gs = gutscheine.ausstellen(700, "Kim Muster", verkauf, kasse(s));
 
         // Vorsatz klein, wie ihn manche Leser liefern. Die Kasse sieht 10 Buchungen,
         // die Aushilfe nur die letzte: in derselben Form, damit ihre Anzeige gleich bleibt.
@@ -182,10 +183,14 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         JsonNode ab = body(scanner(hilfe, "/abbuchen", "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key())
                 .andExpect(status().isOk()));
         scanner(hilfe, "/storno", "qrPayload", qr(cc), "bookingId", ab.at("/letzteBuchung/id").asText(),
-                "idempotencyKey", key()).andExpect(status().isForbidden());
+                "idempotencyKey", key()).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value(GuthabenRegeln.NUR_ABBUCHEN_TEXT));
+        // Beim Guthaben darf die Aushilfe auch abbuchen: nicht der Stempel-Text "darf nur stempeln".
         for (String pfad : new String[]{"/kartenlink", "/aufladen", "/gutscheine"}) {
-            scanner(hilfe, pfad, "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key()).andExpect(status().isForbidden());
+            scanner(hilfe, pfad, "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key()).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value(GuthabenRegeln.NUR_ABBUCHEN_TEXT));
         }
+        assertThat(GuthabenRegeln.NUR_ABBUCHEN_TEXT).isNotEqualTo(StaffToken.NUR_MITARBEITER_TEXT);
         mvc.perform(get("/api/guthaben/info").header("X-Staff-Token", hilfe)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.rechte.abbuchen").value(true)).andExpect(jsonPath("$.rechte.aufladen").value(false))
                 .andExpect(jsonPath("$.rechte.verkaufen").value(false)).andExpect(jsonPath("$.rechte.zuruecknehmen").value(false))
@@ -221,7 +226,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
     void kunde_verschenkenSperrenNeuerLinkEinloesen_410MitCode(CapturedOutput log) throws Exception {
         Shop s = laden("Kunde");
         karte(s);
-        var g = gutscheine.ausstellen(2500, key(), kasse(s));
+        var g = gutscheine.ausstellen(2500, "Kim Muster", key(), kasse(s));
         String kasse = token(g.url());
         JsonNode v = body(mvc.perform(post("/g/" + kasse + "/verschenken").contentType(MediaType.APPLICATION_JSON)
                 .content(json("vonName", "Oma", "nachricht", "Alles Gute"))).andExpect(status().isOk()));
@@ -252,7 +257,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         mvc.perform(get("/api/shop/me").header("Authorization", inhaber(s)))
                 .andExpect(jsonPath("$.guthabenAktiv").value(true));
         CustomerCard cc = kunde(s, 5000);
-        var g = gutscheine.ausstellen(1000, key(), kasse(s));
+        var g = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         gutscheine.verschenken(token(g.url()), "Oma", "Streng privat");
         String liste = mvc.perform(get("/api/shop/guthaben/gutscheine").header("Authorization", inhaber(s)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalItems").value(2))
@@ -280,8 +285,8 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         karte(s);
         var cc = kunde(s, 1000);
         String g = geraet(s, StaffToken.ROLLE_MITARBEITER);
-        String a = gutscheine.ausstellen(500, key(), kasse(s)).id();
-        String b = gutscheine.ausstellen(600, key(), kasse(s)).id();
+        String a = gutscheine.ausstellen(500, "Kim Muster", key(), kasse(s)).id();
+        String b = gutscheine.ausstellen(600, "Kim Muster", key(), kasse(s)).id();
         s.loeschungBeantragen(Instant.now());
         shops.save(s);
         scanner(g, "/aufladen", "qrPayload", qr(cc), "amountCents", 500, "idempotencyKey", key())
@@ -296,7 +301,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
 
     private void verkaufGesperrt(Shop s, CustomerCard cc, String cardId) throws Exception {
         String g = geraet(s, StaffToken.ROLLE_MITARBEITER);
-        scanner(g, "/gutscheine", "amountCents", 500, "idempotencyKey", key()).andExpect(status().isPaymentRequired());
+        scanner(g, "/gutscheine", "name", "Kim Muster", "amountCents", 500, "idempotencyKey", key()).andExpect(status().isPaymentRequired());
         scanner(g, "/aufladen", "qrPayload", qr(cc), "amountCents", 500, "idempotencyKey", key())
                 .andExpect(status().isPaymentRequired());
         mvc.perform(get("/api/guthaben/info").header("X-Staff-Token", g)).andExpect(status().isOk())
@@ -369,7 +374,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
     void supportZugang_darfNurLesen() throws Exception {
         Shop s = laden("Support");
         karte(s);
-        var offen = gutscheine.ausstellen(500, key(), kasse(s));
+        var offen = gutscheine.ausstellen(500, "Kim Muster", key(), kasse(s));
         CustomerCard cc = kunde(s, 900);
         String eingeloest = gutscheinRepo.findAll().stream().filter(x -> cc.getId().equals(x.getCustomerCardId()))
                 .findFirst().orElseThrow().getId();
@@ -397,7 +402,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         shops.save(s);
         karte(s);
         String g = geraet(s, StaffToken.ROLLE_MITARBEITER);
-        String eins = gutscheine.ausstellen(1500, key(), kasse(s)).id();
+        String eins = gutscheine.ausstellen(1500, "Kim Muster", key(), kasse(s)).id();
         String pfad = "/gutscheine/" + eins + "/storno";
         scanner(geraet(s, StaffToken.ROLLE_AUSHILFE), pfad).andExpect(status().isForbidden());
         scanner(geraet(s, StaffToken.ROLLE_KIOSK), pfad).andExpect(status().isForbidden());
@@ -412,14 +417,14 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
                 .filteredOn(w -> w.getTyp().equals("voucher.cancelled")).singleElement()
                 .satisfies(w -> assertThat(w.getPayload()).contains(eins).contains("1500"));
 
-        var zwei = gutscheine.ausstellen(700, key(), kasse(s));
+        var zwei = gutscheine.ausstellen(700, "Kim Muster", key(), kasse(s));
         mvc.perform(post("/api/shop/guthaben/gutscheine/" + zwei.id() + "/storno").header("Authorization", inhaber(laden("Fremd"))))
                 .andExpect(status().isNotFound());
         gutscheine.verschenken(token(zwei.url()), null, null);
         mvc.perform(post("/api/shop/guthaben/gutscheine/" + zwei.id() + "/storno").header("Authorization", inhaber(s)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VERSCHENKT"))
                 .andExpect(jsonPath("$.error").isNotEmpty());
-        var drei = gutscheine.ausstellen(800, key(), kasse(s));
+        var drei = gutscheine.ausstellen(800, "Kim Muster", key(), kasse(s));
         mvc.perform(post("/api/shop/guthaben/gutscheine/" + drei.id() + "/storno").header("Authorization", inhaber(s)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("STORNIERT"));
         mvc.perform(post("/g/" + token(drei.url()) + "/fuer-mich")).andExpect(status().isNotFound());

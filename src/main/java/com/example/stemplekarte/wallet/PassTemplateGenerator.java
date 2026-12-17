@@ -174,6 +174,13 @@ public class PassTemplateGenerator {
         Color namensFarbe = eigeneNamensFarbe(shop);
         if (namensFarbe != null) {
             generateLogoMitName(logoUrl, logoName, namensFarbe, templatePath);
+        } else if (card.isBalance()) {
+            // Guthabenkarte ohne Logo-Bild: kein gezeichneter Name. Er steht
+            // schon als logoText im Kopf (ApplePassService#logoTextFuer); das
+            // weisse Text-Logo daneben zeigte ihn doppelt - und auf hellem
+            // Hintergrund gar nicht. Der Ordner bleibt je Kundenkarte
+            // bestehen, ein altes Text-Logo muss also aktiv weg.
+            if (!logoBildSchreiben(logoUrl, templatePath)) loescheLogoBilder(templatePath);
         } else {
             generateLogoImages(logoUrl, logoName, bgColor, templatePath);
         }
@@ -227,8 +234,12 @@ public class PassTemplateGenerator {
         }
     }
 
-    /** Grau der ungueltigen Karte (ApplePassService#entwertetPass). */
-    public static final String ENTWERTET_FARBE = "#8E8E93";
+    /**
+     * Grau der ungueltigen Karte (ApplePassService#entwertetPass). Die Schrift
+     * darauf ist weiss; das alte #8E8E93 kam damit nur auf 3,3:1, zu wenig zum
+     * Lesen (WCAG AA: 4,5:1). #636366 schafft rund 6:1, mit der Label-Farbe 5:1.
+     */
+    public static final String ENTWERTET_FARBE = "#636366";
 
     /**
      * Vorlage fuer den ungueltigen Pass (voided): nur das Plattform-Icon.
@@ -493,27 +504,39 @@ public class PassTemplateGenerator {
 
     private void generateLogoImages(String logoUrl, String shopName,
                                     String bgColor, Path templatePath) throws IOException {
-        if (notBlank(logoUrl)) {
-            try {
-                BufferedImage logo = ladeBild("laden-logo", logoUrl);
-                ImageIO.write(resizeImage(logo, 160, 50), "PNG",
-                        templatePath.resolve("logo.png").toFile());
-                ImageIO.write(resizeImage(logo, 320, 100), "PNG",
-                        templatePath.resolve("logo@2x.png").toFile());
-                // @3x fehlte bisher ganz; ohne die Datei skaliert iOS die @2x hoch.
-                ImageIO.write(resizeImage(logo, 480, 150), "PNG",
-                        templatePath.resolve("logo@3x.png").toFile());
-                return;
-            } catch (Exception e) {
-                log.warn("[WALLET] BILD-FALLBACK zweck=laden-logo -> Text-Logo statt Bild", e);
-            }
-        }
+        if (logoBildSchreiben(logoUrl, templatePath)) return;
         createTextLogo(shopName, bgColor, 160, 50,
                 templatePath.resolve("logo.png").toString());
         createTextLogo(shopName, bgColor, 320, 100,
                 templatePath.resolve("logo@2x.png").toString());
         createTextLogo(shopName, bgColor, 480, 150,
                 templatePath.resolve("logo@3x.png").toString());
+    }
+
+    /** Logo-Bild des Ladens in drei Groessen. false = keins hinterlegt oder nicht ladbar. */
+    private boolean logoBildSchreiben(String logoUrl, Path templatePath) {
+        if (!notBlank(logoUrl)) return false;
+        try {
+            BufferedImage logo = ladeBild("laden-logo", logoUrl);
+            ImageIO.write(resizeImage(logo, 160, 50), "PNG",
+                    templatePath.resolve("logo.png").toFile());
+            ImageIO.write(resizeImage(logo, 320, 100), "PNG",
+                    templatePath.resolve("logo@2x.png").toFile());
+            // @3x fehlte bisher ganz; ohne die Datei skaliert iOS die @2x hoch.
+            ImageIO.write(resizeImage(logo, 480, 150), "PNG",
+                    templatePath.resolve("logo@3x.png").toFile());
+            return true;
+        } catch (Exception e) {
+            log.warn("[WALLET] BILD-FALLBACK zweck=laden-logo -> Text-Logo statt Bild", e);
+            return false;
+        }
+    }
+
+    private void loescheLogoBilder(Path templatePath) {
+        for (String n : new String[]{"logo.png", "logo@2x.png", "logo@3x.png"}) {
+            try { Files.deleteIfExists(templatePath.resolve(n)); }
+            catch (IOException ignored) {}
+        }
     }
 
     /** Eigene Farbe des Ladennamens, oder null = wie bisher (logoText). */

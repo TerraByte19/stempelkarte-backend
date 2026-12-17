@@ -679,10 +679,9 @@ public class ApplePassService {
                 .secondaryFieldBuilder(PKField.builder()
                         .key("balance-valid")
                         .label(Texts.t(lang, g.abgelaufen() ? "pass.balance_expired_label" : "pass.balance_valid_label"))
-                        .value(g.datum()))
-                .secondaryFieldBuilder(PKField.builder()
-                        .key("balance-shop").label(Texts.t(lang, "pass.balance_shop_label")).value(laden));
-        kundenFeld(pass, cc, lang);
+                        .value(g.datum()));
+        // Kein Feld "Laden" vorne: der Name steht schon im Kopf (logoText).
+        String ganzerName = kundeMitVorname(pass, cc, lang);
 
         if (g.nachricht() != null) {
             pass.backFieldBuilder(PKField.builder()
@@ -705,7 +704,29 @@ public class ApplePassService {
         pass.backFieldBuilder(PKField.builder()
                 .key("balance-provider").label(Texts.t(lang, "pass.balance_provider_label"))
                 .value(Texts.t(lang, "pass.balance_provider_text", laden)));
+        if (ganzerName != null) {
+            pass.backFieldBuilder(PKField.builder()
+                    .key("name-ganz").label(Texts.t(lang, "pass.customer_label")).value(ganzerName));
+        }
         return pass;
+    }
+
+    /**
+     * Feld "Kunde" der Guthabenkarte: vorne nur der Vorname. Bei einer
+     * StoreCard teilen sich secondary- und auxiliaryFields eine Zeile; neben
+     * "Gueltig bis" schnitt iOS lange Namen ab ("Maximilian Musterm...").
+     * Rueckgabe: der ganze Name, wenn vorne gekuerzt wurde (er kommt dann
+     * auf die Rueckseite), sonst null. Die anderen Karten bleiben bei
+     * kundenFeld - dort aendert sich nichts.
+     */
+    private static String kundeMitVorname(PKGenericPassBuilder pass, CustomerCard cc, String lang) {
+        String name = cc.getCustomer() != null ? cc.getCustomer().getName() : null;
+        if (name == null || name.isBlank()) return null;
+        String ganz = name.strip();
+        String vorname = ganz.split("\\s+", 2)[0];
+        pass.auxiliaryFieldBuilder(PKField.builder()
+                .key("name").label(Texts.t(lang, "pass.customer_label")).value(vorname));
+        return vorname.equals(ganz) ? null : ganz;
     }
 
     /**

@@ -82,6 +82,20 @@ public class GutscheinService {
     }
 
     /**
+     * Name des Kunden beim Verkauf fehlt oder geht nicht (GeschenkText.kundenName):
+     * 400 mit code NAME_FEHLT, NAME_ZU_LANG oder NAME_UNGUELTIG.
+     */
+    public static class KundenNameUngueltig extends IllegalArgumentException {
+        public static final String FEHLT = "NAME_FEHLT", ZU_LANG = "NAME_ZU_LANG", UNGUELTIG = "NAME_UNGUELTIG";
+        private final String code;
+        KundenNameUngueltig(String code, String text) {
+            super(text);
+            this.code = code;
+        }
+        public String getCode() { return code; }
+    }
+
+    /**
      * Stornieren geht nur, solange niemand den Gutschein abgeholt hat: 409
      * (GlobalExceptionHandler), code = der Status, der im Weg steht.
      */
@@ -239,21 +253,30 @@ public class GutscheinService {
      * Gutschein verkaufen. Derselbe Schluessel noch einmal (Antwort ging
      * verloren): kein zweiter Gutschein, sondern ein neuer Code fuer
      * denselben - der alte steht nur als Hash da und laesst sich nicht noch
-     * einmal zeigen. Ist er schon abgeholt, 409.
+     * einmal zeigen. Ist er schon abgeholt, 409. Anderer Betrag oder anderer
+     * Name mit demselben Schluessel: 409 wie jeder andere Schluessel-Konflikt.
+     *
+     * kundenName ist Pflicht: der Verkaeufer fragt danach, beim Geschenk nach
+     * dem des Beschenkten. Er wird beim Einloesen der Name auf der Karte.
      */
-    public Ausgestellt ausstellen(long betragCents, String idempotencyKey, Kasse kasse) {
+    public Ausgestellt ausstellen(long betragCents, String kundenName, String idempotencyKey, Kasse kasse) {
         GuthabenService.nichtAushilfe(kasse);
         String key = GuthabenRegeln.pruefeKey(idempotencyKey);
         if (betragCents < GuthabenRegeln.GUTSCHEIN_MIN_CENTS || betragCents > GuthabenRegeln.GUTSCHEIN_MAX_CENTS) {
             throw new IllegalArgumentException("Ein Gutschein geht von " + Geld.text(GuthabenRegeln.GUTSCHEIN_MIN_CENTS)
                     + " bis " + Geld.text(GuthabenRegeln.GUTSCHEIN_MAX_CENTS) + ".");
         }
+        String name = GeschenkText.kundenName(kundenName);
         return guthaben.mitTagesgrenze(kasse, () -> {
             Shop shop = guthaben.sperreLaden(kasse.shop().getId());
             String alteId = gutscheine.sperrePerKey(shop.getId(), key).orElse(null);
             if (alteId != null) {
                 Gutschein alt = gutscheine.findById(alteId).orElseThrow(GutscheinService::unbekannt);
                 if (alt.getBetragCents() != betragCents) throw GuthabenService.keyKonflikt();
+                // Null: Gutschein von vor dem Namen, oder storniert - dann sagt der Status, was los ist.
+                if (alt.getKundenName() != null && !alt.getKundenName().equals(name)) {
+                    throw GuthabenService.keyKonflikt();
+                }
                 if (alt.getStatus() == GutscheinStatus.STORNIERT) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Gutschein wurde inzwischen storniert. "
                             + "Bitte einen neuen verkaufen.");
@@ -275,8 +298,8 @@ public class GutscheinService {
             }
             Instant jetzt = jetzt();
             tagesgrenze.pruefe(shop, kasse, betragCents, jetzt);
-            Gutschein g = Gutschein.ausstellen(card, betragCents, GuthabenRegeln.gueltigBis(jetzt), kasse.label(),
-                    kasse.geraet(), kasse.ortId(), key, jetzt);
+            Gutschein g = Gutschein.ausstellen(card, betragCents, name, GuthabenRegeln.gueltigBis(jetzt),
+                    kasse.label(), kasse.geraet(), kasse.ortId(), key, jetzt);
             Ausgestellt out = neuerCode(g);
             log.info("[GUTSCHEIN] ausgestellt id={} laden={} betrag={}", g.getId(), shop.getId(), betragCents);
             webhook(shop, "voucher.created", WebhookService.daten("voucherId", g.getId(), "cardId", card.getId(),
@@ -494,7 +517,7 @@ public class GutscheinService {
             Eingeloest schon = schonEingeloest(g, wh);
             if (schon != null) return GuthabenTx.Ergebnis.von(schon);
             pruefe(grundKasse(g));
-            return einloesen(g, language, null, null, wh);
+            return einloesen(g, language, g.getKundenName(), null, null, wh);
         });
     }
 
@@ -560,8 +583,8 @@ public class GutscheinService {
     }
 
     /**
-     * Der Kaeufer nimmt das Geschenk doch selbst. Ohne Nachricht und Namen:
-     * die waren fuer jemand anderen gedacht.
+     * Der Kaeufer nimmt das Geschenk doch selbst. Ohne Nachricht und Namen,
+     * auch ohne den aus dem Verkauf: die waren fuer jemand anderen gedacht.
      */
     public Eingeloest verwaltungFuerMich(String verwaltungsToken, String language) {
         return verwaltungFuerMich(verwaltungsToken, language, Wiederholung.KEINE);
@@ -575,7 +598,7 @@ public class GutscheinService {
             if (schon != null) return GuthabenTx.Ergebnis.von(schon);
             pruefe(grundVerwalten(g));
             if (g.abgelaufen(heute())) throw new Vorbei(Grund.ABGELAUFEN);
-            return einloesen(g, language, null, null, wh);
+            return einloesen(g, language, null, null, null, wh);
         });
     }
 
@@ -591,7 +614,7 @@ public class GutscheinService {
             Eingeloest schon = schonEingeloest(g, wh);
             if (schon != null) return GuthabenTx.Ergebnis.von(schon);
             pruefe(grundGeschenk(g));
-            return einloesen(g, language, g.getNachricht(), g.getVonName(), wh);
+            return einloesen(g, language, g.getKundenName(), g.getNachricht(), g.getVonName(), wh);
         });
     }
 
@@ -600,11 +623,17 @@ public class GutscheinService {
      * Konto und Buchung in EINER Transaktion. Unabhaengig davon, ob der Laden
      * Karten ohne Anmeldung ausgibt - das Geld ist bezahlt. Kein
      * Willkommensgeschenk, keine Werbe-Einwilligung, kein "Kunde wirbt Kunde".
+     *
+     * kundenName: wie der Verkaeufer ihn eingetragen hat, bei "Fuer mich" und
+     * beim Geschenk. Nimmt der Kaeufer ein Geschenk doch selbst, nicht: der
+     * Name war dann meist der des Beschenkten. Null = Kunde ohne Namen wie
+     * bisher, auch bei Gutscheinen von vor dem Namen. Der Name des
+     * Schenkenden (von) ist etwas anderes, er steht nur hinten bei der Nachricht.
      */
-    private GuthabenTx.Ergebnis<Eingeloest> einloesen(Gutschein g, String language, String nachricht, String von,
-                                                      String wiederholHash) {
+    private GuthabenTx.Ergebnis<Eingeloest> einloesen(Gutschein g, String language, String kundenName,
+                                                      String nachricht, String von, String wiederholHash) {
         Card card = karten.findById(g.getCardId()).orElseThrow(GutscheinService::unbekannt);
-        Customer kunde = Customer.createOhneMail();
+        Customer kunde = Customer.createOhneMail(kundenName);
         String sprache = Texts.gewaehlt(language);
         if (sprache != null) kunde.setLanguage(sprache);
         kunde = kunden.save(kunde);

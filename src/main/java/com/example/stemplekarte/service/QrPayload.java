@@ -37,14 +37,18 @@ public record QrPayload(String customerId, String cardId) {
     public static final String KURZ = "SK:";
     public static final String GUTHABEN = "SG:";
     private static final Pattern KARTEN_ID = Pattern.compile("[A-Za-z0-9_-]{1,60}");
-    private static final Pattern ZAHL_CODE = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final Pattern GUTHABEN_FORM = Pattern.compile("(?i)(?<![A-Za-z0-9])SG:");
     // Irgendwo im Text, nicht nur am Anfang: fuers Maskieren zaehlt jede Stelle.
     private static final Pattern GUTHABEN_STELLE = Pattern.compile("(?i)SG:\\s*\\S*");
     // Ein Zahlcode ohne "SG:" (abgetippt, Scanner-App schneidet den Vorsatz ab).
-    // Ab 43 Zeichen am Stueck, damit auch Code plus Tippfehler verschwindet.
-    // Die laengste ID in einem QR-Code (CUST- + UUID) hat 41 und bleibt lesbar.
+    // Alt (base64url): ab 43 Zeichen am Stueck, damit auch Code plus Tippfehler
+    // verschwindet. Die laengste ID in einem QR-Code (CUST- + UUID) hat 41 und
+    // bleibt lesbar.
     private static final Pattern NACKTER_CODE = Pattern.compile("(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43,}");
+    // Neu (Base32, 26 Zeichen): ab 26 Buchstaben und Ziffern am Stueck, auch
+    // klein geschrieben und mit Tippfehler. IDs bleiben lesbar: ihre Teile
+    // zwischen den Bindestrichen sind hoechstens 20 Zeichen lang (CC- + 20).
+    private static final Pattern NACKTER_NEUER_CODE = Pattern.compile("[A-Za-z0-9]{" + ZahlCode.LAENGE + ",}");
     public static final String UNGUELTIG = "Ungueltiger QR-Code";
 
     /** Inhalt des QR-Codes auf der Wallet-Karte (kurze Form). Nicht fuer Guthabenkarten. */
@@ -61,13 +65,17 @@ public record QrPayload(String customerId, String cardId) {
         return qrPayload != null && GUTHABEN_FORM.matcher(qrPayload).find();
     }
 
-    /** Der Zahlcode einer Guthabenkarte. Null = andere Form. Der Wert steht nie in der Meldung. */
+    /**
+     * Der Zahlcode einer Guthabenkarte, so wie er gespeichert ist (ZahlCode.form:
+     * der neue in Grossbuchstaben, der alte unveraendert). Null = andere Form.
+     * Der Wert steht nie in der Meldung.
+     */
     static String zahlCode(String qrPayload) {
         if (!istGuthaben(qrPayload)) return null;
         String roh = qrPayload.trim();
-        String code = roh.regionMatches(true, 0, GUTHABEN, 0, GUTHABEN.length())
-                ? roh.substring(GUTHABEN.length()).trim() : "";
-        if (!ZAHL_CODE.matcher(code).matches()) throw new IllegalArgumentException(UNGUELTIG);
+        String code = ZahlCode.form(roh.regionMatches(true, 0, GUTHABEN, 0, GUTHABEN.length())
+                ? roh.substring(GUTHABEN.length()).trim() : "");
+        if (code == null) throw new IllegalArgumentException(UNGUELTIG);
         return code;
     }
 
@@ -75,7 +83,8 @@ public record QrPayload(String customerId, String cardId) {
     public static String maskiert(String qrPayload) {
         if (qrPayload == null) return null;
         String ohneSg = GUTHABEN_STELLE.matcher(qrPayload).replaceAll("SG:***");
-        return NACKTER_CODE.matcher(ohneSg).replaceAll("***");
+        String ohneAlten = NACKTER_CODE.matcher(ohneSg).replaceAll("***");
+        return NACKTER_NEUER_CODE.matcher(ohneAlten).replaceAll("***");
     }
 
     private static void keineGuthabenkarte(String qrPayload) {

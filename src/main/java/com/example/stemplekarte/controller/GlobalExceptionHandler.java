@@ -155,6 +155,15 @@ public class GlobalExceptionHandler {
                 "code", "NAME"));
     }
 
+    // Name des Kunden beim Gutschein-Verkauf fehlt oder geht nicht: der Scanner sagt es in seiner Sprache.
+    @ExceptionHandler(com.example.stemplekarte.service.GutscheinService.KundenNameUngueltig.class)
+    public ResponseEntity<Map<String, String>> handleKundenName(
+            com.example.stemplekarte.service.GutscheinService.KundenNameUngueltig e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+                "error", e.getMessage(),
+                "code", e.getCode()));
+    }
+
     // Gutschein stornieren, den der Kunde schon abgeholt hat: 409, code = sein Status.
     @ExceptionHandler(com.example.stemplekarte.service.GutscheinService.NichtStornierbar.class)
     public ResponseEntity<Map<String, String>> handleNichtStornierbar(com.example.stemplekarte.service.GutscheinService.NichtStornierbar e) {

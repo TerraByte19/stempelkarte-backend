@@ -393,11 +393,12 @@ public class DatenExportService {
                 String email = (String) z[4];
                 // Kunde ohne Anmeldung: weder die Platzhalter-Adresse noch
                 // alte Platzhalter-Namen ("Kunde 12345"), wie Customer.getName().
+                // Den Namen vom Gutschein-Verkauf schon.
                 boolean ohneMail = email != null && email.endsWith(Customer.OHNE_MAIL_ENDUNG);
                 CardType typ = z[9] != null ? (CardType) z[9] : CardType.STAMP;
                 boolean werbung = Boolean.TRUE.equals(z[15]);
                 c.zeile(refs.kundenkarte((String) z[0]), refs.kunde((String) z[1]), refs.karte((String) z[2]),
-                        ohneMail ? "" : frei((String) z[3]), ohneMail ? "" : frei(email),
+                        frei(Customer.anzeigeName((String) z[3], email)), ohneMail ? "" : frei(email),
                         ohneMail ? null : z[5], frei((String) z[6]), z[7], frei((String) z[8]), typ.name(),
                         typ == CardType.POINTS || typ == CardType.BALANCE ? null : z[10],
                         typ == CardType.POINTS ? dezimal((Long) z[11]) : null,

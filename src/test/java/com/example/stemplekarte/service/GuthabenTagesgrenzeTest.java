@@ -70,7 +70,7 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
 
     /** Karte mit diesem Stand, an einer anderen Kasse verkauft. */
     private CustomerCard kundin(Shop s, long cents) {
-        var g = gutscheine.ausstellen(cents, key(), an(s, geraet(s, "Nebenan")));
+        var g = gutscheine.ausstellen(cents, "Kim Muster", key(), an(s, geraet(s, "Nebenan")));
         gutscheine.fuerMich(token(g.url()), "de");
         return karteVon(g.id());
     }
@@ -107,16 +107,16 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
     void grenzeDesLadens_alleGeraeteZusammen_eineMailAmTag() {
         Shop s = ladenGrenze("Viele Geraete", 10_000);
         zeit("2027-03-01T10:00:00Z");
-        for (int i = 0; i < 4; i++) gutscheine.ausstellen(2500, key(), an(s, geraet(s, "Geraet " + i)));
+        for (int i = 0; i < 4; i++) gutscheine.ausstellen(2500, "Kim Muster", key(), an(s, geraet(s, "Geraet " + i)));
         Kasse neu = an(s, geraet(s, "Noch eins"));
         assertThat(guthaben.info(neu).tagesRestCents()).isZero();
-        ladenZu(() -> gutscheine.ausstellen(100, key(), neu), 0);
-        ladenZu(() -> gutscheine.ausstellen(100, key(), an(s, geraet(s, "Und noch eins"))), 0);
+        ladenZu(() -> gutscheine.ausstellen(100, "Kim Muster", key(), neu), 0);
+        ladenZu(() -> gutscheine.ausstellen(100, "Kim Muster", key(), an(s, geraet(s, "Und noch eins"))), 0);
         assertThat(guthaben.uebersicht(s).verkauftHeuteCents()).isEqualTo(10_000);
         verify(mail, times(1)).sendLadengrenzeMail(eq(s.getEmail()), eq("Viele Geraete"), eq(10_000L), eq(10_000L));
         verify(mail, never()).sendTagesgrenzeMail(any(), any(), any(), anyLong(), anyLong());
         zeit("2027-03-02T10:00:00Z");
-        gutscheine.ausstellen(10_000, key(), neu);
+        gutscheine.ausstellen(10_000, "Kim Muster", key(), neu);
         verify(mail, times(2)).sendLadengrenzeMail(any(), any(), anyLong(), anyLong());
     }
 
@@ -127,7 +127,7 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
             List<Callable<?>> auf = new ArrayList<>();
             for (int i = 0; i < 9; i++) {
                 Kasse k = an(s, geraet(s, "Geraet " + i));
-                auf.add(() -> gutscheine.ausstellen(1000, key(), k));
+                auf.add(() -> gutscheine.ausstellen(1000, "Kim Muster", key(), k));
             }
             List<Object> e = gleichzeitig(auf);
             assertThat(fehler(e)).isEqualTo(4);
@@ -161,7 +161,7 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
                 try {
                     switch (z.nextInt(9)) {
                         case 0, 1 -> {
-                            var g = gutscheine.ausstellen(betrag, key(), k);
+                            var g = gutscheine.ausstellen(betrag, "Kim Muster", key(), k);
                             gutscheinIds.add(g.id());
                             codes.add(g.url());
                         }
@@ -247,15 +247,15 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
         assertThat(guthaben.info(k).tagesRestCents()).isEqualTo(10_000);
         assertThat(guthaben.aufladen(qr(cc), 4000, key(), k).tagesRestCents()).isEqualTo(6000);
         String kauf = key();
-        gutscheine.ausstellen(5000, kauf, k);
+        gutscheine.ausstellen(5000, "Kim Muster", kauf, k);
         assertThat(guthaben.stand(qr(cc), k).tagesRestCents()).isEqualTo(1000);
         zu(() -> guthaben.aufladen(qr(cc), 1001, key(), k), 1000);
-        zu(() -> gutscheine.ausstellen(1001, key(), k), 1000);
+        zu(() -> gutscheine.ausstellen(1001, "Kim Muster", key(), k), 1000);
         stimmt(cc, 6000);
         guthaben.aufladen(qr(cc), 1000, key(), k);
         zu(() -> guthaben.aufladen(qr(cc), 1, key(), k), 0);
         // Derselbe Vorgang noch einmal ist kein neuer Verkauf.
-        assertThat(gutscheine.ausstellen(5000, kauf, k).betragCents()).isEqualTo(5000);
+        assertThat(gutscheine.ausstellen(5000, "Kim Muster", kauf, k).betragCents()).isEqualTo(5000);
         assertThat(guthaben.abbuchen(qr(cc), 7000, key(), k).tagesRestCents()).isZero();
         // Je Geraet, nicht je Laden.
         assertThat(guthaben.info(an(s, geraet(s, "Zweite"))).tagesRestCents()).isEqualTo(10_000);
@@ -267,7 +267,7 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
         Kasse k = an(s, geraet(s, "Kasse"));
         CustomerCard cc = kundin(s, 2000);
         var auf = guthaben.aufladen(qr(cc), 6000, key(), k);
-        var g = gutscheine.ausstellen(4000, key(), k);
+        var g = gutscheine.ausstellen(4000, "Kim Muster", key(), k);
         assertThat(guthaben.info(k).tagesRestCents()).isZero();
         assertThat(guthaben.storno(qr(cc), auf.letzteBuchung().id(), key(), k).tagesRestCents()).isEqualTo(6000);
         gutscheine.stornierenLaden(g.id(), s);
@@ -280,11 +280,11 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
         Shop s = laden("Mitternacht", 5_000);
         Kasse k = an(s, geraet(s, "Kasse"));
         zeit("2027-01-15T22:59:00Z");
-        gutscheine.ausstellen(5000, key(), k);
-        zu(() -> gutscheine.ausstellen(500, key(), k), 0);
+        gutscheine.ausstellen(5000, "Kim Muster", key(), k);
+        zu(() -> gutscheine.ausstellen(500, "Kim Muster", key(), k), 0);
         zeit("2027-01-15T23:01:00Z");
         assertThat(guthaben.info(k).tagesRestCents()).isEqualTo(5000);
-        gutscheine.ausstellen(5000, key(), k);
+        gutscheine.ausstellen(5000, "Kim Muster", key(), k);
     }
 
     // ── Umgehen ─────────────────────────────────────────────────────────
@@ -300,11 +300,11 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
     void umbenennen_setztNichtsZurueck() throws Exception {
         Shop s = laden("Umbenennen", 5_000);
         StaffToken t = geraet(s, "Kasse");
-        gutscheine.ausstellen(4000, key(), an(s, t));
+        gutscheine.ausstellen(4000, "Kim Muster", key(), an(s, t));
         assertThat(inhaber(s, put("/api/shop/team/" + t.getToken()), "{\"label\":\"Ganz neu\"}").getStatus()).isEqualTo(200);
         StaffToken neu = staff.findById(t.getToken()).orElseThrow();
         assertThat(neu.getLabel()).isEqualTo("Ganz neu");
-        zu(() -> gutscheine.ausstellen(2000, key(), an(s, neu)), 1000);
+        zu(() -> gutscheine.ausstellen(2000, "Kim Muster", key(), an(s, neu)), 1000);
     }
 
     /** Loeschen und neu anlegen geht auch mit einem Filial-Login, also nicht nur durch den Inhaber. */
@@ -312,12 +312,12 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
     void loeschenUndNeuAnlegen_erbtDenVerkaufDesTages_nurHeute() throws Exception {
         Shop s = laden("Neu anlegen", 5_000);
         StaffToken bleibt = geraet(s, "Bleibt"), weg = geraet(s, "Weg");
-        gutscheine.ausstellen(1000, key(), an(s, bleibt));
-        gutscheine.ausstellen(4000, key(), an(s, weg));
+        gutscheine.ausstellen(1000, "Kim Muster", key(), an(s, bleibt));
+        gutscheine.ausstellen(4000, "Kim Muster", key(), an(s, weg));
         assertThat(inhaber(s, delete("/api/shop/team/" + weg.getToken()), "{}").getStatus()).isBetween(200, 204);
         StaffToken neu = geraet(s, "Weg");
         assertThat(guthaben.info(an(s, neu)).tagesRestCents()).isEqualTo(1000);
-        zu(() -> gutscheine.ausstellen(1500, key(), an(s, neu)), 1000);
+        zu(() -> gutscheine.ausstellen(1500, "Kim Muster", key(), an(s, neu)), 1000);
         // Wer schon laenger da ist, erbt nichts; was ein vorhandenes Geraet verkauft hat, erbt niemand.
         jdbc.update("update staff_tokens set created_at = ? where token = ?",
                 java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(3 * 86_400)), bleibt.getToken());
@@ -330,7 +330,7 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
     void neuerSchluesselNachSperreDerFiliale_zaehltWeiter() {
         Shop s = laden("Neuer Schluessel", 5_000);
         StaffToken alt = geraet(s, "Kasse");
-        gutscheine.ausstellen(4000, key(), an(s, alt));
+        gutscheine.ausstellen(4000, "Kim Muster", key(), an(s, alt));
         StaffToken neu = alt.mitNeuemSchluessel();
         staff.delete(alt);
         staff.save(neu);
@@ -346,7 +346,7 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
             CustomerCard a = kundin(s, 500), b = kundin(s, 500);
             List<Callable<?>> auf = new ArrayList<>();
             for (int i = 0; i < 3; i++) {
-                auf.add(() -> gutscheine.ausstellen(1000, key(), k));
+                auf.add(() -> gutscheine.ausstellen(1000, "Kim Muster", key(), k));
                 auf.add(() -> guthaben.aufladen(qr(a), 1000, key(), k));
                 auf.add(() -> guthaben.aufladen(qr(b), 1000, key(), k));
             }
@@ -365,16 +365,16 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
         Shop s = laden("Mail", 5_000);
         StaffToken eins = geraet(s, "Kasse eins"), zwei = geraet(s, "Kasse zwei");
         zeit("2027-03-01T10:00:00Z");
-        gutscheine.ausstellen(4500, key(), an(s, eins));
+        gutscheine.ausstellen(4500, "Kim Muster", key(), an(s, eins));
         verify(mail, never()).sendTagesgrenzeMail(anyString(), anyString(), anyString(), anyLong(), anyLong());
-        for (int i = 0; i < 3; i++) zu(() -> gutscheine.ausstellen(1000, key(), an(s, eins)), 500);
-        gutscheine.ausstellen(500, key(), an(s, eins));
-        zu(() -> gutscheine.ausstellen(500, key(), an(s, eins)), 0);
+        for (int i = 0; i < 3; i++) zu(() -> gutscheine.ausstellen(1000, "Kim Muster", key(), an(s, eins)), 500);
+        gutscheine.ausstellen(500, "Kim Muster", key(), an(s, eins));
+        zu(() -> gutscheine.ausstellen(500, "Kim Muster", key(), an(s, eins)), 0);
         verify(mail, times(1)).sendTagesgrenzeMail(eq(s.getEmail()), eq("Mail"), eq("Kasse eins"), eq(4500L), eq(5000L));
-        gutscheine.ausstellen(5000, key(), an(s, zwei));
+        gutscheine.ausstellen(5000, "Kim Muster", key(), an(s, zwei));
         verify(mail, times(1)).sendTagesgrenzeMail(eq(s.getEmail()), eq("Mail"), eq("Kasse zwei"), eq(5000L), eq(5000L));
         zeit("2027-03-02T10:00:00Z");
-        gutscheine.ausstellen(5000, key(), an(s, eins));
+        gutscheine.ausstellen(5000, "Kim Muster", key(), an(s, eins));
         verify(mail, times(3)).sendTagesgrenzeMail(anyString(), anyString(), anyString(), anyLong(), anyLong());
     }
 
@@ -382,7 +382,7 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
     void mailKaputt_verkauftIstVerkauft() {
         doThrow(new IllegalStateException("Mail aus")).when(mail).sendTagesgrenzeMail(any(), any(), any(), anyLong(), anyLong());
         Shop s = laden("Mail kaputt", 5_000);
-        assertThat(gutscheine.ausstellen(5000, key(), an(s, geraet(s, "Kasse"))).betragCents()).isEqualTo(5000);
+        assertThat(gutscheine.ausstellen(5000, "Kim Muster", key(), an(s, geraet(s, "Kasse"))).betragCents()).isEqualTo(5000);
         assertThat(guthaben.offenCents(s.getId())).isEqualTo(5000);
     }
 
@@ -392,11 +392,11 @@ class GuthabenTagesgrenzeTest extends GuthabenTestBasis {
     void scanner_409MitRest_undEigenenFeldern() throws Exception {
         Shop s = laden("Scanner", 5_000);
         StaffToken t = geraet(s, "Kasse");
-        gutscheine.ausstellen(4000, key(), an(s, t));
+        gutscheine.ausstellen(4000, "Kim Muster", key(), an(s, t));
         MockHttpServletResponse info = mvc.perform(get("/api/guthaben/info").header("X-Staff-Token", t.getToken())).andReturn().getResponse();
         assertThat(info.getContentAsString()).contains("\"tagesRestCents\":1000");
         MockHttpServletResponse a = mvc.perform(post("/api/guthaben/gutscheine").header("X-Staff-Token", t.getToken())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"amountCents\":2000,\"idempotencyKey\":\"" + key() + "\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amountCents\":2000,\"name\":\"Kim Muster\",\"idempotencyKey\":\"" + key() + "\"}"))
                 .andReturn().getResponse();
         assertThat(a.getStatus()).isEqualTo(409);
         assertThat(a.getContentAsString()).contains("\"code\":\"TAGESGRENZE\"", "\"restCents\":1000");

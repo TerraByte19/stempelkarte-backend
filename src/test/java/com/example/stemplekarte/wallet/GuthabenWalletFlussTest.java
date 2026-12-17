@@ -167,7 +167,7 @@ class GuthabenWalletFlussTest extends GuthabenTestBasis {
 
     @Test
     void kundeLoeschtSeineDaten_passWirdUngueltigOhneGeldUndNachricht() throws Exception {
-        var g = gutscheine.ausstellen(3000, key(), kasse(laden));
+        var g = gutscheine.ausstellen(3000, "Kim Muster", key(), kasse(laden));
         var links = gutscheine.verschenken(token(g.url()), "Anna", "Geheime Glückwünsche");
         gutscheine.einloesen(token(links.geschenkUrl()), "de");
         cc = karteVon(g.id());

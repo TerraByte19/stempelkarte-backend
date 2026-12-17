@@ -624,7 +624,7 @@ class NichtzahlerLoeschungTest {
     void offenesGuthaben_nie_betreiberBekommtHinweis() {
         String id = nachAusfall();
         Card karte = cards.save(Card.createBalance(stand(id), "Guthaben", "x"));
-        Gutschein g = gutscheine.save(Gutschein.ausstellen(karte, 2500, LocalDate.of(2029, 12, 31), "Kasse", null, null,
+        Gutschein g = gutscheine.save(Gutschein.ausstellen(karte, 2500, null, LocalDate.of(2029, 12, 31), "Kasse", null, null,
                 UUID.randomUUID().toString(), SPERRE));
         schutz = ladenLoeschService::automatikSchutz;
 

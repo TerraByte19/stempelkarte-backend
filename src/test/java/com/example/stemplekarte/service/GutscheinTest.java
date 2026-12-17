@@ -38,7 +38,7 @@ class GutscheinTest extends GuthabenTestBasis {
     private GutscheinService.Ausgestellt verkauft(String laden, long cents) {
         s = laden(laden);
         karte(s);
-        return gutscheine.ausstellen(cents, key(), kasse(s));
+        return gutscheine.ausstellen(cents, "Kim Muster", key(), kasse(s));
     }
 
     private Gutschein zeile(String id) { return gutscheinRepo.findById(id).orElseThrow(); }
@@ -166,18 +166,18 @@ class GutscheinTest extends GuthabenTestBasis {
         s = laden("Doppelt");
         karte(s);
         String k = key();
-        var eins = gutscheine.ausstellen(2500, k, kasse(s));
-        var zwei = gutscheine.ausstellen(2500, k, kasse(s));
+        var eins = gutscheine.ausstellen(2500, "Kim Muster", k, kasse(s));
+        var zwei = gutscheine.ausstellen(2500, "Kim Muster", k, kasse(s));
         assertThat(zwei.id()).isEqualTo(eins.id());
         tot(() -> gutscheine.ansehenKasse(token(eins.url())));
         assertThat(guthaben.offenCents(s.getId())).isEqualTo(2500);
-        assertThatThrownBy(() -> gutscheine.ausstellen(2501, k, kasse(s))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> gutscheine.ausstellen(2501, "Kim Muster", k, kasse(s))).isInstanceOf(ResponseStatusException.class);
         gutscheine.fuerMich(token(zwei.url()), null);
-        assertThatThrownBy(() -> gutscheine.ausstellen(2500, k, kasse(s))).isInstanceOfSatisfying(
+        assertThatThrownBy(() -> gutscheine.ausstellen(2500, "Kim Muster", k, kasse(s))).isInstanceOfSatisfying(
                 ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
 
         String k2 = key();
-        List<Object> e = gleichzeitig(Collections.nCopies(5, () -> gutscheine.ausstellen(1000, k2, kasse(s)).id()));
+        List<Object> e = gleichzeitig(Collections.nCopies(5, () -> gutscheine.ausstellen(1000, "Kim Muster", k2, kasse(s)).id()));
         assertThat(fehler(e)).isZero();
         assertThat(e).containsOnly(e.get(0));
         assertThat(guthaben.offenCents(s.getId())).isEqualTo(3500);
@@ -243,7 +243,7 @@ class GutscheinTest extends GuthabenTestBasis {
         s = laden("Storno");
         karte(s);
         String k = key();
-        var g = gutscheine.ausstellen(2500, k, kasse(s));
+        var g = gutscheine.ausstellen(2500, "Kim Muster", k, kasse(s));
         // Es kommt kein neues Geld dazu: geht auch ohne Schalter.
         s.setGuthabenAktiv(false);
         shops.save(s);
@@ -269,7 +269,7 @@ class GutscheinTest extends GuthabenTestBasis {
         });
         // Kein Weg zurueck: nicht neu ausstellen, auch nicht ueber den alten Vorgangs-Schluessel.
         assertThatThrownBy(() -> gutscheine.neuerCodeLaden(g.id(), s)).hasMessageContaining("storniert");
-        assertThatThrownBy(() -> gutscheine.ausstellen(2500, k, kasse(s))).isInstanceOfSatisfying(
+        assertThatThrownBy(() -> gutscheine.ausstellen(2500, "Kim Muster", k, kasse(s))).isInstanceOfSatisfying(
                 ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
         assertThat(guthaben.offenCents(s.getId())).isZero();
     }
@@ -291,8 +291,8 @@ class GutscheinTest extends GuthabenTestBasis {
         s = laden("Storno Frist");
         karte(s);
         zeit("2026-12-15T10:00:00Z");
-        var a = gutscheine.ausstellen(1000, key(), kasse(s));
-        var b = gutscheine.ausstellen(2000, key(), kasse(s));
+        var a = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
+        var b = gutscheine.ausstellen(2000, "Kim Muster", key(), kasse(s));
         assertThatThrownBy(() -> gutscheine.stornieren(a.id(), aushilfe(s))).isInstanceOfSatisfying(
                 ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(403));
         zeit("2026-12-16T10:00:00Z");
@@ -358,7 +358,7 @@ class GutscheinTest extends GuthabenTestBasis {
         karte(s);
         Instant start = Instant.parse("2026-12-15T10:00:00Z");
         zeit(start.toString());
-        var g = gutscheine.ausstellen(2500, key(), kasse(s));
+        var g = gutscheine.ausstellen(2500, "Kim Muster", key(), kasse(s));
         assertThat(g.codeBis()).isEqualTo(start.plus(GuthabenRegeln.KASSEN_CODE_FRIST));
         zeit(g.codeBis().plus(Duration.ofSeconds(1)).toString());
         vorbei(() -> gutscheine.fuerMich(token(g.url()), null), Grund.ABGELAUFEN);
@@ -372,9 +372,9 @@ class GutscheinTest extends GuthabenTestBasis {
         s = laden("Alt");
         karte(s);
         zeit("2026-12-15T10:00:00Z");
-        var g = gutscheine.ausstellen(2500, key(), kasse(s));
+        var g = gutscheine.ausstellen(2500, "Kim Muster", key(), kasse(s));
         var v = gutscheine.verschenken(token(g.url()), null, null);
-        var g2 = gutscheine.ausstellen(1000, key(), kasse(s));
+        var g2 = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         var v2 = gutscheine.verschenken(token(g2.url()), null, null);
         // Einloesen verlaengert nicht: es gilt die Frist ab Verkauf.
         zeit("2029-06-01T10:00:00Z");
@@ -391,14 +391,14 @@ class GutscheinTest extends GuthabenTestBasis {
     @Test
     void grenzenBeimVerkauf() {
         s = laden("Grenzen");
-        assertThatThrownBy(() -> gutscheine.ausstellen(1000, key(), kasse(s))).hasMessageContaining("Guthabenkarte");
+        assertThatThrownBy(() -> gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s))).hasMessageContaining("Guthabenkarte");
         karte(s);
         for (long falsch : new long[]{-1, 0, 99, 25001, Long.MAX_VALUE}) {
-            assertThatThrownBy(() -> gutscheine.ausstellen(falsch, key(), kasse(s)))
+            assertThatThrownBy(() -> gutscheine.ausstellen(falsch, "Kim Muster", key(), kasse(s)))
                     .isInstanceOf(IllegalArgumentException.class);
         }
-        gutscheine.ausstellen(100, key(), kasse(s));
-        gutscheine.ausstellen(25000, key(), kasse(s));
+        gutscheine.ausstellen(100, "Kim Muster", key(), kasse(s));
+        gutscheine.ausstellen(25000, "Kim Muster", key(), kasse(s));
         assertThat(guthaben.offenCents(s.getId())).isEqualTo(25100);
     }
 

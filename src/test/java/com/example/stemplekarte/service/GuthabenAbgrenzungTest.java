@@ -160,7 +160,7 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
         Shop s = laden("Weg");
         karte(s);
         CustomerCard cc = kunde(s, 1500);
-        gutscheine.ausstellen(500, key(), kasse(s));
+        gutscheine.ausstellen(500, "Kim Muster", key(), kasse(s));
         assertThatThrownBy(() -> loeschung.loesche(s.getId())).isInstanceOf(GuthabenOffen.class);
         assertThatThrownBy(() -> loeschung.loesche(s.getId(), 1500L)).isInstanceOf(GuthabenOffen.class);
         String admin = "Bearer " + jwt.generateAdminToken();
@@ -211,7 +211,7 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
     void nurStornierteGutscheine_ladenLaesstSichLoeschen() {
         Shop s = laden("Storniert");
         karte(s);
-        var g = gutscheine.ausstellen(500, key(), kasse(s));
+        var g = gutscheine.ausstellen(500, "Kim Muster", key(), kasse(s));
         assertThat(loeschDienst.automatikSchutz(s)).contains("offenes Guthaben");
         gutscheine.stornierenLaden(g.id(), s);
         assertThat(loeschDienst.automatikSchutz(s)).isNull();
@@ -288,12 +288,12 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
     void export_buchungenUndGutscheine_ohneGeheimesUndPrivates() throws Exception {
         Shop s = laden("Export");
         karte(s);
-        var g = gutscheine.ausstellen(2500, key(), kasse(s));
+        var g = gutscheine.ausstellen(2500, "Kim Muster", key(), kasse(s));
         var v = gutscheine.verschenken(token(g.url()), "Oma Geheim", "Streng privat");
         gutscheine.einloesen(token(v.geschenkUrl()), null);
         CustomerCard cc = karteVon(g.id());
         abbuchen(s, cc, 1250);
-        gutscheine.stornierenLaden(gutscheine.ausstellen(700, key(), kasse(s)).id(), s);
+        gutscheine.stornierenLaden(gutscheine.ausstellen(700, "Kim Muster", key(), kasse(s)).id(), s);
         Map<String, String> zip = new LinkedHashMap<>();
         byte[] bytes = mvc.perform(get("/api/shop/daten/export").header("Authorization", inhaber(s)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();

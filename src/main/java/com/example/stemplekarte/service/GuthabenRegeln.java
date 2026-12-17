@@ -33,6 +33,12 @@ public final class GuthabenRegeln {
     public static final Duration WIEDERHOL_FRIST = Duration.ofHours(24);
 
     public static final String KASSEN_HINWEIS = "Bitte auch in deiner Kasse buchen.";
+    /**
+     * 403 fuer die Aushilfe auf den Guthaben-Wegen. Nicht StaffToken.NUR_MITARBEITER_TEXT
+     * ("darf nur stempeln"): beim Guthaben darf die Aushilfe auch Stand sehen und abbuchen.
+     */
+    public static final String NUR_ABBUCHEN_TEXT =
+            "Dieser Zugang darf nur stempeln und Guthaben abbuchen. Alles andere braucht einen Mitarbeiter-Zugang.";
     /** Jeder Stempelweg, auch aus alten Laden-Apps: 400 mit diesem Text. */
     public static final String NICHT_STEMPELN =
             "Das ist eine Guthabenkarte. Bitte Scanner oder App neu laden.";

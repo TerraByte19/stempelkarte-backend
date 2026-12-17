@@ -46,7 +46,7 @@ class GutscheinWiederholungTest extends GuthabenTestBasis {
     private GutscheinService.Ausgestellt verkauft(String laden) {
         s = laden(laden);
         karte(s);
-        return gutscheine.ausstellen(2500, key(), kasse(s));
+        return gutscheine.ausstellen(2500, "Kim Muster", key(), kasse(s));
     }
 
     private static Wiederholung w(int versuch) { return new Wiederholung(GutscheinToken.neu(), versuch); }
@@ -165,12 +165,12 @@ class GutscheinWiederholungTest extends GuthabenTestBasis {
         assertThat(roh(g.id())).isEqualTo(vorher);
 
         // Richtiger Schluessel, anderer Gutschein.
-        var h = gutscheine.ausstellen(1000, key(), kasse(s));
+        var h = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         gutscheine.fuerMich(token(h.url()), null, w(1));
         verwendet(() -> gutscheine.fuerMich(token(h.url()), null, nochmal(w)));
 
         // Verschenkt: wer nur den Kassen-Code kennt, kommt nicht an den Link.
-        var v = gutscheine.ausstellen(1000, key(), kasse(s));
+        var v = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         Verschenkt links = gutscheine.verschenken(token(v.url()), null, null, w(1));
         for (Wiederholung f : falsche) verwendet(() -> gutscheine.verschenken(token(v.url()), null, null, f));
         assertThat(gutscheine.ansehenGeschenk(token(links.geschenkUrl())).grund()).isNull();
@@ -191,8 +191,8 @@ class GutscheinWiederholungTest extends GuthabenTestBasis {
         karte(s);
         Instant start = Instant.parse("2026-12-15T10:00:00Z");
         zeit(start.toString());
-        var a = gutscheine.ausstellen(2500, key(), kasse(s));
-        var b = gutscheine.ausstellen(1000, key(), kasse(s));
+        var a = gutscheine.ausstellen(2500, "Kim Muster", key(), kasse(s));
+        var b = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         Wiederholung wa = w(1), wb = w(1);
         Eingeloest eins = gutscheine.fuerMich(token(a.url()), null, wa);
         gutscheine.verschenken(token(b.url()), null, null, wb);
@@ -219,7 +219,7 @@ class GutscheinWiederholungTest extends GuthabenTestBasis {
         verwendet(() -> gutscheine.verschenken(kasse, null, null, nochmal(w)));
         assertThat(zeile(g.id()).getStatus()).isEqualTo(GutscheinStatus.GESPERRT);
 
-        var h = gutscheine.ausstellen(1000, key(), kasse(s));
+        var h = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         Wiederholung wh = w(1);
         String verwaltenH = token(gutscheine.verschenken(token(h.url()), null, null, wh).verwaltungsUrl());
         String neu = token(gutscheine.neuerLink(verwaltenH).geschenkUrl());
@@ -227,7 +227,7 @@ class GutscheinWiederholungTest extends GuthabenTestBasis {
         assertThat(gutscheine.ansehenGeschenk(neu).grund()).isNull();
 
         // Der Laden stellt neu aus und storniert dann: der alte Code ist unbekannt, der Schluessel weg.
-        var i = gutscheine.ausstellen(1000, key(), kasse(s));
+        var i = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         Wiederholung wi = w(1);
         gutscheine.verschenken(token(i.url()), null, null, wi);
         var neuerCode = gutscheine.neuerCodeLaden(i.id(), s);
@@ -352,7 +352,7 @@ class GutscheinWiederholungTest extends GuthabenTestBasis {
         schick(pa, "{\"language\":\"de\"}").andExpect(status().isGone()).andExpect(jsonPath("$.code").value("VERWENDET"));
         schick(pa, "{\"wiederholung\":null}").andExpect(status().isGone());
 
-        var b = gutscheine.ausstellen(1000, key(), kasse(s));
+        var b = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         String pb = "/g/" + token(b.url()) + "/verschenken";
         schick(pb, rumpf(alle.get(1))).andExpect(status().isOk());
         String links = schick(pb, rumpf(nochmal(alle.get(1)))).andExpect(status().isOk())
@@ -363,7 +363,7 @@ class GutscheinWiederholungTest extends GuthabenTestBasis {
         assertThat(schick(pc, rumpf(nochmal(alle.get(2)))).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString()).isEqualTo(eins);
 
-        var d = gutscheine.ausstellen(1000, key(), kasse(s));
+        var d = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         String pd = "/g/verwalten/" + token(gutscheine.verschenken(token(d.url()), null, null).verwaltungsUrl()) + "/fuer-mich";
         eins = schick(pd, rumpf(alle.get(3))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(schick(pd, rumpf(nochmal(alle.get(3)))).andExpect(status().isOk())

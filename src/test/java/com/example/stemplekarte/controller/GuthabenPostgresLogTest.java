@@ -62,7 +62,7 @@ class GuthabenPostgresLogTest extends GuthabenTestBasis {
     void konto_regelVerletzt_nachrichtNichtImLog(CapturedOutput log) throws Exception {
         Shop s = laden("Log Konto");
         karte(s);
-        var g = gutscheine.ausstellen(1000, key(), kasse(s));
+        var g = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         gutscheine.einloesen(token(gutscheine.verschenken(token(g.url()), NAME, NACHRICHT).geschenkUrl()), "de");
         CustomerCard cc = karteVon(g.id());
         String geraet = staff.save(StaffToken.create(s, "Kasse", StaffToken.ROLLE_MITARBEITER)).getToken();
@@ -83,7 +83,7 @@ class GuthabenPostgresLogTest extends GuthabenTestBasis {
     void gutschein_regelVerletzt_nameUndNachrichtNichtImLog(CapturedOutput log) throws Exception {
         Shop s = laden("Log Gutschein");
         karte(s);
-        var g = gutscheine.ausstellen(1000, key(), kasse(s));
+        var g = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         mitRegel("gutscheine", "von_name <> '" + NAME + "'", () -> mvc.perform(post("/g/" + token(g.url()) + "/verschenken")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"vonName\":\"" + NAME + "\",\"nachricht\":\"" + NACHRICHT + "\"}"))

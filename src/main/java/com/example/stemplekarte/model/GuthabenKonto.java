@@ -18,9 +18,11 @@ import java.time.LocalDate;
  * der deltaCents aller Buchungen der Karte, nie negativ (die Datenbank
  * prueft das mit).
  *
- * Zwei geheime Codes, je 32 Byte Zufall und voneinander unabhaengig:
- * - zahlCode: Inhalt des QR-Codes ("SG:..."). Wer ihn zeigt, bezahlt.
- * - seitenCode: Adresse der Kartenseite (/g/karte/...). Von dort kommt man an
+ * Zwei geheime Codes, voneinander unabhaengig:
+ * - zahlCode: Inhalt des QR-Codes ("SG:..."). Wer ihn zeigt, bezahlt. Neu
+ *   16 Byte Zufall als Base32 (26 Zeichen), alt 32 Byte base64url (43), siehe
+ *   service.ZahlCode.
+ * - seitenCode: 32 Byte Zufall, base64url. Adresse der Kartenseite (/g/karte/...). Von dort kommt man an
  *   den Wallet-Pass und damit an den Zahlcode.
  * Anders als beim Gutschein stehen sie im Klartext da und nicht als Hash: der
  * Wallet-Pass wird nach jeder Buchung neu gebaut und braucht beide, und das

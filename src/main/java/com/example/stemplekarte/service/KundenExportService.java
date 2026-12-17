@@ -159,9 +159,9 @@ public class KundenExportService {
         boolean ohneMail = z.email() != null && z.email().endsWith(Customer.OHNE_MAIL_ENDUNG);
         List<String> w = new ArrayList<>(20);
         w.add(String.valueOf(nr));
-        // Wie Customer.getName(): ohne Anmeldung kein Name - auch nicht die
-        // alten Platzhalter "Kunde 12345".
-        w.add(ohneMail ? "" : frei(z.name()));
+        // Wie Customer.getName(): ohne Anmeldung nur der Name vom
+        // Gutschein-Verkauf, nie die alten Platzhalter "Kunde 12345".
+        w.add(frei(Customer.anzeigeName(z.name(), z.email())));
         w.add(ohneMail ? "" : frei(z.email()));
         w.add(ohneMail ? "" : janein(z.emailBestaetigt(), l));
         w.add(frei(z.telefon()));
