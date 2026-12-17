@@ -112,7 +112,7 @@ public class GuthabenErsatz {
             if (!entwertung.vorLoeschen(List.of(cc)).contains(customerCardId)) {
                 geraete.deleteBySerialNumber(customerCardId);
             }
-            konten.umziehen(customerCardId, neu.getId(), GutscheinToken.neu(), GutscheinToken.neu());
+            konten.umziehen(customerCardId, neu.getId(), ZahlCode.neu(), GutscheinToken.neu());
             gutscheine.umziehen(customerCardId, neu.getId());
             kundenkarten.umziehen(customerCardId, neu.getId(), neu.getAuthToken(), guthaben.jetzt());
             buchungen.umziehen(customerCardId, neu.getId());

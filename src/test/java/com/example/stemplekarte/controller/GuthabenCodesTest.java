@@ -155,12 +155,12 @@ class GuthabenCodesTest extends GuthabenTestBasis {
                     "/api/filiale/korrektur/karte")) {
                 MockHttpServletResponse a = scanner(pfad, g, inhalt);
                 assertThat(a.getStatus()).as(pfad).isBetween(400, 499);
-                assertThat(a.getContentAsString()).as(pfad).doesNotContain(code.substring(1, 40))
+                assertThat(a.getContentAsString()).as(pfad).doesNotContain(code.substring(1, code.length() - 1))
                         .doesNotContain("Unrecognized", "expecting", "Source", "token '");
             }
         }
         assertThat(log.getAll()).contains("[SCAN] eingang").contains("payload=***");
-        assertThat(log.getAll()).doesNotContain(code.substring(1, 40)).doesNotContain("Unrecognized", "was expecting");
+        assertThat(log.getAll()).doesNotContain(code.substring(1, code.length() - 1)).doesNotContain("Unrecognized", "was expecting");
         stimmt(cc, 1234);
     }
 
@@ -221,13 +221,48 @@ class GuthabenCodesTest extends GuthabenTestBasis {
         return a.getContentAsString().replaceAll("nonce=\"[^\"]*\"", "nonce");
     }
 
+    /**
+     * Neuer Zahlcode (Base32, 26 Zeichen) auch klein geschrieben, alter
+     * (base64url, 43) weiter, aber nur Zeichen fuer Zeichen. Im Log keiner von beiden.
+     */
+    @Test
+    void neuerUndAlterZahlcode_bezahlen_imLogNurSterne(CapturedOutput log) throws Exception {
+        Shop s = laden("Zwei Formen");
+        karte(s);
+        CustomerCard neu = kunde(s, 3000), alt = kunde(s, 3000);
+        String g = geraet(s), code = konten.findById(neu.getId()).orElseThrow().getZahlCode();
+        assertThat(code).matches("[A-Z2-7]{26}");
+        String alterCode = "aB-_" + "x9Yz".repeat(9) + "Q-_";
+        assertThat(alterCode).hasSize(43);
+        jdbc.update("update guthaben_konten set zahl_code = ? where customer_card_id = ?", alterCode, alt.getId());
+
+        for (String inhalt : List.of("SG:" + code, "sg:" + code.toLowerCase(), " SG: " + code.toLowerCase() + "\n")) {
+            MockHttpServletResponse a = scanner("/api/guthaben/abbuchen", g, inhalt);
+            assertThat(a.getStatus()).as(inhalt.length() + " Zeichen").isEqualTo(200);
+            assertThat(a.getContentAsString()).contains("\"customerCardId\":\"" + neu.getId() + "\"");
+        }
+        stimmt(neu, 2700);
+        assertThat(scanner("/api/guthaben/abbuchen", g, "SG:" + alterCode).getStatus()).isEqualTo(200);
+        stimmt(alt, 2900);
+        // Der alte bleibt base64url: gross geschrieben ist es ein anderer (unbekannter) Code.
+        assertThat(scanner("/api/guthaben/abbuchen", g, "SG:" + alterCode.toUpperCase()).getStatus()).isEqualTo(404);
+        stimmt(alt, 2900);
+        // Nackt, ohne "SG:": feste Absage, im Log nur Sterne.
+        for (String nackt : List.of(code, code.toLowerCase(), alterCode)) {
+            assertThat(scanner("/api/scan", g, nackt).getStatus()).isBetween(400, 499);
+        }
+        assertThat(log.getAll()).contains("payload=***")
+                .doesNotContain(code.substring(2, 24), code.toLowerCase().substring(2, 24), alterCode.substring(4, 40));
+    }
+
     @Test
     void zahlcodeOeffnetKeineSeite_undSeitencodeZahltNicht() throws Exception {
         Shop s = laden("Getrennt");
         karte(s);
         CustomerCard cc = kunde(s, 1000);
         GuthabenKonto k = konten.findById(cc.getId()).orElseThrow();
-        assertThat(k.getZahlCode()).hasSize(43).isNotEqualTo(k.getSeitenCode());
+        assertThat(k.getZahlCode()).matches("[A-Z2-7]{26}").isNotEqualTo(k.getSeitenCode());
+        assertThat(k.getSeitenCode()).matches("[A-Za-z0-9_-]{43}");
         for (String rest : List.of("", "/stand", "/live", "/apple", "/google")) {
             assertThat(ruf(get("/g/karte/" + k.getZahlCode() + rest)).getStatus()).as(rest).isEqualTo(404);
         }

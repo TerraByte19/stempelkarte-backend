@@ -478,7 +478,7 @@ public class GuthabenService {
     GuthabenBuchung eroeffnen(CustomerCard cc, Gutschein g, String nachricht, String vonName) {
         Shop shop = cc.getCard().getShop();
         GuthabenKonto konto = GuthabenKonto.eroeffnen(cc.getId(), shop.getId(), g.getGueltigBis(), nachricht, vonName,
-                GutscheinToken.neu(), GutscheinToken.neu());
+                ZahlCode.neu(), GutscheinToken.neu());
         GuthabenBuchung b = buche(cc, konto, shop, GuthabenArt.GUTSCHEIN, g.getBetragCents(),
                 "gutschein:" + g.getId(), new Kasse(shop, null, g.getOrtId(), null, false, null), g.getId(), null);
         konten.saveAndFlush(konto);
