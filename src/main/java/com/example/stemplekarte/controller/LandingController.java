@@ -1013,7 +1013,10 @@ public class LandingController {
             if (card.getShop().isAnmeldungOhneMail()) {
                 return ResponseEntity.ok()
                         .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "no-cache")
-                        .body(kundenSeite(direktSeite(lang, explizit, card, cardId, shopName, bgColor, logoUrl), lang,
+                        .body(kundenSeite(direktSeite(lang, explizit, card, cardId, shopName, bgColor, logoUrl)
+                                // Auch ohne Anmeldung gehoert das Cookie in den normalen Tab.
+                                .replace("<div class=\"error\" id=\"error\"></div>",
+                                        normalerTabZeile(lang) + "<div class=\"error\" id=\"error\"></div>"), lang,
                                 bgColor, card.getShop().getNameColor()));
             }
 

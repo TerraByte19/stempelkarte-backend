@@ -23,13 +23,14 @@ import static org.mockito.Mockito.when;
 class NormalerTabHinweisTest {
 
     private LandingController controller;
+    private Shop shop;
 
     @BeforeEach
     void aufbau() {
         CardService cardService = mock(CardService.class);
         controller = new LandingController(mock(CustomerService.class), cardService,
                 mock(GoogleWalletService.class), mock(RewardService.class));
-        Shop shop = mock(Shop.class);
+        shop = mock(Shop.class);
         when(shop.getName()).thenReturn("Cafe Test");
         Card card = Card.create(shop, "Kaffee", "x", 10, "Kaffee gratis");
         when(cardService.getById("CARD-1")).thenReturn(card);
@@ -42,6 +43,13 @@ class NormalerTabHinweisTest {
 
     private String seite(String lang) {
         return controller.newCustomerPage("CARD-1", lang).getBody();
+    }
+
+    @Test
+    void ohneAnmeldung_hinweisStehtAuchDa() {
+        nfc(true, "geheim-mindestens-32-zeichen-lang-0123456789");
+        when(shop.isAnmeldungOhneMail()).thenReturn(true);
+        assertThat(seite(null)).contains(LandingController.escapeHtml(Texts.t("de", "signup.normal_tab")));
     }
 
     @Test
