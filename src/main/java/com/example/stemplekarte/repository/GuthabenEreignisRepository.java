@@ -28,11 +28,6 @@ public interface GuthabenEreignisRepository extends JpaRepository<GuthabenEreign
     @Query("select distinct e.shopId from GuthabenEreignis e where e.art in :arten and e.createdAt >= :ab and e.createdAt < :bis")
     List<String> laden(@Param("arten") Collection<GuthabenEreignisArt> arten, @Param("ab") Instant ab, @Param("bis") Instant bis);
 
-    // Nur Erhoehungen: sonst verbrauchte mehrmaliges Senken die Mails, und die Erhoehung danach bliebe still.
-    @Query("select count(e) from GuthabenEreignis e where e.shopId = :shopId and e.nachherCents > e.vorherCents "
-            + "and e.createdAt >= :ab")
-    long grenzeErhoehtSeit(@Param("shopId") String shopId, @Param("ab") Instant ab);
-
     // Karte ersetzt oder Daten geloescht, wie in GutscheinRepository.
     @Modifying
     @Query("update GuthabenEreignis e set e.customerCardId = :neu where e.customerCardId = :alt")

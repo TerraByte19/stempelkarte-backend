@@ -14,7 +14,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -165,7 +164,7 @@ class GuthabenAuffaelligTest extends GuthabenTestBasis {
     }
 
     /**
-     * Den Knopf "Alle Geraete abmelden" und die Adresse der Grenzen hat jeder
+     * Den Knopf "Alle Geraete abmelden" hat jeder
      * Laden. Wer Guthaben nie genutzt hat, bekommt darueber keine Mail, im
      * Verlauf steht es trotzdem. Nach dem Abschalten kommt sie weiter, solange
      * noch Geld auf Karten oder in Gutscheinen liegt.
@@ -184,20 +183,14 @@ class GuthabenAuffaelligTest extends GuthabenTestBasis {
         for (Shop s : List.of(nie, an, rest, gutschein)) {
             staff.save(com.example.stemplekarte.model.StaffToken.create(s, "Theke"));
             team.alleAbmelden(s, "Dashboard");
-            guthaben.tagesgrenzeSetzen(s, null, GuthabenTagesgrenze.MIN_CENTS);
-            guthaben.tagesgrenzeSetzen(s, null, 200_000L);
             assertThat(verlauf.seite(s, 0).items()).extracting(z -> z.art())
-                    .containsExactlyInAnyOrder("GERAETE_ABGEMELDET", "GRENZE_LADEN", "GRENZE_LADEN");
+                    .containsExactlyInAnyOrder("GERAETE_ABGEMELDET");
         }
         auffaellig.lauf(Instant.now().plus(java.time.Duration.ofDays(1)));
         for (Shop s : List.of(nie, an, rest, gutschein)) {
             int erwartet = s == nie ? 0 : 1;
             mails(s, erwartet);
-            verify(mail, times(erwartet)).sendGrenzeErhoehtMail(eq(s.getEmail()), any(), eq(true),
-                    eq(GuthabenTagesgrenze.MIN_CENTS), eq(200_000L));
         }
-        verify(mail, never()).sendTagesgrenzeMail(eq(nie.getEmail()), any(), any(), anyLong(), anyLong());
-        verify(mail, never()).sendLadengrenzeMail(eq(nie.getEmail()), any(), anyLong(), anyLong());
     }
 
     /** Kontingent leer oder Mailserver weg: nichts geht verloren, aber es wird auch nicht gehaemmert. */

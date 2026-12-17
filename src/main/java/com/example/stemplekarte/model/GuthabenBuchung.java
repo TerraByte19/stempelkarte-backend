@@ -60,7 +60,7 @@ public class GuthabenBuchung {
     @Column(name = "staff_label")
     private String staffLabel;
 
-    /** Geraet fuer die Tagesgrenze (StaffToken.getZaehlNummer), nicht umkehrbar. Null = nicht von einem Geraet. */
+    /** Nummer des Geraets (StaffToken.getZaehlNummer), nicht umkehrbar. Null = nicht von einem Geraet. */
     @Column(name = "geraet", length = 16)
     private String geraet;
 

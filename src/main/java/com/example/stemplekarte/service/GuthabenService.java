@@ -7,7 +7,6 @@ import com.example.stemplekarte.model.Farbe;
 import com.example.stemplekarte.model.GuthabenArt;
 import com.example.stemplekarte.model.GuthabenBuchung;
 import com.example.stemplekarte.model.GuthabenEreignis;
-import com.example.stemplekarte.model.GuthabenEreignisArt;
 import com.example.stemplekarte.model.GuthabenKonto;
 import com.example.stemplekarte.model.Gutschein;
 import com.example.stemplekarte.model.ScanLog;
@@ -39,7 +38,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -47,7 +45,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /**
  * Geld auf Guthabenkarten: Stand, aufladen, abbuchen, zuruecknehmen. Die
@@ -89,7 +86,6 @@ public class GuthabenService {
     private final GuthabenErsetzungRepository ersetzungen;
     private final ScanLogRepository scanLogs;
     private final GuthabenSchalter schalter;
-    private final GuthabenTagesgrenze tagesgrenze;
     private final GuthabenVerlauf verlauf;
     private final GuthabenAuffaellig auffaellig;
     private final GuthabenEreignisRepository ereignisse;
@@ -115,7 +111,7 @@ public class GuthabenService {
                            GuthabenBuchungRepository buchungen, GutscheinRepository gutscheine,
                            GuthabenErsetzungRepository ersetzungen,
                            ScanLogRepository scanLogs, GuthabenSchalter schalter,
-                           GuthabenTagesgrenze tagesgrenze, GuthabenVerlauf verlauf, GuthabenAuffaellig auffaellig,
+                           GuthabenVerlauf verlauf, GuthabenAuffaellig auffaellig,
                            GuthabenEreignisRepository ereignisse, GuthabenTx tx,
                            ObjectProvider<GuthabenMeldung> meldungen) {
         this.kundenkarten = kundenkarten;
@@ -128,7 +124,6 @@ public class GuthabenService {
         this.ersetzungen = ersetzungen;
         this.scanLogs = scanLogs;
         this.schalter = schalter;
-        this.tagesgrenze = tagesgrenze;
         this.verlauf = verlauf;
         this.auffaellig = auffaellig;
         this.ereignisse = ereignisse;
@@ -147,8 +142,8 @@ public class GuthabenService {
      * Wer an welchem Geraet bucht. label = Name des Zugangs, nie das Token.
      * ortId: fuers Protokoll, notfalls aus dem GPS geraten. filialeId: die
      * feste Filiale des Geraets; nur sie entscheidet, ob die Karte hier gilt
-     * (wie KartenGeltung). Beide null = Hauptstandort. geraet: Nummer fuer die
-     * Tagesgrenze (StaffToken.getZaehlNummer).
+     * (wie KartenGeltung). Beide null = Hauptstandort. geraet: Nummer des
+     * Geraets (StaffToken.getZaehlNummer), steht an Buchung und Gutschein.
      */
     public record Kasse(Shop shop, String label, String ortId, String filialeId, boolean aushilfe, String geraet) {}
 
@@ -156,17 +151,17 @@ public class GuthabenService {
 
     /**
      * Antwort auf jeden Aufruf am Scanner. hinweis: nach einer Buchung die
-     * Erinnerung an die Kasse. tagesRestCents: was dieses Geraet heute noch
-     * verkaufen darf, in aufladbarCents schon eingerechnet.
+     * Erinnerung an die Kasse. Das Feld tagesRestCents gibt es seit 17.12.2026
+     * nicht mehr (keine Tagesgrenze); aeltere Scanner kommen ohne es aus.
      */
     public record GuthabenAntwort(String customerCardId, String customerName, String cardId, String cardName,
                                   long standCents, LocalDate gueltigBis, boolean abgelaufen,
                                   long aufladbarCents, boolean darfAufladen, String hinweis,
-                                  LetzteBuchung letzteBuchung, long tagesRestCents) {}
+                                  LetzteBuchung letzteBuchung) {}
 
     /** rechte: was dieser Zugang nach seiner Rolle darf, unabhaengig davon, ob der Verkauf gerade an ist. */
     public record Info(boolean aktiv, String cardId, String cardName, long minCents, long maxCents,
-                       long tagesRestCents, Rechte rechte) {}
+                       Rechte rechte) {}
 
     /** Aushilfe: nur ansehen und abbuchen. */
     public record Rechte(boolean abbuchen, boolean aufladen, boolean verkaufen, boolean zuruecknehmen,
@@ -182,11 +177,12 @@ public class GuthabenService {
      * Aufladungen. verkauft: alles Guthaben, das der Laden kassiert hat, also
      * dazu die in diesem Monat verkauften Gutscheine. auffaellig: Ruecknahmen,
      * neue Codes, Kartenlinks, ersetzte Karten und Abmeldungen je Geraet seit auffaelligAb (Berlin, bis jetzt).
+     * Ohne die Felder der Tagesgrenze (seit 17.12.2026): aeltere Dashboards
+     * blenden den Abschnitt dann aus.
      */
     public record Uebersicht(boolean aktiv, long offenCents, long karten, long aufgeladenMonatCents,
                              long abgebuchtMonatCents, long gutscheineOffenCents, long gutscheineOffen,
-                             long verkauftMonatCents, long tagesgrenzeCents, long tagesgrenzeLadenCents,
-                             long verkauftHeuteCents, List<GuthabenAuffaellig.Geraet> auffaellig,
+                             long verkauftMonatCents, List<GuthabenAuffaellig.Geraet> auffaellig,
                              LocalDate auffaelligAb) {}
 
     /**
@@ -419,7 +415,7 @@ public class GuthabenService {
         nichtAushilfe(kasse);
         String key = GuthabenRegeln.pruefeKey(idempotencyKey);
         pruefeBetrag(betragCents);
-        return mitTagesgrenze(kasse, () -> {
+        return tx.schreiben(() -> {
             Shop shop = sperreLaden(kasse.shop().getId());
             CustomerCard cc = ladeKundenkarte(qrPayload, kasse);
             GuthabenKonto konto = sperreKonto(cc.getId());
@@ -441,8 +437,6 @@ public class GuthabenService {
                         + Geld.text(GuthabenRegeln.MAX_MONAT_CENTS) + " Aufladung je Karte. Diesen Monat gehen noch "
                         + Geld.text(monat) + ".");
             }
-            tagesgrenze.pruefe(shop, kasse, betragCents, jetzt());
-
             GuthabenBuchung b = buche(cc, konto, shop, GuthabenArt.AUFLADUNG, betragCents, key, kasse, null, null);
             konto.verlaengern(GuthabenRegeln.gueltigBis(b.getCreatedAt()));
             konten.saveAndFlush(konto);
@@ -623,8 +617,7 @@ public class GuthabenService {
             Card card = aktiveKarte(shop).orElse(null);
             return new Info(schalter.darfVerkaufen(shop) && card != null && giltHier(card, kasse, shop),
                     card != null ? card.getId() : null, card != null ? card.getName() : null,
-                    GuthabenRegeln.GUTSCHEIN_MIN_CENTS, GuthabenRegeln.GUTSCHEIN_MAX_CENTS,
-                    tagesgrenze.rest(shop, kasse.geraet(), jetzt()), Rechte.von(kasse));
+                    GuthabenRegeln.GUTSCHEIN_MIN_CENTS, GuthabenRegeln.GUTSCHEIN_MAX_CENTS, Rechte.von(kasse));
         });
     }
 
@@ -678,43 +671,10 @@ public class GuthabenService {
                     aufgeladen,
                     Math.abs(buchungen.summeVonLadenSeit(id, GuthabenArt.ABBUCHUNG, ab)),
                     inGutscheinen, gutscheine.anzahlOffenVonLaden(id),
-                    aufgeladen + gutscheine.verkauftVonLadenSeit(id, ab), shop.getGuthabenTagesgrenzeCents(),
-                    shop.getGuthabenLadengrenzeCents(), tagesgrenze.heuteVerkauft(shop, jetzt()),
+                    aufgeladen + gutscheine.verkauftVonLadenSeit(id, ab),
                     auffaellig.jeGeraet(id, seit.atStartOfDay(GuthabenRegeln.ZONE).toInstant(),
                             jetzt().plus(1, ChronoUnit.MINUTES)), seit);
         });
-    }
-
-    /**
-     * Wie viel ein Geraet und der Laden am Tag hoechstens verkaufen, vom
-     * Inhaber. Null = nicht anfassen. Gilt sofort, auch fuer heute. Jede
-     * Aenderung steht im Verlauf, eine Erhoehung geht zusaetzlich als Mail raus.
-     */
-    public Uebersicht tagesgrenzeSetzen(Shop laden, Long geraetCents, Long ladenCents) {
-        GuthabenTagesgrenze.pruefeEinstellung(geraetCents, ladenCents);
-        tx.schreiben(() -> {
-            Shop shop = sperreLaden(laden.getId());
-            List<GuthabenTagesgrenze.Aenderung> neu = new ArrayList<>();
-            if (geraetCents != null && geraetCents != shop.getGuthabenTagesgrenzeCents()) {
-                neu.add(new GuthabenTagesgrenze.Aenderung(GuthabenEreignisArt.GRENZE_GERAET,
-                        shop.getGuthabenTagesgrenzeCents(), geraetCents));
-                shop.setGuthabenTagesgrenzeCents(geraetCents);
-            }
-            if (ladenCents != null && ladenCents != shop.getGuthabenLadengrenzeCents()) {
-                neu.add(new GuthabenTagesgrenze.Aenderung(GuthabenEreignisArt.GRENZE_LADEN,
-                        shop.getGuthabenLadengrenzeCents(), ladenCents));
-                shop.setGuthabenLadengrenzeCents(ladenCents);
-            }
-            Instant jetzt = jetzt();
-            for (var a : neu) {
-                log.info("[GUTHABEN] {} laden={} vorher={} neu={}", a.art(), shop.getId(), a.vorher(), a.nachher());
-                verlauf.merke(GuthabenEreignis.grenze(shop.getId(), a.art(), a.vorher(), a.nachher(),
-                        GutscheinService.DASHBOARD, jetzt));
-            }
-            laeden.save(shop);
-            return new GuthabenTx.Ergebnis<>(shop, () -> tagesgrenze.erhoeht(shop, neu, jetzt));
-        });
-        return uebersicht(laden);
     }
 
     public BuchungsSeite buchungen(Shop shop, int seite) {
@@ -814,32 +774,14 @@ public class GuthabenService {
 
     private GuthabenAntwort antwort(CustomerCard cc, GuthabenKonto konto, Kasse kasse, String hinweis) {
         Card card = cc.getCard();
-        long tagesRest = tagesgrenze.rest(card.getShop(), kasse.geraet(), jetzt());
-        long aufladbar = Math.max(0, Math.min(tagesRest,
-                Math.min(GuthabenRegeln.MAX_STAND_CENTS - konto.getStandCents(), monatsRest(cc.getId()))));
+        long aufladbar = Math.max(0,
+                Math.min(GuthabenRegeln.MAX_STAND_CENTS - konto.getStandCents(), monatsRest(cc.getId())));
         boolean darf = !kasse.aushilfe() && card.isActive() && schalter.darfVerkaufen(card.getShop());
         GuthabenBuchung b = letzteBuchung(cc.getId());
         return new GuthabenAntwort(cc.getId(), cc.getCustomer().getName(), card.getId(), card.getName(),
                 konto.getStandCents(), konto.getGueltigBis(), konto.abgelaufen(heute()), aufladbar, darf, hinweis,
                 b == null ? null : new LetzteBuchung(b.getId(), b.getArt().name(), b.getDeltaCents(),
-                        b.getCreatedAt(), stornierbar(b, konto, kasse)), tagesRest);
-    }
-
-    /**
-     * Ein Verkauf (aufladen, Gutschein). Ist die Tagesgrenze erreicht, geht
-     * nach der Transaktion eine Mail an den Inhaber - auch wenn der Verkauf
-     * gerade deswegen abgelehnt und zurueckgerollt wurde.
-     */
-    <T> T mitTagesgrenze(Kasse kasse, Supplier<GuthabenTx.Ergebnis<T>> verkauf) {
-        T out;
-        try {
-            out = tx.schreiben(verkauf);
-        } catch (GuthabenTagesgrenze.Erreicht e) {
-            tagesgrenze.melden(kasse, e, jetzt());
-            throw e;
-        }
-        tagesgrenze.nachVerkauf(kasse, jetzt());
-        return out;
+                        b.getCreatedAt(), stornierbar(b, konto, kasse)));
     }
 
     private boolean stornierbar(GuthabenBuchung b, GuthabenKonto konto, Kasse kasse) {

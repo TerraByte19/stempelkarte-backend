@@ -63,12 +63,6 @@ public interface GutscheinRepository extends JpaRepository<Gutschein, String> {
             + "and g.status <> com.example.stemplekarte.model.GutscheinStatus.STORNIERT and g.createdAt >= :ab")
     long verkauftVonLadenSeit(@Param("shopId") String shopId, @Param("ab") Instant ab);
 
-    // Tagesgrenze: verkaufte Gutscheine je Geraet, ohne stornierte.
-    @Query("select g.geraet, sum(g.betragCents) from Gutschein g where g.shopId = :shopId "
-            + "and g.status <> com.example.stemplekarte.model.GutscheinStatus.STORNIERT "
-            + "and g.createdAt >= :ab group by g.geraet")
-    List<Object[]> verkauftJeGeraet(@Param("shopId") String shopId, @Param("ab") Instant ab);
-
     // GuthabenAuffaellig: stornierte Gutscheine je Geraet, das storniert hat.
     @Query("select g.storniertVon, count(g), sum(g.betragCents) from Gutschein g where g.shopId = :shopId "
             + "and g.storniertAm >= :ab and g.storniertAm < :bis group by g.storniertVon")

@@ -121,7 +121,6 @@ public class GutscheinService {
     private final CustomerCardRepository kundenkarten;
     private final GuthabenService guthaben;
     private final GuthabenSchalter schalter;
-    private final GuthabenTagesgrenze tagesgrenze;
     private final GuthabenVerlauf verlauf;
     private final GuthabenTx tx;
 
@@ -133,7 +132,7 @@ public class GutscheinService {
 
     public GutscheinService(GutscheinRepository gutscheine, GuthabenBuchungRepository buchungen,
                             CardRepository karten, CustomerRepository kunden, CustomerCardRepository kundenkarten,
-                            GuthabenService guthaben, GuthabenSchalter schalter, GuthabenTagesgrenze tagesgrenze,
+                            GuthabenService guthaben, GuthabenSchalter schalter,
                             GuthabenVerlauf verlauf, GuthabenTx tx) {
         this.gutscheine = gutscheine;
         this.buchungen = buchungen;
@@ -142,7 +141,6 @@ public class GutscheinService {
         this.kundenkarten = kundenkarten;
         this.guthaben = guthaben;
         this.schalter = schalter;
-        this.tagesgrenze = tagesgrenze;
         this.verlauf = verlauf;
         this.tx = tx;
     }
@@ -271,7 +269,7 @@ public class GutscheinService {
                     + " bis " + Geld.text(GuthabenRegeln.GUTSCHEIN_MAX_CENTS) + ".");
         }
         String name = GeschenkText.kundenName(kundenName);
-        return guthaben.mitTagesgrenze(kasse, () -> {
+        return tx.schreiben(() -> {
             Shop shop = guthaben.sperreLaden(kasse.shop().getId());
             String alteId = gutscheine.sperrePerKey(shop.getId(), key).orElse(null);
             if (alteId != null) {
@@ -301,7 +299,6 @@ public class GutscheinService {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, KartenGeltung.GILT_NICHT);
             }
             Instant jetzt = jetzt();
-            tagesgrenze.pruefe(shop, kasse, betragCents, jetzt);
             Gutschein g = Gutschein.ausstellen(card, betragCents, name, GuthabenRegeln.gueltigBis(jetzt),
                     kasse.label(), kasse.geraet(), kasse.ortId(), key, jetzt);
             Ausgestellt out = neuerCode(g);

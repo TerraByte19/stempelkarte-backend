@@ -17,7 +17,8 @@ import java.util.Map;
 
 /**
  * Was der Inhaber neben den Buchungen sehen muss: neue Codes, gezeigte
- * Kartenlinks, ersetzte Karten, geaenderte Tagesgrenzen, abgemeldete Geraete.
+ * Kartenlinks, ersetzte Karten, abgemeldete Geraete, bis 17.12.2026 auch
+ * geaenderte Tagesgrenzen.
  *
  * merke laeuft in der Transaktion des Vorgangs: ohne Eintrag kein neuer Code
  * und kein Link.

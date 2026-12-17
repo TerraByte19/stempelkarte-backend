@@ -78,13 +78,6 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
     int guthabenMailZurueck(@org.springframework.data.repository.query.Param("id") String id,
                             @org.springframework.data.repository.query.Param("tag") java.time.LocalDate tag);
 
-    /** Wie StaffTokenRepository.grenzMailAm, fuer die Grenze des Ladens. */
-    @org.springframework.data.jpa.repository.Modifying
-    @org.springframework.data.jpa.repository.Query("update Shop s set s.guthabenGrenzMailAm = :heute "
-            + "where s.id = :id and (s.guthabenGrenzMailAm is null or s.guthabenGrenzMailAm <> :heute)")
-    int guthabenGrenzMailAm(@org.springframework.data.repository.query.Param("id") String id,
-                            @org.springframework.data.repository.query.Param("heute") java.time.LocalDate heute);
-
     // LoeschAufraeumer: Laeden, deren Loeschung vor der Grenze beantragt wurde.
     java.util.List<Shop> findByLoeschungBeantragtAmBefore(java.time.Instant grenze);
 
