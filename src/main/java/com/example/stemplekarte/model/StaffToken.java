@@ -77,6 +77,12 @@ public class StaffToken {
     @Column(name = "grenz_mail_am", insertable = false, updatable = false)
     private LocalDate grenzMailAm;
 
+    // Schalter "Darf Prämien einlösen" fuer AUSHILFE, KIOSK und ANZEIGE (Team-
+    // Einstellungen, nur der Laden). Null = aus: bestehende Zugaenge bleiben
+    // wie bisher. Fuer MITARBEITER ohne Bedeutung, der darf es immer.
+    @Column(name = "einloesen_erlaubt")
+    private Boolean einloesenErlaubt;
+
     protected StaffToken() {}
 
     public static StaffToken create(Shop shop, String label) {
@@ -134,6 +140,7 @@ public class StaffToken {
         StaffToken neu = create(shop, label, getRolle());
         neu.ort(ortId);
         neu.zaehlNummer = getZaehlNummer();
+        neu.einloesenErlaubt = einloesenErlaubt;
         return neu;
     }
 
@@ -157,8 +164,28 @@ public class StaffToken {
     /** Scan-Display: nur Codes und Kartenliste abrufen (StaffTokenFilter). */
     public boolean istAnzeige() { return ROLLE_ANZEIGE.equals(getRolle()); }
 
-    /** Praemie einloesen, Karte zuruecksetzen, Punkte korrigieren: nur MITARBEITER. */
-    public boolean darfEinloesen() { return !istAushilfe() && !istKiosk() && !istAnzeige(); }
+    /**
+     * Praemie einloesen (und Karte zuruecksetzen): MITARBEITER immer, AUSHILFE,
+     * KIOSK und ANZEIGE nur mit dem Schalter des Ladens. Punkte korrigieren und
+     * zuruecknehmen haengt NICHT daran (PointsController: nur MITARBEITER).
+     */
+    public boolean darfEinloesen() {
+        return (!istAushilfe() && !istKiosk() && !istAnzeige()) || Boolean.TRUE.equals(einloesenErlaubt);
+    }
+
+    /**
+     * Tablet und Scan-Display: Praemie auf voller Karte selbst einloesen. Nur
+     * mit dem Schalter, nie allein wegen der Rolle - ein Mitarbeiter-Zugang
+     * auf der Tablet-Seite bleibt bei den Tablet-Regeln (ScanRequest.kiosk).
+     */
+    public boolean selbstEinloesen() {
+        return isEinloesenErlaubt() && !ROLLE_MITARBEITER.equals(getRolle());
+    }
+
+    /** Der Schalter wie gespeichert, null = aus. */
+    public boolean isEinloesenErlaubt() { return Boolean.TRUE.equals(einloesenErlaubt); }
+
+    public void einloesenErlauben(boolean ja) { this.einloesenErlaubt = ja; }
 
     public void umbenennen(String label) { this.label = label; }
     public void rolle(String rolle) { this.rolle = rolleSauber(rolle); }

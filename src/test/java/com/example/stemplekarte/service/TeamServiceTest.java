@@ -136,4 +136,40 @@ class TeamServiceTest {
                 .isInstanceOf(NoSuchElementException.class);
         verify(tokens, never()).delete(fremder);
     }
+
+    @Test
+    void schalterEinloesen_anlegenAendernListe() {
+        StaffToken neu = StaffToken.create(shop, "Tablet", "KIOSK");
+        when(shopService.createStaffToken(any(), any(), any())).thenReturn(neu);
+
+        dienst.anlegen(shop, "Tablet", "KIOSK", null, true);
+        assertThat(neu.darfEinloesen()).isTrue();
+        verify(tokens).save(neu);
+
+        when(tokens.findById(neu.getToken())).thenReturn(Optional.of(neu));
+        // null = nicht anfassen
+        dienst.aendern(shop, neu.getToken(), "Theke", null, null, null);
+        assertThat(neu.darfEinloesen()).isTrue();
+        dienst.aendern(shop, neu.getToken(), null, null, null, false);
+        assertThat(neu.darfEinloesen()).isFalse();
+
+        when(tokens.findByShop(shop)).thenReturn(List.of(neu));
+        TeamService.Zugang z = dienst.liste(shop, jetzt).get(0);
+        assertThat(z.einloesenErlaubt()).isFalse();
+        assertThat(z.darfEinloesen()).isFalse();
+        dienst.aendern(shop, neu.getToken(), null, null, null, true);
+        z = dienst.liste(shop, jetzt).get(0);
+        assertThat(z.einloesenErlaubt()).isTrue();
+        assertThat(z.darfEinloesen()).isTrue();
+        assertThat(z.ohneToken().darfEinloesen()).isTrue();
+    }
+
+    @Test
+    void schalterEinloesen_ohneAngabeAus_wieBisher() {
+        StaffToken neu = StaffToken.create(shop, "Samstag", "AUSHILFE");
+        when(shopService.createStaffToken(any(), any(), any())).thenReturn(neu);
+        dienst.anlegen(shop, "Samstag", "AUSHILFE", null, null);
+        assertThat(neu.darfEinloesen()).isFalse();
+        assertThat(neu.isEinloesenErlaubt()).isFalse();
+    }
 }

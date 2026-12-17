@@ -27,7 +27,10 @@ import java.util.Optional;
  * - nur Stempelkarten (Punkte, Mitglied, 10er: beim Personal)
  * - Willkommensgeschenk offen: erst beim Personal einloesen
  * - Karte voll: nicht stempeln, denn ein Scan auf einer vollen Karte wuerde
- *   die Praemie einloesen - die gibt das Personal
+ *   die Praemie einloesen - die gibt das Personal. Ausser der Zugang hat den
+ *   Schalter "Darf Prämien einlösen" (StaffToken.selbstEinloesen): dann loest
+ *   der Scan die Praemie ein, genau wie beim Personal (processScan). Die
+ *   Sperrzeit und "ein Code, ein Scan" gelten auch dafuer
  * - Sperrzeit: nach einem Stempel (egal von wem) so viele Stunden Pause, wie
  *   der Laden eingestellt hat (Shop.kioskSperreStunden, Standard 2; 0 = keine).
  *   Am Scan-Display gibt ein Code einer Karte immer nur einen Stempel
@@ -104,7 +107,14 @@ public class KioskService {
      */
     @Transactional
     public ScanResult stempeln(Shop shop, String qrPayload, Instant jetzt, String staffLabel, String ortId) {
-        return stempelnProCode(shop, qrPayload, jetzt, staffLabel, ortId, null);
+        return stempeln(shop, qrPayload, jetzt, staffLabel, ortId, false);
+    }
+
+    /** einloesen: Schalter "Darf Prämien einlösen" des Zugangs (StaffToken.selbstEinloesen). */
+    @Transactional
+    public ScanResult stempeln(Shop shop, String qrPayload, Instant jetzt, String staffLabel, String ortId,
+                               boolean einloesen) {
+        return stempelnProCode(shop, qrPayload, jetzt, staffLabel, ortId, null, einloesen);
     }
 
     /**
@@ -115,8 +125,20 @@ public class KioskService {
     @Transactional
     public ScanResult stempelnProCode(Shop shop, String qrPayload, Instant jetzt, String staffLabel,
                                       String ortId, Instant codeSeit) {
+        return stempelnProCode(shop, qrPayload, jetzt, staffLabel, ortId, codeSeit, false);
+    }
+
+    /**
+     * einloesen = true: auf einer vollen Karte loest der Scan die Praemie ein
+     * (processScan mit einem Stempel, wie am Scanner des Personals). Unter
+     * derselben Zeilensperre: zwei gleichzeitige Scans sehen nacheinander die
+     * Karte, der zweite findet sie nicht mehr voll und haengt an der Sperrzeit.
+     */
+    @Transactional
+    public ScanResult stempelnProCode(Shop shop, String qrPayload, Instant jetzt, String staffLabel,
+                                      String ortId, Instant codeSeit, boolean einloesen) {
         sperren(qrPayload);
-        pruefe(shop, qrPayload, jetzt, codeSeit);
+        pruefe(shop, qrPayload, jetzt, codeSeit, einloesen);
         try {
             return customerService.processScan(qrPayload, shop, 1, staffLabel, ortId);
         } catch (NoSuchElementException e) {
@@ -146,10 +168,10 @@ public class KioskService {
 
     /** Wirft, wenn der Kiosk NICHT stempeln darf. Sonst passiert nichts. */
     public void pruefe(Shop shop, String qrPayload, Instant jetzt) {
-        pruefe(shop, qrPayload, jetzt, null);
+        pruefe(shop, qrPayload, jetzt, null, false);
     }
 
-    private void pruefe(Shop shop, String qrPayload, Instant jetzt, Instant codeSeit) {
+    private void pruefe(Shop shop, String qrPayload, Instant jetzt, Instant codeSeit, boolean einloesen) {
         QrPayload qr;
         try {
             qr = QrPayload.parse(qrPayload, customerCardRepo);
@@ -171,9 +193,13 @@ public class KioskService {
         if (k.isWillkommenOffen()) {
             throw new Ablehnung(Texts.t(lang, "kiosk.welcome"), null);
         }
-        if (k.getStamps() >= card.getRewardThreshold()) {
+        boolean voll = k.getStamps() >= card.getRewardThreshold();
+        if (voll && !einloesen) {
             throw new Ablehnung(Texts.t(lang, "kiosk.full", card.getRewardText()), null);
         }
+        // Volle Karte mit Schalter: einloesen, aber nicht in der Sperrzeit.
+        // Dann sagt der Text "einloesen ab ...", nicht "naechster Stempel".
+        String art = voll ? "kiosk.redeem_locked" : "kiosk.locked";
         Duration sperre = Shop.kioskSperreDauer(shop.getKioskSperreStunden());
         scanLogRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(
                         shop.getId(), qr.customerId(), card.getId())
@@ -181,12 +207,12 @@ public class KioskService {
                 .ifPresent(letzter -> {
                     if (letzter == null) return;
                     if (letzter.plus(sperre).isAfter(jetzt)) {
-                        throw new Ablehnung(sperrText(lang, letzter.plus(sperre), jetzt), null);
+                        throw new Ablehnung(sperrText(lang, letzter.plus(sperre), jetzt, art), null);
                     }
                     // Ein Code, ein Stempel: weiter geht es mit dem naechsten Code des Displays.
                     if (codeSeit != null && !letzter.isBefore(codeSeit)) {
                         throw new Ablehnung(sperrText(lang,
-                                codeSeit.plusSeconds(SelbstScanCode.FENSTER), jetzt), null);
+                                codeSeit.plusSeconds(SelbstScanCode.FENSTER), jetzt, art), null);
                     }
                 });
     }
@@ -200,6 +226,11 @@ public class KioskService {
      * Datum. Gezaehlt in der Zeit des Ladens - alle Laeden laufen auf Berlin.
      */
     static String sperrText(String lang, Instant ab, Instant jetzt) {
+        return sperrText(lang, ab, jetzt, "kiosk.locked");
+    }
+
+    /** art: "kiosk.locked" (naechster Stempel) oder "kiosk.redeem_locked" (Praemie einloesen). */
+    static String sperrText(String lang, Instant ab, Instant jetzt, String art) {
         // Auf die volle Minute aufrunden: "ab 14:05" darf nicht vor 14:05:40 liegen.
         java.time.ZonedDateTime abZeit = ab.atZone(BERLIN);
         java.time.ZonedDateTime minute = abZeit.truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
@@ -207,8 +238,8 @@ public class KioskService {
         long tage = java.time.temporal.ChronoUnit.DAYS.between(
                 jetzt.atZone(BERLIN).toLocalDate(), abZeit.toLocalDate());
         String uhr = UHR.format(abZeit);
-        if (tage <= 0) return Texts.t(lang, "kiosk.locked", uhr);
-        if (tage == 1) return Texts.t(lang, "kiosk.locked_tomorrow", uhr);
-        return Texts.t(lang, "kiosk.locked_date", DATUM.format(abZeit), uhr);
+        if (tage <= 0) return Texts.t(lang, art, uhr);
+        if (tage == 1) return Texts.t(lang, art + "_tomorrow", uhr);
+        return Texts.t(lang, art + "_date", DATUM.format(abZeit), uhr);
     }
 }

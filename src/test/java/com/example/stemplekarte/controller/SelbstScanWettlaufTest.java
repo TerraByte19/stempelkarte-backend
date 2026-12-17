@@ -156,4 +156,51 @@ class SelbstScanWettlaufTest {
         assertThat(jdbc.queryForObject("select stamps from customer_cards where id = ?", Integer.class, cc.getId()))
                 .isEqualTo(1);
     }
+
+    @Test
+    void schalterAn_volleKarte_gleichzeitigeAufrufe_genauEinmalEingeloest() throws Exception {
+        display.einloesenErlauben(true);
+        display = tokens.save(display);
+        jdbc.update("update customer_cards set stamps = 10 where id = ?", cc.getId());
+        String code = code();
+        int n = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(n);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<String>> ergebnisse = new ArrayList<>();
+        try {
+            for (int i = 0; i < n; i++) {
+                ergebnisse.add(pool.submit(() -> {
+                    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/s/" + code);
+                    req.setCookies(cookie());
+                    start.await();
+                    return controller.scannen(code, req, new MockHttpServletResponse()).getBody();
+                }));
+            }
+            start.countDown();
+            int eingeloest = 0;
+            int gestempelt = 0;
+            for (Future<String> f : ergebnisse) {
+                String body = f.get(60, TimeUnit.SECONDS);
+                if (body.contains("Prämie eingelöst")) eingeloest++;
+                if (body.contains("Stempel erhalten")) gestempelt++;
+            }
+            assertThat(eingeloest).isEqualTo(1);
+            assertThat(gestempelt).isZero();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(stempelImProtokoll()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select stamps from customer_cards where id = ?", Integer.class, cc.getId()))
+                .isZero();
+    }
+
+    @Test
+    void schalterAus_volleKarte_keinEinloesen() throws Exception {
+        jdbc.update("update customer_cards set stamps = 10 where id = ?", cc.getId());
+        var r = mvc.perform(get("/s/" + code()).cookie(cookie())).andReturn().getResponse();
+        assertThat(r.getContentAsString(StandardCharsets.UTF_8)).contains("Kein Stempel");
+        assertThat(stempelImProtokoll()).isZero();
+        assertThat(jdbc.queryForObject("select stamps from customer_cards where id = ?", Integer.class, cc.getId()))
+                .isEqualTo(10);
+    }
 }

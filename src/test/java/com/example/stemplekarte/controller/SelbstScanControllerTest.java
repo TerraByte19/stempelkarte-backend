@@ -102,7 +102,7 @@ class SelbstScanControllerTest {
         when(cc.getStamps()).thenReturn(4);
         when(kunden.getOrCreateCustomerCard(KUNDE, KARTE)).thenReturn(cc);
         when(kunden.findById(KUNDE)).thenReturn(Optional.of(customer));
-        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any()))
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenReturn(new ScanResult.Stamped(cc, "ok", 0));
     }
 
@@ -143,14 +143,14 @@ class SelbstScanControllerTest {
     }
 
     private void keinStempel() {
-        verify(kiosk, never()).stempelnProCode(any(), anyString(), any(), anyString(), any(), any());
+        verify(kiosk, never()).stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
         verify(kunden, never()).processScan(anyString(), any(), org.mockito.ArgumentMatchers.anyInt(),
                 any(), any());
         verify(notifier, never()).nachStempelAenderung(any());
     }
 
     private void ablehnung(String text) {
-        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any()))
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenThrow(new KioskService.Ablehnung(text, null));
     }
 
@@ -162,7 +162,7 @@ class SelbstScanControllerTest {
 
         assertThat(r.getBody()).contains("Stempel erhalten").contains("4 von 10");
         assertThat(r.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)).contains("no-store");
-        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull(), any());
+        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull(), any(), eq(false));
         verify(notifier).nachStempelAenderung(cc);
         verify(notifier, never()).googleKarteVoll(anyString(), anyString());
     }
@@ -175,7 +175,7 @@ class SelbstScanControllerTest {
 
     @Test
     void karteWirdVoll_googleBekommtDenAnstoss() {
-        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any()))
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenReturn(new ScanResult.Stamped(cc, "voll", 1));
         ResponseEntity<String> r = scannen(code());
         assertThat(r.getBody()).contains("Karte voll").contains("1 Kaffee gratis");
@@ -193,7 +193,7 @@ class SelbstScanControllerTest {
         ResponseEntity<String> r = scannen(code());
 
         assertThat(r.getBody()).contains("Stempel erhalten");
-        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), eq("ORT-N"), any());
+        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), eq("ORT-N"), any(), eq(false));
     }
 
     // ── Code ungueltig: immer dieselbe Seite ──────────────────────────────
@@ -273,7 +273,7 @@ class SelbstScanControllerTest {
         kurzeKarte();
         ResponseEntity<String> r = scannenKurz(kurz(display, Instant.now()));
         assertThat(r.getBody()).contains("Stempel erhalten");
-        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull(), any());
+        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull(), any(), eq(false));
     }
 
     @Test
@@ -292,7 +292,7 @@ class SelbstScanControllerTest {
         when(orte.findById("ORT-N")).thenReturn(Optional.of(nord));
         display.ort("ORT-N");
         assertThat(scannenKurz(kurz(display, Instant.now())).getBody()).contains("Stempel erhalten");
-        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), anyString(), eq("ORT-N"), any());
+        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), anyString(), eq("ORT-N"), any(), eq(false));
     }
 
     @Test
@@ -387,7 +387,7 @@ class SelbstScanControllerTest {
 
     @Test
     void kioskMeldetFremd_cookieWirdGeloescht() {
-        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any()))
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenThrow(new KioskService.Ablehnung("fremd", KioskService.FREMD));
         MockHttpServletResponse res = new MockHttpServletResponse();
         ResponseEntity<String> r = controller().scannen(code(), mitCookie(), res);
@@ -535,7 +535,7 @@ class SelbstScanControllerTest {
     void meldung_karteVoll_alleKreise() {
         // Karte fing nach der Praemie neu an: trotzdem "voll" zeigen.
         when(cc.getStamps()).thenReturn(0);
-        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any()))
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenReturn(new ScanResult.Stamped(cc, "voll", 1));
         scannen(code());
 
@@ -568,5 +568,22 @@ class SelbstScanControllerTest {
         AnzeigeStempelMeldung.Meldung m = meldungAm(display).orElseThrow();
         assertThat(m.nr()).isGreaterThan(erste);
         assertThat(m.stempel()).isEqualTo(5);
+    }
+
+    // ── Schalter "Darf Prämien einlösen" ──────────────────────────────────
+
+    @Test
+    void schalterAn_volleKarte_seiteSagtEingeloest() {
+        display.einloesenErlauben(true);
+        when(cc.getStamps()).thenReturn(0);
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(new ScanResult.Redeemed(cc, "eingelöst", 0));
+
+        ResponseEntity<String> r = scannen(code());
+
+        assertThat(r.getBody()).contains("Prämie eingelöst").contains("1 Kaffee gratis");
+        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull(), any(), eq(true));
+        verify(notifier).nachStempelAenderung(cc);
+        verify(notifier, never()).googleKarteVoll(anyString(), anyString());
     }
 }

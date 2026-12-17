@@ -118,7 +118,7 @@ class ScanControllerTest {
     private com.example.stemplekarte.service.KioskService kioskIn(ScanController c) {
         var kiosk = mock(com.example.stemplekarte.service.KioskService.class);
         org.springframework.test.util.ReflectionTestUtils.setField(c, "kiosk", kiosk);
-        when(kiosk.stempeln(any(), any(), any(), any(), any()))
+        when(kiosk.stempeln(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenThrow(new com.example.stemplekarte.service.KioskService.Ablehnung("gesperrt", null));
         return kiosk;
     }
@@ -172,5 +172,88 @@ class ScanControllerTest {
         org.junit.jupiter.api.Assertions.assertThrows(
                 org.springframework.web.server.ResponseStatusException.class,
                 () -> c.scan(req, zugang(shop, "MITARBEITER")));
+    }
+
+    // ── Schalter "Darf Prämien einlösen" ──────────────────────────────────
+
+    private Authentication zugangMitSchalter(Shop shop, String rolle, boolean an) {
+        StaffToken t = StaffToken.create(shop, "Theke", rolle);
+        if (an) t.einloesenErlauben(true);
+        return new UsernamePasswordAuthenticationToken(new StaffTokenFilter.StaffPrincipal(t), null, List.of());
+    }
+
+    @Test
+    void tablet_schalterGehtAnDenKioskService() {
+        Shop shop = mock(Shop.class);
+        ScanController c = controllerMitShop(shop);
+        var kiosk = kioskIn(c);
+        var req = new ScanController.ScanRequest(QR, 1, 0.0, 0.0);
+        org.junit.jupiter.api.Assertions.assertThrows(com.example.stemplekarte.service.KioskService.Ablehnung.class,
+                () -> c.scan(req, zugangMitSchalter(shop, "KIOSK", true)));
+        org.mockito.Mockito.verify(kiosk).stempeln(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true));
+        org.junit.jupiter.api.Assertions.assertThrows(com.example.stemplekarte.service.KioskService.Ablehnung.class,
+                () -> c.scan(req, zugangMitSchalter(shop, "KIOSK", false)));
+        org.mockito.Mockito.verify(kiosk).stempeln(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(false));
+    }
+
+    @Test
+    void tablet_eingeloest_antwortRedeemed() {
+        Shop shop = mock(Shop.class);
+        ScanController c = controllerMitShop(shop);
+        var kiosk = mock(com.example.stemplekarte.service.KioskService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(c, "kiosk", kiosk);
+        Card card = mock(Card.class);
+        when(card.getRewardThreshold()).thenReturn(10);
+        when(card.getRewardText()).thenReturn("Gratis-Dessert");
+        Customer kunde = mock(Customer.class);
+        CustomerCard cc = mock(CustomerCard.class);
+        when(cc.getCard()).thenReturn(card);
+        when(cc.getCustomer()).thenReturn(kunde);
+        when(kiosk.stempeln(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true)))
+                .thenReturn(new ScanResult.Redeemed(cc, "Gratis-Dessert eingelöst!", 0));
+
+        var antwort = c.scan(new ScanController.ScanRequest(QR, 1, 0.0, 0.0), zugangMitSchalter(shop, "KIOSK", true));
+
+        assertEquals("redeemed", antwort.action());
+        assertEquals("Gratis-Dessert", antwort.praemie());
+    }
+
+    @Test
+    void zuruecksetzen_aushilfeNurMitSchalter_tabletNie() {
+        Shop shop = mock(Shop.class);
+        when(shop.getId()).thenReturn("SHOP-TEST");
+        CustomerService service = mock(CustomerService.class);
+        ScanController c = new ScanController(service, mock(WalletNotifier.class),
+                mock(com.example.stemplekarte.service.PointsService.class),
+                new com.example.stemplekarte.service.GeoPruefung(),
+                mock(com.example.stemplekarte.service.PaketService.class));
+        var req = new ScanController.ResetRequest(QR);
+        for (var auth : List.of(zugangMitSchalter(shop, "AUSHILFE", false), zugangMitSchalter(shop, "KIOSK", true),
+                zugangMitSchalter(shop, "KIOSK", false))) {
+            var e = org.junit.jupiter.api.Assertions.assertThrows(
+                    org.springframework.web.server.ResponseStatusException.class, () -> c.reset(req, auth));
+            assertEquals(403, e.getStatusCode().value());
+        }
+        org.mockito.Mockito.verify(service, org.mockito.Mockito.never()).resetCard(anyString(), any());
+
+        CustomerCard cc = mock(CustomerCard.class);
+        Card card = mock(Card.class);
+        when(cc.getCard()).thenReturn(card);
+        when(cc.getCustomer()).thenReturn(mock(Customer.class));
+        when(service.resetCard(anyString(), any())).thenReturn(cc);
+        assertEquals("reset", c.reset(req, zugangMitSchalter(shop, "AUSHILFE", true)).action());
+    }
+
+    @Test
+    void einstellungen_meldenDenSchalter() {
+        Shop shop = mock(Shop.class);
+        ScanController c = controllerMitShop(shop);
+        var aus = c.einstellungen(zugangMitSchalter(shop, "KIOSK", false));
+        assertEquals(false, aus.get("darfEinloesen"));
+        assertEquals(false, aus.get("selbstEinloesen"));
+        var an = c.einstellungen(zugangMitSchalter(shop, "KIOSK", true));
+        assertEquals(true, an.get("darfEinloesen"));
+        assertEquals(true, an.get("selbstEinloesen"));
+        assertEquals(true, c.einstellungen(zugangMitSchalter(shop, "MITARBEITER", false)).get("darfEinloesen"));
     }
 }

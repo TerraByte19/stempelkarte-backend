@@ -82,4 +82,23 @@ class ZugangRollenTest {
             org.assertj.core.api.Assertions.assertThat(rse.getReason()).doesNotContain("nur stempeln");
         }
     }
+
+    @Test
+    void aushilfeMitSchalter_darfPunktePraemieEinloesen_aberNichtKorrigieren() {
+        PointsService service = mock(PointsService.class);
+        PointsController controller = new PointsController(service, mock(WalletNotifier.class), mock(GeoPruefung.class));
+        Shop shop = mock(Shop.class);
+        when(shop.getId()).thenReturn("SHOP-1");
+        StaffToken staff = StaffToken.create(shop, "Samstag", "AUSHILFE");
+        staff.einloesenErlauben(true);
+        Authentication auth = new UsernamePasswordAuthenticationToken(
+                new StaffTokenFilter.StaffPrincipal(staff), null, List.of());
+        Throwable t = org.assertj.core.api.Assertions.catchThrowable(
+                () -> controller.redeem(new PointsController.RedeemRequest("{}", "RW-1", 0.0, 0.0), auth));
+        if (t instanceof ResponseStatusException rse) {
+            org.assertj.core.api.Assertions.assertThat(rse.getReason()).doesNotContain("nur stempeln");
+        }
+        ist403(() -> controller.correct(new PointsController.CorrectRequest("{}", 100L, 100L, 0.0, 0.0), auth));
+        ist403(() -> controller.undo(new PointsController.UndoRequest("{}", "PB-1", 0.0, 0.0), auth));
+    }
 }

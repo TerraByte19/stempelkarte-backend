@@ -97,6 +97,10 @@ public class ScanController {
         out.put("standortPflicht", !staff.getShop().isGeoBefreit());
         out.put("rolle", staff.getRolle());
         out.put("kiosk", staff.istKiosk());
+        // Schalter "Darf Prämien einlösen": Scanner zeigt Einloesen/Zuruecksetzen,
+        // das Tablet sagt bei voller Karte "beim naechsten Scan einloesen".
+        out.put("darfEinloesen", staff.darfEinloesen());
+        out.put("selbstEinloesen", staff.selbstEinloesen());
         out.put("kioskSperreStunden", staff.getShop().getKioskSperreStunden());
         out.put("label", staff.getLabel());
         out.put("shopName", staff.getShop().getName());
@@ -254,7 +258,10 @@ public class ScanController {
                         com.example.stemplekarte.model.StaffToken.NUR_PERSONAL_TEXT);
             }
             count = 1;
-            result = kiosk.stempeln(shop, req.qrPayload(), java.time.Instant.now(), staff.getLabel(), ortId);
+            // Schalter "Darf Prämien einlösen": volle Karte = Praemie einloesen,
+            // derselbe Weg wie beim Personal (processScan), in derselben Sperre.
+            result = kiosk.stempeln(shop, req.qrPayload(), java.time.Instant.now(), staff.getLabel(), ortId,
+                    staff.selbstEinloesen());
         } else {
             result = service.processScan(req.qrPayload(), shop, count, staff.getLabel(), ortId);
         }
@@ -449,7 +456,13 @@ public class ScanController {
         pruefeFiliale(staff, staff.getShop());
         pruefeKarte(staff, staff.getShop(), req.qrPayload());
         // Zuruecksetzen = Praemie eingeloest, neue Karte. Das darf eine
-        // Aushilfe nicht - sonst gaebe es den Gratis-Artikel ohne Kontrolle.
+        // Aushilfe nur mit dem Schalter "Darf Prämien einlösen" - sonst gaebe
+        // es den Gratis-Artikel ohne Kontrolle. Das Tablet nie: es loest nur
+        // ueber den Scan ein (KioskService), zuruecksetzen gibt es dort nicht.
+        if (staff.istKiosk()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    com.example.stemplekarte.model.StaffToken.NUR_PERSONAL_TEXT);
+        }
         if (!staff.darfEinloesen()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     com.example.stemplekarte.model.StaffToken.NUR_MITARBEITER_TEXT);

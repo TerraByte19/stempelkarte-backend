@@ -98,7 +98,8 @@ public class PointsController {
     public PointsResponse redeem(@Valid @RequestBody RedeemRequest req, Authentication auth) {
         Staff staff = staffAus(auth);
         pruefeKarte(staff, req.qrPayload());
-        nurMitarbeiter(staff);
+        // Einloesen: Mitarbeiter, oder Aushilfe mit Schalter "Darf Prämien einlösen".
+        if (!staff.token().darfEinloesen()) nurMitarbeiter(staff);
         pruefeStandort(staff, req.lat(), req.lon());
         var ergebnis = service.redeem(req.qrPayload(), staff.shop(), req.rewardId(), staff.label(),
                 ortFuer(staff, req.lat(), req.lon()));

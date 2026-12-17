@@ -44,7 +44,8 @@ import java.util.Optional;
  * Cookie aus. Anders als dort traegt die Adresse keinen festen Schluessel,
  * sondern einen Code, der nach spaetestens 120 Sekunden wertlos ist. Die
  * Regeln sind die des Tablets (KioskService: nur Stempelkarten, kein offenes
- * Willkommensgeschenk, keine volle Karte, Sperrzeit des Ladens) plus die
+ * Willkommensgeschenk, keine volle Karte - ausser mit dem Schalter "Darf
+ * Prämien einlösen", dann loest der Scan ein -, Sperrzeit des Ladens) plus die
  * Sperren des NFC-Wegs (StempelSperren). Die Filiale kommt aus dem Zugang.
  *
  * <p>Bekanntes Restrisiko (Spec): wer den Link im Laden weiterschickt,
@@ -170,8 +171,9 @@ public class SelbstScanController {
         if (protokoll.length() > PROTOKOLL_MAX) protokoll = protokoll.substring(0, PROTOKOLL_MAX);
         ScanResult result;
         try {
+            // Schalter "Darf Prämien einlösen" am Display: volle Karte = einloesen.
             result = kioskService.stempelnProCode(shop, QrPayload.fuer(cc), jetzt, protokoll, ortId,
-                    SelbstScanCode.beginn(code, geheim, jetzt).orElse(jetzt));
+                    SelbstScanCode.beginn(code, geheim, jetzt).orElse(jetzt), zugang.selbstEinloesen());
         } catch (KioskService.Ablehnung a) {
             if (KioskService.FREMD.equals(a.getCode())) {
                 log.warn("[{}] Kundenkarte weg, Cookie wird geloescht, kunde={}", QUELLE, customerId);
@@ -203,8 +205,12 @@ public class SelbstScanController {
         meldung.merken(shop.getId(), zugang.getKennung(), card.getId(),
                 neu.getStamps(), card.getRewardThreshold(), voll, jetzt);
 
-        String titel = voll ? "nfc.full_title" : "nfc.stamped_title";
-        String text = voll
+        // Eingeloest: der Kunde zeigt die Seite dem Personal und bekommt die Praemie.
+        boolean eingeloest = result instanceof ScanResult.Redeemed;
+        String titel = eingeloest ? "nfc.redeemed_title" : voll ? "nfc.full_title" : "nfc.stamped_title";
+        String text = eingeloest
+                ? Texts.t(lang, "nfc.redeemed_text", card.getRewardText())
+                : voll
                 ? Texts.t(lang, "nfc.full_text", card.getRewardText())
                 : Texts.t(lang, "nfc.stamped_text", neu.getStamps(), card.getRewardThreshold());
         return seite(lang, titel, text, shop, true, "");

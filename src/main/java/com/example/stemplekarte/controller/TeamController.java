@@ -50,12 +50,21 @@ public class TeamController {
         return SupportSperre.istSupport(auth) ? z.ohneToken() : z;
     }
 
-    /** ortId: HAUPT oder leer = Hauptstandort, sonst eine Ort-ID aus /api/shop/me/orte; null = nicht aendern. */
-    public record ZugangRequest(String label, String rolle, String ortId) {}
+    /**
+     * ortId: HAUPT oder leer = Hauptstandort, sonst eine Ort-ID aus /api/shop/me/orte; null = nicht aendern.
+     * einloesenErlaubt: Schalter "Darf Prämien einlösen" (AUSHILFE/KIOSK/ANZEIGE); null = nicht aendern
+     * bzw. beim Anlegen aus.
+     */
+    public record ZugangRequest(String label, String rolle, String ortId, Boolean einloesenErlaubt) {
+        public ZugangRequest(String label, String rolle, String ortId) {
+            this(label, rolle, ortId, null);
+        }
+    }
 
     @Operation(summary = "Mitarbeiter-Zugaenge",
             description = "Name, Rolle (MITARBEITER / AUSHILFE / KIOSK / ANZEIGE), Filiale (ortId, HAUPT = Hauptstandort), "
-                    + "zuletzt benutzt, Stempel der letzten 7 Tage. Im Support-Zugang: token leer, tokenVerborgen true.")
+                    + "zuletzt benutzt, Stempel der letzten 7 Tage, einloesenErlaubt (Schalter) und darfEinloesen (gilt). "
+                    + "Im Support-Zugang: token leer, tokenVerborgen true.")
     @GetMapping
     public List<TeamService.Zugang> liste(Authentication auth) {
         return teamService.liste(currentShop(auth), Instant.now()).stream().map(z -> sichtbar(z, auth)).toList();
@@ -65,7 +74,7 @@ public class TeamController {
     @PostMapping
     public TeamService.Zugang anlegen(@RequestBody ZugangRequest req, Authentication auth) {
         Shop shop = currentShop(auth);
-        var t = teamService.anlegen(shop, req.label(), req.rolle(), req.ortId());
+        var t = teamService.anlegen(shop, req.label(), req.rolle(), req.ortId(), req.einloesenErlaubt());
         return teamService.zugang(t, shop.getId(), Instant.now());
     }
 
@@ -82,7 +91,8 @@ public class TeamController {
     public TeamService.Zugang aendern(@PathVariable String token, @RequestBody ZugangRequest req,
                                       Authentication auth) {
         Shop shop = currentShop(auth);
-        var t = teamService.aendern(shop, token, req.label(), req.rolle(), req.ortId());
+        var t = teamService.aendern(shop, token, req.label(), req.rolle(), req.ortId(),
+                req.einloesenErlaubt());
         return sichtbar(teamService.zugang(t, shop.getId(), Instant.now()), auth);
     }
 

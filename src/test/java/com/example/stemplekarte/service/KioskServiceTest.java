@@ -367,4 +367,84 @@ class KioskServiceTest {
         assertThat(KioskService.sperrText("tr", Instant.parse("2026-11-05T10:05:00Z"), JETZT))
                 .isEqualTo(Texts.t("tr", "kiosk.locked", "11:05"));
     }
+
+    // ── Schalter "Darf Prämien einlösen" ───────────────────────────────
+
+    @Test
+    void schalterAn_volleKarte_scanLoestEinUeberDenWegDesPersonals() {
+        CustomerCard cc = karte(10);
+        ScanResult erwartet = new ScanResult.Redeemed(cc, "Bir kahve bedava eingelöst!", 0);
+        when(kundenDienst.processScan(QR, shop, 1, "Tablet Theke", null)).thenReturn(erwartet);
+
+        assertThat(dienst.stempeln(shop, QR, JETZT, "Tablet Theke", null, true)).isSameAs(erwartet);
+        // Genau ein Durchlauf: ein Scan = hoechstens eine Praemie.
+        verify(kundenDienst).processScan(QR, shop, 1, "Tablet Theke", null);
+    }
+
+    @Test
+    void schalterAus_volleKarte_wieBisher() {
+        karte(10);
+        assertThatThrownBy(() -> dienst.stempeln(shop, QR, JETZT, "Tablet Theke", null, false))
+                .hasMessage(Texts.t("tr", "kiosk.full", "Bir kahve bedava"));
+        verify(kundenDienst, never()).processScan(any(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void schalterAn_volleKarte_inDerSperrzeit_keinEinloesen_textSagtWann() {
+        karte(10);
+        ScanLog letzter = mock(ScanLog.class);
+        when(letzter.getScannedAt()).thenReturn(JETZT.minus(Duration.ofMinutes(30)));
+        when(logRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(eq("SHOP-1"), eq("CUST-1"), anyString()))
+                .thenReturn(Optional.of(letzter));
+        assertThatThrownBy(() -> dienst.stempeln(shop, QR, JETZT, "Tablet Theke", null, true))
+                .isInstanceOf(KioskService.Ablehnung.class)
+                .hasMessage(Texts.t("tr", "kiosk.redeem_locked", "12:30"));
+        verify(kundenDienst, never()).processScan(any(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void schalterAn_scanDisplay_einCodeEinScan_auchFuersEinloesen() {
+        when(shop.getKioskSperreStunden()).thenReturn(0);
+        karte(10);
+        ScanLog letzter = mock(ScanLog.class);
+        when(letzter.getScannedAt()).thenReturn(JETZT.minus(Duration.ofSeconds(10)));
+        when(logRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(eq("SHOP-1"), eq("CUST-1"), anyString()))
+                .thenReturn(Optional.of(letzter));
+        // Den letzten Stempel gab es mit demselben Code: Neuladen loest nicht ein.
+        assertThatThrownBy(() -> dienst.stempelnProCode(shop, QR, JETZT, null, null,
+                JETZT.minus(Duration.ofSeconds(40)), true))
+                .isInstanceOf(KioskService.Ablehnung.class);
+        verify(kundenDienst, never()).processScan(anyString(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void schalterAn_willkommensgeschenkBleibtBeimPersonal() {
+        CustomerCard cc = CustomerCard.create(kunde, card);
+        cc.willkommenVormerken("Erster Kaffee gratis");
+        when(ccRepo.findByCustomer_IdAndCard_Id(eq("CUST-1"), anyString())).thenReturn(Optional.of(cc));
+        assertThatThrownBy(() -> dienst.stempeln(shop, QR, JETZT, null, null, true))
+                .hasMessage(Texts.t("tr", "kiosk.welcome"));
+    }
+
+    @Test
+    void rollen_schalterEinloesen() {
+        StaffToken kiosk = StaffToken.create(shop, "Tablet", "KIOSK");
+        StaffToken aushilfe = StaffToken.create(shop, "Samstag", "AUSHILFE");
+        StaffToken anzeige = StaffToken.create(shop, "Display", "ANZEIGE");
+        StaffToken mitarbeiter = StaffToken.create(shop, "Ana", "MITARBEITER");
+        for (StaffToken t : java.util.List.of(kiosk, aushilfe, anzeige)) {
+            assertThat(t.darfEinloesen()).as(t.getRolle()).isFalse();
+            assertThat(t.selbstEinloesen()).as(t.getRolle()).isFalse();
+            t.einloesenErlauben(true);
+            assertThat(t.darfEinloesen()).as(t.getRolle()).isTrue();
+            assertThat(t.selbstEinloesen()).as(t.getRolle()).isTrue();
+        }
+        assertThat(mitarbeiter.darfEinloesen()).isTrue();
+        // Mitarbeiter-Zugang auf der Tablet-Seite: dort gelten die Tablet-Regeln.
+        assertThat(mitarbeiter.selbstEinloesen()).isFalse();
+        mitarbeiter.einloesenErlauben(true);
+        assertThat(mitarbeiter.selbstEinloesen()).isFalse();
+        // Neuer Schluessel: der Schalter bleibt.
+        assertThat(kiosk.mitNeuemSchluessel().darfEinloesen()).isTrue();
+    }
 }

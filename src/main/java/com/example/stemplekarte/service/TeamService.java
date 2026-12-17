@@ -66,9 +66,14 @@ public class TeamService {
      */
     public record Zugang(String token, String label, String rolle, String erstellt,
                          String zuletzt, long stempel7d, String ortId, String ortLabel,
-                         boolean tokenVerborgen) {
+                         boolean tokenVerborgen,
+                         // Schalter "Darf Prämien einlösen" wie gespeichert
+                         // (AUSHILFE/KIOSK/ANZEIGE); darfEinloesen = was gilt,
+                         // bei MITARBEITER immer true.
+                         boolean einloesenErlaubt, boolean darfEinloesen) {
         public Zugang ohneToken() {
-            return new Zugang("", label, rolle, erstellt, zuletzt, stempel7d, ortId, ortLabel, true);
+            return new Zugang("", label, rolle, erstellt, zuletzt, stempel7d, ortId, ortLabel, true,
+                    einloesenErlaubt, darfEinloesen);
         }
     }
 
@@ -95,7 +100,7 @@ public class TeamService {
                 t.getLastUsedAt() != null ? t.getLastUsedAt().toString() : null,
                 stempel,
                 t.getOrtId() != null ? t.getOrtId() : FilialenService.HAUPT,
-                ortLabel, false);
+                ortLabel, false, t.isEinloesenErlaubt(), t.darfEinloesen());
     }
 
     /** Obergrenze (Shop.maxTokens) prueft der ShopService. */
@@ -103,9 +108,26 @@ public class TeamService {
         return anlegen(shop, label, rolle, null);
     }
 
-    /** ortId null oder HAUPT = Hauptstandort, sonst ein Ort dieses Ladens. */
     @Transactional
     public StaffToken anlegen(Shop shop, String label, String rolle, String ortId) {
+        return anlegen(shop, label, rolle, ortId, null);
+    }
+
+    /**
+     * ortId null oder HAUPT = Hauptstandort, sonst ein Ort dieses Ladens.
+     * einloesenErlaubt: Schalter "Darf Prämien einlösen", null = aus.
+     */
+    @Transactional
+    public StaffToken anlegen(Shop shop, String label, String rolle, String ortId, Boolean einloesenErlaubt) {
+        StaffToken t = anlegenOhneSchalter(shop, label, rolle, ortId);
+        if (t != null && Boolean.TRUE.equals(einloesenErlaubt)) {
+            t.einloesenErlauben(true);
+            t = staffTokenRepo.save(t);
+        }
+        return t;
+    }
+
+    private StaffToken anlegenOhneSchalter(Shop shop, String label, String rolle, String ortId) {
         // Kette: die Grenze gilt je Filiale (Shop.maxTokensJeFiliale), nicht
         // fuer den ganzen Laden - 33 Filialen passen nicht in drei Zugaenge.
         if (OrteService.kette(shop)) {
@@ -137,13 +159,23 @@ public class TeamService {
         return aendern(shop, token, label, rolle, null);
     }
 
-    /** ortId: null = nicht anfassen, HAUPT oder leer = Hauptstandort, sonst ein Ort dieses Ladens. */
     @Transactional
     public StaffToken aendern(Shop shop, String token, String label, String rolle, String ortId) {
+        return aendern(shop, token, label, rolle, ortId, null);
+    }
+
+    /**
+     * ortId: null = nicht anfassen, HAUPT oder leer = Hauptstandort, sonst ein Ort dieses Ladens.
+     * einloesenErlaubt: null = nicht anfassen.
+     */
+    @Transactional
+    public StaffToken aendern(Shop shop, String token, String label, String rolle, String ortId,
+                              Boolean einloesenErlaubt) {
         StaffToken t = eigener(shop, token);
         if (label != null) t.umbenennen(labelSauber(label));
         if (rolle != null) t.rolle(rolle);
         if (ortId != null) t.ort(ortSauber(shop, ortId));
+        if (einloesenErlaubt != null) t.einloesenErlauben(einloesenErlaubt);
         return staffTokenRepo.save(t);
     }
 

@@ -524,6 +524,10 @@ public final class Texts {
         m.put("guthaben.delete_all", "Achtung: Du hast noch {0} Guthaben. Mit dem Löschen ist es weg.");
         m.put("kiosk.locked_tomorrow", "Schon gestempelt. Der nächste Stempel geht morgen ab {0} Uhr.");
         m.put("kiosk.locked_date", "Schon gestempelt. Der nächste Stempel geht am {0} ab {1} Uhr.");
+        // Schalter "Darf Prämien einlösen": volle Karte, aber noch in der Sperrzeit.
+        m.put("kiosk.redeem_locked", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier ab {0} Uhr.");
+        m.put("kiosk.redeem_locked_tomorrow", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier morgen ab {0} Uhr.");
+        m.put("kiosk.redeem_locked_date", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier am {0} ab {1} Uhr.");
         m.put("pass.preview_name", "TEST · Max Muster");
         m.put("pass.preview_description", "TEST: {0}");
         m.put("pass.preview_label", "TEST - NUR VORSCHAU");
@@ -975,6 +979,10 @@ public final class Texts {
         m.put("guthaben.delete_all", "Careful: you still have {0} of credit. It is gone once you delete.");
         m.put("kiosk.locked_tomorrow", "Already stamped. The next stamp is possible tomorrow from {0}.");
         m.put("kiosk.locked_date", "Already stamped. The next stamp is possible on {0} from {1}.");
+        // Schalter "Darf Prämien einlösen": volle Karte, aber noch in der Sperrzeit.
+        m.put("kiosk.redeem_locked", "Your card is full! You can redeem your reward here from {0}.");
+        m.put("kiosk.redeem_locked_tomorrow", "Your card is full! You can redeem your reward here tomorrow from {0}.");
+        m.put("kiosk.redeem_locked_date", "Your card is full! You can redeem your reward here on {0} from {1}.");
         m.put("pass.preview_name", "TEST · Max Sample");
         m.put("pass.preview_description", "TEST: {0}");
         m.put("pass.preview_label", "TEST - PREVIEW ONLY");
@@ -1426,6 +1434,10 @@ public final class Texts {
         m.put("guthaben.delete_all", "تنبيه: لا يزال لديك رصيد بقيمة {0}. سيضيع عند الحذف.");
         m.put("kiosk.locked_tomorrow", "تم الختم بالفعل. الختم التالي ممكن غدًا ابتداءً من الساعة {0}.");
         m.put("kiosk.locked_date", "تم الختم بالفعل. الختم التالي ممكن يوم {0} ابتداءً من الساعة {1}.");
+        // Schalter "Darf Prämien einlösen": volle Karte, aber noch in der Sperrzeit.
+        m.put("kiosk.redeem_locked", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا ابتداءً من الساعة {0}.");
+        m.put("kiosk.redeem_locked_tomorrow", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا غدًا ابتداءً من الساعة {0}.");
+        m.put("kiosk.redeem_locked_date", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا يوم {0} ابتداءً من الساعة {1}.");
         m.put("pass.preview_name", "تجربة · أحمد علي");
         m.put("pass.preview_description", "تجربة: {0}");
         m.put("pass.preview_label", "تجربة - معاينة فقط");
@@ -1877,6 +1889,10 @@ public final class Texts {
         m.put("guthaben.delete_all", "Dikkat: Hâlâ {0} bakiyen var. Silersen kaybolur.");
         m.put("kiosk.locked_tomorrow", "Damga zaten alındı. Bir sonraki damga yarın saat {0} itibarıyla mümkün.");
         m.put("kiosk.locked_date", "Damga zaten alındı. Bir sonraki damga {0} tarihinde saat {1} itibarıyla mümkün.");
+        // Schalter "Darf Prämien einlösen": volle Karte, aber noch in der Sperrzeit.
+        m.put("kiosk.redeem_locked", "Kartın doldu! Ödülünü burada saat {0} itibarıyla kullanabilirsin.");
+        m.put("kiosk.redeem_locked_tomorrow", "Kartın doldu! Ödülünü burada yarın saat {0} itibarıyla kullanabilirsin.");
+        m.put("kiosk.redeem_locked_date", "Kartın doldu! Ödülünü burada {0} tarihinde saat {1} itibarıyla kullanabilirsin.");
         m.put("pass.preview_name", "TEST · Ali Örnek");
         m.put("pass.preview_description", "TEST: {0}");
         m.put("pass.preview_label", "TEST - SADECE ÖNİZLEME");
