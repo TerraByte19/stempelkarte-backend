@@ -390,16 +390,15 @@ class KioskServiceTest {
     }
 
     @Test
-    void schalterAn_volleKarte_inDerSperrzeit_keinEinloesen_textSagtWann() {
+    void schalterAn_volleKarte_inDerSperrzeit_loestSofortEin() {
         karte(10);
         ScanLog letzter = mock(ScanLog.class);
         when(letzter.getScannedAt()).thenReturn(JETZT.minus(Duration.ofMinutes(30)));
         when(logRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(eq("SHOP-1"), eq("CUST-1"), anyString()))
                 .thenReturn(Optional.of(letzter));
-        assertThatThrownBy(() -> dienst.stempeln(shop, QR, JETZT, "Tablet Theke", null, true))
-                .isInstanceOf(KioskService.Ablehnung.class)
-                .hasMessage(Texts.t("tr", "kiosk.redeem_locked", "12:30"));
-        verify(kundenDienst, never()).processScan(any(), any(), anyInt(), any(), any());
+        // Gerade den letzten Stempel bekommen: die Praemie gibt es sofort, nicht erst nach 2 h
+        assertThatCode(() -> dienst.stempeln(shop, QR, JETZT, "Tablet Theke", null, true)).doesNotThrowAnyException();
+        verify(kundenDienst).processScan(any(), any(), anyInt(), any(), any());
     }
 
     @Test

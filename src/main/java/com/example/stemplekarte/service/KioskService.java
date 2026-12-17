@@ -197,8 +197,10 @@ public class KioskService {
         if (voll && !einloesen) {
             throw new Ablehnung(Texts.t(lang, "kiosk.full", card.getRewardText()), null);
         }
-        // Volle Karte mit Schalter: einloesen, aber nicht in der Sperrzeit.
-        // Dann sagt der Text "einloesen ab ...", nicht "naechster Stempel".
+        // Volle Karte mit Schalter: sofort einloesen, die Sperrzeit gilt nur
+        // fuer Stempel - wer gerade den letzten Stempel bekam, will die Praemie
+        // jetzt. Am Display gilt weiter "ein Code, ein Scan": Neuladen loest
+        // nichts aus Versehen ein.
         String art = voll ? "kiosk.redeem_locked" : "kiosk.locked";
         Duration sperre = Shop.kioskSperreDauer(shop.getKioskSperreStunden());
         scanLogRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(
@@ -206,7 +208,7 @@ public class KioskService {
                 .map(ScanLog::getScannedAt)
                 .ifPresent(letzter -> {
                     if (letzter == null) return;
-                    if (letzter.plus(sperre).isAfter(jetzt)) {
+                    if (!voll && letzter.plus(sperre).isAfter(jetzt)) {
                         throw new Ablehnung(sperrText(lang, letzter.plus(sperre), jetzt, art), null);
                     }
                     // Ein Code, ein Stempel: weiter geht es mit dem naechsten Code des Displays.
