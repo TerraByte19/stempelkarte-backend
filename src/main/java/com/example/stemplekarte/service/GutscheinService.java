@@ -4,6 +4,7 @@ import com.example.stemplekarte.config.KundenLink;
 import com.example.stemplekarte.i18n.Texts;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.Customer;
+import com.example.stemplekarte.model.GeschenkAnlass;
 import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Gutschein;
 import com.example.stemplekarte.model.GutscheinStatus;
@@ -204,9 +205,12 @@ public class GutscheinService {
     public record KassenAnsicht(Grund grund, long betragCents, LocalDate gueltigBis, Instant codeBis,
                                 LadenAnsicht laden) {}
 
-    /** GET /geschenk/{token}. vonName und nachricht sind Fremdtext: immer escapen. Null, sobald grund gesetzt ist. */
+    /**
+     * GET /geschenk/{token}. vonName und nachricht sind Fremdtext: immer escapen. Null, sobald grund gesetzt ist.
+     * feier = welche Animation nach dem Auspacken laeuft (GeschenkAnlass.feier), nur aus der festen Liste.
+     */
     public record GeschenkAnsicht(Grund grund, long betragCents, LocalDate gueltigBis, String vonName,
-                                  String nachricht, LadenAnsicht laden) {}
+                                  String nachricht, LadenAnsicht laden, String feier) {}
 
     /** GET /g/verwalten/{token}: Seite des Kaeufers. status nie OFFEN. */
     public record VerwaltungAnsicht(GutscheinStatus status, boolean abgelaufen, long betragCents,
@@ -487,7 +491,8 @@ public class GutscheinService {
             Grund grund = grundGeschenk(g);
             boolean offen = grund == null;
             return new GeschenkAnsicht(grund, offen ? g.getBetragCents() : 0, g.getGueltigBis(),
-                    offen ? g.getVonName() : null, offen ? g.getNachricht() : null, laden(g));
+                    offen ? g.getVonName() : null, offen ? g.getNachricht() : null, laden(g),
+                    offen ? GeschenkAnlass.feier(g.getAnlass(), heute()) : null);
         });
     }
 
@@ -523,18 +528,26 @@ public class GutscheinService {
 
     /** Verbraucht den Kassen-Code und erzeugt Geschenk-Link und Verwaltungs-Link. */
     public Verschenkt verschenken(String kassenToken, String vonName, String nachricht) {
-        return verschenken(kassenToken, vonName, nachricht, Wiederholung.KEINE);
+        return verschenken(kassenToken, vonName, nachricht, null, Wiederholung.KEINE);
+    }
+
+    public Verschenkt verschenken(String kassenToken, String vonName, String nachricht, Wiederholung w) {
+        return verschenken(kassenToken, vonName, nachricht, null, w);
     }
 
     /**
      * Wiederholt: neue Links, weil von den alten nur Hashes da sind. Nur
-     * solange das Geschenk noch da liegt, und mit Name und Nachricht vom
-     * ersten Mal.
+     * solange das Geschenk noch da liegt, und mit Name, Nachricht und
+     * Anlass vom ersten Mal.
+     *
+     * anlass: Name aus GeschenkAnlass, leer = Automatisch, alles andere 400.
      */
-    public Verschenkt verschenken(String kassenToken, String vonName, String nachricht, Wiederholung w) {
+    public Verschenkt verschenken(String kassenToken, String vonName, String nachricht, String anlass,
+                                  Wiederholung w) {
         String wh = GutscheinToken.wiederholHash(VERSCHENKEN, w.schluessel());
         String von = GeschenkText.name(vonName);
         String text = GeschenkText.nachricht(nachricht);
+        GeschenkAnlass anl = GeschenkAnlass.aus(anlass);
         return tx.schreiben(() -> {
             Gutschein g = gesperrt(gutscheine.sperrePerKassenHash(GutscheinToken.hash(kassenToken)));
             boolean nochmal = g.getStatus() == GutscheinStatus.VERSCHENKT && !g.abgelaufen(heute())
@@ -545,8 +558,8 @@ public class GutscheinService {
             if (nochmal) {
                 g.linksErneut(GutscheinToken.hash(geschenk), GutscheinToken.hash(verwaltung), w.versuch());
             } else {
-                g.verschenken(GutscheinToken.hash(geschenk), GutscheinToken.hash(verwaltung), von, text, jetzt(),
-                        wh, w.versuch());
+                g.verschenken(GutscheinToken.hash(geschenk), GutscheinToken.hash(verwaltung), von, text, anl,
+                        jetzt(), wh, w.versuch());
             }
             gutscheine.saveAndFlush(g);
             log.info("[GUTSCHEIN] {} id={} laden={}", nochmal ? "verschenkt, Antwort wiederholt" : "verschenkt",

@@ -1,0 +1,136 @@
+
+/* Feier nach dem Auspacken (feier.js). Liegt ueber allem, faengt aber keinen
+   Finger. Nur transform und opacity bewegen sich: das rechnet auch ein altes
+   Handy auf der Grafikkarte. Werte je Teil: --x/--y Ort, --v Verzoegerung,
+   --t Dauer, --dx/--dy Weg, --r Drehung, --g Groesse, --f Farbe. */
+.feier { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+.feier > * {
+  position: absolute; top: 0; left: var(--x); display: block; font-style: normal; line-height: 1;
+  will-change: transform, opacity; backface-visibility: hidden;
+  animation-delay: var(--v); animation-duration: var(--t); animation-fill-mode: both; animation-iteration-count: 1;
+}
+.feier .zeichen { font-size: var(--g); }
+
+/* Konfetti: faellt und flattert */
+.konfetto { width: var(--g); height: calc(var(--g) * .45); border-radius: 1px; background: var(--f); }
+.konfetto.rund { height: var(--g); border-radius: 50%; }
+.fall { animation-name: feier-fall; animation-timing-function: cubic-bezier(.3, .35, .65, 1); }
+@keyframes feier-fall {
+  from { transform: translate3d(0, -10vh, 0) rotate3d(1, .4, .3, 0deg); }
+  to { transform: translate3d(var(--dx), 108vh, 0) rotate3d(1, .4, .3, var(--r)); }
+}
+
+/* Geburtstag: Ballons steigen */
+.ballon {
+  width: var(--g); height: calc(var(--g) * 1.22); border-radius: 50% 50% 50% 50% / 44% 44% 56% 56%;
+  background: radial-gradient(circle at 33% 27%, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 32%), var(--f);
+  animation-name: feier-ballon; animation-timing-function: cubic-bezier(.35, .15, .6, 1);
+}
+.ballon::before {
+  content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 7px; margin-left: -5px;
+  background: var(--f); -webkit-clip-path: polygon(50% 0, 100% 100%, 0 100%); clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.ballon::after {
+  content: ""; position: absolute; left: 50%; top: calc(100% + 2px); width: 1.5px; height: calc(var(--g) * 1.3);
+  background: rgba(128, 128, 128, .75);
+}
+@keyframes feier-ballon {
+  0% { transform: translate3d(0, 106vh, 0) rotate(-5deg); }
+  50% { transform: translate3d(var(--dx), 46vh, 0) rotate(5deg); }
+  100% { transform: translate3d(0, -42vh, 0) rotate(-3deg); }
+}
+
+/* Liebe: Herzen steigen */
+.herz { width: var(--g); height: calc(var(--g) * .9); animation-name: feier-steig; animation-timing-function: cubic-bezier(.3, .2, .6, 1); }
+.herz::before, .herz::after {
+  content: ""; position: absolute; top: 0; width: 50%; height: 88%; border-radius: 999px 999px 0 0; background: var(--f);
+}
+.herz::before { left: 50%; transform: rotate(-45deg); transform-origin: 0 100%; }
+.herz::after { left: 0; transform: rotate(45deg); transform-origin: 100% 100%; }
+@keyframes feier-steig {
+  0% { transform: translate3d(0, 104vh, 0) scale(.5); opacity: 0; }
+  10% { opacity: 1; }
+  35% { transform: translate3d(var(--dx), 68vh, 0) scale(1); }
+  70% { transform: translate3d(calc(var(--dx) * -1), 30vh, 0) scale(1); opacity: 1; }
+  100% { transform: translate3d(0, -12vh, 0) scale(1.1); opacity: 0; }
+}
+
+/* Weihnachten: Schnee. Mit einem Hauch Schatten, sonst ist Weiss auf hellem Papier unsichtbar. */
+.schnee { animation-name: feier-schnee; animation-timing-function: linear; }
+.flocke { width: var(--g); height: var(--g); border-radius: 50%; background: #fff; box-shadow: 0 0 3px rgba(60, 100, 150, .6); }
+.kristall { font-size: var(--g); color: #B5D6F2; text-shadow: 0 0 2px rgba(40, 80, 130, .7); }
+@keyframes feier-schnee {
+  0% { transform: translate3d(0, -8vh, 0); opacity: 1; }
+  25% { transform: translate3d(var(--dx), 20vh, 0); }
+  50% { transform: translate3d(0, 48vh, 0); }
+  75% { transform: translate3d(var(--dx), 76vh, 0); opacity: 1; }
+  100% { transform: translate3d(0, 104vh, 0); opacity: 0; }
+}
+
+/* Silvester: Rakete hoch, dann Funken nach allen Seiten */
+.rakete {
+  top: var(--y); width: 4px; height: 16px; margin-left: -2px; border-radius: 2px;
+  background: linear-gradient(var(--f), rgba(255, 255, 255, 0)); animation-name: feier-rakete; animation-timing-function: cubic-bezier(.2, .6, .4, 1);
+}
+@keyframes feier-rakete {
+  0% { transform: translate3d(0, 75vh, 0); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate3d(0, 0, 0); opacity: 0; }
+}
+.funke {
+  top: var(--y); width: var(--g); height: var(--g); margin: calc(var(--g) / -2) 0 0 calc(var(--g) / -2); border-radius: 50%;
+  background: var(--f); box-shadow: 0 0 6px 1px var(--f); animation-name: feier-funke; animation-timing-function: cubic-bezier(.12, .7, .3, 1);
+}
+@keyframes feier-funke {
+  0% { transform: translate3d(0, 0, 0) scale(1.2); opacity: 0; }
+  5% { opacity: 1; }
+  70% { transform: translate3d(var(--dx), var(--dy), 0) scale(.85); opacity: 1; }
+  100% { transform: translate3d(var(--dx), calc(var(--dy) + 34px), 0) scale(.3); opacity: 0; }
+}
+
+/* Ostern und Halloween: hochgeworfen, dann faellt es wieder */
+.wurf { animation-name: feier-wurf; }
+@keyframes feier-wurf {
+  0% { transform: translate3d(0, 104vh, 0) rotate(0deg); animation-timing-function: cubic-bezier(.2, .6, .35, 1); }
+  50% { transform: translate3d(calc(var(--dx) / 2), var(--hoch), 0) rotate(calc(var(--r) / 2)); animation-timing-function: cubic-bezier(.65, 0, .8, .4); }
+  100% { transform: translate3d(var(--dx), 108vh, 0) rotate(var(--r)); }
+}
+.ei {
+  width: var(--g); height: calc(var(--g) * 1.28); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: linear-gradient(transparent 36%, var(--h) 36% 46%, transparent 46% 55%, var(--h) 55% 62%, transparent 62%), var(--f);
+  box-shadow: inset -3px -4px 0 rgba(0, 0, 0, .08), 0 1px 2px rgba(0, 0, 0, .2);
+}
+.flug { left: 0; top: var(--y); animation-name: feier-flug; animation-timing-function: linear; }
+@keyframes feier-flug {
+  0% { transform: translate3d(-15vw, 0, 0); }
+  25% { transform: translate3d(15vw, var(--dy), 0); }
+  50% { transform: translate3d(45vw, 0, 0); }
+  75% { transform: translate3d(75vw, var(--dy), 0); }
+  100% { transform: translate3d(115vw, 0, 0); }
+}
+.geist { animation-name: feier-geist; animation-timing-function: ease-in-out; }
+@keyframes feier-geist {
+  0% { transform: translate3d(0, 90vh, 0); opacity: 0; }
+  30% { opacity: .9; }
+  60% { transform: translate3d(var(--dx), 50vh, 0); opacity: .9; }
+  100% { transform: translate3d(0, 22vh, 0); opacity: 0; }
+}
+
+/* Danke: Sterne funkeln auf */
+.stern {
+  top: var(--y); width: var(--g); height: var(--g); margin: calc(var(--g) / -2) 0 0 calc(var(--g) / -2); background: var(--f);
+  -webkit-clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  animation-name: feier-funkel; animation-timing-function: ease-in-out;
+}
+@keyframes feier-funkel {
+  0% { transform: scale(0) rotate(0deg); opacity: 0; }
+  30% { transform: scale(1.15) rotate(40deg); opacity: 1; }
+  60% { transform: scale(.9) rotate(80deg); opacity: 1; }
+  100% { transform: scale(0) rotate(150deg); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feier { display: none !important; }
+}

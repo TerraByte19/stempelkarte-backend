@@ -50,7 +50,9 @@ public class GutscheinKundenController {
      * Sie steht im Rumpf, nie in der Adresse: Adressen landen in Protokollen.
      */
     public record EinloesenRequest(String language, Wiederholung wiederholung) {}
-    public record VerschenkenRequest(String vonName, String nachricht, String language, Wiederholung wiederholung) {}
+    /** anlass: einer aus GeschenkAnlass oder leer (Automatisch), sonst 400. */
+    public record VerschenkenRequest(String vonName, String nachricht, String anlass, String language,
+                                     Wiederholung wiederholung) {}
 
     @Operation(summary = "Gutschein selbst behalten")
     @PostMapping("/g/{kassenToken}/fuer-mich")
@@ -67,7 +69,7 @@ public class GutscheinKundenController {
                                                   HttpServletRequest http) {
         return antwort(http, () -> gutscheine.verschenken(kassenToken,
                 req != null ? req.vonName() : null, req != null ? req.nachricht() : null,
-                oderKeine(req != null ? req.wiederholung() : null)));
+                req != null ? req.anlass() : null, oderKeine(req != null ? req.wiederholung() : null)));
     }
 
     @Operation(summary = "Geschenk-Link sperren, das Geld bleibt")

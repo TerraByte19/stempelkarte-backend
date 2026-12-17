@@ -71,6 +71,11 @@ public class Gutschein {
     @Column(name = "nachricht", length = GuthabenKonto.NACHRICHT_MAX)
     private String nachricht;
 
+    /** Anlass zum Geschenk (feste Liste), null = Automatisch. Geht wie Name und Nachricht nur ans Geschenk. */
+    @Convert(converter = GeschenkAnlassSpalte.class)
+    @Column(name = "anlass", length = 16)
+    private GeschenkAnlass anlass;
+
     /** Hoechstens so lang ist der Name, den der Verkaeufer eintraegt. */
     public static final int KUNDEN_NAME_MAX = 40;
 
@@ -173,6 +178,7 @@ public class Gutschein {
         this.verwaltungsHash = null;
         this.vonName = null;
         this.nachricht = null;
+        this.anlass = null;
         wiederholung(null, null);
     }
 
@@ -181,20 +187,21 @@ public class Gutschein {
         this.wiederholVersuch = versuch;
     }
 
-    public void verschenken(String geschenkHash, String verwaltungsHash, String vonName, String nachricht, Instant am,
-                            String wiederholHash, int versuch) {
+    public void verschenken(String geschenkHash, String verwaltungsHash, String vonName, String nachricht,
+                            GeschenkAnlass anlass, Instant am, String wiederholHash, int versuch) {
         this.status = GutscheinStatus.VERSCHENKT;
         this.geschenkHash = geschenkHash;
         this.verwaltungsHash = verwaltungsHash;
         this.vonName = vonName;
         this.nachricht = nachricht;
+        this.anlass = anlass;
         this.verschenktAm = am;
         wiederholung(wiederholHash, versuch);
     }
 
     /**
      * Antwort auf "Verschenken" ging verloren: neue Links, die alten sind tot.
-     * Name, Nachricht und Zeitpunkt bleiben die des ersten Mals.
+     * Name, Nachricht, Anlass und Zeitpunkt bleiben die des ersten Mals.
      */
     public void linksErneut(String geschenkHash, String verwaltungsHash, int versuch) {
         this.geschenkHash = geschenkHash;
@@ -222,6 +229,7 @@ public class Gutschein {
         this.eingeloestAm = am;
         this.vonName = null;
         this.nachricht = null;
+        this.anlass = null;
         this.kundenName = null;
         wiederholung(wiederholHash, null);
     }
@@ -255,6 +263,7 @@ public class Gutschein {
     public Instant getKassenCodeBis() { return kassenCodeBis; }
     public String getVonName() { return vonName; }
     public String getNachricht() { return nachricht; }
+    public GeschenkAnlass getAnlass() { return anlass; }
     public String getKundenName() { return kundenName; }
     public LocalDate getGueltigBis() { return gueltigBis; }
     public String getStaffLabel() { return staffLabel; }

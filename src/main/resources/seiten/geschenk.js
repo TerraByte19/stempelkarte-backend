@@ -7,6 +7,8 @@ $('auf').addEventListener('click', () => {
     seite.classList.remove('geht-auf')
     seite.classList.add('offen')
     $('anfang').focus({ preventScroll: true })
+    // Erst wenn das Papier weg ist: die kleine Feier zum Anlass (feier.js).
+    feiere()
   }
   window.scrollTo(0, 0)
   seite.classList.add('geht-auf')

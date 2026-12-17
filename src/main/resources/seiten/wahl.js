@@ -41,7 +41,9 @@ nachricht.addEventListener('input', zeichne)
 
 formular.addEventListener('submit', async e => {
   e.preventDefault()
+  // Anlass: nur ein Wert aus der festen Liste, leer = Automatisch.
+  const anlass = (formular.querySelector('input[name="anlass"]:checked') || {}).value || ''
   const j = await sende($('erstellen'), 'verschenken',
-    { vonName: name.value, nachricht: nachricht.value, language: D.sprache }, true)
+    { vonName: name.value, nachricht: nachricht.value, anlass, language: D.sprache }, true)
   if (j) zurVerwaltung(j)
 })
