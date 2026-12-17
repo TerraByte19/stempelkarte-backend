@@ -405,8 +405,11 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
                 () -> gutscheine.stornieren(offen.id(), aushilfe(s)),
                 () -> guthaben.storno(qr(cc), ab.letzteBuchung().id(), key(), aushilfe(s)),
                 () -> guthaben.kartenlink(qr(cc), aushilfe(s)))) {
-            assertThatThrownBy(r::run).isInstanceOfSatisfying(ResponseStatusException.class,
-                    e -> assertThat(e.getStatusCode().value()).isEqualTo(403));
+            // Der Text nennt, was die Aushilfe beim Guthaben darf, nicht "nur stempeln".
+            assertThatThrownBy(r::run).isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                assertThat(e.getStatusCode().value()).isEqualTo(403);
+                assertThat(e.getReason()).isEqualTo(GuthabenRegeln.NUR_ABBUCHEN_TEXT).contains("abbuchen");
+            });
         }
         stimmt(cc, 900);
         assertThat(guthaben.offenCents(s.getId())).isEqualTo(1400);

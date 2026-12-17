@@ -804,7 +804,7 @@ public class GuthabenService {
 
     static void nichtAushilfe(Kasse kasse) {
         if (kasse.aushilfe()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, StaffToken.NUR_MITARBEITER_TEXT);
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, GuthabenRegeln.NUR_ABBUCHEN_TEXT);
         }
     }
 

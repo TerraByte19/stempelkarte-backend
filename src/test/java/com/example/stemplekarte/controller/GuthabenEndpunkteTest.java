@@ -6,6 +6,7 @@ import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.StaffTokenRepository;
 import com.example.stemplekarte.security.JwtService;
+import com.example.stemplekarte.service.GuthabenRegeln;
 import com.example.stemplekarte.service.GuthabenTestBasis;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -182,10 +183,14 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         JsonNode ab = body(scanner(hilfe, "/abbuchen", "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key())
                 .andExpect(status().isOk()));
         scanner(hilfe, "/storno", "qrPayload", qr(cc), "bookingId", ab.at("/letzteBuchung/id").asText(),
-                "idempotencyKey", key()).andExpect(status().isForbidden());
+                "idempotencyKey", key()).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value(GuthabenRegeln.NUR_ABBUCHEN_TEXT));
+        // Beim Guthaben darf die Aushilfe auch abbuchen: nicht der Stempel-Text "darf nur stempeln".
         for (String pfad : new String[]{"/kartenlink", "/aufladen", "/gutscheine"}) {
-            scanner(hilfe, pfad, "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key()).andExpect(status().isForbidden());
+            scanner(hilfe, pfad, "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key()).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").value(GuthabenRegeln.NUR_ABBUCHEN_TEXT));
         }
+        assertThat(GuthabenRegeln.NUR_ABBUCHEN_TEXT).isNotEqualTo(StaffToken.NUR_MITARBEITER_TEXT);
         mvc.perform(get("/api/guthaben/info").header("X-Staff-Token", hilfe)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.rechte.abbuchen").value(true)).andExpect(jsonPath("$.rechte.aufladen").value(false))
                 .andExpect(jsonPath("$.rechte.verkaufen").value(false)).andExpect(jsonPath("$.rechte.zuruecknehmen").value(false))

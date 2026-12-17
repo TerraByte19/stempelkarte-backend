@@ -224,7 +224,9 @@ erst nach dem Commit, ein Push-Fehler bricht nie eine Buchung.
   Grenzen. GUTSCHEIN wird nicht storniert.
 - Rolle KIOSK darf nichts davon (wie `PointsController`). AUSHILFE sieht den
   Stand und bucht ab, sonst nichts: kein Aufladen, Verkauf, neuer Code, Storno
-  oder Kartenlink (403).
+  oder Kartenlink (403 mit "Dieser Zugang darf nur stempeln und Guthaben
+  abbuchen. Alles andere braucht einen Mitarbeiter-Zugang."; die Stempel-Wege
+  behalten "darf nur stempeln").
 - `/api/scan`, NFC, Kiosk, API v1 und Reset lehnen BALANCE mit 400 ab:
   "Das ist eine Guthabenkarte. Bitte Scanner oder App neu laden." Alte
   Laden-Apps duerfen nie stempeln.
