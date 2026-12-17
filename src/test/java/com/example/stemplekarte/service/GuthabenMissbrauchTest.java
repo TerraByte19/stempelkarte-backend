@@ -7,6 +7,7 @@ import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.StaffTokenRepository;
 import com.example.stemplekarte.repository.WebhookEreignisRepository;
 import com.example.stemplekarte.security.JwtService;
+import com.example.stemplekarte.service.GuthabenService.Kasse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -95,20 +96,71 @@ class GuthabenMissbrauchTest extends GuthabenTestBasis {
         stimmt(karteVon(g.id()), 2500);
     }
 
+    /**
+     * Offener Gutschein: neuer Code nur am Geraet, das ihn verkauft hat, und
+     * nur 30 Minuten lang. Sonst koennte ein anderes Geraet oder ein spaeterer
+     * Griff zum Scanner den alten Code toeten und den bezahlten Gutschein an
+     * sich ziehen. Der Verkauf mit demselben Vorgangs-Schluessel noch einmal
+     * ist auch ein neuer Code und folgt derselben Regel.
+     */
     @Test
-    void offenerGutschein_amGeraetNur24Stunden_auchUeberDenVorgangsSchluessel() {
+    void offenerGutschein_nurVerkaufsgeraet_nur30Minuten_auchUeberDenVorgangsSchluessel() {
         Shop s = laden("Frist");
         karte(s);
         String vorgang = key();
+        Kasse andere = new Kasse(s, "Kasse 2", null, null, false, "GERAET-KASSE2");
+        Kasse umbenannt = new Kasse(s, "Theke neu", null, null, false, kasse(s).geraet());
         zeit("2027-01-10T10:00:00Z");
         var g = gutscheine.ausstellen(2500, vorgang, kasse(s));
-        zeit("2027-01-11T10:00:00Z");
+        zeit("2027-01-10T10:05:00Z");
+        nurInhaber(() -> gutscheine.neuerCode(g.id(), andere));
+        nurInhaber(() -> gutscheine.ausstellen(2500, vorgang, andere));
+        assertThatThrownBy(() -> gutscheine.neuerCode(g.id(), andere)).hasMessage(GutscheinService.NUR_VERKAUFSGERAET);
+        gutscheine.neuerCode(g.id(), umbenannt);
+        gutscheine.ausstellen(2500, vorgang, kasse(s));
+        zeit("2027-01-10T10:30:00Z");
         gutscheine.neuerCode(g.id(), kasse(s));
-        zeit("2027-01-11T10:00:01Z");
+        zeit("2027-01-10T10:30:01Z");
         nurInhaber(() -> gutscheine.neuerCode(g.id(), kasse(s)));
         nurInhaber(() -> gutscheine.ausstellen(2500, vorgang, kasse(s)));
         assertThat(gutscheine.neuerCodeLaden(g.id(), s).id()).isEqualTo(g.id());
         assertThat(guthaben.offenCents(s.getId())).isEqualTo(2500);
+        assertThat(gutscheinRepo.findAll().stream().filter(x -> x.getShopId().equals(s.getId()))).hasSize(1);
+    }
+
+    /** Alte Gutscheine ohne gespeichertes Geraet: am Scanner nie, nur der Inhaber. */
+    @Test
+    void gutscheinOhneGeraet_nurInhaber() {
+        Shop s = laden("Ohne Geraet");
+        karte(s);
+        var g = gutscheine.ausstellen(2500, key(), kasse(s));
+        jdbc.update("update gutscheine set geraet = null where id = ?", g.id());
+        nurInhaber(() -> gutscheine.neuerCode(g.id(), kasse(s)));
+        assertThat(gutscheine.neuerCodeLaden(g.id(), s).id()).isEqualTo(g.id());
+    }
+
+    /** Ueber HTTP: anderes Geraet 409 NUR_INHABER, dasselbe Geraet mit neuem Schluessel darf. */
+    @Test
+    void neuerCode_ueberHttp_nurVerkaufsgeraet_auchMitNeuemSchluessel() throws Exception {
+        Shop s = laden("Zwei Kassen");
+        karte(s);
+        StaffToken eins = staff.save(StaffToken.create(s, "Kasse 1", StaffToken.ROLLE_MITARBEITER));
+        String zwei = geraet(s, "Kasse 2"), vorgang = key();
+        String verkauf = "{\"amountCents\":2500,\"idempotencyKey\":\"" + vorgang + "\"}";
+        String id = JSON.readTree(ruf(post("/api/guthaben/gutscheine").header("X-Staff-Token", eins.getToken())
+                .content(verkauf)).getContentAsString()).get("id").asText();
+
+        for (MockHttpServletResponse a : java.util.List.of(
+                ruf(post("/api/guthaben/gutscheine/" + id + "/neuer-code").header("X-Staff-Token", zwei)),
+                ruf(post("/api/guthaben/gutscheine").header("X-Staff-Token", zwei).content(verkauf)))) {
+            assertThat(a.getStatus()).isEqualTo(409);
+            assertThat(a.getContentAsString()).contains("\"code\":\"NUR_INHABER\"", "Inhaber im Dashboard").doesNotContain("/g/");
+        }
+        String neu = staff.save(eins.mitNeuemSchluessel()).getToken();
+        staff.delete(eins);
+        MockHttpServletResponse ok = ruf(post("/api/guthaben/gutscheine/" + id + "/neuer-code").header("X-Staff-Token", neu));
+        assertThat(ok.getStatus()).isEqualTo(200);
+        assertThat(ok.getContentAsString()).contains("/g/");
     }
 
     @Test

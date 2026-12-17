@@ -54,7 +54,8 @@ class GuthabenAuffaelligTest extends GuthabenTestBasis {
         guthaben.storno(qr(cc), ab.letzteBuchung().id(), key(), an(s, "Theke"));
         gutscheine.stornierenLaden(gutscheine.ausstellen(700, key(), an(s, "Theke")).id(), s);
         var g = gutscheine.ausstellen(2000, key(), an(s, "Theke"));
-        gutscheine.fuerMich(token(gutscheine.neuerCode(g.id(), an(s, "Bar")).url()), null);
+        // Neuer Code nur am verkaufenden Geraet: dasselbe Geraet (Zaehlnummer), inzwischen "Bar" genannt.
+        gutscheine.fuerMich(token(gutscheine.neuerCode(g.id(), new Kasse(s, "Bar", null, null, false, "Theke")).url()), null);
         guthaben.kartenlink(qr(cc), an(s, "Bar"));
         return cc;
     }

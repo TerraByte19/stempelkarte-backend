@@ -146,7 +146,9 @@ public class GuthabenController {
 
     @Operation(summary = "Gutschein verkaufen",
             description = "url traegt den Code fuer den Kaeufer, er steht nur in dieser Antwort. Derselbe "
-                    + "idempotencyKey noch einmal: ein neuer Code fuer denselben Gutschein, der alte ist dann tot.")
+                    + "idempotencyKey noch einmal: ein neuer Code fuer denselben Gutschein, der alte ist dann tot. "
+                    + "Das gilt wie bei neuer-code nur am selben Geraet und bis 30 Minuten nach dem Verkauf, "
+                    + "sonst 409 NUR_INHABER.")
     @PostMapping("/gutscheine")
     public GutscheinService.Ausgestellt ausstellen(@RequestBody GutscheinRequest req, Authentication auth) {
         StaffToken staff = staffAus(auth);
@@ -161,8 +163,8 @@ public class GuthabenController {
     }
 
     @Operation(summary = "Neuer Code fuer einen Gutschein",
-            description = "Alle alten Links sind danach tot. Nur solange OFFEN, nie verschenkt und bis 24 Stunden nach "
-                    + "dem Verkauf, sonst 409 NUR_INHABER. Nicht fuer Aushilfen.")
+            description = "Alle alten Links sind danach tot. Nur solange OFFEN, nie verschenkt, nur am Geraet, das ihn "
+                    + "verkauft hat, und bis 30 Minuten nach dem Verkauf, sonst 409 NUR_INHABER. Nicht fuer Aushilfen.")
     @PostMapping("/gutscheine/{id}/neuer-code")
     public GutscheinService.Ausgestellt neuerCode(@PathVariable String id, @RequestBody(required = false) OrtRequest req,
                                                   Authentication auth) {
