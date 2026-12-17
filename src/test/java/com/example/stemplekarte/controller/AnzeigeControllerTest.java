@@ -210,7 +210,71 @@ class AnzeigeControllerTest {
                 .containsEntry("praemie", "1 Kaffee gratis");
         // Nur Name und Design - nichts, was das Display nicht braucht.
         assertThat(k.keySet()).containsExactly(
-                "id", "name", "farbe", "textFarbe", "logoUrl", "kuerzel", "ladenName", "stempel", "praemie");
+                "id", "name", "farbe", "textFarbe", "logoUrl", "kuerzel", "ladenName", "stempel", "praemie",
+                "stempelSymbol", "stempelBilder", "stempelFarbe", "leereStempel");
+    }
+
+    @Test
+    void karten_stempelWieAufDerKarte_symbol() {
+        when(stempel.getStampIconType()).thenReturn("preset");
+        when(stempel.getStampPreset()).thenReturn("heart");
+        when(stempel.getStampColor()).thenReturn("#E74C3C");
+        when(stempel.getEmptyStampStyle()).thenReturn("faded");
+        // Bilder an der Karte, aber Typ Symbol: die Bilder gelten nicht.
+        when(stempel.getStampIconListe()).thenReturn(List.of("https://bilder.test/stempel.png"));
+
+        Map<String, Object> k = controller().karten(als(display)).getBody().get(0);
+
+        assertThat(k).containsEntry("stempelSymbol", "heart")
+                .containsEntry("stempelBilder", List.of())
+                .containsEntry("stempelFarbe", "#E74C3C")
+                .containsEntry("leereStempel", "faded");
+    }
+
+    @Test
+    void karten_stempelWieAufDerKarte_eigeneBilderNurHttps_ohneOriginal() {
+        when(stempel.getStampIconType()).thenReturn("upload");
+        when(stempel.getStampPreset()).thenReturn("star");
+        when(stempel.getStampIconListe()).thenReturn(List.of(
+                "https://bilder.test/eins.png", "http://bilder.test/zwei.png",
+                "javascript:alert(1)", "https://bilder.test/drei.png"));
+        when(stempel.getStampIconOriginalUrl()).thenReturn("https://bilder.test/original.png");
+
+        Map<String, Object> k = controller().karten(als(display)).getBody().get(0);
+
+        assertThat(k).containsEntry("stempelBilder",
+                        List.of("https://bilder.test/eins.png", "https://bilder.test/drei.png"))
+                // Das Symbol der Karte kommt trotzdem mit.
+                .containsEntry("stempelSymbol", "star");
+        assertThat(k.values()).doesNotContain("https://bilder.test/original.png");
+    }
+
+    @Test
+    void karten_stempel_rueckfaelle() {
+        // Mock ohne Werte = alte Karte: Tasse, Standardfarbe, Zahlen in den leeren Feldern.
+        Map<String, Object> k = controller().karten(als(display)).getBody().get(0);
+        assertThat(k).containsEntry("stempelSymbol", "coffee")
+                .containsEntry("stempelBilder", List.of())
+                .containsEntry("stempelFarbe", "#6F4E37")
+                .containsEntry("leereStempel", "number");
+
+        // Unbekanntes Symbol, kaputte Farbe, unbekannter Stil, Typ upload ohne Bilder.
+        when(stempel.getStampIconType()).thenReturn("upload");
+        when(stempel.getStampIconListe()).thenReturn(List.of());
+        when(stempel.getStampPreset()).thenReturn("<script>");
+        when(stempel.getStampColor()).thenReturn("rot");
+        when(stempel.getEmptyStampStyle()).thenReturn("bunt");
+        k = controller().karten(als(display)).getBody().get(0);
+        assertThat(k).containsEntry("stempelSymbol", "coffee")
+                .containsEntry("stempelBilder", List.of())
+                .containsEntry("stempelFarbe", "#6F4E37")
+                .containsEntry("leereStempel", "number");
+
+        // Gross geschrieben und mit Leerzeichen aus alten Daten.
+        when(stempel.getStampPreset()).thenReturn(" Star ");
+        when(stempel.getEmptyStampStyle()).thenReturn("FADED");
+        k = controller().karten(als(display)).getBody().get(0);
+        assertThat(k).containsEntry("stempelSymbol", "star").containsEntry("leereStempel", "faded");
     }
 
     @Test

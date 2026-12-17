@@ -47,6 +47,10 @@ public class AnzeigeController {
 
     static final String AUS = "Selbst-Scan ist ausgeschaltet.";
     static final String STANDARD_FARBE = "#3C3489";
+    /** Wie Card#getStampColor ohne Wert. */
+    static final String STANDARD_STEMPELFARBE = "#6F4E37";
+    /** Die Symbole des Karten-Editors (cardDesign.js PRESET_KEYS); Unbekanntes = Tasse, wie auf der Kundenseite. */
+    static final List<String> SYMBOLE = List.of("coffee", "star", "heart", "dot", "square");
 
     private final CardRepository cardRepo;
     private final AppProperties props;
@@ -61,7 +65,9 @@ public class AnzeigeController {
     @Operation(summary = "Stempelkarten fuer das Scan-Display",
             description = "Aktive Stempelkarten des Ladens; bei Ketten nur die, die in der Filiale des Zugangs gelten. "
                     + "Je Karte auch ihr Design fuer den Bildschirm: farbe, textFarbe, logoUrl (nur https, sonst leer), "
-                    + "kuerzel (Ersatz ohne Logo), ladenName, stempel (bis zur Praemie), praemie.")
+                    + "kuerzel (Ersatz ohne Logo), ladenName, stempel (bis zur Praemie), praemie, "
+                    + "und die Stempel wie auf der Karte: stempelSymbol, stempelBilder (eigene Bilder, nur https), "
+                    + "stempelFarbe, leereStempel (number oder faded).")
     @GetMapping("/karten")
     public ResponseEntity<List<Map<String, Object>>> karten(Authentication auth) {
         StaffToken staff = anzeige(auth);
@@ -76,7 +82,8 @@ public class AnzeigeController {
     /**
      * Eine Karte fuer das Display: Name und Design, wie es ohnehin auf der
      * Kundenseite und im Wallet-Pass steht. Bewusst nichts sonst - keine
-     * Kunden, keine Zaehler, kein NFC-Token, keine Original-Bilder.
+     * Kunden, keine Zaehler, kein NFC-Token, keine Original-Bilder. Die
+     * Stempel selbst: stempelDesign.
      *
      * <p>Farben wie im Pass: Hintergrund der Karte (Rueckfall Laden, dann
      * Standard), Schrift = Vordergrundfarbe der Karte. Ob die auf dem Grund
@@ -101,7 +108,31 @@ public class AnzeigeController {
         m.put("ladenName", c.getWalletName() != null ? c.getWalletName() : ladenName);
         m.put("stempel", Math.max(c.getRewardThreshold(), 0));
         m.put("praemie", c.getRewardText() != null ? c.getRewardText() : "");
+        stempelDesign(c, m);
         return m;
+    }
+
+    /**
+     * Wie die Stempel aussehen, so wie sie der Laden fuer die Karte
+     * eingestellt hat (Kundenseite LandingController#stempelInhalte, Vorschau
+     * im Editor): eigene Bilder in Reihenfolge, sonst das Symbol, dazu
+     * Stempelfarbe und Stil der leeren Felder. Das Symbol kommt immer mit
+     * (jede Karte hat eins); laedt ein eigenes Bild nicht, zeigt das Display
+     * die schlichten Kreise.
+     *
+     * <p>Bilder nur mit https (der Browser des Displays laedt sie) und nur
+     * bei Stempel-Typ "upload". Das Original zum Neu-Zuschneiden bleibt im
+     * Editor. Ob die Farbe auf dem Grund zu sehen ist, entscheidet das Display.
+     */
+    static void stempelDesign(Card c, Map<String, Object> m) {
+        String symbol = c.getStampPreset() == null ? "" : c.getStampPreset().strip().toLowerCase(java.util.Locale.ROOT);
+        List<String> bilder = "upload".equalsIgnoreCase(c.getStampIconType()) && c.getStampIconListe() != null
+                ? c.getStampIconListe().stream().filter(BildUrl::istHttps).toList()
+                : List.of();
+        m.put("stempelSymbol", SYMBOLE.contains(symbol) ? symbol : "coffee");
+        m.put("stempelBilder", bilder);
+        m.put("stempelFarbe", Farbe.oder(c.getStampColor(), STANDARD_STEMPELFARBE));
+        m.put("leereStempel", "faded".equalsIgnoreCase(c.getEmptyStampStyle()) ? "faded" : "number");
     }
 
     @Operation(summary = "Gerade gueltiger Code als Kunden-URL",
