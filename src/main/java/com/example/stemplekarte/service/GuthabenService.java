@@ -3,6 +3,7 @@ package com.example.stemplekarte.service;
 import com.example.stemplekarte.config.KundenLink;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.CustomerCard;
+import com.example.stemplekarte.model.Farbe;
 import com.example.stemplekarte.model.GuthabenArt;
 import com.example.stemplekarte.model.GuthabenBuchung;
 import com.example.stemplekarte.model.GuthabenEreignis;
@@ -266,12 +267,80 @@ public class GuthabenService {
                 throw new IllegalArgumentException("Es gibt schon eine Guthabenkarte. Je Laden geht nur eine.");
             }
             Card card = Card.createBalance(shop, name, description);
-            card.updateColors(design.colorBackground(), design.colorForeground(), design.colorLabel());
-            if (design.logoUrl() != null) card.setLogoUrl(design.logoUrl());
+            Card vorbild = aeltesteStempelkarte(shop).orElse(null);
+            if (vorbild != null && nurVorgabeFarben(design, card)) {
+                // Farbe.oder: ein alter kaputter Wert der Stempelkarte darf das Anlegen nicht mit 400 abbrechen.
+                card.updateColors(Farbe.oder(vorbild.getColorBackground(), STAMPIT_STANDARD[0]),
+                        Farbe.oder(vorbild.getColorForeground(), STAMPIT_STANDARD[1]),
+                        Farbe.oder(vorbild.getColorLabel(), STAMPIT_STANDARD[2]));
+            } else {
+                card.updateColors(design.colorBackground(), design.colorForeground(), design.colorLabel());
+            }
+            if (vorbild != null && hat(vorbild.getLogoUrl())
+                    && (nurVorgabeLogo(design, shop) || design.logoUrl().strip().equals(vorbild.getLogoUrl()))) {
+                // Auch das Logo der Stempelkarte selbst (Vorschau im Dashboard) zaehlt als geerbt,
+                // damit das Original fuers Neu-Zuschneiden mitkommt.
+                card.setLogoUrl(vorbild.getLogoUrl());
+                card.setLogoOriginalUrl(vorbild.getLogoOriginalUrl());
+            } else if (design.logoUrl() != null) {
+                card.setLogoUrl(design.logoUrl());
+            }
             if (design.heroImageUrl() != null) card.setHeroImageUrl(design.heroImageUrl());
             return GuthabenTx.Ergebnis.von(karten.save(card));
         });
     }
+
+    // ── Design der Stempelkarte uebernehmen ─────────────────────────────
+    // Entscheidung des Inhabers: eine Guthabenkarte ohne eigenes Design sieht
+    // aus wie die Stempelkarte des Ladens, nicht wie Stampit. Kopiert wird
+    // beim Anlegen, nicht zur Laufzeit geerbt: Pass (Apple, Google) und
+    // Kundenseiten lesen schon heute nur die Karte, und eine spaeter
+    // umgefaerbte Stempelkarte faerbt keine Karte um, die Kunden schon tragen.
+    // "Ohne eigenes Design" = nichts geschickt oder genau die Vorbelegung des
+    // Dashboards (Ladenfarben, sonst Stampit-Standard; Ladenlogo) - das
+    // Formular schickt die Farben immer mit.
+
+    private static final String[] STAMPIT_STANDARD = {"#3C3489", "#FFFFFF", "#FAC875"};
+
+    /** Aelteste aktive Stempelkarte genau dieses Ladens. */
+    private Optional<Card> aeltesteStempelkarte(Shop shop) {
+        return karten.findByShopAndActiveTrue(shop).stream()
+                .filter(Card::isStamp)
+                .filter(c -> c.getShop().getId().equals(shop.getId()))
+                .min(java.util.Comparator.comparing(Card::getCreatedAt,
+                                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+                        .thenComparing(Card::getId));
+    }
+
+    /** Alle drei Farben fehlen oder sind die Vorbelegung - Ladenfarben (= Werte der frischen Karte) oder Stampit. */
+    private static boolean nurVorgabeFarben(KartenDesign d, Card frisch) {
+        String[] geschickt = {d.colorBackground(), d.colorForeground(), d.colorLabel()};
+        String[] laden = {Farbe.oder(frisch.getColorBackground(), STAMPIT_STANDARD[0]),
+                Farbe.oder(frisch.getColorForeground(), STAMPIT_STANDARD[1]),
+                Farbe.oder(frisch.getColorLabel(), STAMPIT_STANDARD[2])};
+        return gleichVorgabe(geschickt, laden) || gleichVorgabe(geschickt, STAMPIT_STANDARD);
+    }
+
+    private static boolean gleichVorgabe(String[] geschickt, String[] vorgabe) {
+        for (int i = 0; i < geschickt.length; i++) {
+            if (!hat(geschickt[i])) continue;
+            String f;
+            try {
+                f = Farbe.pruefe(geschickt[i]);
+            } catch (IllegalArgumentException e) {
+                return false;   // Unsinn: updateColors meldet ihn als 400
+            }
+            if (!f.equalsIgnoreCase(vorgabe[i])) return false;
+        }
+        return true;
+    }
+
+    /** Kein Logo geschickt oder das Ladenlogo, mit dem das Dashboard vorbelegt. */
+    private static boolean nurVorgabeLogo(KartenDesign d, Shop shop) {
+        return !hat(d.logoUrl()) || d.logoUrl().strip().equals(shop.getLogoUrl());
+    }
+
+    private static boolean hat(String s) { return s != null && !s.isBlank(); }
 
     /**
      * Vor "Karte loeschen" im Dashboard, in der Transaktion des Aufrufers: mit
