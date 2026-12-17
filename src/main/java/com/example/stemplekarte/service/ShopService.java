@@ -316,7 +316,7 @@ public class ShopService {
         return shopRepo.save(shop);
     }
 
-    /** Sperrzeit am Tablet (Selbst-Stempeln): 1 bis 24 Stunden. */
+    /** Sperrzeit am Tablet (Selbst-Stempeln): 0 (keine) bis 24 Stunden. */
     @Transactional
     public Shop updateKioskSperre(String shopId, int stunden) {
         if (stunden < Shop.KIOSK_SPERRE_KEINE || stunden > Shop.KIOSK_SPERRE_MAX) {

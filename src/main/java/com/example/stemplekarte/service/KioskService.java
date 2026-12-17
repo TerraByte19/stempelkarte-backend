@@ -29,7 +29,8 @@ import java.util.Optional;
  * - Karte voll: nicht stempeln, denn ein Scan auf einer vollen Karte wuerde
  *   die Praemie einloesen - die gibt das Personal
  * - Sperrzeit: nach einem Stempel (egal von wem) so viele Stunden Pause, wie
- *   der Laden eingestellt hat (Shop.kioskSperreStunden, Standard 2)
+ *   der Laden eingestellt hat (Shop.kioskSperreStunden, Standard 2; 0 = keine,
+ *   dann nur Shop.KIOSK_MINDESTABSTAND)
  *
  * stempeln() macht Pruefung und Stempel in EINER Transaktion mit Zeilensperre,
  * damit zwei Tablets mit derselben Karte im selben Moment nicht beide durch
@@ -177,7 +178,10 @@ public class KioskService {
      * Datum. Gezaehlt in der Zeit des Ladens - alle Laeden laufen auf Berlin.
      */
     static String sperrText(String lang, Instant ab, Instant jetzt) {
+        // Auf die volle Minute aufrunden: "ab 14:05" darf nicht vor 14:05:40 liegen.
         java.time.ZonedDateTime abZeit = ab.atZone(BERLIN);
+        java.time.ZonedDateTime minute = abZeit.truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        if (minute.isBefore(abZeit)) abZeit = minute.plusMinutes(1);
         long tage = java.time.temporal.ChronoUnit.DAYS.between(
                 jetzt.atZone(BERLIN).toLocalDate(), abZeit.toLocalDate());
         String uhr = UHR.format(abZeit);

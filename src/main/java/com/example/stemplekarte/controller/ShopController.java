@@ -282,11 +282,13 @@ public class ShopController {
         return map;
     }
 
-    public record KioskRequest(int stunden) {}
+    public record KioskRequest(Integer stunden) {}
 
     @Operation(summary = "Sperrzeit am Tablet (Selbst-Stempeln) setzen, 0 (keine) bis 24 Stunden")
     @PutMapping("/me/kiosk")
     public Map<String, Object> updateKiosk(@RequestBody KioskRequest req, Authentication auth) {
+        // Fehlt die Zahl, nicht still "keine Sperre" (0) setzen.
+        if (req == null || req.stunden() == null) throw new IllegalArgumentException("stunden fehlt");
         Shop updated = shopService.updateKioskSperre(currentShop(auth).getId(), req.stunden());
         return Map.of("kioskSperreStunden", updated.getKioskSperreStunden());
     }

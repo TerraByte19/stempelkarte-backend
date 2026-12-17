@@ -343,4 +343,13 @@ class KioskServiceTest {
         echt.updateKioskSperre(0);
         assertThat(echt.getKioskSperreStunden()).isZero();
     }
+
+    @Test
+    void sperrText_rundetAufDieVolleMinuteAuf() {
+        // frei ab 10:05:40 UTC = 11:05:40 Berlin: "ab 11:06", nicht "ab 11:05"
+        Instant ab = Instant.parse("2026-11-05T10:05:40Z");
+        assertThat(KioskService.sperrText("tr", ab, JETZT)).isEqualTo(Texts.t("tr", "kiosk.locked", "11:06"));
+        assertThat(KioskService.sperrText("tr", Instant.parse("2026-11-05T10:05:00Z"), JETZT))
+                .isEqualTo(Texts.t("tr", "kiosk.locked", "11:05"));
+    }
 }
