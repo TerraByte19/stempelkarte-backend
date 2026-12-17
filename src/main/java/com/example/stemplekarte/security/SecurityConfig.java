@@ -148,6 +148,11 @@ public class SecurityConfig {
                         // NFC-Karte am Tresen: der Kunde weist sich mit seinem
                         // signierten Cookie aus, nicht mit einem Login.
                         .requestMatchers("/t/**").permitAll()
+                        // Selbst-Scan: wechselnder QR-Code vom Scan-Display.
+                        // Der Kunde weist sich wie bei /t/ mit dem Cookie aus.
+                        .requestMatchers("/s/**").permitAll()
+                        // Scan-Display selbst (Rolle ANZEIGE, StaffTokenFilter).
+                        .requestMatchers("/api/anzeige/**").hasRole("ANZEIGE")
                         // Gutschein abholen, verschenken, verwalten, einloesen:
                         // der Kunde weist sich mit dem Schluessel im Link aus.
                         .requestMatchers("/g/**", "/geschenk/**").permitAll()

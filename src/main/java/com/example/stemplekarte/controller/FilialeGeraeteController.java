@@ -34,7 +34,7 @@ public class FilialeGeraeteController {
     }
 
     @Operation(summary = "Neues Geraet fuer die eigene Filiale",
-            description = "rolle MITARBEITER (Standard), AUSHILFE oder KIOSK. Hoechstzahl je Filiale setzt der Admin.")
+            description = "rolle MITARBEITER (Standard), AUSHILFE, KIOSK oder ANZEIGE (Scan-Display). Hoechstzahl je Filiale setzt der Admin.")
     @PostMapping
     public FilialGeraeteService.Geraet anlegen(@RequestBody GeraetRequest req, Authentication auth) {
         JwtAuthFilter.FilialPrincipal p = FilialeController.filiale(auth);

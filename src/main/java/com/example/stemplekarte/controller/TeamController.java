@@ -41,7 +41,7 @@ public class TeamController {
     public record ZugangRequest(String label, String rolle, String ortId) {}
 
     @Operation(summary = "Mitarbeiter-Zugaenge",
-            description = "Name, Rolle (MITARBEITER / AUSHILFE), Filiale (ortId, HAUPT = Hauptstandort), "
+            description = "Name, Rolle (MITARBEITER / AUSHILFE / KIOSK / ANZEIGE), Filiale (ortId, HAUPT = Hauptstandort), "
                     + "zuletzt benutzt, Stempel der letzten 7 Tage.")
     @GetMapping
     public List<TeamService.Zugang> liste(Authentication auth) {

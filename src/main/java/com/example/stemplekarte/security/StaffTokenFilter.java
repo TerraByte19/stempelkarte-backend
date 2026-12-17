@@ -57,10 +57,18 @@ public class StaffTokenFilter extends OncePerRequestFilter {
             // hier in den SecurityContext geht, wird spaeter ohne
             // Transaktion gelesen (Standort-Pflicht, Geo-Pruefung).
             repo.findWithShopByToken(header.trim()).ifPresent(staff -> {
+                // Scan-Display: ausserhalb der Erlaubnisliste NICHT anmelden.
+                // Die Anfrage laeuft ohne Anmeldung weiter, und jeder
+                // Controller lehnt sie ab wie eine ohne Token.
+                boolean anzeige = staff.istAnzeige();
+                if (anzeige && !anzeigeDarf(req)) {
+                    log.warn("[ANZEIGE] gesperrt: {} {}", req.getMethod(), req.getRequestURI());
+                    return;
+                }
                 var auth = new UsernamePasswordAuthenticationToken(
                         new StaffPrincipal(staff),
                         null,
-                        List.of(new SimpleGrantedAuthority("ROLE_STAFF"))
+                        List.of(new SimpleGrantedAuthority(anzeige ? "ROLE_ANZEIGE" : "ROLE_STAFF"))
                 );
                 SecurityContextHolder.getContext().setAuthentication(auth);
                 if ("POST".equalsIgnoreCase(req.getMethod())) merkeBenutzt(staff);
@@ -68,6 +76,21 @@ public class StaffTokenFilter extends OncePerRequestFilter {
         }
 
         chain.doFilter(req, resp);
+    }
+
+    /**
+     * Erlaubnisliste fuer das offen stehende Scan-Display (Rolle ANZEIGE).
+     * Bewusst die ROHE URI, exakt verglichen: alles Ungewoehnliche (kodiert,
+     * Schraegstrich am Ende, ;Parameter, ..) faellt durch und bleibt gesperrt.
+     */
+    static boolean anzeigeDarf(HttpServletRequest req) {
+        if (!"GET".equalsIgnoreCase(req.getMethod())) return false;
+        String uri = req.getRequestURI();
+        if (uri == null) return false;
+        String ctx = req.getContextPath();
+        String p = ctx != null && !ctx.isEmpty() && uri.startsWith(ctx) ? uri.substring(ctx.length()) : uri;
+        return p.equals("/api/anzeige/code") || p.equals("/api/anzeige/karten")
+                || p.equals("/api/scan/einstellungen");
     }
 
     public record StaffPrincipal(StaffToken staff) {}
