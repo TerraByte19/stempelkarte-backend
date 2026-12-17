@@ -87,6 +87,15 @@ public class KundenLink {
     }
 
     /**
+     * Adresse hinter dem wechselnden QR-Code des Scan-Displays (Selbst-Scan).
+     * Wie beim NFC-Tag auf der Kundenadresse: nur dorthin schickt das Handy
+     * das Kunden-Cookie.
+     */
+    public static String selbstScan(String baseUrl, String code) {
+        return basis(baseUrl) + "/s/" + code;
+    }
+
+    /**
      * Kam die Anfrage ueber die Kundenadresse? Ohne eigene Kundenadresse gibt
      * es nur eine Adresse, dann immer ja.
      */
