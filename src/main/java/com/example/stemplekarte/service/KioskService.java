@@ -29,8 +29,8 @@ import java.util.Optional;
  * - Karte voll: nicht stempeln, denn ein Scan auf einer vollen Karte wuerde
  *   die Praemie einloesen - die gibt das Personal. Ausser der Zugang hat den
  *   Schalter "Darf Prämien einlösen" (StaffToken.selbstEinloesen): dann loest
- *   der Scan die Praemie ein, genau wie beim Personal (processScan). Die
- *   Sperrzeit und "ein Code, ein Scan" gelten auch dafuer
+ *   der Scan die Praemie ein, genau wie beim Personal (processScan), sofort:
+ *   die Sperrzeit gilt nur fuer Stempel, "ein Code, ein Scan" auch fuers Einloesen
  * - Sperrzeit: nach einem Stempel (egal von wem) so viele Stunden Pause, wie
  *   der Laden eingestellt hat (Shop.kioskSperreStunden, Standard 2; 0 = keine).
  *   Am Scan-Display gibt ein Code einer Karte immer nur einen Stempel
