@@ -86,7 +86,8 @@ public class ScanController {
 
     @Operation(summary = "Einstellungen des Ladens fuer den Scanner",
             description = "standortPflicht=false: der Laden ist vom Admin befreit, der "
-                    + "Scanner fragt dann nicht nach dem Standort. Erfordert X-Staff-Token.")
+                    + "Scanner fragt dann nicht nach dem Standort. geraet: undurchsichtige Kennung des Geraets, "
+                    + "bleibt bei neuem Schluessel gleich. Erfordert X-Staff-Token.")
     @GetMapping("/einstellungen")
     public java.util.Map<String, Object> einstellungen(Authentication auth) {
         if (auth == null || !(auth.getPrincipal() instanceof StaffTokenFilter.StaffPrincipal p)) {
@@ -100,6 +101,7 @@ public class ScanController {
         out.put("kioskSperreStunden", staff.getShop().getKioskSperreStunden());
         out.put("label", staff.getLabel());
         out.put("shopName", staff.getShop().getName());
+        out.put("geraet", staff.getGeraetKennung());
         return out;
     }
 

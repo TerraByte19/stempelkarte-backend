@@ -210,9 +210,17 @@ public class GuthabenService {
 
     public record KartenVerlauf(List<BuchungKurz> buchungen) {}
 
-    /** Was aus einem Vorgangs-Schluessel wurde. art zusaetzlich GUTSCHEIN_VERKAUF, amountCents mit Vorzeichen. */
-    public record Vorgang(boolean gebucht, String art, String id, Long amountCents, Instant createdAt,
-                          boolean storniert) {}
+    /**
+     * Was aus einem Vorgangs-Schluessel wurde. art zusaetzlich GUTSCHEIN_VERKAUF, amountCents mit Vorzeichen.
+     * gebucht null + code FREMDES_GERAET: keine Auskunft (Aushilfe, Vorgang eines anderen Geraets). Bewusst
+     * nicht false: das liest der Scanner als "nicht gebucht" und bietet erneutes Senden an.
+     */
+    public record Vorgang(Boolean gebucht, String art, String id, Long amountCents, Instant createdAt,
+                          Boolean storniert, String code) {
+        public static final String FREMDES_GERAET = "FREMDES_GERAET";
+        static Vorgang unbekannt() { return new Vorgang(false, null, null, null, null, false, null); }
+        static Vorgang fremd() { return new Vorgang(null, null, null, null, null, null, FREMDES_GERAET); }
+    }
 
     /** Seiten wie in der Kundenliste (KundenService.Seite). */
     public record BuchungsSeite(List<BuchungZeile> items, int page, int totalPages, long totalItems) {
@@ -309,22 +317,31 @@ public class GuthabenService {
      * ging und das nicht blind nachsenden soll. Fragt keine Karte: den
      * Schluessel kennt nur das Geraet, das ihn gewuerfelt hat.
      *
-     * nurGeraet gesetzt (Aushilfe): nur Vorgaenge, die dieses Geraet selbst
-     * gebucht hat, sonst "unbekannt". Die Aushilfe braucht nur ihre eigene
-     * letzte Abbuchung; ein fremder Schluessel soll ihr keine weitere Buchung
-     * zeigen. Zaehlnummer, bleibt bei neuem Schluessel fuer dasselbe Geraet gleich.
+     * nurGeraet gesetzt (Aushilfe): Vorgaenge eines anderen Geraets ohne
+     * Inhalt (Vorgang.fremd). Die Aushilfe braucht nur ihre eigene letzte
+     * Abbuchung; ein fremder Schluessel soll ihr keine weitere Buchung zeigen,
+     * aber auch kein "nicht gebucht" - sonst sendet sie nach. Nachsenden
+     * waere zwar harmlos (Schluessel gilt je Laden), aber "keine Auskunft"
+     * laesst den Inhaber klaeren. Zaehlnummer, bleibt bei neuem Schluessel
+     * fuer dasselbe Geraet gleich.
      */
     public Vorgang vorgang(String idempotencyKey, Shop shop, String nurGeraet) {
         String key = GuthabenRegeln.pruefeKey(idempotencyKey);
-        return tx.lesen(() -> buchungen.findByShopIdAndIdempotenzKey(shop.getId(), key)
-                .filter(b -> nurGeraet == null || nurGeraet.equals(b.getGeraet()))
-                .map(b -> new Vorgang(true, b.getArt().name(), b.getId(), b.getDeltaCents(), b.getCreatedAt(),
-                        b.istStorniert()))
-                .or(() -> gutscheine.findByShopIdAndIdempotenzKey(shop.getId(), key)
-                        .filter(g -> nurGeraet == null || nurGeraet.equals(g.getGeraet()))
-                        .map(g -> new Vorgang(true, "GUTSCHEIN_VERKAUF", g.getId(), g.getBetragCents(),
-                                g.getCreatedAt(), g.getStorniertAm() != null)))
-                .orElse(new Vorgang(false, null, null, null, null, false)));
+        return tx.lesen(() -> {
+            var b = buchungen.findByShopIdAndIdempotenzKey(shop.getId(), key).orElse(null);
+            if (b != null) {
+                if (nurGeraet != null && !nurGeraet.equals(b.getGeraet())) return Vorgang.fremd();
+                return new Vorgang(true, b.getArt().name(), b.getId(), b.getDeltaCents(), b.getCreatedAt(),
+                        b.istStorniert(), null);
+            }
+            var g = gutscheine.findByShopIdAndIdempotenzKey(shop.getId(), key).orElse(null);
+            if (g != null) {
+                if (nurGeraet != null && !nurGeraet.equals(g.getGeraet())) return Vorgang.fremd();
+                return new Vorgang(true, "GUTSCHEIN_VERKAUF", g.getId(), g.getBetragCents(), g.getCreatedAt(),
+                        g.getStorniertAm() != null, null);
+            }
+            return Vorgang.unbekannt();
+        });
     }
 
     // ── Buchen ──────────────────────────────────────────────────────────

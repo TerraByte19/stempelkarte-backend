@@ -97,7 +97,7 @@ public class GuthabenController {
 
     @Operation(summary = "Wurde dieser Vorgang gebucht?",
             description = "Fuer einen Vorgang, dessen Antwort verloren ging. Bucht nichts. gebucht=false: unbekannt. "
-                    + "Aushilfe: nur Vorgaenge dieses Geraets, fremde gelten als unbekannt.")
+                    + "Aushilfe: Vorgang eines anderen Geraets -> gebucht=null, code=FREMDES_GERAET (keine Auskunft).")
     @PostMapping("/vorgang")
     public GuthabenService.Vorgang vorgang(@RequestBody VorgangRequest req, Authentication auth) {
         StaffToken staff = staffAus(auth);

@@ -145,11 +145,16 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         scanner(kasse, "/vorgang", "idempotencyKey", verkauf).andExpect(jsonPath("$.storniert").value(true));
         scanner(kasse, "/vorgang", "idempotencyKey", nie).andExpect(status().isOk()).andExpect(jsonPath("$.gebucht").value(false));
         scanner(kasse, "/vorgang", "idempotencyKey", "kurz").andExpect(status().isBadRequest());
-        // Die Aushilfe: fremde Vorgaenge wie unbekannt, ihre eigene Abbuchung schon.
+        // Die Aushilfe: fremde Vorgaenge ohne Auskunft (gebucht null, nie false: sonst sendet
+        // der Scanner nach), unbekannte wie bisher false, ihre eigene Abbuchung schon.
         for (String fremderKey : new String[]{ab, verkauf}) {
             scanner(g, "/vorgang", "idempotencyKey", fremderKey).andExpect(status().isOk())
-                    .andExpect(jsonPath("$.gebucht").value(false)).andExpect(jsonPath("$.id").doesNotExist());
+                    .andExpect(jsonPath("$.gebucht").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.code").value("FREMDES_GERAET"))
+                    .andExpect(jsonPath("$.id").doesNotExist()).andExpect(jsonPath("$.amountCents").doesNotExist());
         }
+        scanner(g, "/vorgang", "idempotencyKey", nie).andExpect(jsonPath("$.gebucht").value(false))
+                .andExpect(jsonPath("$.code").doesNotExist());
         String eigene = key();
         scanner(g, "/abbuchen", "qrPayload", qr(cc), "amountCents", 30, "idempotencyKey", eigene).andExpect(status().isOk());
         scanner(g, "/vorgang", "idempotencyKey", eigene).andExpect(jsonPath("$.gebucht").value(true))
