@@ -79,13 +79,13 @@ class GuthabenSeitenTest extends GuthabenTestBasis {
     private record Geschenk(String id, String kasse, String verwalten, String geschenk) {}
 
     private Geschenk geschenk(Shop s, String name, String nachricht) {
-        var g = gutscheine.ausstellen(2550, key(), kasse(s));
+        var g = gutscheine.ausstellen(2550, "Kim Muster", key(), kasse(s));
         var v = gutscheine.verschenken(token(g.url()), name, nachricht);
         return new Geschenk(g.id(), "/g/" + token(g.url()), "/g/verwalten/" + token(v.verwaltungsUrl()),
                 "/geschenk/" + token(v.geschenkUrl()));
     }
 
-    private String offen(Shop s) { return "/g/" + token(gutscheine.ausstellen(2550, key(), kasse(s)).url()); }
+    private String offen(Shop s) { return "/g/" + token(gutscheine.ausstellen(2550, "Kim Muster", key(), kasse(s)).url()); }
 
 
     /** Alle Seiten, auf denen Name und Nachricht stehen koennten. */
@@ -181,7 +181,7 @@ class GuthabenSeitenTest extends GuthabenTestBasis {
         try {
             for (String eigene : new String[]{null, "https://karte.beispiel.test"}) {
                 com.example.stemplekarte.config.KundenLink.setze(eigene);
-                var g = gutscheine.ausstellen(2550, key(), kasse(s));
+                var g = gutscheine.ausstellen(2550, "Kim Muster", key(), kasse(s));
                 var v = gutscheine.verschenken(token(g.url()), "Oma", null);
                 for (String pfad : List.of("/g/verwalten/" + token(v.verwaltungsUrl()), "/g/" + token(g.url()), offen(s))) {
                     JsonNode d = daten(hole(HttpMethod.GET, pfad).getContentAsString());

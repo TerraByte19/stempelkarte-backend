@@ -71,6 +71,18 @@ public class Gutschein {
     @Column(name = "nachricht", length = GuthabenKonto.NACHRICHT_MAX)
     private String nachricht;
 
+    /** Hoechstens so lang ist der Name, den der Verkaeufer eintraegt. */
+    public static final int KUNDEN_NAME_MAX = 40;
+
+    /**
+     * Name, den der Kunde an der Kasse nennt (beim Geschenk der des
+     * Beschenkten). Wird beim Einloesen der Name des neuen Kunden und steht
+     * auf der Karte. Null bei Gutscheinen von vor diesem Feld und nach dem
+     * Einloesen oder Stornieren: dann steht er hier nicht mehr.
+     */
+    @Column(name = "kunden_name", length = KUNDEN_NAME_MAX)
+    private String kundenName;
+
     /** 31.12. des dritten Jahres nach dem VERKAUF, auch wenn er spaeter abgeholt wird. */
     @Column(name = "gueltig_bis", nullable = false)
     private LocalDate gueltigBis;
@@ -124,9 +136,11 @@ public class Gutschein {
 
     protected Gutschein() {}
 
-    public static Gutschein ausstellen(Card card, long betragCents, LocalDate gueltigBis, String staffLabel,
-                                       String geraet, String ortId, String idempotenzKey, Instant am) {
+    public static Gutschein ausstellen(Card card, long betragCents, String kundenName, LocalDate gueltigBis,
+                                       String staffLabel, String geraet, String ortId, String idempotenzKey,
+                                       Instant am) {
         Gutschein g = new Gutschein();
+        g.kundenName = kundenName;
         g.id = "GS-" + UUID.randomUUID();
         g.shopId = card.getShop().getId();
         g.cardId = card.getId();
@@ -148,6 +162,8 @@ public class Gutschein {
      *
      * verschenktAm und gesperrtAm bleiben: sonst saehe der Inhaber nicht, dass
      * der Gutschein schon einem Kunden gehoerte. Was gerade gilt, sagt der Status.
+     * Der Name aus dem Verkauf bleibt auch: er gehoert zum bezahlten Gutschein,
+     * und keine Kundenseite zeigt ihn.
      */
     public void neuerKassenCode(String hash, Instant bis) {
         this.kassenHash = hash;
@@ -199,13 +215,14 @@ public class Gutschein {
         wiederholung(null, null);
     }
 
-    /** Name und Nachricht sind ins Konto gewandert und stehen hier nicht mehr. */
+    /** Namen und Nachricht sind ins Konto und zum Kunden gewandert und stehen hier nicht mehr. */
     public void eingeloest(String customerCardId, Instant am, String wiederholHash) {
         this.status = GutscheinStatus.EINGELOEST;
         this.customerCardId = customerCardId;
         this.eingeloestAm = am;
         this.vonName = null;
         this.nachricht = null;
+        this.kundenName = null;
         wiederholung(wiederholHash, null);
     }
 
@@ -217,6 +234,7 @@ public class Gutschein {
         this.status = GutscheinStatus.STORNIERT;
         this.storniertVon = von;
         this.storniertAm = am;
+        this.kundenName = null;
         this.kassenHash = null;
         this.kassenCodeBis = null;
         this.geschenkHash = null;
@@ -237,6 +255,7 @@ public class Gutschein {
     public Instant getKassenCodeBis() { return kassenCodeBis; }
     public String getVonName() { return vonName; }
     public String getNachricht() { return nachricht; }
+    public String getKundenName() { return kundenName; }
     public LocalDate getGueltigBis() { return gueltigBis; }
     public String getStaffLabel() { return staffLabel; }
     public String getGeraet() { return geraet; }

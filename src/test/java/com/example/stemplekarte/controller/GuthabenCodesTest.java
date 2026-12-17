@@ -319,7 +319,7 @@ class GuthabenCodesTest extends GuthabenTestBasis {
 
         // Der ganze Weg ueber HTTP: verkaufen, verschenken, einloesen, buchen, zuruecknehmen.
         String url = JSON.readTree(merke(post("/api/guthaben/gutscheine").header("X-Staff-Token", g)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"amountCents\":5000,\"idempotencyKey\":\"" + key() + "\"}"),
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amountCents\":5000,\"name\":\"Kim Muster\",\"idempotencyKey\":\"" + key() + "\"}"),
                 "verkauf").getContentAsString()).get("url").asText();
         String eingeloest = ruf(post("/g/" + token(url) + "/fuer-mich").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"language\":\"de\"}")).getContentAsString();

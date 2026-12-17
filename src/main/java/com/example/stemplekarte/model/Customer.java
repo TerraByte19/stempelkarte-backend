@@ -88,10 +88,18 @@ public class Customer {
      * Namensfeld dann ganz weg.
      */
     public static Customer createOhneMail() {
+        return createOhneMail(null);
+    }
+
+    /**
+     * Wie createOhneMail(), aber mit dem Namen, den der Verkaeufer beim
+     * Gutschein eingetragen hat (GutscheinService). Null = ohne Namen.
+     */
+    public static Customer createOhneMail(String name) {
         Customer c = new Customer();
         String uuid = UUID.randomUUID().toString();
         c.id = "CUST-" + uuid.toUpperCase();
-        c.name = "";
+        c.name = name == null ? "" : name;
         c.email = "k-" + UUID.randomUUID().toString().toLowerCase() + OHNE_MAIL_ENDUNG;
         c.createdAt = Instant.now();
         // Kein Bestaetigungs-Token: es gibt nichts zu bestaetigen.
@@ -192,9 +200,24 @@ public class Customer {
     public String getId() { return id; }
     /**
      * Leer bei Kunden ohne Anmeldung - auch bei den ersten, die noch als
-     * "Kunde 12345" gespeichert wurden.
+     * "Kunde 12345" gespeichert wurden. Den Namen vom Gutschein-Verkauf hat
+     * auch ein Kunde ohne Anmeldung.
      */
-    public String getName() { return isOhneMail() ? "" : name; }
+    public String getName() { return anzeigeName(name, email); }
+
+    /** Der alte Platzhalter-Name ohne Anmeldung, vor dem 18.11.2026 (immer fuenf Ziffern). */
+    private static final java.util.regex.Pattern ALTER_PLATZHALTER = java.util.regex.Pattern.compile("Kunde \\d{5}");
+
+    /**
+     * Name zum Anzeigen und fuer Exporte, aus den rohen Spalten. Ohne
+     * Anmeldung gibt es nur einen, wenn ihn der Verkaeufer beim Gutschein
+     * eingetragen hat; der alte Platzhalter "Kunde 12345" ist keiner.
+     */
+    public static String anzeigeName(String name, String email) {
+        boolean ohneMail = email != null && email.endsWith(OHNE_MAIL_ENDUNG);
+        if (!ohneMail) return name;
+        return name == null || ALTER_PLATZHALTER.matcher(name).matches() ? "" : name;
+    }
 
     /** Hat der Kunde einen Namen, den man anzeigen kann? */
     public boolean hatName() {

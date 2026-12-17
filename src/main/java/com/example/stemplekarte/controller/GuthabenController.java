@@ -76,8 +76,9 @@ public class GuthabenController {
             return "StornoRequest[" + QrPayload.maskiert(qrPayload) + ", bookingId=" + bookingId + "]";
         }
     }
-    public record GutscheinRequest(@JsonDeserialize(using = GanzeCents.class) Long amountCents, String idempotencyKey,
-                                   Double lat, Double lon) {}
+    /** name: Pflicht, der Name, den der Kunde an der Kasse nennt. Steht spaeter auf der Karte. */
+    public record GutscheinRequest(@JsonDeserialize(using = GanzeCents.class) Long amountCents, String name,
+                                   String idempotencyKey, Double lat, Double lon) {}
     public record OrtRequest(Double lat, Double lon) {}
     public record VorgangRequest(String idempotencyKey) {}
 
@@ -151,12 +152,14 @@ public class GuthabenController {
             description = "url traegt den Code fuer den Kaeufer, er steht nur in dieser Antwort. Derselbe "
                     + "idempotencyKey noch einmal: ein neuer Code fuer denselben Gutschein, der alte ist dann tot. "
                     + "Das gilt wie bei neuer-code nur am selben Geraet und bis 30 Minuten nach dem Verkauf, "
-                    + "sonst 409 NUR_INHABER.")
+                    + "sonst 409 NUR_INHABER. name ist Pflicht (1-40 Zeichen), sonst 400 mit code NAME_FEHLT, "
+                    + "NAME_ZU_LANG oder NAME_UNGUELTIG; derselbe idempotencyKey mit anderem Namen: 409.")
     @PostMapping("/gutscheine")
     public GutscheinService.Ausgestellt ausstellen(@RequestBody GutscheinRequest req, Authentication auth) {
         StaffToken staff = staffAus(auth);
         pruefeStandort(staff, req.lat(), req.lon());
-        return gutscheine.ausstellen(cents(req.amountCents()), req.idempotencyKey(), kasse(staff, req.lat(), req.lon()));
+        return gutscheine.ausstellen(cents(req.amountCents()), req.name(), req.idempotencyKey(),
+                kasse(staff, req.lat(), req.lon()));
     }
 
     @Operation(summary = "Stand eines Gutscheins", description = "Ab einem Status ungleich OFFEN ist der QR-Code verbraucht.")

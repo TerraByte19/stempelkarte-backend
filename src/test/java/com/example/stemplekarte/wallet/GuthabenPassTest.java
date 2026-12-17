@@ -181,6 +181,23 @@ class GuthabenPassTest {
         assertThat(feld(p, "backFields", "name-ganz")).isNull();
     }
 
+    @Test
+    void nameVomGutscheinVerkauf_vorneVorname_hintenGanz() throws Exception {
+        cc = CustomerCard.create(Customer.createOhneMail("Kim Muster"), cc.getCard());
+        konto(2500, false, null, null);
+        JsonNode p = pass();
+        assertThat(wert(p, "auxiliaryFields", "name")).isEqualTo("Kim");
+        assertThat(wert(p, "backFields", "name-ganz")).isEqualTo("Kim Muster");
+    }
+
+    @Test
+    void ohneAnmeldungUndOhneName_keinFeldKunde() throws Exception {
+        konto(2500, false, null, null);
+        JsonNode p = pass();
+        assertThat(feld(p, "auxiliaryFields", "name")).isNull();
+        assertThat(feld(p, "backFields", "name-ganz")).isNull();
+    }
+
     // ── Nachricht zum Geschenk ──────────────────────────────────────────
 
     @Test

@@ -313,6 +313,29 @@ OFFEN --stornieren--> STORNIERT
   `/karte-neu/{cardId}` zeigt "Diese Karte bekommst du an der Kasse", alle
   Register-Wege und `getOrCreateCustomerCard` lehnen ab.
 
+## Name beim Verkauf (Nachtrag 17.12.2026)
+
+Der Verkaeufer fragt den Kunden nach seinem Namen und traegt ihn im Scanner
+ein, beim Geschenk den Namen, den der Kunde nennt (meist der des
+Beschenkten). Pflicht, 1-40 Zeichen nach dem Kuerzen, dieselbe Bereinigung
+wie beim Namen zum Geschenk (`GeschenkText.kundenName`: Unsichtbares raus,
+ein Buchstabe oder eine Ziffer, kein "Stampit").
+
+- Gespeichert in `gutscheine.kunden_name` (nullable: Altbestand). Beim
+  Einloesen wird er der Name des neuen Kunden (ohne Mail) und steht damit auf
+  der Karte: Apple vorne neben "Gueltig bis" der Vorname, hinten der ganze
+  Name; Google `accountName`; Dashboard und Exporte wie bei jedem Namen.
+  Danach, und nach einem Storno, steht er am Gutschein nicht mehr.
+- Gilt bei "Fuer mich" und beim Einloesen des Geschenks. Nimmt der Kaeufer
+  ein Geschenk ueber die Verwaltungsseite doch selbst, bekommt die Karte
+  keinen Namen: der eingetragene war fuer jemand anderen gedacht.
+- Der Name des Schenkenden (`vonName`) ist etwas anderes und bleibt, wo er
+  war: hinten bei der Nachricht.
+- Gutscheine ohne Namen (vor diesem Nachtrag verkauft) bleiben einloesbar,
+  die Karte hat dann keinen Namen wie bisher.
+- Kunden ohne Mail zeigen ihren Namen jetzt an, ausser dem alten Platzhalter
+  "Kunde 12345" (`Customer.anzeigeName`).
+
 ## Seiten fuer Kunden (Backend-HTML, de/en/ar/tr, RTL)
 
 Farben, Logo und Name vom Laden. Handy zuerst, schoen, ruhig animiert,
@@ -408,8 +431,11 @@ Nachsehen (`stand`, `info`) fragt nicht nach dem Ort, wie `/api/scan/state`.
   `aktiv` ist auch false, solange Aufladen und Ausstellen 402 gaeben
   (Testphase vorbei, Nichtzahlung, Loeschantrag); `darfAufladen` nutzt dieselbe
   Regel (`GuthabenSchalter.darfVerkaufen`)
-- `POST /api/guthaben/gutscheine {amountCents, idempotencyKey}` ->
-  `{id, url, betragCents, codeBis}`
+- `POST /api/guthaben/gutscheine {amountCents, name, idempotencyKey}` ->
+  `{id, url, betragCents, codeBis}`. `name` ist Pflicht (siehe "Name beim
+  Verkauf"), sonst 400 mit `code` `NAME_FEHLT`, `NAME_ZU_LANG` oder
+  `NAME_UNGUELTIG`. Gleicher `idempotencyKey` mit anderem Namen: 409 wie bei
+  anderem Betrag (verglichen wird der bereinigte Name).
 - `GET /api/guthaben/gutscheine/{id}` -> `{id, status}` (Scanner fragt alle
   2 s; ab Status ungleich OFFEN verschwindet der QR-Code vom Bildschirm)
 - `POST /api/guthaben/gutscheine/{id}/neuer-code` -> wie Ausstellen, sonst 409
@@ -539,8 +565,8 @@ Webhooks: `balance.topup`, `balance.debited`, `balance.reversed`,
 - Scanner: Guthabenkarte gescannt -> Stand gross, "Abbuchen" mit Betragsfeld
   (Komma und Punkt, deutsche und arabische Ziffern), "Aufladen" 10/20/50/freier
   Betrag, Storno der letzten Buchung, "Bitte auch in deiner Kasse buchen".
-  Eigener Knopf "Gutschein verkaufen" (nur wenn `info.aktiv`): Betrag -> QR
-  gross -> verschwindet, sobald abgeholt. Idempotenz-Key je Vorgang **einmal**
+  Eigener Knopf "Gutschein verkaufen" (nur wenn `info.aktiv`): Betrag und
+  Pflichtfeld "Name des Kunden" -> QR gross -> verschwindet, sobald abgeholt. Idempotenz-Key je Vorgang **einmal**
   erzeugen und bei Wiederholung nach Netzfehler behalten.
 - Karten: Typ Guthabenkarte nur bei `guthabenAktiv`. Kunden: Stand statt
   Stempel. Dashboard: offenes Guthaben. Eigener Bereich mit Buchungen und

@@ -49,7 +49,7 @@ class GuthabenErsatzTest extends GuthabenTestBasis {
     void geldUndVerlaufZiehenUm_altesIstTot() throws Exception {
         Shop s = laden("Ersetzen");
         karte(s);
-        var g = gutscheine.ausstellen(5000, key(), kasse(s));
+        var g = gutscheine.ausstellen(5000, "Kim Muster", key(), kasse(s));
         var v = gutscheine.verschenken(token(g.url()), "Oma", "Alles Gute");
         gutscheine.einloesen(token(v.geschenkUrl()), "tr");
         CustomerCard alt = karteVon(g.id());
@@ -147,7 +147,7 @@ class GuthabenErsatzTest extends GuthabenTestBasis {
         karte(s);
         String kasse = staff.save(StaffToken.create(s, "Kasse", StaffToken.ROLLE_MITARBEITER)).getToken();
         String verkauf = key(), ab = key();
-        var g = gutscheine.ausstellen(5000, verkauf, kasse(s));
+        var g = gutscheine.ausstellen(5000, "Kim Muster", verkauf, kasse(s));
         gutscheine.fuerMich(token(g.url()), null);
         CustomerCard alt = karteVon(g.id());
         String alterCode = qr(alt);
@@ -161,7 +161,7 @@ class GuthabenErsatzTest extends GuthabenTestBasis {
                 geraet(kasse, "/aufladen", code + ",\"amountCents\":400,\"idempotencyKey\":\"" + key() + "\"}"),
                 geraet(kasse, "/storno", code + ",\"bookingId\":\"" + gebucht.letzteBuchung().id() + "\",\"idempotencyKey\":\"" + key() + "\"}"),
                 geraet(kasse, "/stand", code + "}"), geraet(kasse, "/verlauf", code + "}"), geraet(kasse, "/kartenlink", code + "}"),
-                geraet(kasse, "/gutscheine", "{\"amountCents\":5000,\"idempotencyKey\":\"" + verkauf + "\"}"),
+                geraet(kasse, "/gutscheine", "{\"amountCents\":5000,\"name\":\"Kim Muster\",\"idempotencyKey\":\"" + verkauf + "\"}"),
                 geraet(kasse, "/gutscheine/" + g.id() + "/neuer-code", ""),
                 geraet(kasse, "/vorgang", "{\"idempotencyKey\":\"" + ab + "\"}"),
                 geraet(kasse, "/vorgang", "{\"idempotencyKey\":\"" + verkauf + "\"}"),
@@ -325,7 +325,7 @@ class GuthabenErsatzTest extends GuthabenTestBasis {
     void einloesenWiederholen_gibtDieNeueAdresseNichtHeraus() {
         Shop s = laden("Wiederholung");
         karte(s);
-        var g = gutscheine.ausstellen(1000, key(), kasse(s));
+        var g = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         String schluessel = java.util.UUID.randomUUID() + "" + java.util.UUID.randomUUID();
         var w = new GutscheinService.Wiederholung(schluessel.substring(0, 43), 1);
         var erste = gutscheine.fuerMich(token(g.url()), "de", w);

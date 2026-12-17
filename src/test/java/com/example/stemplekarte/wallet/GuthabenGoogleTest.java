@@ -153,6 +153,18 @@ class GuthabenGoogleTest {
                 .allMatch(a -> a.url().contains(".shop_" + shop.getId().replace("-", "_")));
     }
 
+    @Test
+    void nameVomGutscheinVerkauf_stehtAmObjekt() {
+        cc = CustomerCard.create(Customer.createOhneMail("Kim Muster"), cc.getCard());
+        ReflectionTestUtils.setField(cc, "googleGeholt", true);
+        when(repo.findById(cc.getId())).thenReturn(Optional.of(cc));
+        when(guthaben.ansicht(eq(cc.getId()), anyInt())).thenReturn(Optional.of(new KartenAnsicht(cc.getId(),
+                2500, LocalDate.of(2029, 12, 31), false, null, null, List.of(),
+                new com.example.stemplekarte.service.GuthabenService.Codes(ZAHL, SEITE))));
+        google.notifyGuthaben(aenderung(GuthabenArt.AUFLADUNG, 2500, 2500));
+        assertThat(leitung.letzte("objekt:patch").path("accountName").asText()).isEqualTo("Kim Muster");
+    }
+
     // ── Nachricht bleibt privat ─────────────────────────────────────────
 
     @Test

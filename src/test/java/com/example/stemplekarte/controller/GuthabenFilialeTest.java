@@ -70,7 +70,7 @@ class GuthabenFilialeTest extends GuthabenTestBasis {
         return mvc.perform(post("/api/guthaben" + pfad).header("X-Staff-Token", geraet)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"qrPayload\":\"" + qr(cc).replace("\"", "\\\"") + "\",\"bookingId\":\"GB-X\","
-                        + "\"idempotencyKey\":\"" + key() + "\",\"amountCents\":500" + felder + "}"));
+                        + "\"idempotencyKey\":\"" + key() + "\",\"name\":\"Kim Muster\",\"amountCents\":500" + felder + "}"));
     }
 
     private ResultActions info(String geraet) throws Exception {
@@ -86,7 +86,7 @@ class GuthabenFilialeTest extends GuthabenTestBasis {
     private static final String[] MIT_KARTE = {"/aufladen", "/abbuchen", "/storno", "/kartenlink"};
 
     private String[] gutscheinPfade() {
-        String id = gutscheine.ausstellen(700, key(), kasse(kette)).id();
+        String id = gutscheine.ausstellen(700, "Kim Muster", key(), kasse(kette)).id();
         return new String[]{"/gutscheine", "/gutscheine/" + id + "/neuer-code", "/gutscheine/" + id + "/storno"};
     }
 

@@ -95,7 +95,7 @@ class GuthabenLoeschWettlaufTest extends GuthabenTestBasis {
             int warten = 2 * i;
             Shop s = laden("Einloesen " + i);
             karte(s);
-            var g = gutscheine.ausstellen(500, key(), kasse(s));
+            var g = gutscheine.ausstellen(500, "Kim Muster", key(), kasse(s));
             var v = gutscheine.verschenken(token(g.url()), null, null);
             List<Callable<?>> auf = List.of(() -> loeschung.loesche(s.getId(), 500L),
                     () -> {
@@ -126,7 +126,7 @@ class GuthabenLoeschWettlaufTest extends GuthabenTestBasis {
     void einloesenNochOffen_loeschenWartet_keinKontoOhneLaden() throws Exception {
         Shop s = laden("Fenster");
         karte(s);
-        var g = gutscheine.ausstellen(500, key(), kasse(s));
+        var g = gutscheine.ausstellen(500, "Kim Muster", key(), kasse(s));
         CountDownLatch eingeloest = new CountDownLatch(1);
         List<Callable<?>> auf = List.of(
                 () -> {

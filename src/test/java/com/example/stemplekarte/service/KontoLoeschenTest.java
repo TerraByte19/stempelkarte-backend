@@ -130,7 +130,7 @@ class KontoLoeschenTest {
     void offenesGuthaben_mailUndHinweisOhneFestesDatum() throws Exception {
         Shop s = laden();
         Card karte = cards.save(Card.createBalance(s, "Guthaben", "x"));
-        gutscheine.save(Gutschein.ausstellen(karte, 1350, LocalDate.now().plusYears(3), "Kasse", null, null,
+        gutscheine.save(Gutschein.ausstellen(karte, 1350, null, LocalDate.now().plusYears(3), "Kasse", null, null,
                 UUID.randomUUID().toString(), Instant.now()));
         mockMvc.perform(loeschen(JA.replace("}", ",\"guthabenCents\":1350}")).header("Authorization", inhaber(s)))
                 .andExpect(status().isOk());

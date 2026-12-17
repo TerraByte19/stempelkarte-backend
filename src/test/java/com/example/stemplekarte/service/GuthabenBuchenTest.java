@@ -84,7 +84,7 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
         guthaben.storno(qr(cc), a, zurueck, kasse(s));
         String b = guthaben.abbuchen(qr(cc), 300, ab, kasse(s)).letzteBuchung().id();
         guthaben.storno(qr(cc), b, key(), kasse(s));
-        var g = gutscheine.ausstellen(700, verkauf, kasse(s));
+        var g = gutscheine.ausstellen(700, "Kim Muster", verkauf, kasse(s));
         gutscheine.stornieren(g.id(), kasse(s));
 
         for (Runnable r : List.<Runnable>of(() -> guthaben.aufladen(qr(cc), 500, auf, kasse(s)),
@@ -94,7 +94,7 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
                 assertThat(e.getReason()).isEqualTo("Diese Buchung wurde inzwischen zurückgenommen. Bitte neu scannen.");
             });
         }
-        assertThatThrownBy(() -> gutscheine.ausstellen(700, verkauf, kasse(s))).isInstanceOfSatisfying(
+        assertThatThrownBy(() -> gutscheine.ausstellen(700, "Kim Muster", verkauf, kasse(s))).isInstanceOfSatisfying(
                 ResponseStatusException.class, e -> {
                     assertThat(e.getStatusCode().value()).isEqualTo(409);
                     assertThat(e.getReason()).contains("inzwischen storniert");
@@ -137,13 +137,13 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
                 () -> guthaben.abbuchen(qr(b), 500, k, kasse(s)),
                 () -> guthaben.aufladen(qr(a), 500, k, kasse(s)),
                 () -> guthaben.storno(qr(a), "egal", k, kasse(s)),
-                () -> gutscheine.ausstellen(500, k, kasse(s)));
+                () -> gutscheine.ausstellen(500, "Kim Muster", k, kasse(s)));
         for (Runnable r : falsch) {
             assertThatThrownBy(r::run).isInstanceOfSatisfying(ResponseStatusException.class,
                     e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
         }
         String vomGutschein = key();
-        gutscheine.ausstellen(500, vomGutschein, kasse(s));
+        gutscheine.ausstellen(500, "Kim Muster", vomGutschein, kasse(s));
         assertThatThrownBy(() -> guthaben.aufladen(qr(a), 500, vomGutschein, kasse(s)))
                 .isInstanceOf(ResponseStatusException.class);
         stimmt(a, 1500);
@@ -389,7 +389,7 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
         Shop s = laden("Aushilfe");
         karte(s);
         CustomerCard cc = kunde(s, 1000);
-        var offen = gutscheine.ausstellen(500, key(), kasse(s));
+        var offen = gutscheine.ausstellen(500, "Kim Muster", key(), kasse(s));
         assertThat(guthaben.stand(qr(cc), aushilfe(s)).darfAufladen()).isFalse();
         assertThat(guthaben.stand(qr(cc), kasse(s)).darfAufladen()).isTrue();
         var ab = guthaben.abbuchen(qr(cc), 100, key(), aushilfe(s));
@@ -400,7 +400,7 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
                 .isEqualTo(new GuthabenService.Rechte(true, true, true, true, true, true));
         for (Runnable r : List.<Runnable>of(
                 () -> guthaben.aufladen(qr(cc), 100, key(), aushilfe(s)),
-                () -> gutscheine.ausstellen(500, key(), aushilfe(s)),
+                () -> gutscheine.ausstellen(500, "Kim Muster", key(), aushilfe(s)),
                 () -> gutscheine.neuerCode(offen.id(), aushilfe(s)),
                 () -> gutscheine.stornieren(offen.id(), aushilfe(s)),
                 () -> guthaben.storno(qr(cc), ab.letzteBuchung().id(), key(), aushilfe(s)),
@@ -424,11 +424,11 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
         shops.save(s);
         assertThat(guthaben.stand(qr(cc), kasse(s)).darfAufladen()).isFalse();
         assertThatThrownBy(() -> aufladen(s, cc, 100)).isInstanceOf(TarifPruefung.TestVorbei.class);
-        assertThatThrownBy(() -> gutscheine.ausstellen(1000, key(), kasse(s))).isInstanceOf(TarifPruefung.TestVorbei.class);
+        assertThatThrownBy(() -> gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s))).isInstanceOf(TarifPruefung.TestVorbei.class);
         s.setGuthabenAktiv(false);
         shops.save(s);
         assertThatThrownBy(() -> aufladen(s, cc, 100)).isInstanceOf(NoSuchElementException.class);
-        assertThatThrownBy(() -> gutscheine.ausstellen(1000, key(), kasse(s))).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s))).isInstanceOf(NoSuchElementException.class);
         var ab = abbuchen(s, cc, 700);
         stimmt(cc, 4300);
         guthaben.storno(qr(cc), ab.letzteBuchung().id(), key(), kasse(s));
@@ -560,7 +560,7 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
         // 23:30 Uhr am 30.11. in Berlin.
         zeit("2026-11-30T22:30:00Z");
         kunde(fremd, 9900);
-        var alt = gutscheine.ausstellen(1000, key(), kasse(s));
+        var alt = gutscheine.ausstellen(1000, "Kim Muster", key(), kasse(s));
         monat(s, 1000, 0);
 
         // 00:30 Uhr am 1.12. in Berlin, in UTC noch November: der Verkauf von eben zaehlt nicht mehr.
@@ -569,7 +569,7 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
         gutscheine.fuerMich(token(alt.url()), "de");
         monat(s, 0, 0);
 
-        var g = gutscheine.ausstellen(2500, key(), kasse(s));
+        var g = gutscheine.ausstellen(2500, "Kim Muster", key(), kasse(s));
         monat(s, 2500, 0);
         var v = gutscheine.verschenken(token(g.url()), null, null);
         gutscheine.einloesen(token(v.geschenkUrl()), "de");
@@ -582,7 +582,7 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
         monat(s, 4500, 2000);
 
         var falsch = aufladen(s, cc, 300);
-        var versehen = gutscheine.ausstellen(800, key(), kasse(s));
+        var versehen = gutscheine.ausstellen(800, "Kim Muster", key(), kasse(s));
         monat(s, 5600, 2300);
         guthaben.storno(qr(cc), falsch.letzteBuchung().id(), key(), kasse(s));
         monat(s, 5300, 2000);
@@ -602,7 +602,7 @@ class GuthabenBuchenTest extends GuthabenTestBasis {
         var falsch = aufladen(s, cc, 1000);
         guthaben.storno(qr(cc), falsch.letzteBuchung().id(), key(), kasse(s));
         abbuchen(s, cc, 1500);
-        gutscheine.ausstellen(3000, key(), kasse(s));
+        gutscheine.ausstellen(3000, "Kim Muster", key(), kasse(s));
         var u = guthaben.uebersicht(s);
         assertThat(u.aktiv()).isTrue();
         assertThat(u.offenCents()).isEqualTo(5500 + 3000);

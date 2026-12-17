@@ -1,6 +1,7 @@
 package com.example.stemplekarte.service;
 
 import com.example.stemplekarte.model.GuthabenKonto;
+import com.example.stemplekarte.model.Gutschein;
 
 import java.lang.Character.UnicodeScript;
 import java.text.Normalizer;
@@ -58,6 +59,39 @@ final class GeschenkText {
             throw new GutscheinService.NameUngueltig("Der Name braucht mindestens einen Buchstaben oder eine Ziffer.");
         }
         if (nenntStampit(t)) throw new GutscheinService.NameUngueltig("Der Name darf nicht \"Stampit\" enthalten.");
+        return t;
+    }
+
+    /**
+     * Name des Kunden beim Verkauf: Pflicht, und dieselben Regeln wie beim
+     * Namen zum Geschenk - er steht spaeter auf der Wallet-Karte, neben dem
+     * Logo des Ladens. Jeder Fehler mit eigenem code, der Scanner sagt ihn
+     * in seiner Sprache.
+     */
+    static String kundenName(String roh) {
+        String t;
+        try {
+            t = sauber(roh, Integer.MAX_VALUE, "Der Name", false);
+        } catch (IllegalArgumentException kaputt) {
+            throw new GutscheinService.KundenNameUngueltig(GutscheinService.KundenNameUngueltig.UNGUELTIG,
+                    kaputt.getMessage());
+        }
+        if (t == null) {
+            throw new GutscheinService.KundenNameUngueltig(GutscheinService.KundenNameUngueltig.FEHLT,
+                    "Bitte den Namen des Kunden eintragen.");
+        }
+        if (t.length() > Gutschein.KUNDEN_NAME_MAX) {
+            throw new GutscheinService.KundenNameUngueltig(GutscheinService.KundenNameUngueltig.ZU_LANG,
+                    "Der Name darf höchstens " + Gutschein.KUNDEN_NAME_MAX + " Zeichen haben.");
+        }
+        if (t.codePoints().noneMatch(Character::isLetterOrDigit)) {
+            throw new GutscheinService.KundenNameUngueltig(GutscheinService.KundenNameUngueltig.UNGUELTIG,
+                    "Der Name braucht mindestens einen Buchstaben oder eine Ziffer.");
+        }
+        if (nenntStampit(t)) {
+            throw new GutscheinService.KundenNameUngueltig(GutscheinService.KundenNameUngueltig.UNGUELTIG,
+                    "Der Name darf nicht \"Stampit\" enthalten.");
+        }
         return t;
     }
 

@@ -148,7 +148,7 @@ public abstract class GuthabenTestBasis {
 
     /** Ein Kunde mit diesem Guthaben, auf dem echten Weg: Gutschein kaufen, "Fuer mich". */
     protected CustomerCard kunde(Shop s, long cents) {
-        var g = gutscheine.ausstellen(cents, key(), kasse(s));
+        var g = gutscheine.ausstellen(cents, "Kim Muster", key(), kasse(s));
         gutscheine.fuerMich(token(g.url()), "de");
         return karteVon(g.id());
     }
