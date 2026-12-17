@@ -308,13 +308,20 @@ public class GuthabenService {
      * Wurde dieser Vorgang gebucht? Fuer ein Geraet, dem die Antwort verloren
      * ging und das nicht blind nachsenden soll. Fragt keine Karte: den
      * Schluessel kennt nur das Geraet, das ihn gewuerfelt hat.
+     *
+     * nurGeraet gesetzt (Aushilfe): nur Vorgaenge, die dieses Geraet selbst
+     * gebucht hat, sonst "unbekannt". Die Aushilfe braucht nur ihre eigene
+     * letzte Abbuchung; ein fremder Schluessel soll ihr keine weitere Buchung
+     * zeigen. Zaehlnummer, bleibt bei neuem Schluessel fuer dasselbe Geraet gleich.
      */
-    public Vorgang vorgang(String idempotencyKey, Shop shop) {
+    public Vorgang vorgang(String idempotencyKey, Shop shop, String nurGeraet) {
         String key = GuthabenRegeln.pruefeKey(idempotencyKey);
         return tx.lesen(() -> buchungen.findByShopIdAndIdempotenzKey(shop.getId(), key)
+                .filter(b -> nurGeraet == null || nurGeraet.equals(b.getGeraet()))
                 .map(b -> new Vorgang(true, b.getArt().name(), b.getId(), b.getDeltaCents(), b.getCreatedAt(),
                         b.istStorniert()))
                 .or(() -> gutscheine.findByShopIdAndIdempotenzKey(shop.getId(), key)
+                        .filter(g -> nurGeraet == null || nurGeraet.equals(g.getGeraet()))
                         .map(g -> new Vorgang(true, "GUTSCHEIN_VERKAUF", g.getId(), g.getBetragCents(),
                                 g.getCreatedAt(), g.getStorniertAm() != null)))
                 .orElse(new Vorgang(false, null, null, null, null, false)));

@@ -136,15 +136,26 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
             assertThat(v.at("/buchungen/0/staffLabel").asText()).isEqualTo("Kasse 1");
         }
 
-        scanner(g, "/vorgang", "idempotencyKey", ab).andExpect(status().isOk())
+        scanner(kasse, "/vorgang", "idempotencyKey", ab).andExpect(status().isOk())
                 .andExpect(jsonPath("$.gebucht").value(true)).andExpect(jsonPath("$.art").value("ABBUCHUNG"))
                 .andExpect(jsonPath("$.amountCents").value(-50)).andExpect(jsonPath("$.storniert").value(false));
-        scanner(g, "/vorgang", "idempotencyKey", verkauf).andExpect(jsonPath("$.art").value("GUTSCHEIN_VERKAUF"))
+        scanner(kasse, "/vorgang", "idempotencyKey", verkauf).andExpect(jsonPath("$.art").value("GUTSCHEIN_VERKAUF"))
                 .andExpect(jsonPath("$.id").value(gs.id()));
         gutscheine.stornierenLaden(gs.id(), s);
-        scanner(g, "/vorgang", "idempotencyKey", verkauf).andExpect(jsonPath("$.storniert").value(true));
-        scanner(g, "/vorgang", "idempotencyKey", nie).andExpect(status().isOk()).andExpect(jsonPath("$.gebucht").value(false));
-        scanner(g, "/vorgang", "idempotencyKey", "kurz").andExpect(status().isBadRequest());
+        scanner(kasse, "/vorgang", "idempotencyKey", verkauf).andExpect(jsonPath("$.storniert").value(true));
+        scanner(kasse, "/vorgang", "idempotencyKey", nie).andExpect(status().isOk()).andExpect(jsonPath("$.gebucht").value(false));
+        scanner(kasse, "/vorgang", "idempotencyKey", "kurz").andExpect(status().isBadRequest());
+        // Die Aushilfe: fremde Vorgaenge wie unbekannt, ihre eigene Abbuchung schon.
+        for (String fremderKey : new String[]{ab, verkauf}) {
+            scanner(g, "/vorgang", "idempotencyKey", fremderKey).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.gebucht").value(false)).andExpect(jsonPath("$.id").doesNotExist());
+        }
+        String eigene = key();
+        scanner(g, "/abbuchen", "qrPayload", qr(cc), "amountCents", 30, "idempotencyKey", eigene).andExpect(status().isOk());
+        scanner(g, "/vorgang", "idempotencyKey", eigene).andExpect(jsonPath("$.gebucht").value(true))
+                .andExpect(jsonPath("$.amountCents").value(-30));
+        scanner(g, "/verlauf", "qrPayload", qr(cc)).andExpect(jsonPath("$.buchungen.length()").value(1))
+                .andExpect(jsonPath("$.buchungen[0].deltaCents").value(-30));
         // Ein anderer Laden sieht davon nichts.
         String anderes = geraet(fremd, StaffToken.ROLLE_MITARBEITER);
         scanner(anderes, "/vorgang", "idempotencyKey", ab).andExpect(jsonPath("$.gebucht").value(false));

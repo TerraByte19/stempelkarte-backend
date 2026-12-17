@@ -396,7 +396,8 @@ Nachsehen (`stand`, `info`) fragt nicht nach dem Ort, wie `/api/scan/state`.
 - `POST /api/guthaben/kartenlink {qrPayload}` -> `{url}` (nicht AUSHILFE)
 - `POST /api/guthaben/verlauf {qrPayload}` -> die letzten 10 Buchungen der Karte,
   fuer AUSHILFE nur die letzte (gleiche Form, ein Eintrag)
-- `POST /api/guthaben/vorgang {idempotencyKey}` -> was aus diesem Vorgang wurde
+- `POST /api/guthaben/vorgang {idempotencyKey}` -> was aus diesem Vorgang wurde;
+  AUSHILFE nur fuer Vorgaenge des eigenen Geraets, fremde wie unbekannt
 - `GET /api/guthaben/info` -> `{aktiv, cardId, cardName, minCents, maxCents,
   tagesRestCents, rechte{abbuchen, aufladen, verkaufen, zuruecknehmen, neuerCode,
   kartenlink}}`. `tagesRestCents` = was dieses Geraet heute noch verkaufen darf,

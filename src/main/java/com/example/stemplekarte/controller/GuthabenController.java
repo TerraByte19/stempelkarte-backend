@@ -96,10 +96,12 @@ public class GuthabenController {
     }
 
     @Operation(summary = "Wurde dieser Vorgang gebucht?",
-            description = "Fuer einen Vorgang, dessen Antwort verloren ging. Bucht nichts. gebucht=false: unbekannt.")
+            description = "Fuer einen Vorgang, dessen Antwort verloren ging. Bucht nichts. gebucht=false: unbekannt. "
+                    + "Aushilfe: nur Vorgaenge dieses Geraets, fremde gelten als unbekannt.")
     @PostMapping("/vorgang")
     public GuthabenService.Vorgang vorgang(@RequestBody VorgangRequest req, Authentication auth) {
-        return guthaben.vorgang(req.idempotencyKey(), staffAus(auth).getShop());
+        StaffToken staff = staffAus(auth);
+        return guthaben.vorgang(req.idempotencyKey(), staff.getShop(), staff.istAushilfe() ? staff.getZaehlNummer() : null);
     }
 
     @Operation(summary = "Guthaben aufladen",
