@@ -82,7 +82,7 @@ class EntwertetPassTest {
         assertThat(p.getPassTypeIdentifier()).isEqualTo("pass.test.karte");
         assertThat(p.getAuthenticationToken()).isEqualTo(TOKEN);
         assertThat(p.getWebServiceURL().toString()).isEqualTo(BASE + "/wallet/");
-        assertThat(p.getBackgroundColor()).isEqualTo("rgb(142,142,147)");
+        assertThat(p.getBackgroundColor()).isEqualTo("rgb(99,99,102)");
         assertThat(p.getLogoText()).isEqualTo("Café Mokka");
         assertThat(p.getDescription()).isEqualTo("Kaffeekarte");
         assertThat(wert(p.getStoreCard().getPrimaryFields(), "ungueltig")).isEqualTo("Nicht mehr gültig");
@@ -90,6 +90,30 @@ class EntwertetPassTest {
                 .isEqualTo("Diese Karte ist nicht mehr gültig. Du kannst sie aus deiner Wallet entfernen.");
         // Still: kein Feld klingelt.
         assertThat(p.getStoreCard().getPrimaryFields()).allMatch(f -> f.getChangeMessage() == null);
+    }
+
+    @Test
+    void weisseSchriftAufGrau_lesbar_mindestens4komma5zu1() throws Exception {
+        PKPass p = pass.entwertetPass("CC-1", TOKEN, "de", "Café Mokka", "Kaffeekarte");
+        double grund = leuchtdichte(p.getBackgroundColor());
+        // Vorher #8E8E93: nur 3,3:1 - zu blass zum Lesen.
+        assertThat(kontrast(leuchtdichte(p.getForegroundColor()), grund)).isGreaterThanOrEqualTo(4.5);
+        assertThat(kontrast(leuchtdichte(p.getLabelColor()), grund)).isGreaterThanOrEqualTo(4.5);
+    }
+
+    /** Relative Leuchtdichte nach WCAG 2 aus "rgb(r,g,b)". */
+    private static double leuchtdichte(String rgb) {
+        String[] t = rgb.replaceAll("[^0-9,]", "").split(",");
+        double[] k = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double c = Integer.parseInt(t[i]) / 255.0;
+            k[i] = c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * k[0] + 0.7152 * k[1] + 0.0722 * k[2];
+    }
+
+    private static double kontrast(double a, double b) {
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     }
 
     @Test
