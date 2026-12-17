@@ -132,6 +132,17 @@ public final class KundenCookie {
         return Optional.empty();
     }
 
+    /**
+     * Schreibt das Cookie eines erkannten Kunden neu, damit das Jahr wieder
+     * von vorn laeuft: ohne das faellt ein Stammkunde ein Jahr nach dem
+     * Kartenholen heraus, obwohl er jede Woche stempelt. Nur fuer eine
+     * Kunden-ID, die gerade aus einem gueltigen Cookie gelesen wurde.
+     */
+    public static void verlaengern(HttpServletResponse response, String cardId, String customerId,
+                                   String secret, String baseUrl) {
+        setzen(response, cardId, customerId, secret, baseUrl != null && baseUrl.startsWith("https://"));
+    }
+
     /** Loescht das Cookie - fuer den Fall, dass die Kunden-ID nicht mehr existiert. */
     public static void loeschen(HttpServletResponse response, String cardId) {
         response.addHeader("Set-Cookie", name(cardId) + "=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax");

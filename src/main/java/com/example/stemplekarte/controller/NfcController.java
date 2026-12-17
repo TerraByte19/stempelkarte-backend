@@ -175,6 +175,9 @@ public class NfcController {
             return nichtErkannt(lang, shop, card);
         }
 
+        // Erkannt: das Jahr des Cookies laeuft neu, egal ob gleich gestempelt wird.
+        KundenCookie.verlaengern(response, card.getId(), customerId, props.nfc().cookieSecret(), props.baseUrl());
+
         // Abklingzeit: zweimal hintereinander antippen gibt sonst zwei
         // Stempel - weder das Personal noch der Kunde merkt den Unterschied
         // zum ersten Antippen.

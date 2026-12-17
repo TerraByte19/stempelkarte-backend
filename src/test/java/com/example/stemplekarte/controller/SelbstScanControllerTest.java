@@ -360,6 +360,20 @@ class SelbstScanControllerTest {
     }
 
     @Test
+    void erkannterKunde_cookieLaeuftEinJahrNeu_auchInDerSperrzeit() {
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        controller().scannen(code(), mitCookie(), res);
+        assertThat(res.getHeaders("Set-Cookie")).hasSize(1);
+        assertThat(res.getHeader("Set-Cookie")).startsWith(KundenCookie.name(KARTE) + "=" + KUNDE + ".")
+                .contains("Max-Age=31536000").contains("HttpOnly").contains("SameSite=Lax");
+
+        ablehnung("gesperrt");
+        MockHttpServletResponse gesperrt = new MockHttpServletResponse();
+        controller().scannen(code(), mitCookie(), gesperrt);
+        assertThat(gesperrt.getHeader("Set-Cookie")).contains("Max-Age=31536000");
+    }
+
+    @Test
     void geloeschterKunde_cookieWirdGeloescht() {
         when(kunden.getOrCreateCustomerCard(KUNDE, KARTE)).thenThrow(new NoSuchElementException("weg"));
         MockHttpServletResponse res = new MockHttpServletResponse();
@@ -376,6 +390,7 @@ class SelbstScanControllerTest {
         MockHttpServletResponse res = new MockHttpServletResponse();
         ResponseEntity<String> r = controller().scannen(code(), mitCookie(), res);
         assertThat(r.getBody()).contains("Noch keine Karte");
+        assertThat(res.getHeaders("Set-Cookie")).hasSize(1);
         assertThat(res.getHeader("Set-Cookie")).contains("Max-Age=0");
         verify(notifier, never()).nachStempelAenderung(any());
     }

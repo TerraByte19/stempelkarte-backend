@@ -174,6 +174,8 @@ public class SelbstScanController {
                 return nichtErkannt(lang, shop, card);
             }
             log.info("[{}] abgelehnt kunde={} karte={} grund={}", QUELLE, customerId, card.getId(), a.getMessage());
+            // Erkannt, nur gerade gesperrt oder voll: das Jahr laeuft trotzdem neu.
+            KundenCookie.verlaengern(response, card.getId(), customerId, geheim, props.baseUrl());
             // Ohne code ist der Text schon in der Sprache des Kunden.
             String text = a.getCode() == null ? a.getMessage() : Texts.t(lang, "nfc.show_card_text");
             return seite(lang, "selbst.denied_title", text, shop, false, "");
@@ -184,6 +186,7 @@ public class SelbstScanController {
         }
 
         CustomerCard neu = result.customerCard();
+        KundenCookie.verlaengern(response, card.getId(), customerId, geheim, props.baseUrl());
         log.info("[{}] gestempelt kunde={} karte={} laden={} zugang={} stempel={}",
                 QUELLE, customerId, card.getId(), shop.getId(), zugang.getKennung(), neu.getStamps());
         // Push an Wallet, SSE an eine offene Kartenseite (im Notifier abgesichert).
