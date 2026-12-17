@@ -602,6 +602,99 @@ public class EmailService {
         return send(an, "Dein Stampit-Konto wird gelöscht", html);
     }
 
+    /**
+     * Ein Geraet hat die Tagesgrenze fuer Guthaben erreicht, oder ein Verkauf
+     * wurde deswegen abgelehnt (GuthabenTagesgrenze, hoechstens eine Mail je
+     * Geraet und Tag). Warnt den Inhaber, falls jemand ohne Bezahlung auflaedt.
+     */
+    @Async
+    public void sendTagesgrenzeMail(String an, String ladenName, String geraet, long verkauftCents, long grenzeCents) {
+        if (an == null || an.isBlank()) return;
+        String ueberschrift = "Tagesgrenze für Guthaben erreicht";
+        String text = "Hallo " + esc(ladenName) + ",<br><br>"
+                + "am Gerät „" + esc(geraet) + "“ wurde heute Guthaben für <b>" + Geld.text(verkauftCents)
+                + "</b> aufgeladen oder als Gutschein verkauft. Erlaubt sind <b>" + Geld.text(grenzeCents)
+                + "</b> je Gerät und Tag. Was darüber geht, lehnt Stampit bis morgen ab. Abbuchen geht weiter.<br><br>"
+                + "Stimmt der Betrag mit deiner Kasse überein? Dann ist alles in Ordnung, und du kannst die Grenze im "
+                + "Dashboard unter „Guthaben“ ändern.<br><br>"
+                + "Stimmt er nicht, lösche das Gerät im Dashboard unter „Team“ und sieh dir die Buchungen an.";
+        String html = seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null);
+        send(an, ueberschrift, html);
+    }
+
+    /** Dasselbe fuer die Grenze des ganzen Ladens, hoechstens eine Mail am Tag. */
+    @Async
+    public void sendLadengrenzeMail(String an, String ladenName, long verkauftCents, long grenzeCents) {
+        if (an == null || an.isBlank()) return;
+        String ueberschrift = "Tagesgrenze deines Ladens für Guthaben erreicht";
+        String text = "Hallo " + esc(ladenName) + ",<br><br>"
+                + "an allen Geräten zusammen wurde heute Guthaben für <b>" + Geld.text(verkauftCents)
+                + "</b> aufgeladen oder als Gutschein verkauft. Erlaubt sind <b>" + Geld.text(grenzeCents)
+                + "</b> am Tag. Was darüber geht, lehnt Stampit bis morgen ab. Abbuchen geht weiter.<br><br>"
+                + "Stimmt der Betrag mit deiner Kasse überein? Dann ist alles in Ordnung, und du kannst die Grenze im "
+                + "Dashboard unter „Guthaben“ ändern.<br><br>"
+                + "Stimmt er nicht, sieh dir dort die Buchungen und Geräte an.";
+        send(an, ueberschrift, seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null));
+    }
+
+    /** Mehr Geraete nennt die Mail nicht einzeln. */
+    private static final int MAX_GERAETE = 20;
+
+    /**
+     * Ruecknahmen, neue Codes, Kartenlinks, ersetzte Karten und Abmeldungen von gestern je Geraet
+     * (GuthabenAuffaellig). Ohne Kundendaten. Nicht @Async: der Aufrufer muss
+     * wissen, ob die Mail raus ist.
+     */
+    public boolean sendGuthabenAuffaelligMail(String an, String ladenName, LocalDate von, LocalDate bis,
+                                              java.util.List<GuthabenAuffaellig.Geraet> geraete) {
+        if (an == null || an.isBlank()) return false;
+        String ueberschrift = "Guthaben: bitte kurz prüfen";
+        StringBuilder liste = new StringBuilder();
+        for (GuthabenAuffaellig.Geraet g : geraete.subList(0, Math.min(MAX_GERAETE, geraete.size()))) {
+            java.util.List<String> teile = new java.util.ArrayList<>();
+            if (g.ruecknahmen() > 0) {
+                teile.add((g.ruecknahmen() == 1 ? "1 Rücknahme" : g.ruecknahmen() + " Rücknahmen") + " ("
+                        + Geld.text(g.ruecknahmenCents()) + ")");
+            }
+            if (g.neueCodes() > 0) {
+                teile.add((g.neueCodes() == 1 ? "1 neuer Gutschein-Code" : g.neueCodes() + " neue Gutschein-Codes") + " ("
+                        + Geld.text(g.neueCodesCents()) + ")");
+            }
+            if (g.kartenlinks() > 0) {
+                teile.add(g.kartenlinks() == 1 ? "1 Kartenlink gezeigt" : g.kartenlinks() + " Kartenlinks gezeigt");
+            }
+            if (g.ersetzteKarten() > 0) {
+                teile.add((g.ersetzteKarten() == 1 ? "1 Karte ersetzt" : g.ersetzteKarten() + " Karten ersetzt") + " ("
+                        + Geld.text(g.ersetzteKartenCents()) + ")");
+            }
+            if (g.abmeldungen() > 0) {
+                teile.add(g.abmeldungen() == 1 ? "alle Geräte abgemeldet" : g.abmeldungen() + "-mal alle Geräte abgemeldet");
+            }
+            liste.append("<b>").append(esc(g.geraet())).append("</b>: ").append(String.join(", ", teile)).append("<br>");
+        }
+        if (geraete.size() > MAX_GERAETE) liste.append("und ").append(geraete.size() - MAX_GERAETE).append(" weitere<br>");
+        String wann = von.equals(bis) ? "am " + GuthabenRegeln.DATUM.format(bis)
+                : "vom " + GuthabenRegeln.DATUM.format(von) + " bis " + GuthabenRegeln.DATUM.format(bis);
+        String text = "Hallo " + esc(ladenName) + ",<br><br>"
+                + wann + " gab es beim Guthaben diese Vorgänge:<br><br>" + liste + "<br>"
+                + "Meist ist das in Ordnung, zum Beispiel nach einem Tippfehler. Kommt dir etwas komisch vor, sieh dir im "
+                + "Dashboard unter „Guthaben“ die Buchungen und den Verlauf an.";
+        return send(an, ueberschrift, seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null));
+    }
+
+    /** Sicherheitshinweis: jemand mit dem Login des Inhabers hat eine Tagesgrenze erhoeht (GuthabenTagesgrenze). */
+    @Async
+    public void sendGrenzeErhoehtMail(String an, String ladenName, boolean laden, long vorherCents, long nachherCents) {
+        if (an == null || an.isBlank()) return;
+        String ueberschrift = "Tagesgrenze für Guthaben erhöht";
+        String text = "Hallo " + esc(ladenName) + ",<br><br>"
+                + "im Dashboard wurde die Tagesgrenze für Guthaben " + (laden ? "des ganzen Ladens" : "je Gerät")
+                + " von <b>" + Geld.text(vorherCents) + "</b> auf <b>" + Geld.text(nachherCents) + "</b> erhöht.<br><br>"
+                + "Warst du das? Dann musst du nichts tun.<br><br>"
+                + "Warst du es nicht, hat jemand Zugang zu deinem Dashboard. Antworte dann bitte sofort auf diese Mail.";
+        send(an, ueberschrift, seite(Texts.STANDARD, null, ueberschrift, textBlock(ueberschrift, text), null));
+    }
+
     // ── intern ────────────────────────────────────────────────────────────
 
     /** Systemmail ohne Laden: Absender "Stampit", Antworten an info@. */

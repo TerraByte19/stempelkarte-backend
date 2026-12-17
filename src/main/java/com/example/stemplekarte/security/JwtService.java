@@ -21,11 +21,16 @@ public class JwtService {
         this.key = Keys.hmacShaKeyFor(secret.getBytes());
     }
 
-    public String generateToken(String shopId, String email) {
+    /** Login fuer einen Laden, dessen Passwort nie geaendert wurde (Version 0). */
+    public String generateToken(String shopId, String email) { return generateToken(shopId, email, 0); }
+
+    /** version = Shop.getTokenVersion: nach einem neuen Passwort gelten aeltere Logins nicht mehr. */
+    public String generateToken(String shopId, String email, int version) {
         return Jwts.builder()
                 .subject(shopId)
                 .claim("email", email)
                 .claim("role", "SHOP")
+                .claim("ver", version)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + EXPIRATION_MS))
                 .signWith(key)
@@ -50,10 +55,13 @@ public class JwtService {
      * nichts im Admin-Bereich. "support" markiert ihn fuer den Hinweisbalken
      * im Dashboard. Laeuft nach einer Stunde ab statt nach sieben Tagen.
      */
-    public String generateSupportToken(String shopId) {
+    public String generateSupportToken(String shopId) { return generateSupportToken(shopId, 0); }
+
+    public String generateSupportToken(String shopId, int version) {
         return Jwts.builder()
                 .subject(shopId)
                 .claim("role", "SHOP")
+                .claim("ver", version)
                 .claim("support", true)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + SUPPORT_EXPIRATION_MS))
@@ -93,10 +101,6 @@ public class JwtService {
         }
     }
 
-    /** Dasselbe fuer den ganzen Authorization-Kopf. null = kein Support. */
-    public boolean isSupportKopf(String kopf) {
-        return kopf != null && kopf.startsWith("Bearer ") && isSupport(kopf.substring(7).trim());
-    }
 
     public String extractShopId(String token) {
         return parseClaims(token).getSubject();

@@ -1,8 +1,8 @@
 package com.example.stemplekarte.controller;
 
 import com.example.stemplekarte.security.JwtAuthFilter;
-import com.example.stemplekarte.security.JwtService;
 import com.example.stemplekarte.security.LoginAttemptService;
+import com.example.stemplekarte.security.NichtImSupport;
 import com.example.stemplekarte.service.KontoLoeschung;
 import com.example.stemplekarte.service.LadenLoeschService;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
@@ -13,7 +13,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -56,15 +55,13 @@ public class KontoController {
     }
 
     private final KontoLoeschung loeschung;
-    private final JwtService jwt;
     private final PasswordEncoder passwoerter;
     private final LoginAttemptService versuche;
     private final LadenLoeschService sicherung;
 
-    public KontoController(KontoLoeschung loeschung, JwtService jwt, PasswordEncoder passwoerter,
+    public KontoController(KontoLoeschung loeschung, PasswordEncoder passwoerter,
                            LoginAttemptService versuche, LadenLoeschService sicherung) {
         this.loeschung = loeschung;
-        this.jwt = jwt;
         this.passwoerter = passwoerter;
         this.versuche = versuche;
         this.sicherung = sicherung;
@@ -88,12 +85,9 @@ public class KontoController {
             description = "Nur der Inhaber. Body {\"bestaetigung\":\"LOESCHEN\",\"passwort\":\"...\"}. "
                     + "Falsches oder fehlendes Passwort: 400, nichts passiert; zu viele Fehlversuche: 429. "
                     + "Sperrt sofort, kündigt das Abo, löscht nach 30 Tagen endgültig. Antwort: loeschungAm.")
+    @NichtImSupport("Im Support-Zugang lässt sich kein Konto löschen.")
     @PostMapping("/loeschen")
-    public Map<String, String> loeschen(@RequestBody(required = false) LoeschenRequest req, Authentication auth,
-                                        @RequestHeader(value = "Authorization", required = false) String kopf) {
-        if (jwt.isSupportKopf(kopf)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Im Support-Zugang lässt sich kein Konto löschen.");
-        }
+    public Map<String, String> loeschen(@RequestBody(required = false) LoeschenRequest req, Authentication auth) {
         if (req == null || !"LOESCHEN".equals(req.bestaetigung())) {
             throw new IllegalArgumentException("Bitte bestätige die Löschung.");
         }

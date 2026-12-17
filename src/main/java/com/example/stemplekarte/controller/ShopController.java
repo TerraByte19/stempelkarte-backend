@@ -174,9 +174,10 @@ public class ShopController {
     }
 
     // rolle: der Login nimmt fuer das Handy des Inhabers keinen Tablet-Zugang (KIOSK).
-    public record StaffTokenResponse(String token, String label, String rolle) {
-        static StaffTokenResponse from(StaffToken t) {
-            return new StaffTokenResponse(t.getToken(), t.getLabel(), t.getRolle());
+    // tokenVerborgen: Support-Zugang, token ist dann leer (wie TeamService.Zugang).
+    public record StaffTokenResponse(String token, String label, String rolle, boolean tokenVerborgen) {
+        static StaffTokenResponse from(StaffToken t, boolean verborgen) {
+            return new StaffTokenResponse(verborgen ? "" : t.getToken(), t.getLabel(), t.getRolle(), verborgen);
         }
     }
 
@@ -829,21 +830,23 @@ public class ShopController {
     }
 
     @Operation(summary = "Staff-Token erstellen")
+    @com.example.stemplekarte.security.NichtImSupport(TeamController.SUPPORT_LEGT_NICHTS_AN)
     @PostMapping("/staff-token")
     public StaffTokenResponse createStaffToken(@RequestBody Map<String, String> body,
                                                Authentication auth) {
         Shop shop = currentShop(auth);
         String label = body.getOrDefault("label", "Mitarbeiter");
         StaffToken token = shopService.createStaffToken(shop.getId(), label);
-        return StaffTokenResponse.from(token);
+        return StaffTokenResponse.from(token, false);
     }
 
     @Operation(summary = "Alle Staff-Tokens auflisten")
     @GetMapping("/staff-tokens")
     public List<StaffTokenResponse> listStaffTokens(Authentication auth) {
         Shop shop = currentShop(auth);
+        boolean verborgen = com.example.stemplekarte.security.SupportSperre.istSupport(auth);
         return shopService.getStaffTokens(shop.getId()).stream()
-                .map(StaffTokenResponse::from).toList();
+                .map(t -> StaffTokenResponse.from(t, verborgen)).toList();
     }
 
     // --- NEWSLETTER ---

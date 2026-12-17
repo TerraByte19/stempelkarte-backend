@@ -232,8 +232,8 @@ public final class Texts {
         m.put("pass.balance_valid_label", "GÜLTIG BIS");
         m.put("pass.balance_expired_label", "ABGELAUFEN AM");
         m.put("pass.balance_shop_label", "LADEN");
-        m.put("pass.balance_gift_label", "NACHRICHT ZUM GESCHENK");
-        m.put("pass.balance_gift_from_label", "NACHRICHT VON {0}");
+        m.put("pass.balance_gift_label", "PERSÖNLICHE NACHRICHT");
+        m.put("pass.balance_gift_from_label", "PERSÖNLICHE NACHRICHT VON {0}");
         m.put("pass.balance_gift_by_label", "GESCHENK VON");
         m.put("pass.balance_validity_label", "GÜLTIGKEIT");
         m.put("pass.balance_validity_text", "Dein Guthaben ist bis {0} gültig.");
@@ -407,7 +407,8 @@ public final class Texts {
         m.put("inapp.chrome", "In Chrome öffnen");
         m.put("guthaben.provider", "Guthaben bei {0}, gültig bis {1}. Anbieter des Guthabens ist {0}, nicht Stampit.");
         m.put("guthaben.valid", "Gültig bis {0}");
-        m.put("guthaben.from", "von {0}");
+        m.put("guthaben.from", "Persönliche Nachricht von {0}");
+        m.put("guthaben.personal", "Persönliche Nachricht");
         m.put("guthaben.choice_tab", "Gutschein von {0}");
         m.put("guthaben.choice_preview", "Behalten oder verschenken: Du entscheidest.");
         m.put("guthaben.choice_title", "Für wen ist das Guthaben?");
@@ -507,6 +508,7 @@ public final class Texts {
         m.put("guthaben.retry", "Noch einmal versuchen");
         m.put("guthaben.js_busy", "Das waren zu viele Versuche. Warte ein paar Minuten, dann geht es wieder.");
         m.put("guthaben.js_input", "Bitte prüfe Name und Nachricht. Es ist noch nichts passiert.");
+        m.put("guthaben.js_name", "Dieser Name geht nicht. Er braucht mindestens einen Buchstaben oder eine Ziffer und darf nicht „Stampit“ enthalten. Es ist noch nichts passiert.");
         m.put("guthaben.js_wait", "Einen Moment");
         m.put("guthaben.noscript", "Für die Knöpfe braucht dein Browser JavaScript. Schalte es ein und lade die Seite neu.");
         m.put("guthaben.delete_shop", "Achtung: Bei {0} hast du noch {1} Guthaben. Mit dem Löschen ist es weg.");
@@ -672,8 +674,8 @@ public final class Texts {
         m.put("pass.balance_valid_label", "VALID UNTIL");
         m.put("pass.balance_expired_label", "EXPIRED ON");
         m.put("pass.balance_shop_label", "SHOP");
-        m.put("pass.balance_gift_label", "GIFT MESSAGE");
-        m.put("pass.balance_gift_from_label", "MESSAGE FROM {0}");
+        m.put("pass.balance_gift_label", "PERSONAL MESSAGE");
+        m.put("pass.balance_gift_from_label", "PERSONAL MESSAGE FROM {0}");
         m.put("pass.balance_gift_by_label", "GIFT FROM");
         m.put("pass.balance_validity_label", "VALIDITY");
         m.put("pass.balance_validity_text", "Your balance is valid until {0}.");
@@ -847,7 +849,8 @@ public final class Texts {
         m.put("inapp.chrome", "Open in Chrome");
         m.put("guthaben.provider", "Credit at {0}, valid until {1}. The credit is provided by {0}, not by Stampit.");
         m.put("guthaben.valid", "Valid until {0}");
-        m.put("guthaben.from", "from {0}");
+        m.put("guthaben.from", "Personal message from {0}");
+        m.put("guthaben.personal", "Personal message");
         m.put("guthaben.choice_tab", "Gift card from {0}");
         m.put("guthaben.choice_preview", "Keep it or give it away: you decide.");
         m.put("guthaben.choice_title", "Who is this credit for?");
@@ -947,6 +950,7 @@ public final class Texts {
         m.put("guthaben.retry", "Try again");
         m.put("guthaben.js_busy", "Too many attempts. Wait a few minutes, then it will work again.");
         m.put("guthaben.js_input", "Please check name and message. Nothing has happened yet.");
+        m.put("guthaben.js_name", "This name does not work. It needs at least one letter or digit and must not contain “Stampit”. Nothing has happened yet.");
         m.put("guthaben.js_wait", "One moment");
         m.put("guthaben.noscript", "The buttons need JavaScript. Turn it on in your browser and reload the page.");
         m.put("guthaben.delete_shop", "Careful: you still have {1} of credit at {0}. It is gone once you delete.");
@@ -1112,8 +1116,8 @@ public final class Texts {
         m.put("pass.balance_valid_label", "صالح حتى");
         m.put("pass.balance_expired_label", "انتهى في");
         m.put("pass.balance_shop_label", "المتجر");
-        m.put("pass.balance_gift_label", "رسالة الهدية");
-        m.put("pass.balance_gift_from_label", "رسالة من {0}");
+        m.put("pass.balance_gift_label", "رسالة شخصية");
+        m.put("pass.balance_gift_from_label", "رسالة شخصية من {0}");
         m.put("pass.balance_gift_by_label", "هدية من");
         m.put("pass.balance_validity_label", "الصلاحية");
         m.put("pass.balance_validity_text", "رصيدك صالح حتى {0}.");
@@ -1287,7 +1291,8 @@ public final class Texts {
         m.put("inapp.chrome", "فتح في Chrome");
         m.put("guthaben.provider", "رصيد لدى {0}، صالح حتى {1}. الجهة المسؤولة عن الرصيد هي {0} وليست Stampit.");
         m.put("guthaben.valid", "صالح حتى {0}");
-        m.put("guthaben.from", "من {0}");
+        m.put("guthaben.from", "رسالة شخصية من {0}");
+        m.put("guthaben.personal", "رسالة شخصية");
         m.put("guthaben.choice_tab", "قسيمة من {0}");
         m.put("guthaben.choice_preview", "احتفظ بها أو أهدِها: القرار لك.");
         m.put("guthaben.choice_title", "لمن هذا الرصيد؟");
@@ -1387,6 +1392,7 @@ public final class Texts {
         m.put("guthaben.retry", "حاول مرة أخرى");
         m.put("guthaben.js_busy", "محاولات كثيرة جدًا. انتظر بضع دقائق ثم حاول مرة أخرى.");
         m.put("guthaben.js_input", "تحقق من الاسم والرسالة من فضلك. لم يحدث أي شيء بعد.");
+        m.put("guthaben.js_name", "لا يمكن استخدام هذا الاسم. يجب أن يحتوي على حرف أو رقم واحد على الأقل وألا يتضمن «Stampit». لم يحدث أي شيء بعد.");
         m.put("guthaben.js_wait", "لحظة من فضلك");
         m.put("guthaben.noscript", "تحتاج الأزرار إلى JavaScript. فعّله في متصفحك ثم أعد تحميل الصفحة.");
         m.put("guthaben.delete_shop", "تنبيه: لا يزال لديك رصيد لدى {0} بقيمة {1}. سيضيع عند الحذف.");
@@ -1552,8 +1558,8 @@ public final class Texts {
         m.put("pass.balance_valid_label", "SON GEÇERLİLİK");
         m.put("pass.balance_expired_label", "SONA ERDİ");
         m.put("pass.balance_shop_label", "DÜKKAN");
-        m.put("pass.balance_gift_label", "HEDİYE MESAJI");
-        m.put("pass.balance_gift_from_label", "MESAJ: {0}");
+        m.put("pass.balance_gift_label", "KİŞİSEL MESAJ");
+        m.put("pass.balance_gift_from_label", "KİŞİSEL MESAJ, GÖNDEREN: {0}");
         m.put("pass.balance_gift_by_label", "HEDİYE EDEN");
         m.put("pass.balance_validity_label", "GEÇERLİLİK");
         m.put("pass.balance_validity_text", "Bakiyen {0} tarihine kadar geçerli.");
@@ -1727,7 +1733,8 @@ public final class Texts {
         m.put("inapp.chrome", "Chrome'da aç");
         m.put("guthaben.provider", "{0} için bakiye, {1} tarihine kadar geçerli. Bakiyeyi veren {0}, Stampit değil.");
         m.put("guthaben.valid", "{0} tarihine kadar geçerli");
-        m.put("guthaben.from", "Gönderen: {0}");
+        m.put("guthaben.from", "Kişisel mesaj, gönderen: {0}");
+        m.put("guthaben.personal", "Kişisel mesaj");
         m.put("guthaben.choice_tab", "{0} hediye çeki");
         m.put("guthaben.choice_preview", "İster kendine sakla, ister hediye et.");
         m.put("guthaben.choice_title", "Bu bakiye kimin için?");
@@ -1827,6 +1834,7 @@ public final class Texts {
         m.put("guthaben.retry", "Tekrar dene");
         m.put("guthaben.js_busy", "Çok fazla deneme oldu. Birkaç dakika bekle, sonra yine çalışır.");
         m.put("guthaben.js_input", "Lütfen adı ve mesajı kontrol et. Henüz hiçbir şey olmadı.");
+        m.put("guthaben.js_name", "Bu ad kullanılamaz. En az bir harf veya rakam içermeli ve içinde “Stampit” geçmemeli. Henüz hiçbir şey olmadı.");
         m.put("guthaben.js_wait", "Bir saniye");
         m.put("guthaben.noscript", "Düğmeler için tarayıcında JavaScript gerekli. Aç ve sayfayı yenile.");
         m.put("guthaben.delete_shop", "Dikkat: {0} kartında hâlâ {1} bakiyen var. Silersen kaybolur.");

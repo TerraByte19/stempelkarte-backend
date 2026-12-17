@@ -13,9 +13,10 @@ import java.util.regex.Pattern;
  *
  * Lag zweimal wortgleich in CustomerService (processScan, resetCard). Der
  * Punkte-Dienst braucht dasselbe, deshalb hier an einer Stelle. Die
- * Fehlermeldungen sind absichtlich wortgleich zu vorher - sie erscheinen
- * dem Personal im Scanner, und eine Aenderung waere eine Verhaltensaenderung
- * durch die Hintertuer.
+ * Fehlermeldungen erscheinen dem Personal im Scanner und sind feste Texte:
+ * nie die Eingabe, nie Parserdetails. Bis 12/2026 haengte parse die
+ * Jackson-Meldung an, und die zitiert die Eingabe - ein nackter Zahlcode ohne
+ * "SG:" stand so Zeichen fuer Zeichen in der Antwort.
  *
  * Zwei Formen:
  * - kurz (neu): "SK:" + Kundenkarten-ID, z. B. SK:CC-1A2B3C4D. Kleiner
@@ -23,16 +24,62 @@ import java.util.regex.Pattern;
  *   Verraet ausserdem die Kunden-ID nicht mehr.
  * - lang (alt): {"cid":"...","cardId":"..."}. Liegt auf allen bisher
  *   ausgegebenen Karten und wird dauerhaft weiter gelesen.
+ *
+ * Die Guthabenkarte hat eine dritte Form, "SG:" + Zahlcode. Die Kundenkarten-ID
+ * taugt dort nicht: sie steht in Webhooks, Listen, Logs und als Seriennummer im
+ * Wallet, und wer den QR-Inhalt kennt, kann bezahlen. Nur der GuthabenService
+ * liest diese Form (zahlCode); parse und kurzeId lehnen sie ab, damit kein
+ * Stempelweg sie je als "unlesbar" samt Inhalt in eine Meldung schreibt.
  */
 public record QrPayload(String customerId, String cardId) {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     public static final String KURZ = "SK:";
+    public static final String GUTHABEN = "SG:";
     private static final Pattern KARTEN_ID = Pattern.compile("[A-Za-z0-9_-]{1,60}");
+    private static final Pattern ZAHL_CODE = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private static final Pattern GUTHABEN_FORM = Pattern.compile("(?i)(?<![A-Za-z0-9])SG:");
+    // Irgendwo im Text, nicht nur am Anfang: fuers Maskieren zaehlt jede Stelle.
+    private static final Pattern GUTHABEN_STELLE = Pattern.compile("(?i)SG:\\s*\\S*");
+    // Ein Zahlcode ohne "SG:" (abgetippt, Scanner-App schneidet den Vorsatz ab).
+    // Ab 43 Zeichen am Stueck, damit auch Code plus Tippfehler verschwindet.
+    // Die laengste ID in einem QR-Code (CUST- + UUID) hat 41 und bleibt lesbar.
+    private static final Pattern NACKTER_CODE = Pattern.compile("(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43,}");
+    public static final String UNGUELTIG = "Ungueltiger QR-Code";
 
-    /** Inhalt des QR-Codes auf der Wallet-Karte (kurze Form). */
+    /** Inhalt des QR-Codes auf der Wallet-Karte (kurze Form). Nicht fuer Guthabenkarten. */
     public static String fuer(CustomerCard cc) {
+        if (cc.getCard() != null && cc.getCard().isBalance()) {
+            throw new IllegalStateException("Guthabenkarten zeigen ihren Zahlcode, nicht die Kartennummer");
+        }
         return KURZ + cc.getId();
+    }
+
+    public static String fuerGuthaben(String zahlCode) { return GUTHABEN + zahlCode; }
+
+    public static boolean istGuthaben(String qrPayload) {
+        return qrPayload != null && GUTHABEN_FORM.matcher(qrPayload).find();
+    }
+
+    /** Der Zahlcode einer Guthabenkarte. Null = andere Form. Der Wert steht nie in der Meldung. */
+    static String zahlCode(String qrPayload) {
+        if (!istGuthaben(qrPayload)) return null;
+        String roh = qrPayload.trim();
+        String code = roh.regionMatches(true, 0, GUTHABEN, 0, GUTHABEN.length())
+                ? roh.substring(GUTHABEN.length()).trim() : "";
+        if (!ZAHL_CODE.matcher(code).matches()) throw new IllegalArgumentException(UNGUELTIG);
+        return code;
+    }
+
+    /** Fuer Logs und toString: der Zahlcode ist Geld, alles andere bleibt lesbar. Auch ohne "SG:". */
+    public static String maskiert(String qrPayload) {
+        if (qrPayload == null) return null;
+        String ohneSg = GUTHABEN_STELLE.matcher(qrPayload).replaceAll("SG:***");
+        return NACKTER_CODE.matcher(ohneSg).replaceAll("***");
+    }
+
+    private static void keineGuthabenkarte(String qrPayload) {
+        if (istGuthaben(qrPayload)) throw new IllegalArgumentException(GuthabenRegeln.NICHT_STEMPELN);
     }
 
     /**
@@ -40,11 +87,12 @@ public record QrPayload(String customerId, String cardId) {
      * Ohne Datenbank: der Kiosk sperrt damit die Zeile, BEVOR er etwas laedt.
      */
     public static String kurzeId(String qrPayload) {
+        keineGuthabenkarte(qrPayload);
         String roh = qrPayload == null ? "" : qrPayload.trim();
         if (!roh.regionMatches(true, 0, KURZ, 0, KURZ.length())) return null;
         String id = roh.substring(KURZ.length()).trim();
         if (!KARTEN_ID.matcher(id).matches()) {
-            throw new IllegalArgumentException("Ungueltiger QR-Code");
+            throw new IllegalArgumentException(UNGUELTIG);
         }
         return id;
     }
@@ -63,6 +111,7 @@ public record QrPayload(String customerId, String cardId) {
 
 
     public static QrPayload parse(String qrPayload) {
+        keineGuthabenkarte(qrPayload);
         String customerId;
         String cardId;
         try {
@@ -70,7 +119,8 @@ public record QrPayload(String customerId, String cardId) {
             customerId = node.path("cid").asText();
             cardId = node.path("cardId").asText();
         } catch (Exception e) {
-            throw new IllegalArgumentException("Ungueltiger QR-Code: " + e.getMessage());
+            // Fester Text, ohne e: die Jackson-Meldung zitiert die Eingabe.
+            throw new IllegalArgumentException(UNGUELTIG);
         }
         if (customerId.isBlank() || cardId.isBlank()) {
             throw new IllegalArgumentException("QR enthaelt keine Kunden- oder Karten-ID");

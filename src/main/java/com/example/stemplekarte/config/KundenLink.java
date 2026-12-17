@@ -78,6 +78,19 @@ public class KundenLink {
     }
 
     /**
+     * Kartenseite einer Guthabenkarte. Im Pfad steht ihr Seitencode und keine
+     * Kennung: wer die Seite oeffnet, kommt an den QR-Code und damit ans Geld.
+     */
+    public static final String GUTHABEN_PFAD = "/g/karte/";
+
+    /** Wie kartenseite, fuer eine Guthabenkarte. Null, wenn etwas fehlt. */
+    public static String guthabenseite(String baseUrl, String seitenCode) {
+        String basis = basis(baseUrl);
+        if (basis == null || basis.isBlank() || seitenCode == null || seitenCode.isBlank()) return null;
+        return basis + GUTHABEN_PFAD + seitenCode;
+    }
+
+    /**
      * Adresse fuer den NFC-Tag am Tresen. Muss auf der Kundenadresse liegen:
      * das Handy schickt das Kunden-Cookie nur an die Adresse, auf der der
      * Kunde sich angemeldet hat.

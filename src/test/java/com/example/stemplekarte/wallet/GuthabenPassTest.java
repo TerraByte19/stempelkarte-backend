@@ -41,6 +41,8 @@ import static org.mockito.Mockito.when;
  */
 class GuthabenPassTest {
 
+    private static final String ZAHL = "Z".repeat(43), SEITE = "S".repeat(43);
+
     private static final String NACHRICHT = "Alles Gute!\nSchau mal: https://boese.test <b>\"fett\"</b>";
     private static final LocalDate BIS = LocalDate.of(2029, 12, 31);
     private static final Instant GEBUCHT = Instant.parse("2026-12-15T12:00:00Z");
@@ -62,7 +64,8 @@ class GuthabenPassTest {
     private void konto(long cents, boolean abgelaufen, String nachricht, String von) {
         when(guthaben.ansicht(eq(cc.getId()), anyInt())).thenReturn(Optional.of(
                 new KartenAnsicht(cc.getId(), cents, BIS, abgelaufen, nachricht, von,
-                        List.of(new BuchungAnsicht(GuthabenArt.AUFLADUNG, cents, cents, GEBUCHT, false)))));
+                        List.of(new BuchungAnsicht(GuthabenArt.AUFLADUNG, cents, cents, GEBUCHT, false)),
+                        new com.example.stemplekarte.service.GuthabenService.Codes(ZAHL, SEITE))));
     }
 
     private JsonNode pass() throws Exception { return WalletPruefstand.passJson(apple.generatePass(cc)); }
@@ -95,7 +98,7 @@ class GuthabenPassTest {
         assertThat(wert(p, "secondaryFields", "balance-shop")).isEqualTo("Café Mokka");
         assertThat(wert(p, "backFields", "balance-provider")).isEqualTo(anbieter);
         assertThat(wert(p, "backFields", "balance-validity")).contains("31.12.2029");
-        assertThat(p.path("barcodes").get(0).path("message").asText()).isEqualTo("SK:" + cc.getId());
+        assertThat(p.path("barcodes").get(0).path("message").asText()).isEqualTo("SG:" + ZAHL);
         assertThat(p.path("sharingProhibited").asBoolean()).isTrue();
     }
 
@@ -120,7 +123,7 @@ class GuthabenPassTest {
         konto(2000, false, NACHRICHT, "Anna");
         JsonNode p = pass();
         JsonNode f = feld(p, "backFields", "balance-gift");
-        assertThat(f.path("label").asText()).isEqualTo("NACHRICHT VON Anna");
+        assertThat(f.path("label").asText()).isEqualTo("PERSÖNLICHE NACHRICHT VON Anna");
         assertThat(f.path("value").asText()).isEqualTo(NACHRICHT);
         assertThat(f.has("attributedValue")).isFalse();
         // Leere Liste = keine Link-Erkennung. Fehlte das Feld, waeren alle an.
@@ -138,7 +141,7 @@ class GuthabenPassTest {
 
         konto(2001, false, "Hallo", null);
         assertThat(feld(pass(), "backFields", "balance-gift").path("label").asText())
-                .isEqualTo("NACHRICHT ZUM GESCHENK");
+                .isEqualTo("PERSÖNLICHE NACHRICHT");
 
         konto(2002, false, null, null);
         assertThat(feld(pass(), "backFields", "balance-gift")).isNull();

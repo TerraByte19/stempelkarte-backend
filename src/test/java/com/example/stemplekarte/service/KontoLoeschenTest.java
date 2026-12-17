@@ -130,7 +130,7 @@ class KontoLoeschenTest {
     void offenesGuthaben_mailUndHinweisOhneFestesDatum() throws Exception {
         Shop s = laden();
         Card karte = cards.save(Card.createBalance(s, "Guthaben", "x"));
-        gutscheine.save(Gutschein.ausstellen(karte, 1350, LocalDate.now().plusYears(3), "Kasse", null,
+        gutscheine.save(Gutschein.ausstellen(karte, 1350, LocalDate.now().plusYears(3), "Kasse", null, null,
                 UUID.randomUUID().toString(), Instant.now()));
         mockMvc.perform(loeschen(JA.replace("}", ",\"guthabenCents\":1350}")).header("Authorization", inhaber(s)))
                 .andExpect(status().isOk());
@@ -207,10 +207,10 @@ class KontoLoeschenTest {
     }
 
     @Test
-    void supportZugang_403() throws Exception {
+    void supportZugang_409() throws Exception {
         Shop s = laden();
         mockMvc.perform(loeschen(JA).header("Authorization", "Bearer " + jwt.generateSupportToken(s.getId())))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isConflict());
         assertThat(frisch(s).getLoeschungBeantragtAm()).isNull();
     }
 

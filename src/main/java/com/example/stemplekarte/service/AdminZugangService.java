@@ -59,7 +59,7 @@ public class AdminZugangService {
         }
         protokoll.save(AdminZugriff.create(shop.getId(), shop.getName(), AdminZugriff.ZUGANG, null, ip));
         Instant bis = Instant.now().plusMillis(JwtService.SUPPORT_EXPIRATION_MS);
-        return new Zugang(jwt.generateSupportToken(shop.getId()), shop.getId(), shop.getName(), bis);
+        return new Zugang(jwt.generateSupportToken(shop.getId(), shop.getTokenVersion()), shop.getId(), shop.getName(), bis);
     }
 
     /**

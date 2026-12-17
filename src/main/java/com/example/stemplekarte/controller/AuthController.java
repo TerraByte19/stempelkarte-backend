@@ -4,6 +4,7 @@ import com.example.stemplekarte.security.ClientIp;
 import com.example.stemplekarte.model.FilialZugang;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.security.LoginAttemptService;
+import com.example.stemplekarte.service.AnmeldungAbgelehnt;
 import com.example.stemplekarte.service.FilialZugangService;
 import com.example.stemplekarte.service.FilialenService;
 import com.example.stemplekarte.service.ShopService;
@@ -14,10 +15,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
@@ -67,17 +66,22 @@ public class AuthController {
     @Operation(summary = "Shop einloggen")
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest request) {
-        String ip = ClientIp.von(request);
+        String ip = ClientIp.schluessel(request);
 
         // Brute-Force-Schutz: zaehlt den Versuch, zu viele sofort abweisen
         if (!loginAttemptService.versuchBeginnen(ip, req.email())) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Zu viele fehlgeschlagene Login-Versuche. Bitte in einigen Minuten erneut versuchen.");
+            throw new ZuVieleVersuche(Math.max(1, loginAttemptService.wartenSekunden(ip, req.email())));
         }
 
-        AuthResponse antwort = req.email().contains("@")
-                ? ladenLogin(req)
-                : filialLogin(req);
+        AuthResponse antwort;
+        try {
+            antwort = req.email().contains("@") ? ladenLogin(req) : filialLogin(req);
+        } catch (AnmeldungAbgelehnt e) {
+            // Passwort war richtig, also kein Rateversuch: sonst sperrt sich
+            // ein abgeschalteter Laden beim Nachsehen auch noch aus.
+            loginAttemptService.versuchErfolgreich(ip, req.email());
+            throw e;
+        }
         loginAttemptService.versuchErfolgreich(ip, req.email());
         return antwort;
     }

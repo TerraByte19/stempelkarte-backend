@@ -44,6 +44,7 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
     @Autowired private KioskService kiosk;
     @Autowired private PointsService punkte;
     @Autowired private PaketService pakete;
+    @Autowired private FilialKorrekturService filialKorrektur;
     @Autowired private KundenService kundenliste;
     @Autowired private LadenLoeschung loeschung;
     @Autowired private LadenLoeschService loeschDienst;
@@ -62,22 +63,36 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
         Shop s = laden("Stempel");
         karte(s);
         CustomerCard cc = kunde(s, 1000);
+        jdbc.update("update customers set name = 'Geheimname' where id = ?", cc.getCustomer().getId());
         QrPayload qr = new QrPayload(cc.getCustomer().getId(), cc.getCard().getId());
+        // Der Zahlcode und beide alten Formen: keine davon stempelt.
+        for (String code : List.of(qr(cc), alteFormen(cc).get(0), alteFormen(cc).get(1))) {
+            for (Runnable r : List.<Runnable>of(
+                    () -> kunden.processScan(code, s, 1),
+                    () -> kunden.resetCard(code, s),
+                    () -> kunden.willkommenEinloesen(code, s),
+                    () -> punkte.state(code, s),
+                    () -> punkte.earn(code, s, 1000, "Kasse"),
+                    () -> punkte.redeem(code, s, "RW-X", "Kasse"),
+                    () -> punkte.correct(code, s, null, 100L, "Kasse"),
+                    () -> punkte.undo(code, s, "PT-X", "Kasse"),
+                    () -> filialKorrektur.karte(s, code),
+                    () -> pakete.aufladen(code, s, "Kasse"))) {
+                assertThatThrownBy(r::run).isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageNotContaining("Geheimname").hasMessageNotContaining("10,00");
+            }
+            assertThatThrownBy(() -> kiosk.stempeln(s, code, Instant.now(), "Tablet", null))
+                    .isInstanceOf(KioskService.Ablehnung.class)
+                    .hasMessage(com.example.stemplekarte.i18n.Texts.t("de", "kiosk.not_stamp"));
+        }
         for (Runnable r : List.<Runnable>of(
-                () -> kunden.processScan(qr(cc), s, 1),
                 () -> kunden.stempelnPerNfc(qr, s, 1, "NFC", null),
-                () -> kunden.resetCard(qr(cc), s),
-                () -> kunden.willkommenEinloesen(qr(cc), s),
-                () -> punkte.earn(qr(cc), s, 1000, "Kasse"),
-                () -> punkte.redeem(qr(cc), s, "RW-X", "Kasse"),
-                () -> pakete.aufladen(qr(cc), s, "Kasse"),
                 () -> pakete.aufladen(s, cc.getId()),
                 () -> kundenliste.korrigiereStempel(s, cc.getId(), 5),
                 () -> kundenliste.korrigierePaket(s, cc.getId(), 5))) {
             assertThatThrownBy(r::run).isInstanceOf(IllegalArgumentException.class);
         }
-        assertThatThrownBy(() -> kiosk.stempeln(s, qr(cc), Instant.now(), "Tablet", null))
-                .isInstanceOf(KioskService.Ablehnung.class);
+
         assertThat(customerCards.findById(cc.getId()).orElseThrow().getStamps()).isZero();
         stimmt(cc, 1000);
     }
@@ -110,10 +125,11 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
         long vorher = customers.count();
         for (Runnable r : List.<Runnable>of(
                 () -> kunden.registerOhneMail(card.getId(), "de"),
-                () -> kunden.registerForCardBestaetigt("Neu", "neu-" + key() + "@test.de", card.getId(), false, null, null, "de"),
-                () -> kunden.getOrCreateCustomerCard(anderer.getCustomer().getId(), card.getId()))) {
+                () -> kunden.registerForCardBestaetigt("Neu", "neu-" + key() + "@test.de", card.getId(), false, null, null, "de"))) {
             assertThatThrownBy(r::run).isInstanceOf(IllegalArgumentException.class);
         }
+        assertThatThrownBy(() -> kunden.getOrCreateCustomerCard(anderer.getCustomer().getId(), card.getId()))
+                .isInstanceOf(java.util.NoSuchElementException.class);
         assertThat(customers.count()).isEqualTo(vorher);
         // Ein erfundener QR-Code mit echter Karten-ID legt auch nichts an.
         String erfunden = "{\"cid\":\"" + anderer.getCustomer().getId() + "\",\"cardId\":\"" + card.getId() + "\"}";
@@ -124,21 +140,12 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
                 .andExpect(status().is4xxClientError());
     }
 
-    /** Alles, was jede Karte anzeigt, geht auch mit ihr (Inhalt: andere Tests). */
+    /** Die Listen des Ladens zeigen sie wie jede Karte (Inhalt: andere Tests). */
     @Test
-    void seitenUndListen_stuerzenNichtAb() throws Exception {
+    void listenDesLadens_zeigenSieMitStand() throws Exception {
         Shop s = laden("Anzeigen");
-        Card card = karte(s);
+        karte(s);
         CustomerCard cc = kunde(s, 1234);
-        String g = staff.save(StaffToken.create(s, "Kasse", StaffToken.ROLLE_MITARBEITER)).getToken();
-        String kundenPfad = "/api/customer/" + cc.getCustomer().getId();
-        mvc.perform(get("/karte/" + cc.getCustomer().getId() + "/" + card.getId())).andExpect(status().isOk());
-        mvc.perform(get(kundenPfad + "/card/" + card.getId())).andExpect(status().isOk());
-        mvc.perform(get(kundenPfad + "/card/" + card.getId() + "/qr")).andExpect(status().isOk());
-        mvc.perform(post("/api/scan/state").header("X-Staff-Token", g).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"qrPayload\":" + new com.fasterxml.jackson.databind.ObjectMapper()
-                                .writeValueAsString(qr(cc)) + "}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.standCents").value(1234));
         for (String pfad : new String[]{"/api/shop/cards", "/api/shop/kunden", "/api/shop/me"}) {
             mvc.perform(get(pfad).header("Authorization", inhaber(s))).andExpect(status().isOk());
         }
@@ -218,7 +225,7 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
         karte(s);
         CustomerCard cc = kunde(s, 1500), bleibt = kunde(s, 700);
         abbuchen(s, cc, 200);
-        String kunde = cc.getCustomer().getId();
+        String kunde = cc.getCustomer().getId(), code = qr(cc);
         kunden.deleteCustomerData(kunde);
         assertThat(konten.existsById(cc.getId())).isFalse();
         assertThat(customers.existsById(kunde)).isFalse();
@@ -226,8 +233,53 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
         assertThat(guthaben.buchungen(s, 0).totalItems()).isEqualTo(3);
         String zeilen = jdbc.queryForList("select * from guthaben_buchungen where shop_id = ?", s.getId()).toString();
         assertThat(zeilen).doesNotContain(kunde);
-        assertThatThrownBy(() -> guthaben.abbuchen(qr(cc), 100, key(), kasse(s))).isInstanceOf(java.util.NoSuchElementException.class);
+        assertThatThrownBy(() -> guthaben.abbuchen(code, 100, key(), kasse(s))).isInstanceOf(java.util.NoSuchElementException.class);
         stimmt(bleibt, 700);
+    }
+
+    /** Der Admin loescht einen Kunden: wie beim Laden nur mit genau dem offenen Betrag, und sonst gar nichts. */
+    @Test
+    void adminLoeschtKundenMitGuthaben_nurMitGenauBestaetigtemBetrag() throws Exception {
+        Shop s = laden("Kunde loeschen");
+        karte(s);
+        CustomerCard cc = kunde(s, 1500), ohne = stempelkunde(s);
+        String pfad = "/api/admin/customers/" + cc.getCustomer().getId(), admin = "Bearer " + jwt.generateAdminToken();
+        for (String falsch : new String[]{"", "?guthabenCents=0", "?guthabenCents=1499", "?guthabenCents=1501"}) {
+            mvc.perform(delete(pfad + falsch).header("Authorization", admin)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("GUTHABEN_OFFEN")).andExpect(jsonPath("$.offenCents").value(1500));
+        }
+        stimmt(cc, 1500);
+        mvc.perform(delete(pfad + "?guthabenCents=1500").header("Authorization", admin)).andExpect(status().isOk());
+        assertThat(customers.existsById(cc.getCustomer().getId())).isFalse();
+        assertThat(konten.existsById(cc.getId())).isFalse();
+        // Ohne Guthaben wie bisher, ohne Rueckfrage.
+        mvc.perform(delete("/api/admin/customers/" + ohne.getCustomer().getId()).header("Authorization", admin))
+                .andExpect(status().isOk());
+        assertThat(customers.existsById(ohne.getCustomer().getId())).isFalse();
+    }
+
+    /** Waehrend der Admin loescht, laedt jemand auf: entweder zaehlt der Betrag davor, oder es wird neu gefragt. */
+    @Test
+    void adminLoeschtKunden_gegenAufladen() throws Exception {
+        Shop s = laden("Kunde Wettlauf");
+        karte(s);
+        for (int i = 0; i < 8; i++) {
+            CustomerCard cc = kunde(s, 500);
+            String kunde = cc.getCustomer().getId(), code = qr(cc);
+            List<java.util.concurrent.Callable<?>> auf = List.of(() -> {
+                kunden.deleteCustomerData(kunde, 500L);
+                return "weg";
+            }, () -> guthaben.aufladen(code, 700, key(), kasse(s)));
+            List<Object> e = gleichzeitig(auf);
+            assertThat(fehler(e)).as(e.toString()).isEqualTo(1);
+            if (customers.existsById(kunde)) {
+                assertThat(e.get(0)).isInstanceOf(GuthabenOffen.class);
+                stimmt(cc, 1200);
+            } else {
+                assertThat(e.get(1)).isInstanceOf(java.util.NoSuchElementException.class);
+                assertThat(konten.existsById(cc.getId())).isFalse();
+            }
+        }
     }
 
     // ── Export ──────────────────────────────────────────────────────────

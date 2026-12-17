@@ -1,5 +1,6 @@
 package com.example.stemplekarte.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 import java.time.LocalDate;
@@ -16,6 +17,15 @@ import java.time.LocalDate;
  * zusammen mit einer GuthabenBuchung. Es gilt jederzeit: standCents = Summe
  * der deltaCents aller Buchungen der Karte, nie negativ (die Datenbank
  * prueft das mit).
+ *
+ * Zwei geheime Codes, je 32 Byte Zufall und voneinander unabhaengig:
+ * - zahlCode: Inhalt des QR-Codes ("SG:..."). Wer ihn zeigt, bezahlt.
+ * - seitenCode: Adresse der Kartenseite (/g/karte/...). Von dort kommt man an
+ *   den Wallet-Pass und damit an den Zahlcode.
+ * Anders als beim Gutschein stehen sie im Klartext da und nicht als Hash: der
+ * Wallet-Pass wird nach jeder Buchung neu gebaut und braucht beide, und das
+ * Personal kann einem Kunden seine Kartenseite wieder zeigen. Verlassen duerfen
+ * sie den Server nur dort (GuthabenService.Codes).
  */
 @Entity
 @Table(name = "guthaben_konten", indexes = @Index(name = "idx_guthaben_konto_shop", columnList = "shop_id"))
@@ -47,19 +57,27 @@ public class GuthabenKonto {
     @Column(name = "nachricht_von", length = VON_MAX)
     private String nachrichtVon;
 
+    @Column(name = "zahl_code", nullable = false, length = 43, unique = true)
+    private String zahlCode;
+
+    @Column(name = "seiten_code", nullable = false, length = 43, unique = true)
+    private String seitenCode;
+
     @Version
     private Long version;
 
     protected GuthabenKonto() {}
 
     public static GuthabenKonto eroeffnen(String customerCardId, String shopId, LocalDate gueltigBis,
-                                          String nachricht, String nachrichtVon) {
+                                          String nachricht, String nachrichtVon, String zahlCode, String seitenCode) {
         GuthabenKonto k = new GuthabenKonto();
         k.customerCardId = customerCardId;
         k.shopId = shopId;
         k.gueltigBis = gueltigBis;
         k.nachricht = nachricht;
         k.nachrichtVon = nachrichtVon;
+        k.zahlCode = zahlCode;
+        k.seitenCode = seitenCode;
         return k;
     }
 
@@ -86,4 +104,8 @@ public class GuthabenKonto {
     public LocalDate getGueltigBis() { return gueltigBis; }
     public String getNachricht() { return nachricht; }
     public String getNachrichtVon() { return nachrichtVon; }
+    @JsonIgnore
+    public String getZahlCode() { return zahlCode; }
+    @JsonIgnore
+    public String getSeitenCode() { return seitenCode; }
 }

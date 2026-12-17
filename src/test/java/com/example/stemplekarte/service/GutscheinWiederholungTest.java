@@ -343,7 +343,7 @@ class GutscheinWiederholungTest extends GuthabenTestBasis {
     void ueberHttp_alleVierWege_schluesselNirgendsZuSehen(CapturedOutput log) throws Exception {
         var a = verkauft("W Http");
         List<Wiederholung> alle = List.of(w(1), w(1), w(1), w(1));
-        String url = "/karte/";
+        String url = "/g/karte/";
         String pa = "/g/" + token(a.url()) + "/fuer-mich";
         String eins = schick(pa, rumpf(alle.get(0))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(eins).contains(url);

@@ -8,7 +8,7 @@ import com.example.stemplekarte.service.GutscheinService;
 import com.example.stemplekarte.service.GuthabenService;
 import com.example.stemplekarte.service.GuthabenService.GuthabenAntwort;
 import com.example.stemplekarte.service.GuthabenService.Kasse;
-import com.example.stemplekarte.service.KartenGeltung;
+import com.example.stemplekarte.service.QrPayload;
 import com.example.stemplekarte.service.StandortPflicht;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,8 +31,9 @@ import java.util.Map;
 
 /**
  * Guthabenkarte am Scanner. Alle Routen brauchen den X-Staff-Token-Header,
- * mit denselben Pruefungen wie PointsController (Tablet nie, Filiale an,
- * Karte gilt hier, im Laden).
+ * mit denselben Pruefungen wie PointsController (Tablet nie, Filiale an, im
+ * Laden). Ob die Karte in der Filiale gilt, prueft der Dienst: nur er liest
+ * den Zahlcode.
  *
  * Schalter und Testphase prueft der Dienst und nicht diese Klasse: dort
  * kommen sie nach dem Vorgangs-Schluessel, und Abbuchen fragt sie gar nicht.
@@ -51,8 +52,6 @@ public class GuthabenController {
 
     @Autowired(required = false)
     private FilialenService filialen;
-    @Autowired(required = false)
-    private KartenGeltung kartenGeltung;
 
     public GuthabenController(GuthabenService guthaben, GutscheinService gutscheine, GeoPruefung geoPruefung) {
         this.guthaben = guthaben;
@@ -60,22 +59,49 @@ public class GuthabenController {
         this.geoPruefung = geoPruefung;
     }
 
-    public record KartenRequest(@NotBlank String qrPayload, Double lat, Double lon) {}
+    // toString ohne den Zahlcode: er ist Geld und gehoert in kein Log.
+    public record KartenRequest(@NotBlank String qrPayload, Double lat, Double lon) {
+        @Override public String toString() { return "KartenRequest[" + QrPayload.maskiert(qrPayload) + "]"; }
+    }
     public record BuchenRequest(@NotBlank String qrPayload, @JsonDeserialize(using = GanzeCents.class) Long amountCents,
                                 String idempotencyKey,
-                                Double lat, Double lon) {}
+                                Double lat, Double lon) {
+        @Override public String toString() {
+            return "BuchenRequest[" + QrPayload.maskiert(qrPayload) + ", amountCents=" + amountCents + "]";
+        }
+    }
     public record StornoRequest(@NotBlank String qrPayload, @NotBlank String bookingId, String idempotencyKey,
-                                Double lat, Double lon) {}
+                                Double lat, Double lon) {
+        @Override public String toString() {
+            return "StornoRequest[" + QrPayload.maskiert(qrPayload) + ", bookingId=" + bookingId + "]";
+        }
+    }
     public record GutscheinRequest(@JsonDeserialize(using = GanzeCents.class) Long amountCents, String idempotencyKey,
                                    Double lat, Double lon) {}
     public record OrtRequest(Double lat, Double lon) {}
+    public record VorgangRequest(String idempotencyKey) {}
 
     @Operation(summary = "Stand einer Guthabenkarte")
     @PostMapping("/stand")
     public GuthabenAntwort stand(@Valid @RequestBody KartenRequest req, Authentication auth) {
         StaffToken staff = staffAus(auth);
-        pruefeKarte(staff, req.qrPayload());
         return guthaben.stand(req.qrPayload(), kasse(staff, req.lat(), req.lon()));
+    }
+
+    @Operation(summary = "Die letzten 10 Buchungen einer Guthabenkarte",
+            description = "Neueste zuerst. Aushilfe: nur die letzte Buchung, gleiche Form.")
+    @PostMapping("/verlauf")
+    public GuthabenService.KartenVerlauf verlauf(@Valid @RequestBody KartenRequest req, Authentication auth) {
+        return guthaben.verlauf(req.qrPayload(), kasse(staffAus(auth), req.lat(), req.lon()));
+    }
+
+    @Operation(summary = "Wurde dieser Vorgang gebucht?",
+            description = "Fuer einen Vorgang, dessen Antwort verloren ging. Bucht nichts. gebucht=false: unbekannt. "
+                    + "Aushilfe: Vorgang eines anderen Geraets -> gebucht=null, code=FREMDES_GERAET (keine Auskunft).")
+    @PostMapping("/vorgang")
+    public GuthabenService.Vorgang vorgang(@RequestBody VorgangRequest req, Authentication auth) {
+        StaffToken staff = staffAus(auth);
+        return guthaben.vorgang(req.idempotencyKey(), staff.getShop(), staff.istAushilfe() ? staff.getZaehlNummer() : null);
     }
 
     @Operation(summary = "Guthaben aufladen",
@@ -83,7 +109,7 @@ public class GuthabenController {
                     + "zweites Aufladen, sondern der aktuelle Stand. Mit anderen Werten: 409.")
     @PostMapping("/aufladen")
     public GuthabenAntwort aufladen(@Valid @RequestBody BuchenRequest req, Authentication auth) {
-        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        StaffToken staff = zumBuchen(auth, req.lat(), req.lon());
         return guthaben.aufladen(req.qrPayload(), cents(req.amountCents()), req.idempotencyKey(),
                 kasse(staff, req.lat(), req.lon()));
     }
@@ -92,7 +118,7 @@ public class GuthabenController {
             description = "Geht auch bei ausgeschaltetem Guthaben und nach der Testphase: das Geld gehoert dem Kunden.")
     @PostMapping("/abbuchen")
     public GuthabenAntwort abbuchen(@Valid @RequestBody BuchenRequest req, Authentication auth) {
-        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        StaffToken staff = zumBuchen(auth, req.lat(), req.lon());
         return guthaben.abbuchen(req.qrPayload(), cents(req.amountCents()), req.idempotencyKey(),
                 kasse(staff, req.lat(), req.lon()));
     }
@@ -100,21 +126,22 @@ public class GuthabenController {
     @Operation(summary = "Letzte Buchung zuruecknehmen", description = "Hoechstens 24 Stunden alt. Nicht fuer Aushilfen.")
     @PostMapping("/storno")
     public GuthabenAntwort storno(@Valid @RequestBody StornoRequest req, Authentication auth) {
-        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        StaffToken staff = zumBuchen(auth, req.lat(), req.lon());
         return guthaben.storno(req.qrPayload(), req.bookingId(), req.idempotencyKey(),
                 kasse(staff, req.lat(), req.lon()));
     }
 
-    @Operation(summary = "Adresse der Kartenseite", description = "Wenn der Kunde seine Karte verloren hat. Nicht fuer Aushilfen.")
+    @Operation(summary = "Adresse der Kartenseite", description = "Wenn der Kunde seine Karte verloren hat. Der Inhaber sieht jeden Aufruf im Verlauf. "
+            + "Nicht fuer Aushilfen.")
     @PostMapping("/kartenlink")
     public Map<String, String> kartenlink(@Valid @RequestBody KartenRequest req, Authentication auth) {
-        StaffToken staff = zumBuchen(auth, req.qrPayload(), req.lat(), req.lon());
+        StaffToken staff = zumBuchen(auth, req.lat(), req.lon());
         return Map.of("url", guthaben.kartenlink(req.qrPayload(), kasse(staff, req.lat(), req.lon())));
     }
 
     @Operation(summary = "Gibt es hier Guthaben, und in welchen Grenzen?",
             description = "aktiv = hier laesst sich gerade ein Gutschein verkaufen. Bei false bleiben cardId und "
-                    + "cardName gefuellt, abbuchen und nachsehen gehen weiter.")
+                    + "cardName gefuellt, abbuchen und nachsehen gehen weiter. rechte = was dieser Zugang darf.")
     @GetMapping("/info")
     public GuthabenService.Info info(Authentication auth) {
         return guthaben.info(kasse(staffAus(auth), null, null));
@@ -122,7 +149,9 @@ public class GuthabenController {
 
     @Operation(summary = "Gutschein verkaufen",
             description = "url traegt den Code fuer den Kaeufer, er steht nur in dieser Antwort. Derselbe "
-                    + "idempotencyKey noch einmal: ein neuer Code fuer denselben Gutschein, der alte ist dann tot.")
+                    + "idempotencyKey noch einmal: ein neuer Code fuer denselben Gutschein, der alte ist dann tot. "
+                    + "Das gilt wie bei neuer-code nur am selben Geraet und bis 30 Minuten nach dem Verkauf, "
+                    + "sonst 409 NUR_INHABER.")
     @PostMapping("/gutscheine")
     public GutscheinService.Ausgestellt ausstellen(@RequestBody GutscheinRequest req, Authentication auth) {
         StaffToken staff = staffAus(auth);
@@ -137,7 +166,8 @@ public class GuthabenController {
     }
 
     @Operation(summary = "Neuer Code fuer einen Gutschein",
-            description = "Alle alten Links sind danach tot. Verschenkte und gesperrte nicht fuer Aushilfen.")
+            description = "Alle alten Links sind danach tot. Nur solange OFFEN, nie verschenkt, nur am Geraet, das ihn "
+                    + "verkauft hat, und bis 30 Minuten nach dem Verkauf, sonst 409 NUR_INHABER. Nicht fuer Aushilfen.")
     @PostMapping("/gutscheine/{id}/neuer-code")
     public GutscheinService.Ausgestellt neuerCode(@PathVariable String id, @RequestBody(required = false) OrtRequest req,
                                                   Authentication auth) {
@@ -166,20 +196,16 @@ public class GuthabenController {
     /** Fehlt der Betrag, meldet der Dienst seinen gewohnten Text (400). */
     private static long cents(Long betrag) { return betrag == null ? 0 : betrag; }
 
-    private StaffToken zumBuchen(Authentication auth, String qrPayload, Double lat, Double lon) {
+    private StaffToken zumBuchen(Authentication auth, Double lat, Double lon) {
         StaffToken staff = staffAus(auth);
-        pruefeKarte(staff, qrPayload);
         pruefeStandort(staff, lat, lon);
         return staff;
     }
 
     private Kasse kasse(StaffToken staff, Double lat, Double lon) {
         String ort = filialen != null ? filialen.ortFuer(staff, staff.getShop(), lat, lon) : staff.getOrtId();
-        return new Kasse(staff.getShop(), staff.getLabel(), ort, staff.getOrtId(), staff.istAushilfe());
-    }
-
-    private void pruefeKarte(StaffToken staff, String qrPayload) {
-        if (kartenGeltung != null) kartenGeltung.pruefe(staff.getShop(), staff.getOrtId(), qrPayload);
+        return new Kasse(staff.getShop(), staff.getLabel(), ort, staff.getOrtId(), staff.istAushilfe(),
+                staff.getZaehlNummer());
     }
 
     private void pruefeStandort(StaffToken staff, Double lat, Double lon) {

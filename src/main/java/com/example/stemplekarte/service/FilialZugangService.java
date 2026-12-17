@@ -9,10 +9,14 @@ import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.ShopOrtRepository;
 import com.example.stemplekarte.repository.StaffTokenRepository;
 import com.example.stemplekarte.security.JwtService;
+import com.example.stemplekarte.security.LoginAttemptService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -40,6 +44,11 @@ public class FilialZugangService {
     private final StaffTokenRepository staffTokens;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    // Fuer unbekannte Benutzernamen, Grund siehe ShopService.platzhalterHash.
+    private final String platzhalterHash;
+    // Vorbelegt, damit Tests den Dienst von Hand bauen koennen.
+    @Autowired
+    private LoginAttemptService versuche = new LoginAttemptService();
 
     public FilialZugangService(FilialZugangRepository zugaenge, ShopOrtRepository orte,
                                StaffTokenRepository staffTokens,
@@ -49,27 +58,31 @@ public class FilialZugangService {
         this.staffTokens = staffTokens;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.platzhalterHash = passwordEncoder.encode("kein-konto");
     }
 
     public record Anmeldung(String token, FilialZugang zugang, String ortLabel) {}
 
     @Transactional
     public Anmeldung login(String benutzername, String passwort) {
-        String name;
+        FilialZugang z;
         try {
-            name = FilialZugang.benutzernameSauber(benutzername);
+            z = zugaenge.findWithShopByBenutzername(FilialZugang.benutzernameSauber(benutzername)).orElse(null);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(LOGIN_FALSCH);
+            z = null; // So kann kein Zugang heissen.
         }
-        FilialZugang z = zugaenge.findWithShopByBenutzername(name)
-                .orElseThrow(() -> new IllegalArgumentException(LOGIN_FALSCH));
-        if (!passwordEncoder.matches(passwort, z.getPasswortHash())) {
+        boolean passt = passwordEncoder.matches(passwort, z == null ? platzhalterHash : z.getPasswortHash());
+        if (z == null || !passt) {
             throw new IllegalArgumentException(LOGIN_FALSCH);
         }
         Shop shop = z.getShop();
-        if (!shop.isActive()) throw new IllegalArgumentException("Account ist deaktiviert");
-        if (z.isGesperrt() || shop.getTarif() != Tarif.KETTE) throw new IllegalArgumentException(GESPERRT);
-        if (!ortAktiv(z)) throw new IllegalArgumentException(FILIALE_AUS);
+        if (!shop.isActive()) {
+            throw new AnmeldungAbgelehnt(AnmeldungAbgelehnt.KONTO_DEAKTIVIERT, "Account ist deaktiviert");
+        }
+        if (z.isGesperrt() || shop.getTarif() != Tarif.KETTE) {
+            throw new AnmeldungAbgelehnt(AnmeldungAbgelehnt.LOGIN_GESPERRT, GESPERRT);
+        }
+        if (!ortAktiv(z)) throw new AnmeldungAbgelehnt(AnmeldungAbgelehnt.FILIALE_AUS, FILIALE_AUS);
         z.eingeloggt(Instant.now());
         zugaenge.save(z);
         return new Anmeldung(
@@ -121,7 +134,23 @@ public class FilialZugangService {
         FilialZugang z = eigener(shop, id);
         pruefePasswort(passwort);
         z.neuesPasswort(passwordEncoder.encode(passwort));
-        return zugaenge.save(z);
+        FilialZugang gespeichert = zugaenge.save(z);
+        nachCommit(() -> versuche.passwortGeaendert(z.getBenutzername()));
+        return gespeichert;
+    }
+
+    /** Bis zum Commit gilt noch das alte Passwort, und bei einem Rollback bleibt es dabei. */
+    private static void nachCommit(Runnable r) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            r.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                r.run();
+            }
+        });
     }
 
     @Transactional
@@ -147,8 +176,7 @@ public class FilialZugangService {
         List<StaffToken> alte = staffTokens.findByShop(shop).stream()
                 .filter(t -> ortId.equals(t.getOrtId())).toList();
         for (StaffToken alt : alte) {
-            StaffToken neu = StaffToken.create(shop, alt.getLabel(), alt.getRolle());
-            neu.ort(ortId);
+            StaffToken neu = alt.mitNeuemSchluessel();
             staffTokens.delete(alt);
             staffTokens.save(neu);
         }

@@ -8,7 +8,7 @@ import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Gutschein;
 import com.example.stemplekarte.model.GutscheinStatus;
 import com.example.stemplekarte.model.GuthabenBuchung;
-import com.example.stemplekarte.model.GuthabenKonto;
+import com.example.stemplekarte.model.GuthabenEreignis;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.CustomerCardRepository;
@@ -29,6 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -75,6 +76,11 @@ public class GutscheinService {
         public Grund getGrund() { return grund; }
     }
 
+    /** Dieser Name geht nicht (GeschenkText): 400 mit code NAME, den Text setzt die Seite. */
+    public static class NameUngueltig extends IllegalArgumentException {
+        NameUngueltig(String text) { super(text); }
+    }
+
     /**
      * Stornieren geht nur, solange niemand den Gutschein abgeholt hat: 409
      * (GlobalExceptionHandler), code = der Status, der im Weg steht.
@@ -100,6 +106,8 @@ public class GutscheinService {
     private final CustomerCardRepository kundenkarten;
     private final GuthabenService guthaben;
     private final GuthabenSchalter schalter;
+    private final GuthabenTagesgrenze tagesgrenze;
+    private final GuthabenVerlauf verlauf;
     private final GuthabenTx tx;
 
     @Autowired(required = false)
@@ -110,7 +118,8 @@ public class GutscheinService {
 
     public GutscheinService(GutscheinRepository gutscheine, GuthabenBuchungRepository buchungen,
                             CardRepository karten, CustomerRepository kunden, CustomerCardRepository kundenkarten,
-                            GuthabenService guthaben, GuthabenSchalter schalter, GuthabenTx tx) {
+                            GuthabenService guthaben, GuthabenSchalter schalter, GuthabenTagesgrenze tagesgrenze,
+                            GuthabenVerlauf verlauf, GuthabenTx tx) {
         this.gutscheine = gutscheine;
         this.buchungen = buchungen;
         this.karten = karten;
@@ -118,6 +127,8 @@ public class GutscheinService {
         this.kundenkarten = kundenkarten;
         this.guthaben = guthaben;
         this.schalter = schalter;
+        this.tagesgrenze = tagesgrenze;
+        this.verlauf = verlauf;
         this.tx = tx;
     }
 
@@ -130,13 +141,32 @@ public class GutscheinService {
 
     public record Storniert(String id, String status, long betragCents) {}
 
-    /** Ohne Nachricht und Namen: die sind privat. customerCardId erst nach dem Einloesen. */
+    /**
+     * Ohne Nachricht und Namen: die sind privat. customerCardId erst nach dem
+     * Einloesen. verschenktAm und gesperrtAm sind Verlauf und bleiben auch nach
+     * einem neuen Code stehen, was gilt, sagt status. neuausstellungen: jeder
+     * neue Code, aelteste zuerst. auffaellig: RUECKNAHME (Geraet in
+     * storniertVon) und NEUER_CODE (Geraet in neuausstellungen), sonst leer.
+     */
     public record GutscheinZeile(String id, Instant createdAt, long betragCents, String status, LocalDate gueltigBis,
                                  String staffLabel, String ortId, Instant verschenktAm, Instant eingeloestAm,
                                  Instant gesperrtAm, String customerCardId, Instant kassenCodeBis,
-                                 Instant storniertAm, String storniertVon) {}
+                                 Instant storniertAm, String storniertVon,
+                                 List<GuthabenVerlauf.Neuausstellung> neuausstellungen, List<String> auffaellig,
+                                 boolean idVerborgen) {
+        /** Support-Zugang: wie GuthabenService.BuchungZeile. Offene Gutscheine haben noch keine Karte. */
+        GutscheinZeile ohneId() {
+            return new GutscheinZeile(id, createdAt, betragCents, status, gueltigBis, staffLabel, ortId, verschenktAm,
+                    eingeloestAm, gesperrtAm, null, kassenCodeBis, storniertAm, storniertVon, neuausstellungen,
+                    auffaellig, true);
+        }
+    }
 
-    public record GutscheinSeite(List<GutscheinZeile> items, int page, int totalPages, long totalItems) {}
+    public record GutscheinSeite(List<GutscheinZeile> items, int page, int totalPages, long totalItems) {
+        public GutscheinSeite fuerSupport() {
+            return new GutscheinSeite(items.stream().map(GutscheinZeile::ohneId).toList(), page, totalPages, totalItems);
+        }
+    }
 
     /** Farben und Bilder der Guthabenkarte, Name und Sprache des Ladens. */
     public record LadenAnsicht(String name, String kartenName, String logoUrl, String heroImageUrl,
@@ -169,8 +199,11 @@ public class GutscheinService {
                                     LocalDate gueltigBis, String vonName, String nachricht, Instant verschenktAm,
                                     Instant eingeloestAm, Instant gesperrtAm, LadenAnsicht laden) {}
 
-    /** url = Kartenseite, als Pfad auf dieser Adresse ("/karte/CUST-.../CARD-..."). */
-    public record Eingeloest(String url) {}
+    /** url = Kartenseite, als Pfad auf dieser Adresse ("/g/karte/..."). Traegt den Seitencode: nie loggen. */
+    public record Eingeloest(String url) {
+        @Override
+        public String toString() { return "Eingeloest[***]"; }
+    }
 
     public record Verschenkt(String geschenkUrl, String verwaltungsUrl) {}
 
@@ -194,6 +227,7 @@ public class GutscheinService {
         public String toString() { return "Wiederholung[versuch=" + versuch + "]"; }
     }
 
+    static final String DASHBOARD = "Dashboard";
     private static final String FUER_MICH = "fuer-mich";
     private static final String VERSCHENKEN = "verschenken";
     private static final String SELBST = "verwalten-fuer-mich";
@@ -208,12 +242,13 @@ public class GutscheinService {
      * einmal zeigen. Ist er schon abgeholt, 409.
      */
     public Ausgestellt ausstellen(long betragCents, String idempotencyKey, Kasse kasse) {
+        GuthabenService.nichtAushilfe(kasse);
         String key = GuthabenRegeln.pruefeKey(idempotencyKey);
         if (betragCents < GuthabenRegeln.GUTSCHEIN_MIN_CENTS || betragCents > GuthabenRegeln.GUTSCHEIN_MAX_CENTS) {
             throw new IllegalArgumentException("Ein Gutschein geht von " + Geld.text(GuthabenRegeln.GUTSCHEIN_MIN_CENTS)
                     + " bis " + Geld.text(GuthabenRegeln.GUTSCHEIN_MAX_CENTS) + ".");
         }
-        return tx.schreiben(() -> {
+        return guthaben.mitTagesgrenze(kasse, () -> {
             Shop shop = guthaben.sperreLaden(kasse.shop().getId());
             String alteId = gutscheine.sperrePerKey(shop.getId(), key).orElse(null);
             if (alteId != null) {
@@ -226,7 +261,9 @@ public class GutscheinService {
                 if (alt.getStatus() != GutscheinStatus.OFFEN) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Dieser Gutschein wurde schon abgeholt.");
                 }
-                return GuthabenTx.Ergebnis.von(neuerCode(alt));
+                // Auch das ist ein neuer Code fuer einen bezahlten Gutschein: dieselben Regeln.
+                amGeraetErlaubt(alt, kasse);
+                return GuthabenTx.Ergebnis.von(neuAusgeben(alt, kasse.label(), kasse.ortId()));
             }
             if (buchungen.existsByShopIdAndIdempotenzKey(shop.getId(), key)) throw GuthabenService.keyKonflikt();
 
@@ -237,8 +274,9 @@ public class GutscheinService {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, KartenGeltung.GILT_NICHT);
             }
             Instant jetzt = jetzt();
+            tagesgrenze.pruefe(shop, kasse, betragCents, jetzt);
             Gutschein g = Gutschein.ausstellen(card, betragCents, GuthabenRegeln.gueltigBis(jetzt), kasse.label(),
-                    kasse.ortId(), key, jetzt);
+                    kasse.geraet(), kasse.ortId(), key, jetzt);
             Ausgestellt out = neuerCode(g);
             log.info("[GUTSCHEIN] ausgestellt id={} laden={} betrag={}", g.getId(), shop.getId(), betragCents);
             webhook(shop, "voucher.created", WebhookService.daten("voucherId", g.getId(), "cardId", card.getId(),
@@ -249,20 +287,46 @@ public class GutscheinService {
     }
 
     /**
-     * Neuer Code vom Scanner. Jeder im Team, solange der Gutschein OFFEN ist;
-     * einen verschenkten oder gesperrten neu auszustellen macht den Link eines
-     * Kunden tot und ist deshalb nichts fuer Aushilfen.
+     * Neuer Code vom Scanner, nicht fuer Aushilfen: nur direkt nach dem Verkauf.
+     * Wer einen verschenkten Gutschein neu ausstellt, macht den Link des Kunden
+     * tot und koennte das Geld selbst einloesen - das darf nur der Inhaber.
      */
     public Ausgestellt neuerCode(String id, Kasse kasse) {
-        return neuAusstellen(id, kasse.shop().getId(), !kasse.aushilfe(), kasse.label());
+        GuthabenService.nichtAushilfe(kasse);
+        return neuAusstellen(id, kasse.shop().getId(), kasse, kasse.label(), kasse.ortId());
     }
 
     /** Neuer Code aus dem Dashboard (Inhaber). */
     public Ausgestellt neuerCodeLaden(String id, Shop shop) {
-        return neuAusstellen(id, shop.getId(), true, "Dashboard");
+        return neuAusstellen(id, shop.getId(), null, DASHBOARD, null);
     }
 
-    private Ausgestellt neuAusstellen(String id, String shopId, boolean auchVergebene, String wer) {
+    static final String NUR_VERKAUFSGERAET = "Einen neuen Code gibt es am Scanner nur 30 Minuten nach dem Verkauf "
+            + "und nur an dem Gerät, das den Gutschein verkauft hat. Danach beim Inhaber im Dashboard.";
+
+    /**
+     * Am Geraet nur ein Gutschein, den noch nie ein Kunde hatte, nur am Geraet,
+     * das ihn verkauft hat, und nur in den ersten 30 Minuten. Ein neuer Code
+     * macht den alten tot: ein anderes Geraet oder ein spaeterer Griff zum
+     * Scanner koennte so einen bezahlten Gutschein an sich ziehen. verschenktAm
+     * zaehlt mit: hat der Inhaber einen verschenkten neu ausgestellt, ist er
+     * zwar wieder OFFEN, gehoert aber weiter dem Kunden. Geraet = Zaehlnummer,
+     * die bleibt bei einem neuen Schluessel fuer dasselbe Geraet gleich. Alte
+     * Gutscheine ohne Geraet: nur der Inhaber.
+     */
+    private void amGeraetErlaubt(Gutschein g, Kasse kasse) {
+        if (g.getStatus() != GutscheinStatus.OFFEN || g.getVerschenktAm() != null) {
+            throw new NurInhaber("Dieser Gutschein wurde schon verschenkt. Einen neuen Code gibt es nur beim Inhaber "
+                    + "im Dashboard.");
+        }
+        boolean selbesGeraet = g.getGeraet() != null && g.getGeraet().equals(kasse.geraet());
+        if (!selbesGeraet || jetzt().isAfter(g.getCreatedAt().plus(GuthabenRegeln.NEUER_CODE_FRIST))) {
+            throw new NurInhaber(NUR_VERKAUFSGERAET);
+        }
+    }
+
+    /** kasse null = Inhaber im Dashboard, ohne Geraete- und Zeitgrenze. */
+    private Ausgestellt neuAusstellen(String id, String shopId, Kasse kasse, String wer, String ortId) {
         return tx.schreiben(() -> {
             Gutschein g = gutscheine.sperrePerId(id).flatMap(gutscheine::findById)
                     .filter(x -> x.getShopId().equals(shopId)).orElseThrow(GutscheinService::unbekannt);
@@ -273,18 +337,25 @@ public class GutscheinService {
             if (vorher == GutscheinStatus.STORNIERT) {
                 throw new IllegalArgumentException("Dieser Gutschein wurde storniert. Bitte einen neuen verkaufen.");
             }
-            if (vorher != GutscheinStatus.OFFEN && !auchVergebene) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        com.example.stemplekarte.model.StaffToken.NUR_MITARBEITER_TEXT);
-            }
+            if (kasse != null) amGeraetErlaubt(g, kasse);
             if (g.abgelaufen(heute())) {
                 throw new IllegalArgumentException("Dieser Gutschein war bis "
                         + GuthabenRegeln.DATUM.format(g.getGueltigBis()) + " gültig.");
             }
-            Ausgestellt out = neuerCode(g);
-            log.info("[GUTSCHEIN] neuer Code id={} laden={} vorher={} von={}", id, shopId, vorher, wer);
-            return GuthabenTx.Ergebnis.von(out);
+            return GuthabenTx.Ergebnis.von(neuAusgeben(g, wer, ortId));
         });
+    }
+
+    /** Neuer Code fuer einen Gutschein, den es schon gab: immer mit Eintrag im Verlauf und Webhook. */
+    private Ausgestellt neuAusgeben(Gutschein g, String wer, String ortId) {
+        GutscheinStatus vorher = g.getStatus();
+        verlauf.merke(GuthabenEreignis.neuerCode(g, wer, ortId, jetzt()));
+        Ausgestellt out = neuerCode(g);
+        log.info("[GUTSCHEIN] neuer Code id={} laden={} vorher={} von={}", g.getId(), g.getShopId(), vorher, wer);
+        Card card = karten.findById(g.getCardId()).orElseThrow(GutscheinService::unbekannt);
+        webhook(card.getShop(), "voucher.reissued", WebhookService.daten("voucherId", g.getId(), "cardId", g.getCardId(),
+                "amountCents", g.getBetragCents(), "previousStatus", vorher.name(), "staff", wer, "locationId", ortId));
+        return out;
     }
 
     /**
@@ -299,7 +370,7 @@ public class GutscheinService {
 
     /** Der Inhaber im Dashboard, ohne Zeitgrenze: auch Gutscheine, die nie jemand abgeholt hat. */
     public Storniert stornierenLaden(String id, Shop shop) {
-        return stornieren(id, shop.getId(), "Dashboard", null, false);
+        return stornieren(id, shop.getId(), DASHBOARD, null, false);
     }
 
     private Storniert stornieren(String id, String shopId, String wer, String ortId, boolean mitFrist) {
@@ -346,12 +417,21 @@ public class GutscheinService {
         return tx.lesen(() -> {
             Page<Gutschein> p = gutscheine.findByShopIdOrderByCreatedAtDescIdDesc(shop.getId(),
                     PageRequest.of(Math.max(0, seite), GuthabenService.SEITE));
+            var neu = verlauf.neuausstellungen(p.getContent().stream().map(Gutschein::getId).toList());
             return new GutscheinSeite(p.getContent().stream().map(g -> new GutscheinZeile(g.getId(), g.getCreatedAt(),
                     g.getBetragCents(), g.getStatus().name(), g.getGueltigBis(), g.getStaffLabel(), g.getOrtId(),
                     g.getVerschenktAm(), g.getEingeloestAm(), g.getGesperrtAm(), g.getCustomerCardId(),
-                    g.getKassenCodeBis(), g.getStorniertAm(), g.getStorniertVon())).toList(),
+                    g.getKassenCodeBis(), g.getStorniertAm(), g.getStorniertVon(),
+                    neu.getOrDefault(g.getId(), List.of()), auffaellig(g, neu.containsKey(g.getId())), false)).toList(),
                     p.getNumber(), p.getTotalPages(), p.getTotalElements());
         });
+    }
+
+    private static List<String> auffaellig(Gutschein g, boolean neuAusgestellt) {
+        List<String> out = new ArrayList<>();
+        if (g.getStatus() == GutscheinStatus.STORNIERT) out.add(GuthabenAuffaellig.RUECKNAHME);
+        if (neuAusgestellt) out.add(GuthabenAuffaellig.NEUER_CODE);
+        return out;
     }
 
     /**
@@ -361,8 +441,7 @@ public class GutscheinService {
      */
     public String kartenlink(String id, Shop shop) {
         return tx.lesen(() -> gutscheine.findById(id).filter(g -> g.getShopId().equals(shop.getId()))
-                .map(Gutschein::getCustomerCardId).flatMap(kundenkarten::findById)
-                .map(guthaben::kartenseite)
+                .map(Gutschein::getCustomerCardId).map(guthaben::kartenseite)
                 .orElseThrow(() -> new NoSuchElementException("Zu diesem Gutschein gibt es keine Karte.")));
     }
 
@@ -431,8 +510,8 @@ public class GutscheinService {
      */
     public Verschenkt verschenken(String kassenToken, String vonName, String nachricht, Wiederholung w) {
         String wh = GutscheinToken.wiederholHash(VERSCHENKEN, w.schluessel());
-        String von = sauber(vonName, GuthabenKonto.VON_MAX, "Der Name", false);
-        String text = sauber(nachricht, GuthabenKonto.NACHRICHT_MAX, "Die Nachricht", true);
+        String von = GeschenkText.name(vonName);
+        String text = GeschenkText.nachricht(nachricht);
         return tx.schreiben(() -> {
             Gutschein g = gesperrt(gutscheine.sperrePerKassenHash(GutscheinToken.hash(kassenToken)));
             boolean nochmal = g.getStatus() == GutscheinStatus.VERSCHENKT && !g.abgelaufen(heute())
@@ -537,13 +616,13 @@ public class GutscheinService {
         webhook(card.getShop(), "voucher.redeemed", WebhookService.daten("voucherId", g.getId(),
                 "customerId", kunde.getId(), "cardId", card.getId(), "customerCardId", cc.getId(),
                 "bookingId", b.getId(), "amountCents", g.getBetragCents(), "balanceCents", b.getStandDanachCents()));
-        return new GuthabenTx.Ergebnis<>(kartenadresse(cc), () -> guthaben.melden(b));
+        return new GuthabenTx.Ergebnis<>(kartenadresse(cc.getId()), () -> guthaben.melden(b));
     }
 
     // ── Helfer ──────────────────────────────────────────────────────────
 
-    private static Eingeloest kartenadresse(CustomerCard cc) {
-        return new Eingeloest("/karte/" + cc.getCustomer().getId() + "/" + cc.getCard().getId());
+    private Eingeloest kartenadresse(String customerCardId) {
+        return new Eingeloest(guthaben.kartenpfad(customerCardId));
     }
 
     /**
@@ -554,9 +633,9 @@ public class GutscheinService {
     private Eingeloest schonEingeloest(Gutschein g, String wiederholHash) {
         if (g.getStatus() != GutscheinStatus.EINGELOEST || g.getCustomerCardId() == null
                 || !darfWiederholen(g, wiederholHash, g.getEingeloestAm())) return null;
-        Eingeloest e = kundenkarten.findById(g.getCustomerCardId()).map(GutscheinService::kartenadresse).orElse(null);
-        if (e != null) log.info("[GUTSCHEIN] eingeloest, Antwort wiederholt id={} laden={}", g.getId(), g.getShopId());
-        return e;
+        if (!kundenkarten.existsById(g.getCustomerCardId())) return null;
+        log.info("[GUTSCHEIN] eingeloest, Antwort wiederholt id={} laden={}", g.getId(), g.getShopId());
+        return kartenadresse(g.getCustomerCardId());
     }
 
     private boolean darfWiederholen(Gutschein g, String wiederholHash, Instant seit) {
@@ -603,23 +682,8 @@ public class GutscheinService {
         return new NoSuchElementException("Gutschein nicht gefunden");
     }
 
-    /**
-     * Fremdtext fuer eine andere Person: Steuerzeichen raus (Postgres nimmt
-     * kein NUL an) und die unsichtbaren Richtungs-Umschalter, mit denen sich
-     * der Rest der Seite umdrehen liesse. Escapen muss trotzdem die Seite.
-     */
-    static String sauber(String s, int max, String feld, boolean zeilen) {
-        if (s == null) return null;
-        String t = s.replace("\r\n", "\n").replace('\r', '\n')
-                .replaceAll("[\\u202A-\\u202E\\u2066-\\u2069]", "");
-        t = t.replaceAll(zeilen ? "[\\p{Cntrl}&&[^\\n]]" : "\\p{Cntrl}", " ").strip();
-        if (t.length() > max) {
-            throw new IllegalArgumentException(feld + " darf höchstens " + max + " Zeichen haben");
-        }
-        return t.isEmpty() ? null : t;
-    }
-
-    private String basis() { return KundenLink.basis(baseUrl); }
+    /** Anfang aller Links, die hier entstehen. Die Seiten nehmen nur Geschenk-Links an, die so beginnen. */
+    public String basis() { return KundenLink.basis(baseUrl); }
 
     private String geschenkUrl(String token) { return basis() + "/geschenk/" + token; }
 

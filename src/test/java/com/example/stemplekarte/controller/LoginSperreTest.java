@@ -75,4 +75,89 @@ class LoginSperreTest {
         betreiber.addHeader("CF-Connecting-IP", "203.0.113.8");
         assertThat(c.login(Map.of("password", "richtig"), betreiber).getBody()).containsEntry("token", "ADMIN");
     }
+
+    // ── Viele echte Adressen ────────────────────────────────────────────
+
+    private static MockHttpServletRequest von(String ip) {
+        MockHttpServletRequest r = new MockHttpServletRequest();
+        r.addHeader("CF-Connecting-IP", ip);
+        return r;
+    }
+
+    private static AdminController admin(com.example.stemplekarte.service.BetreiberHinweisService hinweise) {
+        JwtService jwt = mock(JwtService.class);
+        when(jwt.generateAdminToken()).thenReturn("ADMIN");
+        AdminController c = new AdminController(null, null, null, null, jwt, null, null, null, null);
+        ReflectionTestUtils.setField(c, "adminSecret", "richtig");
+        ReflectionTestUtils.setField(c, "hinweise", hinweise);
+        return c;
+    }
+
+    @Test
+    void admin_vieleAdressen_429MitWartezeit_bekannteAdresseKommtDurch() {
+        AdminController c = admin(null);
+        assertThat(c.login(Map.of("password", "richtig"), von("203.0.113.8")).getStatusCode().value()).isEqualTo(200);
+        for (int i = 1; i <= 10; i++) c.login(Map.of("password", "geraten"), von("198.51.100." + i));
+
+        var abgewiesen = c.login(Map.of("password", "richtig"), von("198.51.100.99"));
+        assertThat(abgewiesen.getStatusCode().value()).isEqualTo(429);
+        assertThat(abgewiesen.getHeaders().getFirst("Retry-After")).isIn("1", "2");
+        assertThat(abgewiesen.getBody()).containsKey("wartenSekunden").doesNotContainKey("token");
+
+        assertThat(c.login(Map.of("password", "richtig"), von("203.0.113.8")).getBody()).containsEntry("token", "ADMIN");
+    }
+
+    @Test
+    void admin_ohneOderMitAehnlichemPasswort_401() {
+        AdminController c = admin(null);
+        assertThat(c.login(Map.of(), von("203.0.113.8")).getStatusCode().value()).isEqualTo(401);
+        var fast = c.login(Map.of("password", "richtig "), von("203.0.113.8"));
+        assertThat(fast.getStatusCode().value()).isEqualTo(401);
+        assertThat(fast.getBody()).containsEntry("error", "Falsches Passwort. Noch 3 Versuche.");
+    }
+
+    /** Auch wenn der Hinweis scheitert, bleibt es bei der normalen Antwort. */
+    @Test
+    void admin_hinweisErstBeiAuffaelligVielen() {
+        var hinweise = mock(com.example.stemplekarte.service.BetreiberHinweisService.class);
+        org.mockito.Mockito.doThrow(new IllegalStateException("Pool voll")).when(hinweise)
+                .meldenHoechstensTaeglich(anyString(), anyString(), anyString());
+        AdminController c = admin(hinweise);
+        LoginAttemptService zaehler = mock(LoginAttemptService.class);
+        ReflectionTestUtils.setField(c, "versuche", zaehler);
+
+        c.login(Map.of("password", "geraten"), von("198.51.100.1"));
+        org.mockito.Mockito.verifyNoInteractions(hinweise);
+
+        when(zaehler.adminAuffaellig()).thenReturn(true);
+        when(zaehler.adminFehlversuche()).thenReturn(20);
+        assertThat(c.login(Map.of("password", "geraten"), von("198.51.100.1")).getStatusCode().value()).isEqualTo(401);
+        org.mockito.Mockito.verify(hinweise).meldenHoechstensTaeglich(org.mockito.ArgumentMatchers.eq("LOGIN"),
+                anyString(), org.mockito.ArgumentMatchers.contains("20 falsche Passwörter"));
+    }
+
+    /** Durch den echten Handler: Kopfzeile und JSON, wie das Frontend sie sieht. Laden und Filiale gehen denselben Weg. */
+    @Test
+    void ladenUndFiliale_vieleAdressen_429MitRetryAfter() throws Exception {
+        for (String konto : new String[]{"a@test.de", "kette-mitte"}) {
+            ShopService shops = mock(ShopService.class);
+            when(shops.login(anyString(), anyString())).thenThrow(new IllegalArgumentException("falsch"));
+            FilialZugangService filialen = mock(FilialZugangService.class);
+            when(filialen.login(anyString(), anyString())).thenThrow(new IllegalArgumentException("falsch"));
+            var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders
+                    .standaloneSetup(new AuthController(shops, new LoginAttemptService(), filialen))
+                    .setControllerAdvice(new GlobalExceptionHandler()).build();
+            org.springframework.mock.web.MockHttpServletResponse r = null;
+            for (int i = 1; i <= 21; i++) {
+                r = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/auth/login")
+                        .header("CF-Connecting-IP", "198.51.100." + i).contentType("application/json")
+                        .content("{\"email\":\"" + konto + "\",\"password\":\"geraten\"}")).andReturn().getResponse();
+                if (i <= 20) assertThat(r.getStatus()).as(konto + " " + i).isNotEqualTo(429);
+            }
+            assertThat(r.getStatus()).as(konto).isEqualTo(429);
+            assertThat(r.getHeader("Retry-After")).isIn("1", "2");
+            assertThat(r.getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+                    .contains("\"wartenSekunden\":").contains("erneut versuchen");
+        }
+    }
 }

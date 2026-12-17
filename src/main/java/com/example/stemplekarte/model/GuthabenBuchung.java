@@ -60,6 +60,10 @@ public class GuthabenBuchung {
     @Column(name = "staff_label")
     private String staffLabel;
 
+    /** Geraet fuer die Tagesgrenze (StaffToken.getZaehlNummer), nicht umkehrbar. Null = nicht von einem Geraet. */
+    @Column(name = "geraet", length = 16)
+    private String geraet;
+
     /** Filiale (ShopOrt.id), null = Hauptstandort. */
     @Column(name = "ort_id", length = 64)
     private String ortId;
@@ -105,6 +109,11 @@ public class GuthabenBuchung {
         return this;
     }
 
+    public GuthabenBuchung vonGeraet(String geraet) {
+        this.geraet = geraet;
+        return this;
+    }
+
     public GuthabenBuchung stornoVon(String buchungId) {
         this.stornoVonId = buchungId;
         return this;
@@ -123,6 +132,7 @@ public class GuthabenBuchung {
     public long getDeltaCents() { return deltaCents; }
     public long getStandDanachCents() { return standDanachCents; }
     public String getStaffLabel() { return staffLabel; }
+    public String getGeraet() { return geraet; }
     public String getOrtId() { return ortId; }
     public String getGutscheinId() { return gutscheinId; }
     public String getStornoVonId() { return stornoVonId; }

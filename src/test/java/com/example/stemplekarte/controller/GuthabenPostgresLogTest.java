@@ -27,6 +27,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * aber nichts Privates.
  */
 @ActiveProfiles("prod")
+// Mit den Standardwerten startet prod nicht (GeheimnisPruefung).
+@org.springframework.test.context.TestPropertySource(properties = {
+        "stempelkarte.jwt-secret=nur-fuer-diesen-test-mindestens-32-zeichen-lang",
+        "stempelkarte.admin-secret=nur-fuer-diesen-test"})
 @EnabledIfEnvironmentVariable(named = "GUTHABEN_TEST_URL", matches = "jdbc:postgresql:.*")
 @ExtendWith(OutputCaptureExtension.class)
 class GuthabenPostgresLogTest extends GuthabenTestBasis {
@@ -69,6 +73,10 @@ class GuthabenPostgresLogTest extends GuthabenTestBasis {
                 .andExpect(status().isInternalServerError()));
         stimmt(cc, 1000);
         nurDieRegel(log);
+        // In der abgelehnten Zeile stehen auch die beiden Codes der Karte.
+        var konto = konten.findById(cc.getId()).orElseThrow();
+        assertThat(log.getAll().contains(konto.getZahlCode())).isFalse();
+        assertThat(log.getAll().contains(konto.getSeitenCode())).isFalse();
     }
 
     @Test

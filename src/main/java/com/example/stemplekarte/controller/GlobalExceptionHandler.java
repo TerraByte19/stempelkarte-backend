@@ -121,6 +121,23 @@ public class GlobalExceptionHandler {
                 "offenCents", e.getOffenCents()));
     }
 
+    // Am Scanner nicht erlaubt, im Dashboard schon. Nicht 403, siehe oben.
+    @ExceptionHandler(com.example.stemplekarte.service.NurInhaber.class)
+    public ResponseEntity<Map<String, String>> handleNurInhaber(com.example.stemplekarte.service.NurInhaber e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", e.getMessage(),
+                "code", com.example.stemplekarte.service.NurInhaber.CODE));
+    }
+
+    // Geraet oder Laden hat die Tagesgrenze erreicht. 409 wie oben: auf 403 meldet das Frontend ab.
+    @ExceptionHandler(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht.class)
+    public ResponseEntity<Map<String, Object>> handleTagesgrenze(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", e.getMessage(),
+                "code", e.getCode(),
+                "restCents", e.getRestCents()));
+    }
+
     // Gutschein-Link verbraucht, gesperrt oder abgelaufen: 410 mit code, den
     // Text in der Sprache des Kunden setzt die Seite.
     @ExceptionHandler(com.example.stemplekarte.service.GutscheinService.Vorbei.class)
@@ -128,6 +145,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.GONE).header("Cache-Control", "no-store").body(Map.of(
                 "error", e.getMessage(),
                 "code", e.getGrund().name()));
+    }
+
+    // Name des Schenkenden geht nicht: die Seite sagt in der Sprache des Kunden, warum.
+    @ExceptionHandler(com.example.stemplekarte.service.GutscheinService.NameUngueltig.class)
+    public ResponseEntity<Map<String, String>> handleGeschenkName(com.example.stemplekarte.service.GutscheinService.NameUngueltig e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).header("Cache-Control", "no-store").body(Map.of(
+                "error", e.getMessage(),
+                "code", "NAME"));
     }
 
     // Gutschein stornieren, den der Kunde schon abgeholt hat: 409, code = sein Status.
@@ -151,6 +176,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String, String>> handleConflict(IllegalStateException e) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(com.example.stemplekarte.service.AnmeldungAbgelehnt.class)
+    public ResponseEntity<Map<String, String>> handleAnmeldung(com.example.stemplekarte.service.AnmeldungAbgelehnt e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("error", e.getMessage(), "code", e.getCode()));
+    }
+
+    @ExceptionHandler(ZuVieleVersuche.class)
+    public ResponseEntity<Map<String, Object>> handleZuVieleVersuche(ZuVieleVersuche e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(e.getWartenSekunden()))
+                .body(Map.of("error", e.getReason(), "wartenSekunden", e.getWartenSekunden()));
     }
 
     // Bewusst gesetzte Status-Codes durchreichen. Ohne diesen Handler faengt

@@ -31,7 +31,9 @@ public class BewertungController {
 
     @GetMapping(value = "/bewertung/{customerId}/{cardId}", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> seite(@PathVariable String customerId, @PathVariable String cardId) {
-        CustomerCard cc = customerCardRepo.findByCustomer_IdAndCard_Id(customerId, cardId).orElse(null);
+        // Guthabenkarte: ueber die Kennungen gibt es sie nicht (GuthabenKartenController).
+        CustomerCard cc = customerCardRepo.findByCustomer_IdAndCard_Id(customerId, cardId)
+                .filter(k -> !k.getCard().isBalance()).orElse(null);
         if (cc == null) {
             return ResponseEntity.ok(hinweisSeite(Texts.STANDARD, Texts.t(Texts.STANDARD, "card.not_found"), ""));
         }

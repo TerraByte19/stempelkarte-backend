@@ -43,6 +43,7 @@ public interface GutscheinRepository extends JpaRepository<Gutschein, String> {
     Optional<Gutschein> findByGeschenkHash(String hash);
     Optional<Gutschein> findByVerwaltungsHash(String hash);
 
+    Optional<Gutschein> findByShopIdAndIdempotenzKey(String shopId, String idempotenzKey);
 
     boolean existsByShopIdAndIdempotenzKey(String shopId, String idempotenzKey);
 
@@ -61,6 +62,28 @@ public interface GutscheinRepository extends JpaRepository<Gutschein, String> {
     @Query("select coalesce(sum(g.betragCents), 0) from Gutschein g where g.shopId = :shopId "
             + "and g.status <> com.example.stemplekarte.model.GutscheinStatus.STORNIERT and g.createdAt >= :ab")
     long verkauftVonLadenSeit(@Param("shopId") String shopId, @Param("ab") Instant ab);
+
+    // Tagesgrenze: verkaufte Gutscheine je Geraet, ohne stornierte.
+    @Query("select g.geraet, sum(g.betragCents) from Gutschein g where g.shopId = :shopId "
+            + "and g.status <> com.example.stemplekarte.model.GutscheinStatus.STORNIERT "
+            + "and g.createdAt >= :ab group by g.geraet")
+    List<Object[]> verkauftJeGeraet(@Param("shopId") String shopId, @Param("ab") Instant ab);
+
+    // GuthabenAuffaellig: stornierte Gutscheine je Geraet, das storniert hat.
+    @Query("select g.storniertVon, count(g), sum(g.betragCents) from Gutschein g where g.shopId = :shopId "
+            + "and g.storniertAm >= :ab and g.storniertAm < :bis group by g.storniertVon")
+    List<Object[]> storniertJeGeraet(@Param("shopId") String shopId, @Param("ab") Instant ab, @Param("bis") Instant bis);
+
+    @Query("select distinct g.shopId from Gutschein g where g.storniertAm >= :ab and g.storniertAm < :bis")
+    List<String> ladenMitStorno(@Param("ab") Instant ab, @Param("bis") Instant bis);
+
+    // Karte ersetzen: der Gutschein zeigt auf die neue Karte. Der
+    // Wiederhol-Schluessel geht weg - sonst holte sich der Browser, der ihn
+    // eingeloest hat, damit die NEUE Adresse.
+    @Modifying
+    @Query("update versioned Gutschein g set g.customerCardId = :neu, g.wiederholHash = null "
+            + "where g.customerCardId = :alt")
+    int umziehen(@Param("alt") String alt, @Param("neu") String neu);
 
     @Query("select g.shopId, sum(g.betragCents) from Gutschein g where " + OFFENES_GELD + " group by g.shopId")
     List<Object[]> offenJeLaden();

@@ -556,12 +556,12 @@
   "en": "SHOP"
  },
  "pass.balance_gift_label": {
-  "de": "NACHRICHT ZUM GESCHENK",
-  "en": "GIFT MESSAGE"
+  "de": "PERSÖNLICHE NACHRICHT",
+  "en": "PERSONAL MESSAGE"
  },
  "pass.balance_gift_from_label": {
-  "de": "NACHRICHT VON {0}",
-  "en": "MESSAGE FROM {0}"
+  "de": "PERSÖNLICHE NACHRICHT VON {0}",
+  "en": "PERSONAL MESSAGE FROM {0}"
  },
  "pass.balance_gift_by_label": {
   "de": "GESCHENK VON",
@@ -1256,8 +1256,12 @@
   "en": "Valid until {0}"
  },
  "guthaben.from": {
-  "de": "von {0}",
-  "en": "from {0}"
+  "de": "Persönliche Nachricht von {0}",
+  "en": "Personal message from {0}"
+ },
+ "guthaben.personal": {
+  "de": "Persönliche Nachricht",
+  "en": "Personal message"
  },
  "guthaben.choice_tab": {
   "de": "Gutschein von {0}",
@@ -1654,6 +1658,10 @@
  "guthaben.js_input": {
   "de": "Bitte prüfe Name und Nachricht. Es ist noch nichts passiert.",
   "en": "Please check name and message. Nothing has happened yet."
+ },
+ "guthaben.js_name": {
+  "de": "Dieser Name geht nicht. Er braucht mindestens einen Buchstaben oder eine Ziffer und darf nicht „Stampit“ enthalten. Es ist noch nichts passiert.",
+  "en": "This name does not work. It needs at least one letter or digit and must not contain “Stampit”. Nothing has happened yet."
  },
  "guthaben.js_wait": {
   "de": "Einen Moment",

@@ -23,6 +23,12 @@ public final class GuthabenRegeln {
     public static final Duration STORNO_FRIST = Duration.ofHours(24);
     /** So lange gilt der QR-Code vom Scanner. */
     public static final Duration KASSEN_CODE_FRIST = Duration.ofHours(24);
+    /**
+     * So lange holt das verkaufende Geraet einen neuen Code fuer einen offenen
+     * Gutschein. Danach nur der Inhaber: ein neuer Code macht den alten tot, und
+     * wer den Gutschein spaeter neu ausstellt, koennte das Geld selbst einloesen.
+     */
+    public static final Duration NEUER_CODE_FRIST = Duration.ofMinutes(30);
     /** So lange holt sich der Browser ein verlorenes Ergebnis noch einmal, ab dem ersten Mal. */
     public static final Duration WIEDERHOL_FRIST = Duration.ofHours(24);
 
@@ -31,6 +37,9 @@ public final class GuthabenRegeln {
     public static final String NICHT_STEMPELN =
             "Das ist eine Guthabenkarte. Bitte Scanner oder App neu laden.";
     public static final String NUR_AN_DER_KASSE = "Diese Karte bekommst du an der Kasse.";
+    /** QR-Code mit Kartennummer statt Zahlcode: damit laesst sich nicht bezahlen. */
+    public static final String KEIN_ZAHLCODE =
+            "Mit diesem QR-Code lässt sich nicht bezahlen. Bitte den Code auf der Wallet-Karte scannen.";
 
     public static final DateTimeFormatter DATUM = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
@@ -39,6 +48,9 @@ public final class GuthabenRegeln {
     private GuthabenRegeln() {}
 
     public static LocalDate tag(Instant i) { return i.atZone(ZONE).toLocalDate(); }
+
+    /** Beginn des Tages in Berlin. */
+    public static Instant tagesanfang(Instant i) { return tag(i).atStartOfDay(ZONE).toInstant(); }
 
     /** Beginn des Kalendermonats in Berlin. */
     public static Instant monatsanfang(Instant i) {

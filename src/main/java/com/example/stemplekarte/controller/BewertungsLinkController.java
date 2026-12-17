@@ -33,7 +33,7 @@ public class BewertungsLinkController {
     @GetMapping
     public BewertungsLinkService.Ergebnis suche(@RequestParam(required = false) String q,
                                                 HttpServletRequest http) {
-        return dienst.suche(q, ClientIp.von(http), Instant.now());
+        return dienst.suche(q, ClientIp.schluessel(http), Instant.now());
     }
 
     @Operation(summary = "Link fuer eine Place-ID", description = "Fuer den Weg ohne Suche: Place-ID eingeben, Link zurueck.")

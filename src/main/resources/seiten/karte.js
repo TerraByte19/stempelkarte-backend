@@ -10,7 +10,6 @@ if (location.hash === '#neu') {
   history.replaceState(null, '', location.pathname + location.search)
 }
 
-const ADRESSE = '/api/customer/' + PFAD.split('/').slice(2).join('/card/')
 let gezeigt = D.standCents
 
 // Nach einer Buchung neu zeichnen. Aufbau ueber die DOM-Schnittstelle, nie innerHTML.
@@ -47,13 +46,15 @@ function zeichne(d) {
 async function hole() {
   if (document.hidden) return
   try {
-    const r = await fetch(ADRESSE + '/balance', { cache: 'no-store' })
+    const r = await fetch(PFAD + '/stand', { cache: 'no-store' })
     if (r.ok) zeichne(await r.json())
+    // Die Karte wurde ersetzt: der alte Stand darf hier nicht stehen bleiben.
+    else if (r.status === 404) location.reload()
   } catch (e) {}
 }
 // Sofort ueber den Live-Kanal; faellt er aus, holt die Seite den Stand selbst.
 try {
-  new EventSource(ADRESSE + '/stream').addEventListener('balance', hole)
+  new EventSource(PFAD + '/live').addEventListener('balance', hole)
 } catch (e) {}
 setInterval(hole, 10000)
 document.addEventListener('visibilitychange', hole)

@@ -63,9 +63,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     // filter(isActive): ein vom Admin gesperrter Laden fliegt
                     // sofort raus, nicht erst wenn sein Token ablaeuft.
                     String shopId = jwtService.extractShopId(token);
-                    shopRepo.findById(shopId).filter(com.example.stemplekarte.model.Shop::isActive).ifPresent(shop -> {
+                    // Nach einem neuen Passwort gelten die Logins von vorher nicht
+                    // mehr. Ohne Angabe = Version 0: Logins von vor dieser Pruefung.
+                    Integer ver = jwtService.extractVersion(token);
+                    int version = ver == null ? 0 : ver;
+                    shopRepo.findById(shopId).filter(com.example.stemplekarte.model.Shop::isActive)
+                            .filter(s -> s.getTokenVersion() == version).ifPresent(shop -> {
                         var auth = new UsernamePasswordAuthenticationToken(
-                                new ShopPrincipal(shop),
+                                new ShopPrincipal(shop, jwtService.isSupport(token)),
                                 null,
                                 List.of(new SimpleGrantedAuthority("ROLE_SHOP"))
                         );
@@ -114,7 +119,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         return ortRepo.findById(z.getOrtId()).map(ShopOrt::isAktiv).orElse(false);
     }
 
-    public record ShopPrincipal(Shop shop) {}
+    /**
+     * support = der Betreiber ist im Laden (JwtService.generateSupportToken).
+     * Er darf fast alles, was der Inhaber darf, bekommt aber nichts zu sehen,
+     * womit sich Kundengeld abbuchen laesst: kein Geraete-Token, keine
+     * Kennung einer Guthabenkarte.
+     */
+    public record ShopPrincipal(Shop shop, boolean support) {
+        public ShopPrincipal(Shop shop) { this(shop, false); }
+    }
 
     public record FilialPrincipal(FilialZugang zugang, Shop shop) {}
 }

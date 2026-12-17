@@ -70,7 +70,7 @@ public class PublicContactController {
             return ResponseEntity.badRequest().build();
         }
 
-        if (!reserveSlot(ClientIp.von(http))) {
+        if (!reserveSlot(ClientIp.schluessel(http))) {
             return ResponseEntity.status(429).build();
         }
 

@@ -108,7 +108,7 @@ public class GutscheinKundenController {
 
     private <T> ResponseEntity<T> antwort(HttpServletRequest http, Supplier<T> arbeit) {
         try {
-            drossel.pruefe(ClientIp.von(http), Instant.now());
+            drossel.pruefe(ClientIp.schluessel(http), Instant.now());
         } catch (IllegalArgumentException e) {
             // 429 statt 400: die Seite unterscheidet "zu viele Versuche" von einer falschen Eingabe.
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());

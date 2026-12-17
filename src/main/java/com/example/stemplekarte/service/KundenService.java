@@ -1,6 +1,7 @@
 package com.example.stemplekarte.service;
 
 import com.example.stemplekarte.model.Card;
+import com.example.stemplekarte.model.CardType;
 import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.repository.AppleDeviceRepository;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.function.ToIntFunction;
 
 /**
@@ -64,7 +66,9 @@ public class KundenService {
                         // 10er-Karte: was vom Paket uebrig ist und wie viele Pakete gekauft wurden; sonst null.
                         Integer paketRest, Integer paketeGekauft,
                         // Guthabenkarte: Stand in Cent; sonst null.
-                        Long standCents) {}
+                        Long standCents,
+                        // Support-Zugang: customerId fehlt, bei der Guthabenkarte auch customerCardId.
+                        boolean idVerborgen) {}
 
     // Optional: Tests bauen den Dienst ohne Guthaben.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -80,6 +84,43 @@ public class KundenService {
     }
 
     public record Seite(List<Kunde> items, int page, int totalPages, long totalItems) {}
+
+    /**
+     * Dieselbe Seite fuer den Support-Zugang: nichts, womit sich eine
+     * Guthabenkarte oeffnen laesst. Die Kartenseite
+     * /karte/{customerId}/{cardId} geht ohne Anmeldung auf und zeigt den
+     * QR-Code, mit dem die Kasse abbucht; die cardId kennt der Support aus
+     * der Kartenliste. Die Kundenkarten-ID IST der Inhalt des QR-Codes.
+     *
+     * Deshalb faellt die customerId bei JEDER Karte eines Kunden weg, der
+     * irgendwo eine Guthabenkarte hat: ein Beschenkter bekommt eine
+     * Stempelkarte desselben Ladens auf dieselbe Kunden-ID, sobald er deren
+     * Seite oeffnet (getOrCreateCustomerCard). Die Kundenkarten-ID seiner
+     * Stempelkarte bleibt stehen, sie fuehrt nur zur Stempelkarte und wird
+     * fuer die Korrektur gebraucht.
+     */
+    public Seite fuerSupport(Seite seite) {
+        List<String> ids = seite.items().stream().map(Kunde::customerId).distinct().toList();
+        if (ids.isEmpty()) return seite;
+        Set<String> mitGuthaben = customerCardRepo.kundenMitKartentyp(ids, CardType.BALANCE);
+        return new Seite(seite.items().stream()
+                .map(k -> mitGuthaben.contains(k.customerId()) ? verborgen(k) : k).toList(),
+                seite.page(), seite.totalPages(), seite.totalItems());
+    }
+
+    /** Einzelne Zeile (nach Korrektur oder Aufladen), dieselbe Regel. */
+    public Kunde fuerSupport(Kunde k) {
+        return fuerSupport(new Seite(List.of(k), 0, 1, 1)).items().get(0);
+    }
+
+    private static Kunde verborgen(Kunde k) {
+        boolean guthaben = CardType.BALANCE.name().equals(k.type());
+        return new Kunde(guthaben ? null : k.customerCardId(), null, k.name(), k.email(),
+                k.cardId(), k.cardName(), k.type(), k.stamps(), k.rewardThreshold(), k.pointsX100(), k.pointsText(),
+                k.totalRewards(), k.lastVisitAt(), k.createdAt(), k.marketingConsent(), k.emailConfirmed(),
+                k.welcomePending(), k.apple(), k.birthday(), k.phone(), k.gruppe(), k.stufe(),
+                k.paketRest(), k.paketeGekauft(), k.standCents(), true);
+    }
 
     /** Kundenkarten je Gruppe (alle fuenf, auch mit 0) und die Regeln des Ladens. */
     public record Gruppen(Map<String, Long> zahlen, Kundengruppe.Regeln regeln) {}
@@ -240,7 +281,7 @@ public class KundenService {
                 stufenName(card, cc),
                 card.isPackage() ? cc.getPaketRest() : null,
                 card.isPackage() ? cc.getPaketeGekauft() : null,
-                card.isBalance() ? staende.getOrDefault(cc.getId(), 0L) : null);
+                card.isBalance() ? staende.getOrDefault(cc.getId(), 0L) : null, false);
     }
 
     /** Bronze, Silber, Gold - oder null, wenn die Karte keine Stufen hat. */

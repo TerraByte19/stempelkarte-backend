@@ -88,7 +88,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         mvc.perform(post("/g/" + token(gutschein.get("url").asText()) + "/fuer-mich"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
-                .andExpect(jsonPath("$.url").value(containsString("/karte/")));
+                .andExpect(jsonPath("$.url").value(containsString("/g/karte/")));
         mvc.perform(get("/api/guthaben/gutscheine/" + id).header("X-Staff-Token", g))
                 .andExpect(jsonPath("$.status").value("EINGELOEST"));
 
@@ -110,8 +110,61 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         scanner(g, "/storno", "qrPayload", qr(cc), "bookingId", ab.at("/letzteBuchung/id").asText(),
                 "idempotencyKey", key()).andExpect(status().isOk()).andExpect(jsonPath("$.standCents").value(6000));
         scanner(g, "/kartenlink", "qrPayload", qr(cc)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.url").value(containsString("/karte/" + cc.getCustomer().getId())));
+                .andExpect(jsonPath("$.url").value(org.hamcrest.Matchers.endsWith(kartenseite(cc))));
         stimmt(cc, 6000);
+    }
+
+    @Test
+    void verlaufUndVorgang_fuerEinenOffenenVorgang() throws Exception {
+        Shop s = laden("Verlauf"), fremd = laden("Fremd");
+        karte(s);
+        CustomerCard cc = kunde(s, 5000);
+        String g = geraet(s, StaffToken.ROLLE_AUSHILFE), ab = key(), verkauf = key(), nie = key();
+        for (int i = 0; i < 11; i++) abbuchen(s, cc, 100);
+        guthaben.abbuchen(qr(cc), 50, ab, kasse(s));
+        var gs = gutscheine.ausstellen(700, verkauf, kasse(s));
+
+        // Vorsatz klein, wie ihn manche Leser liefern. Die Kasse sieht 10 Buchungen,
+        // die Aushilfe nur die letzte: in derselben Form, damit ihre Anzeige gleich bleibt.
+        String kasse = geraet(s, StaffToken.ROLLE_MITARBEITER);
+        for (String[] wer : new String[][]{{kasse, "10"}, {g, "1"}}) {
+            JsonNode v = body(scanner(wer[0], "/verlauf", "qrPayload", "sg:" + qr(cc).substring(3)).andExpect(status().isOk()));
+            assertThat(v.get("buchungen")).hasSize(Integer.parseInt(wer[1]));
+            assertThat(v.at("/buchungen/0").fieldNames()).toIterable()
+                    .containsExactly("id", "art", "deltaCents", "createdAt", "staffLabel", "storniertAm");
+            assertThat(v.at("/buchungen/0/deltaCents").asLong()).isEqualTo(-50);
+            assertThat(v.at("/buchungen/0/staffLabel").asText()).isEqualTo("Kasse 1");
+        }
+
+        scanner(kasse, "/vorgang", "idempotencyKey", ab).andExpect(status().isOk())
+                .andExpect(jsonPath("$.gebucht").value(true)).andExpect(jsonPath("$.art").value("ABBUCHUNG"))
+                .andExpect(jsonPath("$.amountCents").value(-50)).andExpect(jsonPath("$.storniert").value(false));
+        scanner(kasse, "/vorgang", "idempotencyKey", verkauf).andExpect(jsonPath("$.art").value("GUTSCHEIN_VERKAUF"))
+                .andExpect(jsonPath("$.id").value(gs.id()));
+        gutscheine.stornierenLaden(gs.id(), s);
+        scanner(kasse, "/vorgang", "idempotencyKey", verkauf).andExpect(jsonPath("$.storniert").value(true));
+        scanner(kasse, "/vorgang", "idempotencyKey", nie).andExpect(status().isOk()).andExpect(jsonPath("$.gebucht").value(false));
+        scanner(kasse, "/vorgang", "idempotencyKey", "kurz").andExpect(status().isBadRequest());
+        // Die Aushilfe: fremde Vorgaenge ohne Auskunft (gebucht null, nie false: sonst sendet
+        // der Scanner nach), unbekannte wie bisher false, ihre eigene Abbuchung schon.
+        for (String fremderKey : new String[]{ab, verkauf}) {
+            scanner(g, "/vorgang", "idempotencyKey", fremderKey).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.gebucht").value(org.hamcrest.Matchers.nullValue()))
+                    .andExpect(jsonPath("$.code").value("FREMDES_GERAET"))
+                    .andExpect(jsonPath("$.id").doesNotExist()).andExpect(jsonPath("$.amountCents").doesNotExist());
+        }
+        scanner(g, "/vorgang", "idempotencyKey", nie).andExpect(jsonPath("$.gebucht").value(false))
+                .andExpect(jsonPath("$.code").doesNotExist());
+        String eigene = key();
+        scanner(g, "/abbuchen", "qrPayload", qr(cc), "amountCents", 30, "idempotencyKey", eigene).andExpect(status().isOk());
+        scanner(g, "/vorgang", "idempotencyKey", eigene).andExpect(jsonPath("$.gebucht").value(true))
+                .andExpect(jsonPath("$.amountCents").value(-30));
+        scanner(g, "/verlauf", "qrPayload", qr(cc)).andExpect(jsonPath("$.buchungen.length()").value(1))
+                .andExpect(jsonPath("$.buchungen[0].deltaCents").value(-30));
+        // Ein anderer Laden sieht davon nichts.
+        String anderes = geraet(fremd, StaffToken.ROLLE_MITARBEITER);
+        scanner(anderes, "/vorgang", "idempotencyKey", ab).andExpect(jsonPath("$.gebucht").value(false));
+        scanner(anderes, "/verlauf", "qrPayload", qr(cc)).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -120,7 +173,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         karte(s);
         CustomerCard cc = kunde(s, 5000);
         String tablet = geraet(s, StaffToken.ROLLE_KIOSK), hilfe = geraet(s, StaffToken.ROLLE_AUSHILFE);
-        for (String pfad : new String[]{"/stand", "/aufladen", "/abbuchen", "/storno", "/kartenlink", "/gutscheine"}) {
+        for (String pfad : new String[]{"/stand", "/verlauf", "/vorgang", "/aufladen", "/abbuchen", "/storno", "/kartenlink", "/gutscheine"}) {
             Object[] b = {"qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key(), "bookingId", "x"};
             scanner(tablet, pfad, b).andExpect(status().isForbidden());
             scanner(null, pfad, b).andExpect(status().isUnauthorized());
@@ -130,7 +183,13 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
                 .andExpect(status().isOk()));
         scanner(hilfe, "/storno", "qrPayload", qr(cc), "bookingId", ab.at("/letzteBuchung/id").asText(),
                 "idempotencyKey", key()).andExpect(status().isForbidden());
-        scanner(hilfe, "/kartenlink", "qrPayload", qr(cc)).andExpect(status().isForbidden());
+        for (String pfad : new String[]{"/kartenlink", "/aufladen", "/gutscheine"}) {
+            scanner(hilfe, pfad, "qrPayload", qr(cc), "amountCents", 100, "idempotencyKey", key()).andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/api/guthaben/info").header("X-Staff-Token", hilfe)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.rechte.abbuchen").value(true)).andExpect(jsonPath("$.rechte.aufladen").value(false))
+                .andExpect(jsonPath("$.rechte.verkaufen").value(false)).andExpect(jsonPath("$.rechte.zuruecknehmen").value(false))
+                .andExpect(jsonPath("$.rechte.neuerCode").value(false)).andExpect(jsonPath("$.rechte.kartenlink").value(false));
         stimmt(cc, 4900);
     }
 
@@ -320,7 +379,7 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         }
         for (String pfad : new String[]{offen.id() + "/neuer-code", offen.id() + "/storno", eingeloest + "/kartenlink"}) {
             mvc.perform(post("/api/shop/guthaben/gutscheine/" + pfad).header("Authorization", support))
-                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value(containsString("Support-Zugang")));
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value(containsString("Support-Zugang")));
         }
         // Nichts passiert: der alte Code gilt noch, der Gutschein ist offen.
         assertThat(gutscheine.ansehenKasse(token(offen.url()))).isNotNull();

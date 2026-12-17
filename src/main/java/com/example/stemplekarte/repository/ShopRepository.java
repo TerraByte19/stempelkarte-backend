@@ -31,6 +31,16 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
     int archivSetzen(@org.springframework.data.repository.query.Param("id") String id,
                      @org.springframework.data.repository.query.Param("am") java.time.Instant am);
 
+    // Neues Passwort: alle Logins von vorher gelten nicht mehr (Shop.tokenVersion).
+    // 1 = gesetzt, 0 = kein Laden.
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Shop s set s.passwordHash = :hash, "
+            + "s.tokenVersion = coalesce(s.tokenVersion, 0) + 1, s.updatedAt = :jetzt where s.id = :id")
+    int passwortSetzen(@org.springframework.data.repository.query.Param("id") String id,
+                       @org.springframework.data.repository.query.Param("hash") String passwordHash,
+                       @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
+
     // Demo-Laeden fuer die Website (DemoService).
     java.util.List<Shop> findByDemoTrue();
 
@@ -51,6 +61,29 @@ public interface ShopRepository extends JpaRepository<Shop, String> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select s from Shop s where s.id = :id")
     Optional<Shop> ladeMitSperre(@org.springframework.data.repository.query.Param("id") String id);
+
+    /** Bis zu welchem Tag die Tagesmail zum Guthaben verschickt ist (GuthabenAuffaellig). */
+    @org.springframework.data.jpa.repository.Query("select s.guthabenMailBis from Shop s where s.id = :id")
+    Optional<java.time.LocalDate> guthabenMailBis(@org.springframework.data.repository.query.Param("id") String id);
+
+    /** 1 = jetzt vorgemerkt. Von zwei gleichzeitigen Laeufen gewinnt einer. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Shop s set s.guthabenMailBis = :tag "
+            + "where s.id = :id and (s.guthabenMailBis is null or s.guthabenMailBis < :tag)")
+    int guthabenMailVormerken(@org.springframework.data.repository.query.Param("id") String id,
+                              @org.springframework.data.repository.query.Param("tag") java.time.LocalDate tag);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Shop s set s.guthabenMailBis = :tag where s.id = :id")
+    int guthabenMailZurueck(@org.springframework.data.repository.query.Param("id") String id,
+                            @org.springframework.data.repository.query.Param("tag") java.time.LocalDate tag);
+
+    /** Wie StaffTokenRepository.grenzMailAm, fuer die Grenze des Ladens. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Shop s set s.guthabenGrenzMailAm = :heute "
+            + "where s.id = :id and (s.guthabenGrenzMailAm is null or s.guthabenGrenzMailAm <> :heute)")
+    int guthabenGrenzMailAm(@org.springframework.data.repository.query.Param("id") String id,
+                            @org.springframework.data.repository.query.Param("heute") java.time.LocalDate heute);
 
     // LoeschAufraeumer: Laeden, deren Loeschung vor der Grenze beantragt wurde.
     java.util.List<Shop> findByLoeschungBeantragtAmBefore(java.time.Instant grenze);

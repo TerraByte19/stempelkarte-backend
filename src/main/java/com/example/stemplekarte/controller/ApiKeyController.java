@@ -2,6 +2,7 @@ package com.example.stemplekarte.controller;
 
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.security.JwtAuthFilter;
+import com.example.stemplekarte.security.NichtImSupport;
 import com.example.stemplekarte.service.ApiKeyService;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.security.core.Authentication;
@@ -20,6 +21,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/shop/api-keys")
 public class ApiKeyController {
+
+    static final String KEIN_SCHLUESSEL = "Im Support-Zugang lassen sich keine API-Schlüssel anlegen. Das macht der Laden selbst.";
 
     private final ApiKeyService dienst;
 
@@ -45,6 +48,8 @@ public class ApiKeyController {
 
     @Operation(summary = "API-Schluessel anlegen",
             description = "Der Schluessel steht nur in dieser Antwort - danach nie wieder.")
+    // Der Schluessel stuende in der Antwort. Widerrufen bleibt offen, das oeffnet nichts.
+    @NichtImSupport(KEIN_SCHLUESSEL)
     @PostMapping
     public ApiKeyService.Neu anlegen(@RequestBody AnlegenRequest req, Authentication auth) {
         return dienst.anlegen(currentShop(auth).getId(), req.label());

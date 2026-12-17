@@ -20,9 +20,18 @@ function merke(neu, name) {
     return localStorage.getItem(k) !== null
   } catch (e) { return false }
 }
-const istKarte = u => /^\/karte\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(u || '')
+const istKarte = u => /^\/g\/karte\/[A-Za-z0-9_-]{43}$/.test(u || '')
 const istVerwaltung = u => /^\/g\/verwalten\/[A-Za-z0-9_-]{43}$/.test(u || '')
-const istGeschenk = u => /^https?:\/\/[^\s\/?#]+\/geschenk\/[A-Za-z0-9_-]{43}$/.test(u || '')
+/**
+ * Nur Links, die unser Server ausgestellt hat: genau seine Kundenadresse, dann
+ * /geschenk/ und der Schluessel. Sonst zeigte und teilte diese Seite jeden
+ * fremden Link, den jemand hinter "#g=" haengt. Die Kundenadresse kann eine
+ * andere sein als die dieser Seite, deshalb kommt sie vom Server.
+ */
+function istGeschenk(u) {
+  const anfang = D.basis ? D.basis + '/geschenk/' : ''
+  return typeof u === 'string' && !!anfang && u.startsWith(anfang) && /^[A-Za-z0-9_-]{43}$/.test(u.slice(anfang.length))
+}
 const mitSprache = u => D.sprache ? u + '?lang=' + D.sprache : u
 
 function melde(text, knopfText, tu) {
@@ -90,7 +99,7 @@ async function schicke(weg, rumpf) {
     if (res.status === 410) return { art: 'vorbei' }
     if (res.status === 404) return { art: 'unbekannt' }
     if (res.status === 429) return { art: 'zuViel' }
-    if (res.status === 400) return { art: 'eingabe' }
+    if (res.status === 400) return { art: (await res.json().catch(() => ({}))).code === 'NAME' ? 'name' : 'eingabe' }
     if (!res.ok) return { art: 'unklar' }
     return { art: 'ok', j: await res.json() }
   } catch (e) {
@@ -112,7 +121,7 @@ async function schickeSicher(weg, rumpf) {
     const r = await schicke(weg, Object.assign({}, rumpf, { wiederholung: w }))
     if (r.art === 'vorbei') vergiss(weg, w)
     // Sicher abgelehnt, bevor etwas geschah: es steht nichts aus.
-    if (!unklar && (r.art === 'zuViel' || r.art === 'eingabe' || r.art === 'offline')) vergiss(weg, w)
+    if (!unklar && (r.art === 'zuViel' || r.art === 'eingabe' || r.art === 'name' || r.art === 'offline')) vergiss(weg, w)
     if (r.art !== 'unklar') return r
     unklar = true
     if (i) return r
@@ -145,6 +154,7 @@ async function sende(knopf, weg, rumpf, sicher) {
   if (r.art === 'offline') melde(T.offline)
   else if (r.art === 'zuViel') melde(T.zuViel)
   else if (r.art === 'eingabe') melde(T.eingabe)
+  else if (r.art === 'name') melde(T.name)
   else if (sicher) melde(T.nochmal, T.nochmalKnopf, () => knopf.click())
   else melde(T.unklar, T.neuLaden, neuLaden)
   return null

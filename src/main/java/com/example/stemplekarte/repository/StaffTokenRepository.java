@@ -18,4 +18,23 @@ public interface StaffTokenRepository extends JpaRepository<StaffToken, String> 
      */
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "shop")
     java.util.Optional<StaffToken> findWithShopByToken(String token);
+
+    /**
+     * "Zuletzt benutzt" (StaffTokenFilter). Nur diese eine Spalte: der Filter
+     * hat die Zeile vorher ohne Transaktion geladen. Ein save() davon legte
+     * ein inzwischen abgemeldetes Geraet samt altem Schluessel neu an und
+     * schriebe eine gerade geaenderte Rolle zurueck.
+     */
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update StaffToken t set t.lastUsedAt = :jetzt where t.token = :token")
+    int benutzt(@org.springframework.data.repository.query.Param("token") String token,
+                @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
+
+    /** Tagesgrenze erreicht: 1 = heute noch keine Mail, jetzt vorgemerkt. Von zwei gleichzeitigen gewinnt eine. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update StaffToken t set t.grenzMailAm = :heute "
+            + "where t.token = :token and (t.grenzMailAm is null or t.grenzMailAm <> :heute)")
+    int grenzMailAm(@org.springframework.data.repository.query.Param("token") String token,
+                    @org.springframework.data.repository.query.Param("heute") java.time.LocalDate heute);
 }

@@ -78,6 +78,10 @@ public class Gutschein {
     @Column(name = "staff_label")
     private String staffLabel;
 
+    /** Geraet fuer die Tagesgrenze, wie GuthabenBuchung.geraet. */
+    @Column(name = "geraet", length = 16)
+    private String geraet;
+
     @Column(name = "ort_id", length = 64)
     private String ortId;
 
@@ -121,7 +125,7 @@ public class Gutschein {
     protected Gutschein() {}
 
     public static Gutschein ausstellen(Card card, long betragCents, LocalDate gueltigBis, String staffLabel,
-                                       String ortId, String idempotenzKey, Instant am) {
+                                       String geraet, String ortId, String idempotenzKey, Instant am) {
         Gutschein g = new Gutschein();
         g.id = "GS-" + UUID.randomUUID();
         g.shopId = card.getShop().getId();
@@ -130,6 +134,7 @@ public class Gutschein {
         g.status = GutscheinStatus.OFFEN;
         g.gueltigBis = gueltigBis;
         g.staffLabel = staffLabel;
+        g.geraet = geraet;
         g.ortId = ortId;
         g.idempotenzKey = idempotenzKey;
         g.createdAt = am;
@@ -140,6 +145,9 @@ public class Gutschein {
      * Neuer Kassen-Code. Macht den Gutschein wieder zu einem offenen: alle
      * alten Links sind danach tot, auch Nachricht und Name sind weg - der
      * naechste Kaeufer am Tresen darf sie nicht zu sehen bekommen.
+     *
+     * verschenktAm und gesperrtAm bleiben: sonst saehe der Inhaber nicht, dass
+     * der Gutschein schon einem Kunden gehoerte. Was gerade gilt, sagt der Status.
      */
     public void neuerKassenCode(String hash, Instant bis) {
         this.kassenHash = hash;
@@ -149,8 +157,6 @@ public class Gutschein {
         this.verwaltungsHash = null;
         this.vonName = null;
         this.nachricht = null;
-        this.verschenktAm = null;
-        this.gesperrtAm = null;
         wiederholung(null, null);
     }
 
@@ -190,7 +196,6 @@ public class Gutschein {
     public void neuerGeschenkLink(String hash) {
         this.status = GutscheinStatus.VERSCHENKT;
         this.geschenkHash = hash;
-        this.gesperrtAm = null;
         wiederholung(null, null);
     }
 
@@ -234,6 +239,7 @@ public class Gutschein {
     public String getNachricht() { return nachricht; }
     public LocalDate getGueltigBis() { return gueltigBis; }
     public String getStaffLabel() { return staffLabel; }
+    public String getGeraet() { return geraet; }
     public String getOrtId() { return ortId; }
     public String getCustomerCardId() { return customerCardId; }
     public Instant getCreatedAt() { return createdAt; }

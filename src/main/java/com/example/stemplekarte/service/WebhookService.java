@@ -314,7 +314,18 @@ public class WebhookService {
 
     public record Zustellung(String id, String typ, String status, int versuche, String erstellt, String antwort) {}
     /** secret nur direkt nach dem Einrichten, sonst null. */
-    public record Stand(String url, String secret, boolean aktiv, long offen, long fehler, List<Zustellung> letzte) {}
+    public record Stand(String url, String secret, boolean aktiv, long offen, long fehler, List<Zustellung> letzte) {
+        /** Nur der Rechner, ohne Pfad und Parameter: darin steckt oft ein Schluessel. Kein Antworttext des Ziels. */
+        public Stand fuerSupport() {
+            String rechner = null;
+            if (url != null && !url.isBlank()) {
+                try { rechner = "https://" + java.net.URI.create(url).getHost() + "/..."; }
+                catch (IllegalArgumentException e) { rechner = "https://..."; }
+            }
+            return new Stand(rechner, null, aktiv, offen, fehler, letzte.stream().map(z -> new Zustellung(
+                    z.id(), z.typ(), z.status(), z.versuche(), z.erstellt(), null)).toList());
+        }
+    }
 
     public Stand stand(Shop shop) {
         return stand(shop, null);

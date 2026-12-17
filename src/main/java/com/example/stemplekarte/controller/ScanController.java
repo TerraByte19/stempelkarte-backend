@@ -121,7 +121,9 @@ public class ScanController {
         return java.util.Map.of("ok", ok);
     }
 
-    public record StateRequest(@NotBlank String qrPayload) {}
+    public record StateRequest(@NotBlank String qrPayload) {
+        @Override public String toString() { return "StateRequest[" + com.example.stemplekarte.service.QrPayload.maskiert(qrPayload) + "]"; }
+    }
 
     @Operation(summary = "QR aufloesen: welcher Kartentyp, welcher Stand",
             description = "Steuert, welche Oberflaeche der Scanner zeigt. "
@@ -159,6 +161,10 @@ public class ScanController {
     ) {
         public ScanRequest(String qrPayload, int count, Double lat, Double lon) {
             this(qrPayload, count, lat, lon, null);
+        }
+
+        @Override public String toString() {
+            return "ScanRequest[" + com.example.stemplekarte.service.QrPayload.maskiert(qrPayload) + "]";
         }
     }
 
@@ -200,7 +206,7 @@ public class ScanController {
         // aussehen (Token weg / QR unlesbar / Karte unbekannt). Steht vor der
         // Auth-Pruefung, damit auch ein abgelehnter Scan eine Spur hinterlaesst.
         log.info("[SCAN] eingang token={} anzahl={} payload={}",
-                tokenOk ? "ok" : "FEHLT", req.count(), req.qrPayload());
+                tokenOk ? "ok" : "FEHLT", req.count(), com.example.stemplekarte.service.QrPayload.maskiert(req.qrPayload()));
 
         if (!tokenOk) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Kein gueltiger Staff-Token");
@@ -313,7 +319,9 @@ public class ScanController {
         );
     }
 
-    public record AufladenRequest(@NotBlank String qrPayload, Double lat, Double lon) {}
+    public record AufladenRequest(@NotBlank String qrPayload, Double lat, Double lon) {
+        @Override public String toString() { return "AufladenRequest[" + com.example.stemplekarte.service.QrPayload.maskiert(qrPayload) + "]"; }
+    }
 
     @Operation(summary = "Neues Paket auf eine 10er-Karte laden",
             description = "Erfordert X-Staff-Token. Gleiche Standort-Pruefung wie beim Stempeln. "
@@ -321,7 +329,7 @@ public class ScanController {
     @PostMapping("/aufladen")
     public ScanResponse aufladen(@Valid @RequestBody AufladenRequest req, Authentication auth) {
         boolean tokenOk = auth != null && auth.getPrincipal() instanceof StaffTokenFilter.StaffPrincipal;
-        log.info("[SCAN] aufladen eingang token={} payload={}", tokenOk ? "ok" : "FEHLT", req.qrPayload());
+        log.info("[SCAN] aufladen eingang token={} payload={}", tokenOk ? "ok" : "FEHLT", com.example.stemplekarte.service.QrPayload.maskiert(req.qrPayload()));
         if (!tokenOk) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Kein gueltiger Staff-Token");
         }
@@ -365,7 +373,9 @@ public class ScanController {
         );
     }
 
-    public record WillkommenRequest(@NotBlank String qrPayload, Double lat, Double lon) {}
+    public record WillkommenRequest(@NotBlank String qrPayload, Double lat, Double lon) {
+        @Override public String toString() { return "WillkommenRequest[" + com.example.stemplekarte.service.QrPayload.maskiert(qrPayload) + "]"; }
+    }
 
     @Operation(summary = "Willkommensgeschenk einloesen und Karte freischalten",
             description = "Erfordert X-Staff-Token. Gleiche Standort-Pruefung wie beim Stempeln. "
@@ -373,7 +383,7 @@ public class ScanController {
     @PostMapping("/willkommen")
     public ScanResponse willkommen(@Valid @RequestBody WillkommenRequest req, Authentication auth) {
         boolean tokenOk = auth != null && auth.getPrincipal() instanceof StaffTokenFilter.StaffPrincipal;
-        log.info("[SCAN] willkommen eingang token={} payload={}", tokenOk ? "ok" : "FEHLT", req.qrPayload());
+        log.info("[SCAN] willkommen eingang token={} payload={}", tokenOk ? "ok" : "FEHLT", com.example.stemplekarte.service.QrPayload.maskiert(req.qrPayload()));
         if (!tokenOk) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Kein gueltiger Staff-Token");
         }
@@ -423,7 +433,9 @@ public class ScanController {
         );
     }
 
-    public record ResetRequest(@NotBlank String qrPayload) {}
+    public record ResetRequest(@NotBlank String qrPayload) {
+        @Override public String toString() { return "ResetRequest[" + com.example.stemplekarte.service.QrPayload.maskiert(qrPayload) + "]"; }
+    }
 
     @Operation(summary = "Karte zurücksetzen (Stempel + Belohnungen auf 0)",
             description = "Erfordert X-Staff-Token Header. Setzt die Karte komplett zurück.")

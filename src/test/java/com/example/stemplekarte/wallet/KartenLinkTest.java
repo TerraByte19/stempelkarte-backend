@@ -161,7 +161,7 @@ class KartenLinkTest {
         KundenLink.setze(KUNDEN);
         CustomerCard cc = stempelKarte("en");
 
-        var links = GoogleWalletService.kartenLinks(cc, SERVER, "en");
+        var links = GoogleWalletService.kartenLinks(cc, SERVER, "en", null);
 
         assertThat(links.getUris()).hasSize(1);
         var uri = links.getUris().get(0);
@@ -173,15 +173,15 @@ class KartenLinkTest {
     @ParameterizedTest
     @ValueSource(strings = {"de", "en", "ar", "tr"})
     void google_inDerSpracheDesKunden(String sprache) {
-        var links = GoogleWalletService.kartenLinks(stempelKarte(sprache), SERVER, sprache);
+        var links = GoogleWalletService.kartenLinks(stempelKarte(sprache), SERVER, sprache, null);
         assertThat(links.getUris().get(0).getDescription()).isEqualTo(Texts.t(sprache, "gw.card_link"));
     }
 
     @Test
     void google_ohneKundenIdOderAdresse_keinBaustein() {
         Card card = Card.create(mock(Shop.class), "Kaffee", "x", 10, "Gratis Kaffee");
-        assertThat(GoogleWalletService.kartenLinks(CustomerCard.create(kunde(null, null), card), SERVER, "de")).isNull();
-        assertThat(GoogleWalletService.kartenLinks(stempelKarte(null), null, "de")).isNull();
+        assertThat(GoogleWalletService.kartenLinks(CustomerCard.create(kunde(null, null), card), SERVER, "de", null)).isNull();
+        assertThat(GoogleWalletService.kartenLinks(stempelKarte(null), null, "de", null)).isNull();
     }
 
     // ── KundenLink ──

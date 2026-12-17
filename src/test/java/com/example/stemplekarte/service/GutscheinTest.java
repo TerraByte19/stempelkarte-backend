@@ -55,7 +55,7 @@ class GutscheinTest extends GuthabenTestBasis {
         var e = gutscheine.fuerMich(token(g.url()), "tr");
         CustomerCard cc = karteVon(g.id());
         stimmt(cc, 5000);
-        assertThat(e.url()).isEqualTo("/karte/" + cc.getCustomer().getId() + "/" + cc.getCard().getId());
+        assertThat(e.url()).isEqualTo(kartenseite(cc)).startsWith("/g/karte/");
         assertThat(customers.findById(cc.getCustomer().getId()).orElseThrow().getLanguage()).isEqualTo("tr");
         assertThat(zeile(g.id()).getStatus()).isEqualTo(GutscheinStatus.EINGELOEST);
         assertThat(guthaben.offenCents(s.getId())).isEqualTo(5000);
@@ -188,13 +188,12 @@ class GutscheinTest extends GuthabenTestBasis {
     @Test
     void neuerCode_alleAltenLinksSindTot_geldBleibt() {
         var g = verkauft("Neu", 2500);
-        var neu = gutscheine.neuerCode(g.id(), aushilfe(s));
+        var neu = gutscheine.neuerCode(g.id(), kasse(s));
         tot(() -> gutscheine.fuerMich(token(g.url()), null));
         var v = gutscheine.verschenken(token(neu.url()), "Oma", "Hallo");
 
-        // Verschenkt: nicht mehr fuer Aushilfen, sie koennten sonst das Geschenk an sich nehmen.
-        assertThatThrownBy(() -> gutscheine.neuerCode(g.id(), aushilfe(s))).isInstanceOfSatisfying(
-                ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(403));
+        // Verschenkt: am Geraet fuer niemanden mehr, er koennte sonst das Geschenk an sich nehmen.
+        assertThatThrownBy(() -> gutscheine.neuerCode(g.id(), kasse(s))).isInstanceOf(NurInhaber.class);
         var ersatz = gutscheine.neuerCodeLaden(g.id(), s);
         assertThat(zeile(g.id()).getStatus()).isEqualTo(GutscheinStatus.OFFEN);
         tot(() -> gutscheine.einloesen(token(v.geschenkUrl()), null));
@@ -364,7 +363,7 @@ class GutscheinTest extends GuthabenTestBasis {
         zeit(g.codeBis().plus(Duration.ofSeconds(1)).toString());
         vorbei(() -> gutscheine.fuerMich(token(g.url()), null), Grund.ABGELAUFEN);
         vorbei(() -> gutscheine.verschenken(token(g.url()), null, null), Grund.ABGELAUFEN);
-        gutscheine.fuerMich(token(gutscheine.neuerCode(g.id(), kasse(s)).url()), null);
+        gutscheine.fuerMich(token(gutscheine.neuerCodeLaden(g.id(), s).url()), null);
         stimmt(karteVon(g.id()), 2500);
     }
 
@@ -430,7 +429,7 @@ class GutscheinTest extends GuthabenTestBasis {
         assertThat(gutscheine.liste(fremd, 0).items()).isEmpty();
         gutscheine.fuerMich(token(g.url()), null);
         assertThat(gutscheine.status(g.id(), s).status()).isEqualTo("EINGELOEST");
-        assertThat(gutscheine.kartenlink(g.id(), s)).contains("/karte/");
+        assertThat(gutscheine.kartenlink(g.id(), s)).endsWith(kartenseite(karteVon(g.id())));
     }
 
     @Test

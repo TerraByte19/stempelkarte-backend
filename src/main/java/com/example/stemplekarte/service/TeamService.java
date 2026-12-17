@@ -1,8 +1,10 @@
 package com.example.stemplekarte.service;
 
+import com.example.stemplekarte.model.GuthabenEreignis;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.ScanLogRepository;
+import com.example.stemplekarte.repository.ShopRepository;
 import com.example.stemplekarte.repository.StaffTokenRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,11 +29,19 @@ public class TeamService {
     public static final int LABEL_MAX = 40;
     static final Duration ZAEHLER_FENSTER = Duration.ofDays(7);
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TeamService.class);
+
     private final StaffTokenRepository staffTokenRepo;
     private final ScanLogRepository scanLogRepo;
     private final ShopService shopService;
     // Filialen (ShopOrt). Null in Tests, die den Dienst von Hand bauen.
     private final com.example.stemplekarte.repository.ShopOrtRepository ortRepo;
+
+    // Nur fuer alleAbmelden. Null in Tests, die den Dienst von Hand bauen.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ShopRepository laeden;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GuthabenVerlauf verlauf;
 
     public TeamService(StaffTokenRepository staffTokenRepo, ScanLogRepository scanLogRepo,
                        ShopService shopService) {
@@ -50,9 +60,17 @@ public class TeamService {
     /**
      * Das Token steht drin: der Laden braucht es fuer den Einrichtungs-QR.
      * ortId = FilialenService.HAUPT fuer den Hauptstandort, sonst ShopOrt.id.
+     * tokenVerborgen: im Support-Zugang ist token leer. Leer und nicht null:
+     * die Laden-App baut daraus Link und QR-Code, aus null wuerde dort das
+     * Token "null".
      */
     public record Zugang(String token, String label, String rolle, String erstellt,
-                         String zuletzt, long stempel7d, String ortId, String ortLabel) {}
+                         String zuletzt, long stempel7d, String ortId, String ortLabel,
+                         boolean tokenVerborgen) {
+        public Zugang ohneToken() {
+            return new Zugang("", label, rolle, erstellt, zuletzt, stempel7d, ortId, ortLabel, true);
+        }
+    }
 
     @Transactional(readOnly = true)
     public List<Zugang> liste(Shop shop, Instant jetzt) {
@@ -77,7 +95,7 @@ public class TeamService {
                 t.getLastUsedAt() != null ? t.getLastUsedAt().toString() : null,
                 stempel,
                 t.getOrtId() != null ? t.getOrtId() : FilialenService.HAUPT,
-                ortLabel);
+                ortLabel, false);
     }
 
     /** Obergrenze (Shop.maxTokens) prueft der ShopService. */
@@ -147,6 +165,32 @@ public class TeamService {
             throw new IllegalStateException("Der letzte Zugang bleibt, sonst kann niemand mehr stempeln.");
         }
         staffTokenRepo.delete(t);
+    }
+
+    /**
+     * Alle Geraete des Ladens abmelden, auch Filialen und Tablets: jedes
+     * bekommt einen neuen Schluessel, der alte gilt sofort nicht mehr. Name,
+     * Rolle und Filiale bleiben, verbunden wird ueber den neuen
+     * Einrichtungs-Link. Filial-Logins bleiben angemeldet (FilialZugangService).
+     *
+     * Unter der Sperre des Ladens: zweimal geklickt gaebe es sonst jedes
+     * Geraet doppelt.
+     */
+    @Transactional
+    public int alleAbmelden(Shop laden, String wer) {
+        Shop shop = laeden.ladeMitSperre(laden.getId())
+                .orElseThrow(() -> new NoSuchElementException("Laden nicht gefunden"));
+        List<StaffToken> alte = staffTokenRepo.findByShop(shop);
+        for (StaffToken alt : alte) {
+            StaffToken neu = alt.mitNeuemSchluessel();
+            staffTokenRepo.delete(alt);
+            staffTokenRepo.save(neu);
+        }
+        if (!alte.isEmpty()) {
+            verlauf.merke(GuthabenEreignis.abgemeldet(shop.getId(), alte.size(), wer, Instant.now()));
+        }
+        log.warn("[TEAM] Alle Geraete abgemeldet: laden={} anzahl={}", shop.getId(), alte.size());
+        return alte.size();
     }
 
     private StaffToken eigener(Shop shop, String token) {

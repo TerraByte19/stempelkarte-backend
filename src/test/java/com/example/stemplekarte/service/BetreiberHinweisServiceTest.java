@@ -134,4 +134,27 @@ class BetreiberHinweisServiceTest {
         assertThat(b.isGelesen()).isTrue();
         verify(liste).saveAll(List.of(a, b));
     }
+
+    // ── Hoechstens einmal am Tag (Fehlversuche am Admin-Login) ──────────
+
+    @Test
+    void taeglich_vieleAufrufe_eineMail_auchOhneDatenbank() {
+        when(liste.existsByArtAndErstelltAmAfter(any(), any())).thenThrow(new IllegalStateException("DB weg"));
+        when(liste.save(any())).thenThrow(new IllegalStateException("DB weg"));
+        BetreiberHinweisService d = dienst("chef@test.de");
+        for (int i = 0; i < 50; i++) d.meldenHoechstensTaeglich("LOGIN", "Betreff", "Text");
+        verify(mail).sendBetreiberHinweis("chef@test.de", "Betreff", "Text");
+    }
+
+    /** Nach einem Neustart weiss nur die Datenbank, dass heute schon gemeldet wurde. */
+    @Test
+    void taeglich_nachNeustart_keineZweiteMail() {
+        when(liste.existsByArtAndErstelltAmAfter(org.mockito.ArgumentMatchers.eq("LOGIN"), any())).thenReturn(true, false);
+        BetreiberHinweisService d = dienst("chef@test.de");
+        d.meldenHoechstensTaeglich("LOGIN", "Betreff", "Text");
+        verify(mail, never()).sendBetreiberHinweis(any(), any(), any());
+        // Ist der alte Hinweis aelter als ein Tag, kommt der naechste.
+        d.meldenHoechstensTaeglich("LOGIN", "Betreff", "Text");
+        verify(mail).sendBetreiberHinweis("chef@test.de", "Betreff", "Text");
+    }
 }

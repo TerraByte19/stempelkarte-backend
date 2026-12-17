@@ -15,7 +15,10 @@ public class Shop {
     @Column(nullable = false, unique = true)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
+    // Nur ueber ShopRepository.passwortSetzen, zusammen mit tokenVersion: ein
+    // frueher geladener Laden schriebe beim Speichern sonst das alte Passwort
+    // zurueck und machte die alten Logins wieder gueltig.
+    @Column(name = "password_hash", nullable = false, updatable = false)
     private String passwordHash;
 
     @Column(nullable = false)
@@ -279,6 +282,32 @@ public class Shop {
     @Column(name = "guthaben_aktiv")
     private Boolean guthabenAktiv;
 
+    // Wie viel Guthaben ein Geraet am Tag hoechstens verkauft, vom Inhaber.
+    // Null = Standard (GuthabenTagesgrenze).
+    @Column(name = "guthaben_tagesgrenze_cents")
+    private Long guthabenTagesgrenzeCents;
+
+    // Dasselbe fuer den ganzen Laden, alle Geraete zusammen. Null = Standard.
+    @Column(name = "guthaben_ladengrenze_cents")
+    private Long guthabenLadengrenzeCents;
+
+    // Tag der letzten Mail "Tagesgrenze des Ladens erreicht". Nur ueber
+    // ShopRepository.guthabenGrenzMailAm: viele Wege speichern einen frueher
+    // geladenen Laden und schrieben sonst den alten Wert zurueck.
+    @Column(name = "guthaben_grenz_mail_am", insertable = false, updatable = false)
+    private java.time.LocalDate guthabenGrenzMailAm;
+
+    // Bis zu welchem Tag die Tagesmail zum Guthaben verschickt ist. Wie oben
+    // nur gezielt geschrieben (ShopRepository.guthabenMailVormerken).
+    @Column(name = "guthaben_mail_bis", insertable = false, updatable = false)
+    private java.time.LocalDate guthabenMailBis;
+
+    // Zaehlt mit jedem neuen Passwort hoch. Logins tragen die Nummer (Claim
+    // "ver"), aeltere gelten danach nicht mehr (JwtAuthFilter). Null = 0, wie
+    // ein Login von vor dieser Spalte: beim Einfuehren fliegt niemand raus.
+    @Column(name = "token_version", updatable = false)
+    private Integer tokenVersion;
+
     // Ordner im Admin-Panel (z. B. Kunde, Interessent, Intern). Nur fuer den
     // Betreiber zum Einordnen, wirkt sonst nirgends. Null = ohne Ordner.
     @Column(name = "admin_ordner", length = 40)
@@ -531,10 +560,6 @@ public class Shop {
         this.updatedAt = Instant.now();
     }
 
-    public void setPasswordHash(String passwordHash) {
-        this.passwordHash = passwordHash;
-        this.updatedAt = Instant.now();
-    }
 
     /**
      * Login-Adresse des Ladens. Nur ueber AdminZugangService.emailAendern
@@ -1318,6 +1343,28 @@ public class Shop {
         this.guthabenAktiv = an;
         this.updatedAt = Instant.now();
     }
+
+    public long getGuthabenTagesgrenzeCents() {
+        return guthabenTagesgrenzeCents != null ? guthabenTagesgrenzeCents
+                : com.example.stemplekarte.service.GuthabenTagesgrenze.STANDARD_CENTS;
+    }
+
+    public void setGuthabenTagesgrenzeCents(long cents) {
+        this.guthabenTagesgrenzeCents = cents;
+        this.updatedAt = Instant.now();
+    }
+
+    public long getGuthabenLadengrenzeCents() {
+        return guthabenLadengrenzeCents != null ? guthabenLadengrenzeCents
+                : com.example.stemplekarte.service.GuthabenTagesgrenze.STANDARD_LADEN_CENTS;
+    }
+
+    public void setGuthabenLadengrenzeCents(long cents) {
+        this.guthabenLadengrenzeCents = cents;
+        this.updatedAt = Instant.now();
+    }
+
+    public int getTokenVersion() { return tokenVersion == null ? 0 : tokenVersion; }
 
     // ── Demo ────────────────────────────────────────────────────────────
 

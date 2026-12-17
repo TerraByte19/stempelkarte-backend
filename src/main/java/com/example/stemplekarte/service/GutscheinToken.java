@@ -30,6 +30,11 @@ final class GutscheinToken {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(b);
     }
 
+    /** Null bei allem, was kein Token sein kann. */
+    static String form(String token) {
+        return token != null && FORM.matcher(token).matches() ? token : null;
+    }
+
     /** 404 bei allem, was kein Token sein kann. Der Wert selbst steht nie in der Meldung. */
     static String hash(String token) {
         if (token == null || !FORM.matcher(token).matches()) throw unbekannt();

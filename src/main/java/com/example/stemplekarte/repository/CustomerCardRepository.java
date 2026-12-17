@@ -25,7 +25,17 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     @EntityGraph(attributePaths = {"card", "card.shop", "customer"})
     Optional<CustomerCard> findByCustomer_IdAndCard_Id(String customerId, String cardId);
 
+    // Kartenseite der Guthabenkarte (GuthabenService.karteZuSeite), aus demselben Grund mit allem.
+    @EntityGraph(attributePaths = {"card", "card.shop", "customer"})
+    @Query("select cc from CustomerCard cc where cc.id = :id")
+    Optional<CustomerCard> findMitAllemById(@org.springframework.data.repository.query.Param("id") String id);
+
     List<CustomerCard> findByCustomer(Customer customer);
+
+    /** type darf leer sein (alte Stempelkarten). */
+    @Query("select cc from CustomerCard cc where cc.customer = :customer and (cc.card.type is null "
+            + "or cc.card.type <> com.example.stemplekarte.model.CardType.BALANCE)")
+    List<CustomerCard> findOhneGuthabenkarten(@org.springframework.data.repository.query.Param("customer") Customer customer);
 
     // Dasselbe mit Karte und Laden, fuer Aufrufer ohne Transaktion
     // (Mail-Links): open-in-view ist aus, der Laden kaeme sonst nicht mit.
@@ -75,6 +85,12 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     // Entities zu laden (ScanLog kennt nur die Personen-ID).
     @Query("select cc.id, cc.customer.id from CustomerCard cc where cc.id in :ids")
     List<Object[]> kundenIdsVon(java.util.Collection<String> ids);
+
+    // Welche dieser Kunden haben (irgendwo) eine Karte dieses Typs?
+    @Query("select distinct cc.customer.id from CustomerCard cc "
+            + "where cc.customer.id in :kundenIds and cc.card.type = :typ")
+    java.util.Set<String> kundenMitKartentyp(java.util.Collection<String> kundenIds,
+                                             com.example.stemplekarte.model.CardType typ);
 
     // Dashboard "Neu dabei": die juengsten Kundenkarten mit Name und Karte.
     @EntityGraph(attributePaths = {"card", "customer"})
@@ -219,6 +235,18 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
             + "cc.updatedAt = :jetzt where cc.card = :card")
     int passAuffrischenFuerKarte(@org.springframework.data.repository.query.Param("card") Card card,
                                  @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
+
+    // Guthabenkarte ersetzen (GuthabenErsatz): dieselbe Kundenkarte mit neuer ID
+    // und neuem Apple-Schluessel. Nativ, weil JPA einen Primaerschluessel nie
+    // aendert; keine andere Tabelle verweist mit einem Fremdschluessel hierher.
+    // google_geholt false: das neue Objekt gibt es bei Google noch nicht.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "update customer_cards set id = :neu, auth_token = :token, google_geholt = false, "
+            + "updated_at = :jetzt where id = :alt", nativeQuery = true)
+    int umziehen(@org.springframework.data.repository.query.Param("alt") String alt,
+                 @org.springframework.data.repository.query.Param("neu") String neu,
+                 @org.springframework.data.repository.query.Param("token") String authToken,
+                 @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
 
     @Query("select cc.id from CustomerCard cc where cc.card = :card")
     List<String> idsVonKarte(@org.springframework.data.repository.query.Param("card") Card card);

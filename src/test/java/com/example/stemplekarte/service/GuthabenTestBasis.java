@@ -109,6 +109,9 @@ public abstract class GuthabenTestBasis {
         Shop s = Shop.create("guthaben-" + UUID.randomUUID() + "@test.invalid", "hash", name, 3);
         s.setGuthabenAktiv(true);
         s.setGeoBefreit(true);
+        // Hoch, damit nur der Test der Tagesgrenze an sie stoesst (GuthabenTagesgrenzeTest).
+        s.setGuthabenTagesgrenzeCents(GuthabenTagesgrenze.MAX_CENTS);
+        s.setGuthabenLadengrenzeCents(GuthabenTagesgrenze.MAX_LADEN_CENTS);
         return shops.save(s);
     }
 
@@ -116,12 +119,28 @@ public abstract class GuthabenTestBasis {
         return guthaben.karteAnlegen(s, "Guthaben", "Guthabenkarte", new KartenDesign(null, null, null, null, null));
     }
 
-    protected static Kasse kasse(Shop s) { return new Kasse(s, "Kasse 1", null, null, false); }
+    protected static Kasse kasse(Shop s) { return new Kasse(s, "Kasse 1", null, null, false, "GERAET-KASSE1"); }
 
-    protected static Kasse aushilfe(Shop s) { return new Kasse(s, "Aushilfe", null, null, true); }
+    protected static Kasse aushilfe(Shop s) { return new Kasse(s, "Aushilfe", null, null, true, "GERAET-HILFE"); }
 
-    protected static String qr(CustomerCard cc) {
-        return "{\"cid\":\"" + cc.getCustomer().getId() + "\",\"cardId\":\"" + cc.getCard().getId() + "\"}";
+    /** Inhalt des QR-Codes auf der Guthabenkarte, frisch aus der Datenbank. Geloescht: ein Code, den es nie gab. */
+    protected String qr(CustomerCard cc) { return qr(cc.getId()); }
+
+    protected String qr(String customerCardId) {
+        return konten.findById(customerCardId).map(k -> QrPayload.fuerGuthaben(k.getZahlCode()))
+                .orElse(QrPayload.GUTHABEN + "A".repeat(43));
+    }
+
+    /** Die beiden Formen, die jede andere Karte traegt: Kartennummer und Kennungen. */
+    protected static List<String> alteFormen(CustomerCard cc) {
+        return List.of(QrPayload.KURZ + cc.getId(),
+                "{\"cid\":\"" + cc.getCustomer().getId() + "\",\"cardId\":\"" + cc.getCard().getId() + "\"}");
+    }
+
+    /** Pfad der Kartenseite. */
+    protected String kartenseite(CustomerCard cc) {
+        return com.example.stemplekarte.config.KundenLink.GUTHABEN_PFAD
+                + konten.findById(cc.getId()).orElseThrow().getSeitenCode();
     }
 
     /** Das Token steht nur in der Adresse. */

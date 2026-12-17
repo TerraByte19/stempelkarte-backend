@@ -41,6 +41,7 @@ class GuthabenWalletFlussTest extends GuthabenTestBasis {
     @Autowired private PassTemplateGenerator vorlagen;
     @Autowired private AppleDeviceRepository geraete;
     @Autowired private CustomerService kunden;
+    @Autowired private com.example.stemplekarte.service.GuthabenErsatz ersatz;
 
     @TempDir Path ordner;
     private Object uploadPath;
@@ -180,5 +181,40 @@ class GuthabenWalletFlussTest extends GuthabenTestBasis {
         assertThat(p.path("voided").asBoolean()).isTrue();
         assertThat(p.path("barcodes")).isEmpty();
         assertThat(p.toString()).doesNotContain("Geheime").doesNotContain("Anna").doesNotContain("€");
+    }
+
+    /**
+     * Karte ersetzt: das iPhone mit der alten bekommt eine ungueltige, ohne
+     * Stand und Code. Von neuen Buchungen hoert es nichts, und mit seinem
+     * Schluessel kommt man an die neue Karte nicht heran.
+     */
+    @Test
+    void karteErsetzt_altesIphoneBekommtUngueltigeKarte_undDanachNichtsMehr() throws Exception {
+        String pass = WalletPruefstand.passJson(holen().getContentAsByteArray()).toString();
+        assertThat(pass).contains(qr(cc)).contains(kartenseite(cc)).doesNotContain("/karte/" + cc.getCustomer().getId());
+        long meldungen = mitschrift.fuer(cc.getId()).size();
+
+        String neu = ersatz.ersetzen(laden, cc.getId(), key()).customerCardId();
+        String seit = nachfragen(null);
+        guthaben.aufladen(qr(neu), 700, key(), kasse(laden));
+
+        JsonNode p = WalletPruefstand.passJson(holen().getContentAsByteArray());
+        assertThat(p.path("voided").asBoolean()).isTrue();
+        assertThat(p.path("barcodes")).isEmpty();
+        assertThat(p.toString()).doesNotContain("\u20ac").doesNotContain(neu).doesNotContain("SG:").doesNotContain("/g/karte/");
+        assertThat(nachfragen(seit)).isNull();
+        assertThat(mitschrift.fuer(cc.getId())).hasSize((int) meldungen);
+        assertThat(mvc.perform(get("/wallet/v1/passes/" + TYP + "/" + neu)
+                .header("Authorization", "ApplePass " + cc.getAuthToken())).andReturn().getResponse().getStatus()).isEqualTo(401);
+
+        // Die neue Karte kommt ueber die neue Adresse, mit neuem Code.
+        CustomerCard frisch = customerCards.findById(neu).orElseThrow();
+        MockHttpServletResponse r = mvc.perform(get(kartenseite(frisch) + "/apple")).andReturn().getResponse();
+        assertThat(r.getStatus()).isEqualTo(200);
+        assertThat(r.getContentType()).isEqualTo("application/vnd.apple.pkpass");
+        assertThat(r.getHeader("Cache-Control")).contains("no-store");
+        JsonNode n = WalletPruefstand.passJson(r.getContentAsByteArray());
+        assertThat(n.path("barcodes").get(0).path("message").asText()).isEqualTo(qr(frisch));
+        assertThat(n.path("serialNumber").asText()).isEqualTo(neu);
     }
 }

@@ -56,9 +56,6 @@ public class LandingController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.service.AppleAnmeldung appleAnmeldung;
 
-    // Stand der Guthabenkarten. Optional wie oben: Tests ohne Guthaben bauen den Controller von Hand.
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.example.stemplekarte.service.GuthabenService guthabenService;
 
     @Value("${stempelkarte.base-url:http://localhost:8080}")
     private String baseUrl;
@@ -145,7 +142,7 @@ public class LandingController {
             throw new IllegalArgumentException("Anmeldung mit Google ist nicht eingerichtet");
         }
         // Offener Endpunkt mit einer Anfrage an Google dahinter: je Adresse begrenzen.
-        googleAnmeldung.drossel(ClientIp.von(http), java.time.Instant.now());
+        googleAnmeldung.drossel(ClientIp.schluessel(http), java.time.Instant.now());
         com.example.stemplekarte.model.Shop shop = cardService.getById(req.cardId()).getShop();
         Zusatz z = zusatz(shop, req.birthday(), req.phone(), seitenSprache(req.language()));
         com.example.stemplekarte.service.GoogleAnmeldung.Profil p = googleAnmeldung.pruefe(req.credential());
@@ -175,7 +172,7 @@ public class LandingController {
         if (req == null || req.cardId() == null || req.cardId().isBlank()) {
             throw new IllegalArgumentException("cardId fehlt");
         }
-        DIREKT_DROSSEL.pruefe(ClientIp.von(http), java.time.Instant.now());
+        DIREKT_DROSSEL.pruefe(ClientIp.schluessel(http), java.time.Instant.now());
         CustomerCard cc = customerService.registerOhneMail(req.cardId(), Texts.gewaehlt(req.language()));
         String customerId = cc.getCustomer().getId();
         log.info("[DIREKT] Anmeldung ohne E-Mail karte={} kunde={}", req.cardId(), customerId);
@@ -207,7 +204,7 @@ public class LandingController {
         if (appleAnmeldung == null || !appleAnmeldung.aktiv()) {
             throw new IllegalArgumentException("Anmeldung mit Apple ist nicht eingerichtet");
         }
-        appleAnmeldung.drossel(ClientIp.von(http), java.time.Instant.now());
+        appleAnmeldung.drossel(ClientIp.schluessel(http), java.time.Instant.now());
         com.example.stemplekarte.model.Shop shop = cardService.getById(req.cardId()).getShop();
         Zusatz z = zusatz(shop, req.birthday(), req.phone(), seitenSprache(req.language()));
         com.example.stemplekarte.service.AppleAnmeldung.Profil p = appleAnmeldung.pruefe(req.credential(), req.name());
@@ -589,6 +586,10 @@ public class LandingController {
                                               HttpServletRequest request,
                                               HttpServletResponse response) {
         try {
+            CustomerCard cc = customerService.getOrCreateCustomerCard(customerId, cardId);
+            Card card = cc.getCard();
+            Customer customer = cc.getCustomer();
+
             // Hier - und nur hier - erfaehrt das Handy, wem es gehoert. Beim
             // NFC-Tippen am Tresen traegt die Karte des Ladens keine Kunden-ID
             // mit sich; sie kommt dann aus diesem Cookie. Jeder Kunde landet
@@ -599,6 +600,9 @@ public class LandingController {
             // beides ohne Anmeldung. Das Cookie gibt also nichts her, was der
             // Link nicht schon gibt. Es darf nur nicht STILL gesetzt werden -
             // siehe KundenCookie#darfSetzen.
+            //
+            // Guthabenkarten kommen hier nie an (getOrCreateCustomerCard): ihre
+            // Seite ist /g/karte/..., und die setzt kein Cookie.
             if (nfcCookieSecret != null && !nfcCookieSecret.isBlank()
                     && request != null && response != null
                     && KundenCookie.darfSetzen(request)) {
@@ -616,9 +620,6 @@ public class LandingController {
                 }
             }
 
-            CustomerCard cc = customerService.getOrCreateCustomerCard(customerId, cardId);
-            Card card = cc.getCard();
-            Customer customer = cc.getCustomer();
             // Sprachleiste: die Wahl bleibt beim Kunden, auch fuer Wallet und Mails.
             if (Texts.gewaehlt(langParam) != null) customerService.spracheSetzen(customer, langParam);
             String lang = Texts.sprache(customer, card.getShop());
@@ -634,9 +635,7 @@ public class LandingController {
             if (card.isPackage()) {
                 return paketSeite(cc, card, customer, customerId, cardId);
             }
-            if (card.isBalance()) {
-                return guthabenSeite(cc, card, lang, customerId, cardId);
-            }
+
 
             String shopName = card.getShop().getName();
             String bgColor = farbeVon(card);
@@ -1483,15 +1482,6 @@ public class LandingController {
                 + t(lang, "card.review_google") + "</a>";
     }
 
-    /** Kundenseite einer Guthabenkarte (GuthabenSeiten#karte). */
-    private ResponseEntity<String> guthabenSeite(CustomerCard cc, Card card, String lang,
-                                                 String customerId, String cardId) {
-        var ansicht = guthabenService.ansicht(cc.getId(), GutscheinSeitenController.BUCHUNGEN)
-                .orElseThrow(() -> new java.util.NoSuchElementException("Kein Guthaben-Konto: " + cc.getId()));
-        return GuthabenSeiten.karte(lang, com.example.stemplekarte.service.GutscheinService.LadenAnsicht.von(card),
-                ansicht, baseUrl + "/api/customer/" + customerId + "/card/" + cardId + "/apple-pass",
-                googleLink(customerId, cardId), bewertungsLink(lang, card.getShop()));
-    }
 
     /**
      * Kundenseite einer Mitgliedskarte: Name, Mitglied seit, Besuche, die

@@ -5,6 +5,8 @@ import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.CustomerCard;
 import com.example.stemplekarte.model.GuthabenArt;
 import com.example.stemplekarte.model.GuthabenBuchung;
+import com.example.stemplekarte.model.GuthabenEreignis;
+import com.example.stemplekarte.model.GuthabenEreignisArt;
 import com.example.stemplekarte.model.GuthabenKonto;
 import com.example.stemplekarte.model.Gutschein;
 import com.example.stemplekarte.model.ScanLog;
@@ -14,6 +16,8 @@ import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.CustomerCardRepository;
 import com.example.stemplekarte.repository.CustomerRepository;
 import com.example.stemplekarte.repository.GuthabenBuchungRepository;
+import com.example.stemplekarte.repository.GuthabenEreignisRepository;
+import com.example.stemplekarte.repository.GuthabenErsetzungRepository;
 import com.example.stemplekarte.repository.GuthabenKontoRepository;
 import com.example.stemplekarte.repository.GutscheinRepository;
 import com.example.stemplekarte.repository.ScanLogRepository;
@@ -30,9 +34,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +46,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Geld auf Guthabenkarten: Stand, aufladen, abbuchen, zuruecknehmen. Die
@@ -69,6 +76,7 @@ public class GuthabenService {
 
     private static final Logger log = LoggerFactory.getLogger(GuthabenService.class);
     static final int SEITE = 50;
+    private static final int VERLAUF = 10;
 
     private final CustomerCardRepository kundenkarten;
     private final CustomerRepository kunden;
@@ -77,8 +85,13 @@ public class GuthabenService {
     private final GuthabenKontoRepository konten;
     private final GuthabenBuchungRepository buchungen;
     private final GutscheinRepository gutscheine;
+    private final GuthabenErsetzungRepository ersetzungen;
     private final ScanLogRepository scanLogs;
     private final GuthabenSchalter schalter;
+    private final GuthabenTagesgrenze tagesgrenze;
+    private final GuthabenVerlauf verlauf;
+    private final GuthabenAuffaellig auffaellig;
+    private final GuthabenEreignisRepository ereignisse;
     private final GuthabenTx tx;
     // Erst beim Melden aufgeloest: die Wallet-Dienste lesen ihrerseits den Stand hier.
     private final ObjectProvider<GuthabenMeldung> meldungen;
@@ -89,12 +102,20 @@ public class GuthabenService {
     @Value("${stempelkarte.base-url:}")
     private String baseUrl;
 
+    // Geratene Zahlcodes. 2^256 Moeglichkeiten erraet keiner, aber ein Geraet,
+    // das es versucht, soll nicht unbegrenzt fragen duerfen. Je Geraet und
+    // nicht je IP: im Laden teilen sich alle eine Adresse.
+    private final Drossel falscheCodes = new Drossel(20, Duration.ofMinutes(10));
+
     private Clock uhr = Clock.systemUTC();
 
     public GuthabenService(CustomerCardRepository kundenkarten, CustomerRepository kunden, CardRepository karten,
                            ShopRepository laeden, GuthabenKontoRepository konten,
                            GuthabenBuchungRepository buchungen, GutscheinRepository gutscheine,
-                           ScanLogRepository scanLogs, GuthabenSchalter schalter, GuthabenTx tx,
+                           GuthabenErsetzungRepository ersetzungen,
+                           ScanLogRepository scanLogs, GuthabenSchalter schalter,
+                           GuthabenTagesgrenze tagesgrenze, GuthabenVerlauf verlauf, GuthabenAuffaellig auffaellig,
+                           GuthabenEreignisRepository ereignisse, GuthabenTx tx,
                            ObjectProvider<GuthabenMeldung> meldungen) {
         this.kundenkarten = kundenkarten;
         this.kunden = kunden;
@@ -103,8 +124,13 @@ public class GuthabenService {
         this.konten = konten;
         this.buchungen = buchungen;
         this.gutscheine = gutscheine;
+        this.ersetzungen = ersetzungen;
         this.scanLogs = scanLogs;
         this.schalter = schalter;
+        this.tagesgrenze = tagesgrenze;
+        this.verlauf = verlauf;
+        this.auffaellig = auffaellig;
+        this.ereignisse = ereignisse;
         this.tx = tx;
         this.meldungen = meldungen;
     }
@@ -120,42 +146,111 @@ public class GuthabenService {
      * Wer an welchem Geraet bucht. label = Name des Zugangs, nie das Token.
      * ortId: fuers Protokoll, notfalls aus dem GPS geraten. filialeId: die
      * feste Filiale des Geraets; nur sie entscheidet, ob die Karte hier gilt
-     * (wie KartenGeltung). Beide null = Hauptstandort.
+     * (wie KartenGeltung). Beide null = Hauptstandort. geraet: Nummer fuer die
+     * Tagesgrenze (StaffToken.getZaehlNummer).
      */
-    public record Kasse(Shop shop, String label, String ortId, String filialeId, boolean aushilfe) {}
+    public record Kasse(Shop shop, String label, String ortId, String filialeId, boolean aushilfe, String geraet) {}
 
     public record LetzteBuchung(String id, String art, long deltaCents, Instant createdAt, boolean stornierbar) {}
 
-    /** Antwort auf jeden Aufruf am Scanner. hinweis: nach einer Buchung die Erinnerung an die Kasse. */
+    /**
+     * Antwort auf jeden Aufruf am Scanner. hinweis: nach einer Buchung die
+     * Erinnerung an die Kasse. tagesRestCents: was dieses Geraet heute noch
+     * verkaufen darf, in aufladbarCents schon eingerechnet.
+     */
     public record GuthabenAntwort(String customerCardId, String customerName, String cardId, String cardName,
                                   long standCents, LocalDate gueltigBis, boolean abgelaufen,
                                   long aufladbarCents, boolean darfAufladen, String hinweis,
-                                  LetzteBuchung letzteBuchung) {}
+                                  LetzteBuchung letzteBuchung, long tagesRestCents) {}
 
-    public record Info(boolean aktiv, String cardId, String cardName, long minCents, long maxCents) {}
+    /** rechte: was dieser Zugang nach seiner Rolle darf, unabhaengig davon, ob der Verkauf gerade an ist. */
+    public record Info(boolean aktiv, String cardId, String cardName, long minCents, long maxCents,
+                       long tagesRestCents, Rechte rechte) {}
+
+    /** Aushilfe: nur ansehen und abbuchen. */
+    public record Rechte(boolean abbuchen, boolean aufladen, boolean verkaufen, boolean zuruecknehmen,
+                         boolean neuerCode, boolean kartenlink) {
+        static Rechte von(Kasse kasse) {
+            boolean m = !kasse.aushilfe();
+            return new Rechte(true, m, m, m, m, m);
+        }
+    }
 
     /**
      * Monat = Kalendermonat in Berlin, ohne Storniertes. aufgeladen: nur
      * Aufladungen. verkauft: alles Guthaben, das der Laden kassiert hat, also
-     * dazu die in diesem Monat verkauften Gutscheine.
+     * dazu die in diesem Monat verkauften Gutscheine. auffaellig: Ruecknahmen,
+     * neue Codes, Kartenlinks, ersetzte Karten und Abmeldungen je Geraet seit auffaelligAb (Berlin, bis jetzt).
      */
     public record Uebersicht(boolean aktiv, long offenCents, long karten, long aufgeladenMonatCents,
                              long abgebuchtMonatCents, long gutscheineOffenCents, long gutscheineOffen,
-                             long verkauftMonatCents) {}
+                             long verkauftMonatCents, long tagesgrenzeCents, long tagesgrenzeLadenCents,
+                             long verkauftHeuteCents, List<GuthabenAuffaellig.Geraet> auffaellig,
+                             LocalDate auffaelligAb) {}
 
+    /**
+     * auffaellig: RUECKNAHME (das Geraet steht in staffLabel) oder NEUER_CODE,
+     * wenn der eingeloeste Gutschein vorher neu ausgestellt wurde (neuerCodeVon
+     * = zuletzt von wem). Sonst leer.
+     */
     public record BuchungZeile(String id, Instant createdAt, String art, long deltaCents, long standDanachCents,
                                String customerCardId, String customerName, String staffLabel, String ortId,
-                               String gutscheinId, String stornoVonId, Instant storniertAm, String cardName) {}
+                               String gutscheinId, String stornoVonId, Instant storniertAm, String cardName,
+                               List<String> auffaellig, String neuerCodeVon, boolean idVerborgen) {
+        /** Support-Zugang: keine Kennung der Guthabenkarte. */
+        BuchungZeile ohneId() {
+            return new BuchungZeile(id, createdAt, art, deltaCents, standDanachCents, null, customerName, staffLabel,
+                    ortId, gutscheinId, stornoVonId, storniertAm, cardName, auffaellig, neuerCodeVon, true);
+        }
+    }
+
+    /** Eine Buchung fuer das Personal. deltaCents mit Vorzeichen. */
+    public record BuchungKurz(String id, String art, long deltaCents, Instant createdAt, String staffLabel,
+                              Instant storniertAm) {}
+
+    public record KartenVerlauf(List<BuchungKurz> buchungen) {}
+
+    /**
+     * Was aus einem Vorgangs-Schluessel wurde. art zusaetzlich GUTSCHEIN_VERKAUF, amountCents mit Vorzeichen.
+     * gebucht null + code FREMDES_GERAET: keine Auskunft (Aushilfe, Vorgang eines anderen Geraets). Bewusst
+     * nicht false: das liest der Scanner als "nicht gebucht" und bietet erneutes Senden an.
+     */
+    public record Vorgang(Boolean gebucht, String art, String id, Long amountCents, Instant createdAt,
+                          Boolean storniert, String code) {
+        public static final String FREMDES_GERAET = "FREMDES_GERAET";
+        static Vorgang unbekannt() { return new Vorgang(false, null, null, null, null, false, null); }
+        static Vorgang fremd() { return new Vorgang(null, null, null, null, null, null, FREMDES_GERAET); }
+    }
 
     /** Seiten wie in der Kundenliste (KundenService.Seite). */
-    public record BuchungsSeite(List<BuchungZeile> items, int page, int totalPages, long totalItems) {}
+    public record BuchungsSeite(List<BuchungZeile> items, int page, int totalPages, long totalItems) {
+        public BuchungsSeite fuerSupport() {
+            return new BuchungsSeite(items.stream().map(BuchungZeile::ohneId).toList(), page, totalPages, totalItems);
+        }
+    }
 
     public record BuchungAnsicht(GuthabenArt art, long deltaCents, long standDanachCents, Instant createdAt,
                                  boolean storniert) {}
 
+    /**
+     * Die zwei geheimen Codes einer Karte (GuthabenKonto). Nur fuer den
+     * Wallet-Pass und die Adresse der Kartenseite, nie in einer Antwort, einem
+     * Webhook oder einem Log - deshalb fehlen sie in toString.
+     */
+    public record Codes(String zahlCode, String seitenCode) {
+        @Override
+        public String toString() { return "Codes[***]"; }
+    }
+
     /** Fuer Kartenseite und Wallet. nachricht ist privat: nur dem Karteninhaber zeigen, immer escapen. */
     public record KartenAnsicht(String customerCardId, long standCents, LocalDate gueltigBis, boolean abgelaufen,
-                                String nachricht, String nachrichtVon, List<BuchungAnsicht> buchungen) {}
+                                String nachricht, String nachrichtVon, List<BuchungAnsicht> buchungen,
+                                @com.fasterxml.jackson.annotation.JsonIgnore Codes codes) {
+        @Override
+        public String toString() {
+            return "KartenAnsicht[karte=" + customerCardId + ", standCents=" + standCents + "]";
+        }
+    }
 
     public record KartenDesign(String colorBackground, String colorForeground, String colorLabel,
                                String logoUrl, String heroImageUrl) {}
@@ -196,20 +291,68 @@ public class GuthabenService {
 
     public GuthabenAntwort stand(String qrPayload, Kasse kasse) {
         return tx.lesen(() -> {
-            CustomerCard cc = ladeKundenkarte(qrPayload, kasse.shop().getId());
+            CustomerCard cc = ladeKundenkarte(qrPayload, kasse);
             GuthabenKonto konto = konten.findById(cc.getId()).orElseThrow(GuthabenService::keinKonto);
             return antwort(cc, konto, kasse, konto.abgelaufen(heute()) ? abgelaufenText(konto) : null);
+        });
+    }
+
+    /** Die letzten Buchungen der gescannten Karte, neueste zuerst. */
+    /**
+     * Die letzten 10 Buchungen, fuer die Aushilfe nur die letzte: damit sie
+     * nach einem Verbindungsabbruch sieht, ob ihre Abbuchung durch ist, und
+     * nicht doppelt bucht. Mehr braucht sie nicht, und mehr verraet, wann und
+     * wofuer der Kunde sonst bezahlt hat.
+     */
+    public KartenVerlauf verlauf(String qrPayload, Kasse kasse) {
+        int wieviele = kasse.aushilfe() ? 1 : VERLAUF;
+        return tx.lesen(() -> new KartenVerlauf(buchungen.findByCustomerCardIdOrderByCreatedAtDesc(
+                        ladeKundenkarte(qrPayload, kasse).getId(), PageRequest.of(0, wieviele)).stream()
+                .map(b -> new BuchungKurz(b.getId(), b.getArt().name(), b.getDeltaCents(), b.getCreatedAt(),
+                        b.getStaffLabel(), b.getStorniertAm())).toList()));
+    }
+
+    /**
+     * Wurde dieser Vorgang gebucht? Fuer ein Geraet, dem die Antwort verloren
+     * ging und das nicht blind nachsenden soll. Fragt keine Karte: den
+     * Schluessel kennt nur das Geraet, das ihn gewuerfelt hat.
+     *
+     * nurGeraet gesetzt (Aushilfe): Vorgaenge eines anderen Geraets ohne
+     * Inhalt (Vorgang.fremd). Die Aushilfe braucht nur ihre eigene letzte
+     * Abbuchung; ein fremder Schluessel soll ihr keine weitere Buchung zeigen,
+     * aber auch kein "nicht gebucht" - sonst sendet sie nach. Nachsenden
+     * waere zwar harmlos (Schluessel gilt je Laden), aber "keine Auskunft"
+     * laesst den Inhaber klaeren. Zaehlnummer, bleibt bei neuem Schluessel
+     * fuer dasselbe Geraet gleich.
+     */
+    public Vorgang vorgang(String idempotencyKey, Shop shop, String nurGeraet) {
+        String key = GuthabenRegeln.pruefeKey(idempotencyKey);
+        return tx.lesen(() -> {
+            var b = buchungen.findByShopIdAndIdempotenzKey(shop.getId(), key).orElse(null);
+            if (b != null) {
+                if (nurGeraet != null && !nurGeraet.equals(b.getGeraet())) return Vorgang.fremd();
+                return new Vorgang(true, b.getArt().name(), b.getId(), b.getDeltaCents(), b.getCreatedAt(),
+                        b.istStorniert(), null);
+            }
+            var g = gutscheine.findByShopIdAndIdempotenzKey(shop.getId(), key).orElse(null);
+            if (g != null) {
+                if (nurGeraet != null && !nurGeraet.equals(g.getGeraet())) return Vorgang.fremd();
+                return new Vorgang(true, "GUTSCHEIN_VERKAUF", g.getId(), g.getBetragCents(), g.getCreatedAt(),
+                        g.getStorniertAm() != null, null);
+            }
+            return Vorgang.unbekannt();
         });
     }
 
     // ── Buchen ──────────────────────────────────────────────────────────
 
     public GuthabenAntwort aufladen(String qrPayload, long betragCents, String idempotencyKey, Kasse kasse) {
+        nichtAushilfe(kasse);
         String key = GuthabenRegeln.pruefeKey(idempotencyKey);
         pruefeBetrag(betragCents);
-        return tx.schreiben(() -> {
+        return mitTagesgrenze(kasse, () -> {
             Shop shop = sperreLaden(kasse.shop().getId());
-            CustomerCard cc = ladeKundenkarte(qrPayload, shop.getId());
+            CustomerCard cc = ladeKundenkarte(qrPayload, kasse);
             GuthabenKonto konto = sperreKonto(cc.getId());
             if (schonGebucht(shop.getId(), key, cc, GuthabenArt.AUFLADUNG, betragCents, null)) {
                 return GuthabenTx.Ergebnis.von(antwort(cc, konto, kasse, GuthabenRegeln.KASSEN_HINWEIS));
@@ -229,9 +372,9 @@ public class GuthabenService {
                         + Geld.text(GuthabenRegeln.MAX_MONAT_CENTS) + " Aufladung je Karte. Diesen Monat gehen noch "
                         + Geld.text(monat) + ".");
             }
+            tagesgrenze.pruefe(shop, kasse, betragCents, jetzt());
 
-            GuthabenBuchung b = buche(cc, konto, shop, GuthabenArt.AUFLADUNG, betragCents, key,
-                    kasse.label(), kasse.ortId(), null, null);
+            GuthabenBuchung b = buche(cc, konto, shop, GuthabenArt.AUFLADUNG, betragCents, key, kasse, null, null);
             konto.verlaengern(GuthabenRegeln.gueltigBis(b.getCreatedAt()));
             konten.saveAndFlush(konto);
             kundenkarten.guthabenGeaendert(cc.getId(), b.getCreatedAt());
@@ -250,7 +393,7 @@ public class GuthabenService {
         pruefeBetrag(betragCents);
         return tx.schreiben(() -> {
             String shopId = kasse.shop().getId();
-            CustomerCard cc = ladeKundenkarte(qrPayload, shopId);
+            CustomerCard cc = ladeKundenkarte(qrPayload, kasse);
             GuthabenKonto konto = sperreKonto(cc.getId());
             if (schonGebucht(shopId, key, cc, GuthabenArt.ABBUCHUNG, -betragCents, null)) {
                 return GuthabenTx.Ergebnis.von(antwort(cc, konto, kasse, GuthabenRegeln.KASSEN_HINWEIS));
@@ -261,8 +404,7 @@ public class GuthabenService {
             }
 
             Shop shop = cc.getCard().getShop();
-            GuthabenBuchung b = buche(cc, konto, shop, GuthabenArt.ABBUCHUNG, -betragCents, key,
-                    kasse.label(), kasse.ortId(), null, null);
+            GuthabenBuchung b = buche(cc, konto, shop, GuthabenArt.ABBUCHUNG, -betragCents, key, kasse, null, null);
             konten.saveAndFlush(konto);
             kundenkarten.guthabenBesuch(cc.getId(), b.getCreatedAt());
             webhook(shop, "balance.debited", cc, b);
@@ -283,7 +425,7 @@ public class GuthabenService {
         nichtAushilfe(kasse);
         return tx.schreiben(() -> {
             Shop shop = sperreLaden(kasse.shop().getId());
-            CustomerCard cc = ladeKundenkarte(qrPayload, shop.getId());
+            CustomerCard cc = ladeKundenkarte(qrPayload, kasse);
             GuthabenKonto konto = sperreKonto(cc.getId());
             if (schonGebucht(shop.getId(), key, cc, GuthabenArt.STORNO, null, buchungId)) {
                 return GuthabenTx.Ergebnis.von(antwort(cc, konto, kasse, GuthabenRegeln.KASSEN_HINWEIS));
@@ -291,7 +433,7 @@ public class GuthabenService {
             GuthabenBuchung original = zumStorno(buchungId, cc, shop, konto);
 
             GuthabenBuchung b = buche(cc, konto, shop, GuthabenArt.STORNO, -original.getDeltaCents(), key,
-                    kasse.label(), kasse.ortId(), null, original.getId());
+                    kasse, null, original.getId());
             original.storniert(b.getCreatedAt());
             buchungen.save(original);
             konten.saveAndFlush(konto);
@@ -335,21 +477,22 @@ public class GuthabenService {
      */
     GuthabenBuchung eroeffnen(CustomerCard cc, Gutschein g, String nachricht, String vonName) {
         Shop shop = cc.getCard().getShop();
-        GuthabenKonto konto = GuthabenKonto.eroeffnen(cc.getId(), shop.getId(), g.getGueltigBis(), nachricht, vonName);
+        GuthabenKonto konto = GuthabenKonto.eroeffnen(cc.getId(), shop.getId(), g.getGueltigBis(), nachricht, vonName,
+                GutscheinToken.neu(), GutscheinToken.neu());
         GuthabenBuchung b = buche(cc, konto, shop, GuthabenArt.GUTSCHEIN, g.getBetragCents(),
-                "gutschein:" + g.getId(), null, g.getOrtId(), g.getId(), null);
+                "gutschein:" + g.getId(), new Kasse(shop, null, g.getOrtId(), null, false, null), g.getId(), null);
         konten.saveAndFlush(konto);
         return b;
     }
 
     private GuthabenBuchung buche(CustomerCard cc, GuthabenKonto konto, Shop shop, GuthabenArt art, long delta,
-                                  String key, String label, String ortId, String gutscheinId, String stornoVon) {
+                                  String key, Kasse kasse, String gutscheinId, String stornoVon) {
         konto.buche(delta);
         // saveAndFlush: die Unique-Regel soll HIER zuschlagen, nicht erst beim
         // Commit, wenn Webhook und Antwort schon fertig sind.
         GuthabenBuchung b = buchungen.saveAndFlush(GuthabenBuchung.neu(cc, shop.getId(), art, delta,
-                        konto.getStandCents(), label, ortId, key, zeitpunkt(cc.getId()))
-                .zuGutschein(gutscheinId).stornoVon(stornoVon));
+                        konto.getStandCents(), kasse.label(), kasse.ortId(), key, zeitpunkt(cc.getId()))
+                .vonGeraet(kasse.geraet()).zuGutschein(gutscheinId).stornoVon(stornoVon));
         log.info("[GUTHABEN] {} karte={} betrag={} stand={} buchung={}", art, cc.getId(), delta,
                 konto.getStandCents(), b.getId());
         return b;
@@ -411,18 +554,46 @@ public class GuthabenService {
             Card card = aktiveKarte(shop).orElse(null);
             return new Info(schalter.darfVerkaufen(shop) && card != null && giltHier(card, kasse, shop),
                     card != null ? card.getId() : null, card != null ? card.getName() : null,
-                    GuthabenRegeln.GUTSCHEIN_MIN_CENTS, GuthabenRegeln.GUTSCHEIN_MAX_CENTS);
+                    GuthabenRegeln.GUTSCHEIN_MIN_CENTS, GuthabenRegeln.GUTSCHEIN_MAX_CENTS,
+                    tagesgrenze.rest(shop, kasse.geraet(), jetzt()), Rechte.von(kasse));
         });
     }
 
-    /** Link zur Kartenseite, falls der Kunde sie verloren hat. Wer ihn hat, hat das Geld - nicht fuer Aushilfen. */
+    /**
+     * Link zur Kartenseite, falls der Kunde sie verloren hat. Wer ihn hat, hat
+     * das Geld: nicht fuer Aushilfen, nur mit dem Zahlcode der Karte (eine
+     * Kartennummer reicht nicht), und jedes Mal mit Eintrag im Verlauf.
+     */
     public String kartenlink(String qrPayload, Kasse kasse) {
         nichtAushilfe(kasse);
-        return tx.lesen(() -> kartenseite(ladeKundenkarte(qrPayload, kasse.shop().getId())));
+        return tx.schreiben(() -> {
+            CustomerCard cc = ladeKundenkarte(qrPayload, kasse);
+            GuthabenKonto konto = konten.findById(cc.getId()).orElseThrow(GuthabenService::keinKonto);
+            verlauf.merke(GuthabenEreignis.kartenlink(kasse.shop().getId(), cc.getId(), konto.getStandCents(),
+                    kasse.label(), kasse.ortId(), jetzt()));
+            log.info("[GUTHABEN] Kartenlink gezeigt karte={} laden={} von={}", cc.getId(), kasse.shop().getId(),
+                    kasse.label());
+            return GuthabenTx.Ergebnis.von(KundenLink.guthabenseite(baseUrl, konto.getSeitenCode()));
+        });
     }
 
-    String kartenseite(CustomerCard cc) {
-        return KundenLink.kartenseite(baseUrl, cc.getCustomer().getId(), cc.getCard().getId());
+    /** Volle Adresse der Kartenseite, mit dem Seitencode der Karte. */
+    String kartenseite(String customerCardId) {
+        return KundenLink.guthabenseite(baseUrl, seitenCode(customerCardId));
+    }
+
+    /** Dasselbe als Pfad auf dieser Adresse, fuer die Seiten des Kunden. */
+    String kartenpfad(String customerCardId) { return KundenLink.GUTHABEN_PFAD + seitenCode(customerCardId); }
+
+    private String seitenCode(String customerCardId) {
+        return konten.findById(customerCardId).map(GuthabenKonto::getSeitenCode)
+                .orElseThrow(GuthabenService::keinKonto);
+    }
+
+    /** Kundenkarte zu einem Seitencode, mit Kunde, Karte und Laden. Unbekannt, ersetzt oder unlesbar: 404. */
+    public CustomerCard karteZuSeite(String seitenCode) {
+        return tx.lesen(() -> Optional.ofNullable(GutscheinToken.form(seitenCode)).flatMap(konten::idZuSeitenCode)
+                .flatMap(kundenkarten::findMitAllemById).orElseThrow(GuthabenService::keinKonto));
     }
 
     public Uebersicht uebersicht(Shop laden) {
@@ -430,6 +601,7 @@ public class GuthabenService {
             Shop shop = ladeLaden(laden.getId());
             String id = shop.getId();
             Instant ab = GuthabenRegeln.monatsanfang(jetzt());
+            LocalDate seit = heute().minusDays(GuthabenAuffaellig.TAGE - 1);
             long inGutscheinen = gutscheine.offenVonLaden(id);
             long aufgeladen = buchungen.summeVonLadenSeit(id, GuthabenArt.AUFLADUNG, ab);
             return new Uebersicht(schalter.aktiv(shop), inGutscheinen + konten.summeVonLaden(id),
@@ -437,8 +609,43 @@ public class GuthabenService {
                     aufgeladen,
                     Math.abs(buchungen.summeVonLadenSeit(id, GuthabenArt.ABBUCHUNG, ab)),
                     inGutscheinen, gutscheine.anzahlOffenVonLaden(id),
-                    aufgeladen + gutscheine.verkauftVonLadenSeit(id, ab));
+                    aufgeladen + gutscheine.verkauftVonLadenSeit(id, ab), shop.getGuthabenTagesgrenzeCents(),
+                    shop.getGuthabenLadengrenzeCents(), tagesgrenze.heuteVerkauft(shop, jetzt()),
+                    auffaellig.jeGeraet(id, seit.atStartOfDay(GuthabenRegeln.ZONE).toInstant(),
+                            jetzt().plus(1, ChronoUnit.MINUTES)), seit);
         });
+    }
+
+    /**
+     * Wie viel ein Geraet und der Laden am Tag hoechstens verkaufen, vom
+     * Inhaber. Null = nicht anfassen. Gilt sofort, auch fuer heute. Jede
+     * Aenderung steht im Verlauf, eine Erhoehung geht zusaetzlich als Mail raus.
+     */
+    public Uebersicht tagesgrenzeSetzen(Shop laden, Long geraetCents, Long ladenCents) {
+        GuthabenTagesgrenze.pruefeEinstellung(geraetCents, ladenCents);
+        tx.schreiben(() -> {
+            Shop shop = sperreLaden(laden.getId());
+            List<GuthabenTagesgrenze.Aenderung> neu = new ArrayList<>();
+            if (geraetCents != null && geraetCents != shop.getGuthabenTagesgrenzeCents()) {
+                neu.add(new GuthabenTagesgrenze.Aenderung(GuthabenEreignisArt.GRENZE_GERAET,
+                        shop.getGuthabenTagesgrenzeCents(), geraetCents));
+                shop.setGuthabenTagesgrenzeCents(geraetCents);
+            }
+            if (ladenCents != null && ladenCents != shop.getGuthabenLadengrenzeCents()) {
+                neu.add(new GuthabenTagesgrenze.Aenderung(GuthabenEreignisArt.GRENZE_LADEN,
+                        shop.getGuthabenLadengrenzeCents(), ladenCents));
+                shop.setGuthabenLadengrenzeCents(ladenCents);
+            }
+            Instant jetzt = jetzt();
+            for (var a : neu) {
+                log.info("[GUTHABEN] {} laden={} vorher={} neu={}", a.art(), shop.getId(), a.vorher(), a.nachher());
+                verlauf.merke(GuthabenEreignis.grenze(shop.getId(), a.art(), a.vorher(), a.nachher(),
+                        GutscheinService.DASHBOARD, jetzt));
+            }
+            laeden.save(shop);
+            return new GuthabenTx.Ergebnis<>(shop, () -> tagesgrenze.erhoeht(shop, neu, jetzt));
+        });
+        return uebersicht(laden);
     }
 
     public BuchungsSeite buchungen(Shop shop, int seite) {
@@ -452,11 +659,18 @@ public class GuthabenService {
             Map<String, String> kartenNamen = new HashMap<>();
             karten.findAllById(p.getContent().stream().map(GuthabenBuchung::getCardId).distinct().toList())
                     .forEach(k -> kartenNamen.put(k.getId(), k.getName()));
-            return new BuchungsSeite(p.getContent().stream().map(b -> new BuchungZeile(b.getId(), b.getCreatedAt(),
-                    b.getArt().name(), b.getDeltaCents(), b.getStandDanachCents(), b.getCustomerCardId(),
-                    namen.get(b.getCustomerId()), b.getStaffLabel(), b.getOrtId(), b.getGutscheinId(),
-                    b.getStornoVonId(), b.getStorniertAm(), kartenNamen.get(b.getCardId()))).toList(),
-                    p.getNumber(), p.getTotalPages(), p.getTotalElements());
+            var neueCodes = verlauf.neuausstellungen(p.getContent().stream().map(GuthabenBuchung::getGutscheinId)
+                    .filter(Objects::nonNull).toList());
+            return new BuchungsSeite(p.getContent().stream().map(b -> {
+                var neu = b.getGutscheinId() == null ? null : neueCodes.get(b.getGutscheinId());
+                return new BuchungZeile(b.getId(), b.getCreatedAt(), b.getArt().name(), b.getDeltaCents(),
+                        b.getStandDanachCents(), b.getCustomerCardId(), namen.get(b.getCustomerId()), b.getStaffLabel(),
+                        b.getOrtId(), b.getGutscheinId(), b.getStornoVonId(), b.getStorniertAm(),
+                        kartenNamen.get(b.getCardId()),
+                        b.getArt() == GuthabenArt.STORNO ? List.of(GuthabenAuffaellig.RUECKNAHME)
+                                : neu != null ? List.of(GuthabenAuffaellig.NEUER_CODE) : List.of(),
+                        neu == null ? null : neu.get(neu.size() - 1).von(), false);
+            }).toList(), p.getNumber(), p.getTotalPages(), p.getTotalElements());
         });
     }
 
@@ -469,7 +683,8 @@ public class GuthabenService {
                 letzteBuchungen <= 0 ? List.of() : buchungen
                         .findByCustomerCardIdOrderByCreatedAtDesc(customerCardId, PageRequest.of(0, letzteBuchungen))
                         .stream().map(b -> new BuchungAnsicht(b.getArt(), b.getDeltaCents(), b.getStandDanachCents(),
-                                b.getCreatedAt(), b.istStorniert())).toList())));
+                                b.getCreatedAt(), b.istStorniert())).toList(),
+                new Codes(k.getZahlCode(), k.getSeitenCode()))));
     }
 
     /** Staende vieler Karten in einer Abfrage. Karten ohne Konto fehlen. */
@@ -505,6 +720,8 @@ public class GuthabenService {
         gutscheine.loescheVonLaden(shopId);
         konten.loescheVonLaden(shopId);
         buchungen.loescheVonLaden(shopId);
+        ersetzungen.loescheVonLaden(shopId);
+        ereignisse.loescheVonLaden(shopId);
     }
 
     /** Wie offenCents, fuer alle Laeden auf einmal (Admin-Liste). Laeden ohne Guthaben fehlen. */
@@ -528,14 +745,32 @@ public class GuthabenService {
 
     private GuthabenAntwort antwort(CustomerCard cc, GuthabenKonto konto, Kasse kasse, String hinweis) {
         Card card = cc.getCard();
-        long aufladbar = Math.max(0, Math.min(GuthabenRegeln.MAX_STAND_CENTS - konto.getStandCents(),
-                monatsRest(cc.getId())));
-        boolean darf = card.isActive() && schalter.darfVerkaufen(card.getShop());
+        long tagesRest = tagesgrenze.rest(card.getShop(), kasse.geraet(), jetzt());
+        long aufladbar = Math.max(0, Math.min(tagesRest,
+                Math.min(GuthabenRegeln.MAX_STAND_CENTS - konto.getStandCents(), monatsRest(cc.getId()))));
+        boolean darf = !kasse.aushilfe() && card.isActive() && schalter.darfVerkaufen(card.getShop());
         GuthabenBuchung b = letzteBuchung(cc.getId());
         return new GuthabenAntwort(cc.getId(), cc.getCustomer().getName(), card.getId(), card.getName(),
                 konto.getStandCents(), konto.getGueltigBis(), konto.abgelaufen(heute()), aufladbar, darf, hinweis,
                 b == null ? null : new LetzteBuchung(b.getId(), b.getArt().name(), b.getDeltaCents(),
-                        b.getCreatedAt(), stornierbar(b, konto, kasse)));
+                        b.getCreatedAt(), stornierbar(b, konto, kasse)), tagesRest);
+    }
+
+    /**
+     * Ein Verkauf (aufladen, Gutschein). Ist die Tagesgrenze erreicht, geht
+     * nach der Transaktion eine Mail an den Inhaber - auch wenn der Verkauf
+     * gerade deswegen abgelehnt und zurueckgerollt wurde.
+     */
+    <T> T mitTagesgrenze(Kasse kasse, Supplier<GuthabenTx.Ergebnis<T>> verkauf) {
+        T out;
+        try {
+            out = tx.schreiben(verkauf);
+        } catch (GuthabenTagesgrenze.Erreicht e) {
+            tagesgrenze.melden(kasse, e, jetzt());
+            throw e;
+        }
+        tagesgrenze.nachVerkauf(kasse, jetzt());
+        return out;
     }
 
     private boolean stornierbar(GuthabenBuchung b, GuthabenKonto konto, Kasse kasse) {
@@ -600,15 +835,41 @@ public class GuthabenService {
         return new NoSuchElementException("Karte nicht gefunden");
     }
 
-    private CustomerCard ladeKundenkarte(String qrPayload, String shopId) {
-        QrPayload qr = QrPayload.parse(qrPayload, kundenkarten);
-        CustomerCard cc = kundenkarten.findByCustomer_IdAndCard_Id(qr.customerId(), qr.cardId())
-                .orElseThrow(() -> new NoSuchElementException("Karte nicht gefunden"));
-        if (!cc.getCard().getShop().getId().equals(shopId)) {
+    /**
+     * Die Karte zum Zahlcode ("SG:..."), geprueft fuer Laden und Filiale. Alles
+     * andere ist hier abgelehnt, auch die Kartennummer einer Guthabenkarte: die
+     * steht in Listen und Webhooks und darf nicht zum Bezahlen reichen. Die
+     * Absage nennt weder Namen noch Stand.
+     */
+    private CustomerCard ladeKundenkarte(String qrPayload, Kasse kasse) {
+        String code = QrPayload.zahlCode(qrPayload);
+        if (code == null) throw ohneZahlcode(qrPayload, kasse.shop().getId());
+        if (falscheCodes.voll(kasse.geraet(), jetzt())) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, Drossel.TEXT);
+        }
+        CustomerCard cc = konten.idZuZahlCode(code).flatMap(kundenkarten::findById).orElse(null);
+        if (cc == null) {
+            falscheCodes.merke(kasse.geraet(), jetzt());
+            throw keinKonto();
+        }
+        Card card = cc.getCard();
+        if (!card.getShop().getId().equals(kasse.shop().getId())) {
             throw new IllegalArgumentException("Diese Karte gehoert nicht zu deinem Shop");
         }
-        if (!cc.getCard().isBalance()) throw new IllegalArgumentException("Das ist keine Guthabenkarte");
+        if (!giltHier(card, kasse, card.getShop())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, KartenGeltung.GILT_NICHT);
+        }
         return cc;
+    }
+
+    private RuntimeException ohneZahlcode(String qrPayload, String shopId) {
+        QrPayload qr = QrPayload.parse(qrPayload, kundenkarten);
+        Card card = karten.findById(qr.cardId()).orElseThrow(GuthabenService::keinKonto);
+        if (!card.getShop().getId().equals(shopId)) {
+            return new IllegalArgumentException("Diese Karte gehoert nicht zu deinem Shop");
+        }
+        return new IllegalArgumentException(card.isBalance() ? GuthabenRegeln.KEIN_ZAHLCODE
+                : "Das ist keine Guthabenkarte");
     }
 
     private void webhook(Shop shop, String typ, CustomerCard cc, GuthabenBuchung b) {

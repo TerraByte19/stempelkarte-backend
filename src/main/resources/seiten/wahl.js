@@ -26,14 +26,15 @@ function zeichne() {
   $('zaehler').textContent = T.zeichen.replace('{0}', nachricht.value.length).replace('{1}', nachricht.maxLength)
   $('v-text').textContent = text || T.fuerDich
   $('v-text').hidden = !text && !!von
-  $('v-von').hidden = !von
+  $('v-vor').hidden = !text
+  $('v-von').hidden = !!text || !von
   // Der Name geht als eigener Textknoten in <bdi>: nie als HTML, und ein
   // arabischer Name dreht den deutschen Satz nicht um.
-  const teile = (text ? T.von : T.geschenkVon).split('{0}')
+  const teile = (!text ? T.geschenkVon : von ? T.nachrichtVon : T.nachrichtOhne).split('{0}')
   const b = document.createElement('bdi')
   b.className = 'worte'
   b.textContent = von
-  $('v-von').replaceChildren(teile[0], b, teile[1] || '')
+  $(text ? 'v-vor' : 'v-von').replaceChildren(teile[0], b, teile[1] || '')
 }
 name.addEventListener('input', zeichne)
 nachricht.addEventListener('input', zeichne)

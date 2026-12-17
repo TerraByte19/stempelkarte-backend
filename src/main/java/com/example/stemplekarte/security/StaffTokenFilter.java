@@ -38,8 +38,7 @@ public class StaffTokenFilter extends OncePerRequestFilter {
             Instant jetzt = Instant.now();
             Instant zuletzt = staff.getLastUsedAt();
             if (zuletzt == null || zuletzt.isBefore(jetzt.minus(BENUTZT_ABSTAND))) {
-                staff.benutzt(jetzt);
-                repo.save(staff);
+                repo.benutzt(staff.getToken(), jetzt);
             }
         } catch (Exception e) {
             log.debug("[TEAM] zuletzt benutzt nicht gespeichert: {}", e.getMessage());

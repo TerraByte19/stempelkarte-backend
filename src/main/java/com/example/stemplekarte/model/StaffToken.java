@@ -2,6 +2,7 @@ package com.example.stemplekarte.model;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -63,6 +64,18 @@ public class StaffToken {
     @Column(name = "ort_id", length = 64)
     private String ortId;
 
+    // Unter welcher Nummer die Tagesgrenze des Guthabens zaehlt. Null = die
+    // eigene Kennung. Gesetzt nur, wenn das Geraet einen neuen Schluessel bekam
+    // (mitNeuemSchluessel): sonst finge es am selben Tag wieder bei null an.
+    @Column(name = "zaehl_nummer", length = 16)
+    private String zaehlNummer;
+
+    // Tag der letzten Mail "Tagesgrenze erreicht". Nicht ueber die Entitaet
+    // schreibbar: wer eine frueher geladene Zeile speichert (Umbenennen),
+    // schriebe sonst den alten Wert zurueck (StaffTokenRepository.grenzMailAm).
+    @Column(name = "grenz_mail_am", insertable = false, updatable = false)
+    private LocalDate grenzMailAm;
+
     protected StaffToken() {}
 
     public static StaffToken create(Shop shop, String label) {
@@ -108,6 +121,22 @@ public class StaffToken {
             throw new IllegalStateException(e);
         }
     }
+
+    /** Geraet fuer die Tagesgrenze (GuthabenTagesgrenze). Bleibt beim Umbenennen gleich. */
+    public String getZaehlNummer() { return zaehlNummer != null ? zaehlNummer : getKennung(); }
+    public boolean hatUebernommeneZaehlNummer() { return zaehlNummer != null; }
+
+    /**
+     * Dasselbe Geraet mit neuem Schluessel: Name, Rolle und Filiale bleiben,
+     * die Tagesgrenze zaehlt weiter. Den alten Zugang loescht der Aufrufer.
+     */
+    public StaffToken mitNeuemSchluessel() {
+        StaffToken neu = create(shop, label, getRolle());
+        neu.ort(ortId);
+        neu.zaehlNummer = getZaehlNummer();
+        return neu;
+    }
+
     public Shop getShop() { return shop; }
     public String getLabel() { return label; }
     public Instant getCreatedAt() { return createdAt; }
