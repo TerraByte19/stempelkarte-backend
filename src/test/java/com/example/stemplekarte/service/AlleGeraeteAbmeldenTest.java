@@ -88,37 +88,6 @@ class AlleGeraeteAbmeldenTest extends GuthabenTestBasis {
         });
     }
 
-    /**
-     * Der Scanner erkennt seine offenen Vorgaenge an "geraet" aus den
-     * Einstellungen. Das bleibt nach dem Abmelden gleich, ist je Geraet
-     * verschieden und verraet weder Schluessel noch Zaehlnummer.
-     */
-    @Test
-    void geraetKennung_bleibtNachAbmelden_undVerraetNichts() throws Exception {
-        Shop s = laden("Kennung");
-        StaffToken theke = geraet(s, "Theke", StaffToken.ROLLE_MITARBEITER, null);
-        StaffToken hilfe = geraet(s, "Aushilfe", StaffToken.ROLLE_AUSHILFE, null);
-        String vorher = einstellung(theke.getToken()), hilfeVorher = einstellung(hilfe.getToken());
-        assertThat(vorher).hasSize(16).isNotEqualTo(hilfeVorher);
-        for (StaffToken t : List.of(theke, hilfe)) {
-            String k = einstellung(t.getToken());
-            assertThat(k).isNotEqualTo(t.getZaehlNummer()).isNotEqualTo(t.getKennung());
-            assertThat(t.getToken()).doesNotContain(k);
-        }
-        team.alleAbmelden(s, "Dashboard");
-        for (StaffToken neu : staff.findByShop(s)) {
-            assertThat(einstellung(neu.getToken())).as(neu.getLabel())
-                    .isEqualTo(neu.getLabel().equals("Theke") ? vorher : hilfeVorher);
-        }
-    }
-
-    private String einstellung(String token) throws Exception {
-        MockHttpServletResponse a = mvc.perform(get("/api/scan/einstellungen").header("X-Staff-Token", token))
-                .andReturn().getResponse();
-        assertThat(a.getStatus()).isEqualTo(200);
-        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(a.getContentAsString()).get("geraet").asText();
-    }
-
     @Test
     void zweimalGleichzeitig_keinGeraetDoppelt() throws Exception {
         Shop s = laden("Doppelklick");

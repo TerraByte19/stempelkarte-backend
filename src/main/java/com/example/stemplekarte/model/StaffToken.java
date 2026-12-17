@@ -121,14 +121,6 @@ public class StaffToken {
     public boolean hatUebernommeneZaehlNummer() { return zaehlNummer != null; }
 
     /**
-     * Fuer den Scanner (GET /api/scan/einstellungen "geraet"): erkennt seine
-     * offenen Vorgaenge nach einem neuen Schluessel wieder. Undurchsichtig:
-     * weder Schluessel noch Zaehlnummer im Klartext. Bleibt wie die
-     * Zaehlnummer bei "Alle Geraete abmelden" und neuem Schluessel gleich.
-     */
-    public String getGeraetKennung() { return kennung("scanner-geraet:" + getZaehlNummer()); }
-
-    /**
      * Dasselbe Geraet mit neuem Schluessel: Name, Rolle und Filiale bleiben,
      * die Tagesgrenze zaehlt weiter. Den alten Zugang loescht der Aufrufer.
      */
