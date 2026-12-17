@@ -55,7 +55,8 @@ class AnzeigeRolleTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"GET,/api/anzeige/code", "GET,/api/anzeige/karten", "GET,/api/scan/einstellungen"})
+    @CsvSource({"GET,/api/anzeige/code", "GET,/api/anzeige/karten", "GET,/api/anzeige/stempel",
+            "GET,/api/scan/einstellungen"})
     void erlaubt(String methode, String pfad) throws Exception {
         Authentication auth = anmelden(methode, pfad);
         assertThat(auth).isNotNull();
@@ -72,6 +73,7 @@ class AnzeigeRolleTest {
             "POST,/api/anzeige/code", "PUT,/api/anzeige/karten", "DELETE,/api/anzeige/code",
             "GET,/api/anzeige/../scan", "GET,/api/anzeigeX", "GET,/api/anzeige/code/",
             "GET,/api/anzeige/code;x=1", "GET,/api/anzeige/%63ode", "GET,/api/anzeige",
+            "POST,/api/anzeige/stempel", "GET,/api/anzeige/stempel/", "GET,/api/anzeige/stempelX",
             "GET,/api/scan/einstellungen/", "GET,/api/shop/me", "GET,/api/filiale/geraete"})
     void gesperrt(String methode, String pfad) throws Exception {
         assertThat(anmelden(methode, pfad)).isNull();

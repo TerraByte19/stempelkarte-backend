@@ -8,6 +8,7 @@ import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.security.StaffTokenFilter;
+import com.example.stemplekarte.service.AnzeigeStempelMeldung;
 import com.example.stemplekarte.service.BildUrl;
 import com.example.stemplekarte.service.OrteService;
 import com.example.stemplekarte.service.SelbstScanCode;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,10 +50,12 @@ public class AnzeigeController {
 
     private final CardRepository cardRepo;
     private final AppProperties props;
+    private final AnzeigeStempelMeldung meldung;
 
-    public AnzeigeController(CardRepository cardRepo, AppProperties props) {
+    public AnzeigeController(CardRepository cardRepo, AppProperties props, AnzeigeStempelMeldung meldung) {
         this.cardRepo = cardRepo;
         this.props = props;
+        this.meldung = meldung;
     }
 
     @Operation(summary = "Stempelkarten fuer das Scan-Display",
@@ -133,6 +137,35 @@ public class AnzeigeController {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("url", url);
         out.put("restSekunden", SelbstScanCode.restSekunden(jetzt));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(out);
+    }
+
+    @Operation(summary = "Letzter Selbst-Scan an diesem Display",
+            description = "Fuer die kurze Anzeige nach einem Stempel: nr (steigt mit jedem Stempel), "
+                    + "stempel (nach dem Scan), von (bis zur Praemie), voll (Karte voll geworden), "
+                    + "alterMs. 204 ohne Inhalt, wenn in den letzten 30 Sekunden nichts kam. "
+                    + "Keine Kundendaten. Das Display fragt alle paar Sekunden.")
+    @GetMapping("/stempel")
+    public ResponseEntity<Map<String, Object>> stempel(@RequestParam(value = "karte", required = false) String karte,
+                                                       Authentication auth) {
+        StaffToken staff = anzeige(auth);
+        // Bewusst ohne Datenbank (das Display fragt alle 2 s): Laden und
+        // Kennung kommen aus dem Token, gemerkt wird nur nach einem Stempel
+        // mit einem Code genau dieses Displays fuer eine Karte dieses Ladens
+        // (SelbstScanController, nach allen Pruefungen von /code). Fremde
+        // oder unbekannte Karte = keine Meldung, wie "nichts passiert".
+        Instant jetzt = Instant.now();
+        AnzeigeStempelMeldung.Meldung x = karte == null ? null
+                : meldung.lesen(staff.getShop().getId(), staff.getKennung(), karte, jetzt).orElse(null);
+        if (x == null) {
+            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("nr", x.nr());
+        out.put("stempel", x.stempel());
+        out.put("von", x.von());
+        out.put("voll", x.voll());
+        out.put("alterMs", Math.max(0, Duration.between(x.wann(), jetzt).toMillis()));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(out);
     }
 

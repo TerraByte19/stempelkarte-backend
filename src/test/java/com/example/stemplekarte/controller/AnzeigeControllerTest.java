@@ -7,6 +7,7 @@ import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.security.StaffTokenFilter;
+import com.example.stemplekarte.service.AnzeigeStempelMeldung;
 import com.example.stemplekarte.service.SelbstScanCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,7 @@ class AnzeigeControllerTest {
     private static final String SECRET = "test-geheim-mindestens-32-zeichen-lang-ok";
 
     private final CardRepository cards = mock(CardRepository.class);
+    private final AnzeigeStempelMeldung meldung = new AnzeigeStempelMeldung();
     private Shop shop;
     private StaffToken display;
     private Card stempel;
@@ -77,7 +79,7 @@ class AnzeigeControllerTest {
     private AnzeigeController controller(boolean nfcAn, String secret) {
         AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
                 new AppProperties.Nfc(nfcAn, secret, 43200));
-        return new AnzeigeController(cards, props);
+        return new AnzeigeController(cards, props, meldung);
     }
 
     private AnzeigeController controller() {
@@ -175,6 +177,10 @@ class AnzeigeControllerTest {
         status(HttpStatus.UNAUTHORIZED, () -> controller().code("CARD-S", als(mitarbeiter)));
         status(HttpStatus.UNAUTHORIZED, () -> controller().karten(als(mitarbeiter)));
         status(HttpStatus.UNAUTHORIZED, () -> controller().karten(null));
+        status(HttpStatus.UNAUTHORIZED, () -> controller().stempel("CARD-S", als(mitarbeiter)));
+        status(HttpStatus.UNAUTHORIZED, () -> controller().stempel("CARD-S", null));
+        StaffToken tablet = StaffToken.create(shop, "Tablet", "KIOSK");
+        status(HttpStatus.UNAUTHORIZED, () -> controller().stempel("CARD-S", als(tablet)));
     }
 
     @Test
@@ -243,5 +249,51 @@ class AnzeigeControllerTest {
 
         assertThat(controller().karten(als(filialDisplay)).getBody())
                 .extracting(m -> m.get("id")).containsExactly("CARD-K1");
+    }
+
+    // ── Letzter Stempel (GET /api/anzeige/stempel) ────────────────────────
+
+    @Test
+    void stempel_ohneMeldung_204() {
+        ResponseEntity<Map<String, Object>> r = controller().stempel("CARD-S", als(display));
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(r.getBody()).isNull();
+        assertThat(r.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)).contains("no-store");
+        assertThat(controller().stempel(null, als(display)).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    void stempel_nachScan_nurZahlen() {
+        meldung.merken(shop.getId(), display.getKennung(), "CARD-S", 5, 8, false, Instant.now().minusSeconds(1));
+
+        ResponseEntity<Map<String, Object>> r = controller().stempel("CARD-S", als(display));
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)).contains("no-store");
+        Map<String, Object> m = r.getBody();
+        assertThat(m.keySet()).containsExactly("nr", "stempel", "von", "voll", "alterMs");
+        assertThat(m).containsEntry("stempel", 5).containsEntry("von", 8).containsEntry("voll", false);
+        assertThat(((Number) m.get("alterMs")).longValue()).isBetween(1000L, 5000L);
+        // Keine Datenbank: das Display fragt alle 2 Sekunden.
+        org.mockito.Mockito.verifyNoInteractions(cards);
+    }
+
+    @Test
+    void stempel_anderesDisplay_andererLaden_andereKarte_sehenNichts() {
+        meldung.merken(shop.getId(), display.getKennung(), "CARD-S", 5, 8, false, Instant.now());
+
+        StaffToken zweitesDisplay = StaffToken.create(shop, "Display Fenster", "ANZEIGE");
+        StaffToken fremdesDisplay = StaffToken.create(Shop.create("c@laden.de", "HASH", "Laden C", 5),
+                "Display", "ANZEIGE");
+        assertThat(controller().stempel("CARD-S", als(zweitesDisplay)).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(controller().stempel("CARD-S", als(fremdesDisplay)).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(controller().stempel("CARD-F", als(display)).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(controller().stempel("CARD-S", als(display)).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void stempel_nach30Sekunden_weg() {
+        meldung.merken(shop.getId(), display.getKennung(), "CARD-S", 5, 8, false, Instant.now().minusSeconds(31));
+        assertThat(controller().stempel("CARD-S", als(display)).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
     }
 }

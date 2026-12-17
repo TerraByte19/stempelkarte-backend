@@ -6,6 +6,7 @@ import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.ShopRepository;
 import com.example.stemplekarte.repository.StaffTokenRepository;
+import com.example.stemplekarte.service.AnzeigeStempelMeldung;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Rolle ANZEIGE durch die ECHTE Filterkette: das Scan-Display kommt an seine
- * drei GET-Pfade, an alles andere kommt es nicht heran - auch nicht an die
+ * vier GET-Pfade, an alles andere kommt es nicht heran - auch nicht an die
  * Staff-Pfade, die ein Mitarbeiter-Zugang oeffnet. Umgekehrt oeffnet ein
  * Mitarbeiter-Zugang die Anzeige-Pfade nicht.
  */
@@ -38,6 +40,7 @@ class AnzeigeZugangTest {
     @Autowired private ShopRepository shops;
     @Autowired private StaffTokenRepository tokens;
     @Autowired private CardRepository cardRepo;
+    @Autowired private AnzeigeStempelMeldung meldung;
 
     private String anzeige;
     private String mitarbeiter;
@@ -94,6 +97,40 @@ class AnzeigeZugangTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/anzeige/code").param("cardId", "CARD-X").header("X-Staff-Token", mitarbeiter))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void stempel_nurDasEigeneDisplaySiehtDenLetztenScan() throws Exception {
+        meldung.merken(shop.getId(), StaffToken.kennung(anzeige), "CARD-Z", 5, 8, false, Instant.now());
+
+        mvc.perform(get("/api/anzeige/stempel").param("karte", "CARD-Z").header("X-Staff-Token", anzeige))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stempel").value(5))
+                .andExpect(jsonPath("$.von").value(8))
+                .andExpect(jsonPath("$.voll").value(false))
+                .andExpect(jsonPath("$.nr").isNumber())
+                .andExpect(jsonPath("$.alterMs").isNumber())
+                .andExpect(jsonPath("$.customerId").doesNotExist())
+                .andExpect(jsonPath("$.name").doesNotExist());
+
+        // Zweites Display desselben Ladens und Display eines anderen Ladens: nichts.
+        String zweites = tokens.save(StaffToken.create(shop, "Display 2", "ANZEIGE")).getToken();
+        Shop anderer = shops.save(Shop.create(UUID.randomUUID() + "@laden.test", "HASH", "Anderer Laden", 5));
+        String fremdes = tokens.save(StaffToken.create(anderer, "Display", "ANZEIGE")).getToken();
+        mvc.perform(get("/api/anzeige/stempel").param("karte", "CARD-Z").header("X-Staff-Token", zweites))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/anzeige/stempel").param("karte", "CARD-Z").header("X-Staff-Token", fremdes))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void stempel_andereRollenKommenNichtRan() throws Exception {
+        String tablet = tokens.save(StaffToken.create(shop, "Tablet", "KIOSK")).getToken();
+        for (String t : new String[]{mitarbeiter, tablet}) {
+            mvc.perform(get("/api/anzeige/stempel").param("karte", "CARD-Z").header("X-Staff-Token", t))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/api/anzeige/stempel").param("karte", "CARD-Z")).andExpect(status().isForbidden());
     }
 
     @Test

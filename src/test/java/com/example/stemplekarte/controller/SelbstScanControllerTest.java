@@ -12,6 +12,7 @@ import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.ShopOrtRepository;
 import com.example.stemplekarte.repository.StaffTokenRepository;
+import com.example.stemplekarte.service.AnzeigeStempelMeldung;
 import com.example.stemplekarte.service.CustomerService;
 import com.example.stemplekarte.service.KioskService;
 import com.example.stemplekarte.service.KundenCookie;
@@ -60,6 +61,7 @@ class SelbstScanControllerTest {
     private final KioskService kiosk = mock(KioskService.class);
     private final WalletNotifier notifier = mock(WalletNotifier.class);
     private final ShopOrtRepository orte = mock(ShopOrtRepository.class);
+    private final AnzeigeStempelMeldung meldung = new AnzeigeStempelMeldung();
 
     private Shop shop;
     private Card card;
@@ -112,7 +114,7 @@ class SelbstScanControllerTest {
     private SelbstScanController controller(boolean nfcAn, String secret) {
         AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
                 new AppProperties.Nfc(nfcAn, secret, 43200));
-        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte);
+        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte, meldung);
     }
 
     private SelbstScanController controller() {
@@ -508,5 +510,63 @@ class SelbstScanControllerTest {
         req.setParameter("lang", "tr");
         assertThat(controller().scannen("kaputt", req, new MockHttpServletResponse()).getBody())
                 .contains("Lütfen tekrar tara");
+    }
+
+    // ── Meldung ans Display (GET /api/anzeige/stempel) ────────────────────
+
+    private Optional<AnzeigeStempelMeldung.Meldung> meldungAm(StaffToken zugang) {
+        return meldung.lesen("SHOP-1", zugang.getKennung(), KARTE, Instant.now());
+    }
+
+    @Test
+    void meldung_nachStempel_fuerGenauDiesesDisplay() {
+        scannen(code());
+
+        AnzeigeStempelMeldung.Meldung m = meldungAm(display).orElseThrow();
+        assertThat(m.stempel()).isEqualTo(4);
+        assertThat(m.von()).isEqualTo(10);
+        assertThat(m.voll()).isFalse();
+        assertThat(meldungAm(kasse)).isEmpty();
+        assertThat(meldung.lesen("SHOP-2", display.getKennung(), KARTE, Instant.now())).isEmpty();
+        assertThat(meldung.lesen("SHOP-1", display.getKennung(), "CARD-2", Instant.now())).isEmpty();
+    }
+
+    @Test
+    void meldung_karteVoll_alleKreise() {
+        // Karte fing nach der Praemie neu an: trotzdem "voll" zeigen.
+        when(cc.getStamps()).thenReturn(0);
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any()))
+                .thenReturn(new ScanResult.Stamped(cc, "voll", 1));
+        scannen(code());
+
+        AnzeigeStempelMeldung.Meldung m = meldungAm(display).orElseThrow();
+        assertThat(m.voll()).isTrue();
+        assertThat(m.stempel()).isEqualTo(10);
+        assertThat(m.von()).isEqualTo(10);
+    }
+
+    @Test
+    void meldung_nichtNachAblehnung() {
+        ablehnung("Nächster Stempel ab 12:00 Uhr.");
+        scannen(code());
+        assertThat(meldungAm(display)).isEmpty();
+    }
+
+    @Test
+    void meldung_nichtOhneCookieOderMitUngueltigemCode() {
+        controller().scannen(code(), new MockHttpServletRequest("GET", "/s/x"), new MockHttpServletResponse());
+        scannen(code(display, "SHOP-1", KARTE, Instant.now().minusSeconds(121), SECRET));
+        assertThat(meldungAm(display)).isEmpty();
+    }
+
+    @Test
+    void meldung_zweiterStempel_neueNummer() {
+        scannen(code());
+        long erste = meldungAm(display).orElseThrow().nr();
+        when(cc.getStamps()).thenReturn(5);
+        scannen(code());
+        AnzeigeStempelMeldung.Meldung m = meldungAm(display).orElseThrow();
+        assertThat(m.nr()).isGreaterThan(erste);
+        assertThat(m.stempel()).isEqualTo(5);
     }
 }

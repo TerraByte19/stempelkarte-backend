@@ -11,6 +11,7 @@ import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.ShopOrtRepository;
 import com.example.stemplekarte.repository.StaffTokenRepository;
+import com.example.stemplekarte.service.AnzeigeStempelMeldung;
 import com.example.stemplekarte.service.CustomerService;
 import com.example.stemplekarte.service.KioskService;
 import com.example.stemplekarte.service.KundenCookie;
@@ -65,10 +66,12 @@ public class SelbstScanController {
     private final WalletNotifier notifier;
     private final AppProperties props;
     private final ShopOrtRepository orte;
+    private final AnzeigeStempelMeldung meldung;
 
     public SelbstScanController(CardRepository cardRepo, StaffTokenRepository staffTokens,
                                 CustomerService customerService, KioskService kioskService,
-                                WalletNotifier notifier, AppProperties props, ShopOrtRepository orte) {
+                                WalletNotifier notifier, AppProperties props, ShopOrtRepository orte,
+                                AnzeigeStempelMeldung meldung) {
         this.cardRepo = cardRepo;
         this.staffTokens = staffTokens;
         this.customerService = customerService;
@@ -76,6 +79,7 @@ public class SelbstScanController {
         this.notifier = notifier;
         this.props = props;
         this.orte = orte;
+        this.meldung = meldung;
     }
 
     // /S/: der kurze Code steht in einer Adresse ganz in Grossbuchstaben
@@ -194,6 +198,10 @@ public class SelbstScanController {
         notifier.nachStempelAenderung(neu);
         boolean voll = result.rewardsEarnedThisScan() > 0;
         if (voll) notifier.googleKarteVoll(neu.getId(), card.getRewardText());
+        // Das Display fuellt kurz seine Stempelreihe (GET /api/anzeige/stempel).
+        // Nur Zahlen, kein Kunde; volle Karte = alle Kreise.
+        meldung.merken(shop.getId(), zugang.getKennung(), card.getId(),
+                neu.getStamps(), card.getRewardThreshold(), voll, jetzt);
 
         String titel = voll ? "nfc.full_title" : "nfc.stamped_title";
         String text = voll

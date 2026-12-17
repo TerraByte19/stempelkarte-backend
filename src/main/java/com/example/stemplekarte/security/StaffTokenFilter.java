@@ -89,7 +89,7 @@ public class StaffTokenFilter extends OncePerRequestFilter {
         String ctx = req.getContextPath();
         String p = ctx != null && !ctx.isEmpty() && uri.startsWith(ctx) ? uri.substring(ctx.length()) : uri;
         return p.equals("/api/anzeige/code") || p.equals("/api/anzeige/karten")
-                || p.equals("/api/scan/einstellungen");
+                || p.equals("/api/anzeige/stempel") || p.equals("/api/scan/einstellungen");
     }
 
     public record StaffPrincipal(StaffToken staff) {}
