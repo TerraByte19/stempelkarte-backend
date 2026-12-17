@@ -69,6 +69,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-STEMPEL.png?v=86197a6d"
+          }
+        },
         "programName" : "Kaffeekarte",
         "reviewStatus" : "underReview"
       }
@@ -189,6 +194,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-VOLL.png?v=86197a6d"
+          }
+        },
         "programName" : "Kaffeekarte",
         "reviewStatus" : "underReview"
       }
@@ -305,6 +315,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-GRID.png?v=86197a6d"
+          }
+        },
         "programName" : "Rasterkarte",
         "reviewStatus" : "underReview"
       }
@@ -433,6 +448,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PUNKTE.png?v=86197a6d"
+          }
+        },
         "programName" : "Punktekarte",
         "reviewStatus" : "underReview"
       }
@@ -557,6 +577,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-MITGLIED.png?v=86197a6d"
+          }
+        },
         "programName" : "Mitglied",
         "reviewStatus" : "underReview"
       }
@@ -677,6 +702,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PAKET.png?v=86197a6d"
+          }
+        },
         "programName" : "Yogakarte",
         "reviewStatus" : "underReview"
       }
@@ -797,6 +827,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PAKETLEER.png?v=86197a6d"
+          }
+        },
         "programName" : "Yogakarte",
         "reviewStatus" : "underReview"
       }
@@ -917,6 +952,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-STEMPEL.png?v=86197a6d"
+          }
+        },
         "programName" : "Kaffeekarte",
         "reviewStatus" : "underReview"
       }
@@ -1037,6 +1077,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-VOLL.png?v=86197a6d"
+          }
+        },
         "programName" : "Kaffeekarte",
         "reviewStatus" : "underReview"
       }
@@ -1153,6 +1198,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-GRID.png?v=86197a6d"
+          }
+        },
         "programName" : "Rasterkarte",
         "reviewStatus" : "underReview"
       }
@@ -1281,6 +1331,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PUNKTE.png?v=86197a6d"
+          }
+        },
         "programName" : "Punktekarte",
         "reviewStatus" : "underReview"
       }
@@ -1405,6 +1460,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-MITGLIED.png?v=86197a6d"
+          }
+        },
         "programName" : "Mitglied",
         "reviewStatus" : "underReview"
       }
@@ -1525,6 +1585,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PAKET.png?v=86197a6d"
+          }
+        },
         "programName" : "Yogakarte",
         "reviewStatus" : "underReview"
       }
@@ -1645,6 +1710,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PAKETLEER.png?v=86197a6d"
+          }
+        },
         "programName" : "Yogakarte",
         "reviewStatus" : "underReview"
       }
@@ -1765,6 +1835,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-STEMPEL.png?v=86197a6d"
+          }
+        },
         "programName" : "Kaffeekarte",
         "reviewStatus" : "underReview"
       }
@@ -1885,6 +1960,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-VOLL.png?v=86197a6d"
+          }
+        },
         "programName" : "Kaffeekarte",
         "reviewStatus" : "underReview"
       }
@@ -2001,6 +2081,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-GRID.png?v=86197a6d"
+          }
+        },
         "programName" : "Rasterkarte",
         "reviewStatus" : "underReview"
       }
@@ -2129,6 +2214,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PUNKTE.png?v=86197a6d"
+          }
+        },
         "programName" : "Punktekarte",
         "reviewStatus" : "underReview"
       }
@@ -2253,6 +2343,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-MITGLIED.png?v=86197a6d"
+          }
+        },
         "programName" : "Mitglied",
         "reviewStatus" : "underReview"
       }
@@ -2373,6 +2468,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PAKET.png?v=86197a6d"
+          }
+        },
         "programName" : "Yogakarte",
         "reviewStatus" : "underReview"
       }
@@ -2493,6 +2593,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PAKETLEER.png?v=86197a6d"
+          }
+        },
         "programName" : "Yogakarte",
         "reviewStatus" : "underReview"
       }
@@ -2613,6 +2718,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-STEMPEL.png?v=86197a6d"
+          }
+        },
         "programName" : "Kaffeekarte",
         "reviewStatus" : "underReview"
       }
@@ -2733,6 +2843,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-VOLL.png?v=86197a6d"
+          }
+        },
         "programName" : "Kaffeekarte",
         "reviewStatus" : "underReview"
       }
@@ -2849,6 +2964,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-GRID.png?v=86197a6d"
+          }
+        },
         "programName" : "Rasterkarte",
         "reviewStatus" : "underReview"
       }
@@ -2977,6 +3097,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PUNKTE.png?v=86197a6d"
+          }
+        },
         "programName" : "Punktekarte",
         "reviewStatus" : "underReview"
       }
@@ -3101,6 +3226,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-MITGLIED.png?v=86197a6d"
+          }
+        },
         "programName" : "Mitglied",
         "reviewStatus" : "underReview"
       }
@@ -3221,6 +3351,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PAKET.png?v=86197a6d"
+          }
+        },
         "programName" : "Yogakarte",
         "reviewStatus" : "underReview"
       }
@@ -3341,6 +3476,11 @@
         "hexBackgroundColor" : "#3C3489",
         "id" : "338.shop_SHOP_BESTAND",
         "issuerName" : "Laden Bestand",
+        "programLogo" : {
+          "sourceUri" : {
+            "uri" : "https://server.test/wallet/logo/CARD-PAKETLEER.png?v=86197a6d"
+          }
+        },
         "programName" : "Yogakarte",
         "reviewStatus" : "underReview"
       }

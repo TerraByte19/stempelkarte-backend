@@ -156,10 +156,48 @@ public class GoogleWalletService {
         return grund(cc == null ? null : cc.getCard(), e);
     }
 
-    private static String grund(Card card, Exception e) {
+    static String grund(Card card, Exception e) {
         if (card != null && !card.isBalance()) return e.getMessage();
-        return e instanceof com.google.api.client.http.HttpResponseException h
-                ? "HTTP " + h.getStatusCode() : e.getClass().getSimpleName();
+        return (e instanceof com.google.api.client.http.HttpResponseException h
+                ? "HTTP " + h.getStatusCode() : e.getClass().getSimpleName()) + sichereDetails(e);
+    }
+
+    // Nur was wie ein Bezeichner aussieht: keine Leerzeichen, kein Freitext.
+    private static final java.util.regex.Pattern BEZEICHNER =
+            java.util.regex.Pattern.compile("[A-Za-z0-9_.\\[\\]-]{1,80}");
+
+    /**
+     * Die maschinenlesbaren Teile aus Googles Fehlerantwort: status, reason
+     * und der Feldpfad (location, parameter). Nie message oder description -
+     * die zitieren den abgelehnten Wert. Vorher stand bei der Guthabenkarte
+     * nur "HTTP 400" im Log; dass programLogo fehlte, war so nicht zu sehen.
+     * Was nicht wie ein Bezeichner aussieht, faellt weg.
+     */
+    static String sichereDetails(Exception e) {
+        if (!(e instanceof com.google.api.client.googleapis.json.GoogleJsonResponseException g)
+                || g.getDetails() == null) return "";
+        var d = g.getDetails();
+        java.util.LinkedHashSet<String> teile = new java.util.LinkedHashSet<>();
+        if (d.get("status") instanceof String st) teil(teile, "status", st);
+        if (d.getErrors() != null) {
+            for (var i : d.getErrors()) {
+                teil(teile, "reason", i.getReason());
+                teil(teile, "feld", i.getLocation());
+            }
+        }
+        if (d.getDetails() != null) {
+            for (var x : d.getDetails()) {
+                teil(teile, "reason", x.getReason());
+                if (x.getParameterViolations() != null) {
+                    for (var v : x.getParameterViolations()) teil(teile, "feld", v.getParameter());
+                }
+            }
+        }
+        return teile.isEmpty() ? "" : " " + String.join(" ", teile);
+    }
+
+    private static void teil(java.util.Set<String> teile, String name, String wert) {
+        if (wert != null && BEZEICHNER.matcher(wert).matches()) teile.add(name + "=" + wert);
     }
 
     private String objectIdFor(CustomerCard cc) {
@@ -398,11 +436,15 @@ public class GoogleWalletService {
         String classId = classIdFor(cc.getCard());
         String objectId = objectIdFor(cc);
 
+        // Welcher Schritt scheiterte, steht mit im Log: Klasse (Design des
+        // Ladens) oder Objekt (die Kundenkarte).
+        String schritt = "klasse";
         try {
             createOrUpdateClass(cc.getCard(), classId);
+            schritt = "objekt";
             createOrUpdateObject(cc, classId, objectId);
         } catch (Exception e) {
-            log.error("Google Wallet Fehler im Lifecycle: {}", grund(cc, e));
+            log.error("Google Wallet Fehler im Lifecycle: {} schritt={}", grund(cc, e), schritt);
         }
 
         return saveLink(objectId, classId);
@@ -751,7 +793,6 @@ public class GoogleWalletService {
     private void createOrUpdateClass(Card card, String classId) throws Exception {
         Shop shop = card.getShop();
 
-        String bgColor = card.getColorBackground() != null ? card.getColorBackground() : shop.getColorBackground();
         String logoUrl = (card.getLogoUrl() != null && !card.getLogoUrl().isBlank()) ? card.getLogoUrl() : shop.getLogoUrl();
         String heroUrl = (card.getHeroImageUrl() != null && !card.getHeroImageUrl().isBlank()) ? card.getHeroImageUrl() : shop.getHeroImageUrl();
 
@@ -759,12 +800,21 @@ public class GoogleWalletService {
                 .setId(classId)
                 .setIssuerName(shop.getName())
                 .setProgramName(card.getName())
-                .setHexBackgroundColor(safeColor(bgColor))
+                .setHexBackgroundColor(GoogleErsatzLogo.farbe(card))
                 .setReviewStatus("underReview")
                 .setCountryCode("DE");
 
+        // programLogo ist bei Google Pflicht: ohne lehnt insert die neue
+        // Klasse mit 400 ab (siehe GoogleErsatzLogo). Ohne Logo ->
+        // Anfangsbuchstaben des Ladens von unserem Server. Ist ein Logo
+        // eingetragen, gerade aber nicht erreichbar (4 s Zeitlimit), bleibt
+        // es bei einer bestehenden Klasse wie bisher stehen; nur das insert
+        // bekommt dann das Ersatz-Logo (unten).
+        boolean ohneLogo = logoUrl == null || logoUrl.isBlank();
         if (isImageReachable(logoUrl)) {
-            lc.setProgramLogo(new Image().setSourceUri(new ImageUri().setUri(logoUrl)));
+            lc.setProgramLogo(bild(logoUrl));
+        } else if (ohneLogo) {
+            lc.setProgramLogo(bild(GoogleErsatzLogo.url(props.baseUrl(), card)));
         }
         if (isImageReachable(heroUrl)) {
             lc.setHeroImage(new Image().setSourceUri(new ImageUri().setUri(heroUrl)));
@@ -777,6 +827,9 @@ public class GoogleWalletService {
         } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
             if (e.getStatusCode() == 404) {
                 try {
+                    if (lc.getProgramLogo() == null) {
+                        lc.setProgramLogo(bild(GoogleErsatzLogo.url(props.baseUrl(), card)));
+                    }
                     walletClient.loyaltyclass().insert(lc).execute();
                     log.info("Google Wallet Class erstellt: {}", classId);
                 } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException ex) {
@@ -794,6 +847,10 @@ public class GoogleWalletService {
                 throw e;
             }
         }
+    }
+
+    private static Image bild(String url) {
+        return new Image().setSourceUri(new ImageUri().setUri(url));
     }
 
     /** Der heutige Stand der Kundenkarte als Google-Objekt. */
@@ -1117,7 +1174,8 @@ public class GoogleWalletService {
         return url != null && url.startsWith("https://");
     }
 
-    private boolean isImageReachable(String url) {
+    // Paketweit sichtbar: Tests ersetzen die Pruefung (kein Netz im Test).
+    boolean isImageReachable(String url) {
         if (!isHttps(url)) return false;
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
@@ -1132,8 +1190,4 @@ public class GoogleWalletService {
         }
     }
 
-    private String safeColor(String c) {
-        // Getrimmt und geprueft (Farbe): ' #8C0A0D' aus alten Daten nimmt Google sonst nicht.
-        return com.example.stemplekarte.model.Farbe.oder(c, "#3C3489");
-    }
 }

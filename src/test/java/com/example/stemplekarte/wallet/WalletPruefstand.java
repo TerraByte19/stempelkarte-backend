@@ -115,6 +115,9 @@ class WalletPruefstand {
         /** Antwort auf GET loyaltyObject (404 = noch nicht bei Google). */
         volatile int objektGet = 200;
         volatile int objektPatch = 200;
+        /** Antwort auf GET loyaltyClass (404 = Klasse neu, dann insert). */
+        volatile int klasseGet = 200;
+        volatile int klasseInsert = 200;
         volatile String fehlerText = "{}";
         /** Laeuft vor der Antwort auf jede Anfrage. */
         volatile java.util.function.Consumer<Anfrage> vorher = a -> {};
@@ -133,7 +136,13 @@ class WalletPruefstand {
                             body.isEmpty() ? null : JSON.readTree(body));
                     anfragen.add(a);
                     vorher.accept(a);
-                    int status = a.was().equals("objekt:get") ? objektGet : a.was().equals("objekt:patch") ? objektPatch : 200;
+                    int status = switch (a.was()) {
+                        case "objekt:get" -> objektGet;
+                        case "objekt:patch" -> objektPatch;
+                        case "klasse:get" -> klasseGet;
+                        case "klasse:insert" -> klasseInsert;
+                        default -> 200;
+                    };
                     return new MockLowLevelHttpResponse().setStatusCode(status).setContentType("application/json")
                             .setContent(status == 200 ? "{}" : fehlerText);
                 }
@@ -153,6 +162,21 @@ class WalletPruefstand {
         return new GoogleWalletService(PROPS, repo, rewards, creds,
                 new Walletobjects.Builder(leitung, GsonFactory.getDefaultInstance(), null)
                         .setApplicationName("Test").build());
+    }
+
+    /** Wie oben, aber ob ein Bild "erreichbar" ist, entscheidet der Test (kein Netz). */
+    static GoogleWalletService google(Leitung leitung, CustomerCardRepository repo, RewardService rewards,
+                                      java.util.function.Predicate<String> bildErreichbar) {
+        var creds = ServiceAccountCredentials.newBuilder()
+                .setClientEmail("test@test.invalid").setPrivateKey(SCHLUESSEL.getPrivate()).build();
+        return new GoogleWalletService(PROPS, repo, rewards, creds,
+                new Walletobjects.Builder(leitung, GsonFactory.getDefaultInstance(), null)
+                        .setApplicationName("Test").build()) {
+            @Override
+            boolean isImageReachable(String url) {
+                return url != null && bildErreichbar.test(url);
+            }
+        };
     }
 
     /** Textbaustein eines Google-Objekts oder null. */

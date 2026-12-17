@@ -35,6 +35,45 @@ public class CloudinaryService {
     // Logos/Hero/Newsletter-Bilder mehr als genug.
     private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 
+    /** Groesse und Zuschnitt je Bildart (Cloudinary-Transformation). */
+    static Transformation<?> zuschnitt(ImageType type) {
+        return switch (type) {
+            case LOGO -> new Transformation<>()
+                    .width(660).height(660)
+                    .crop("pad")
+                    .background("transparent")
+                    // Kein Rand mehr: border("12px_solid_white") legte einen
+                    // weissen Ring um jedes Logo, der im iPhone-Wallet sichtbar
+                    // war und den der Laden nicht abschalten konnte.
+                    .radius("max")
+                    .quality("auto").fetchFormat("png");
+            case HERO -> new Transformation<>()
+                    .width(1125).height(369).crop("fill").gravity("center")
+                    .quality("auto").fetchFormat("png");
+            case STAMP -> new Transformation<>()
+                    .width(400).height(400)
+                    .crop("fill")
+                    .gravity("center")     // zentriert den Ausschnitt
+                    .quality("auto").fetchFormat("png");
+            // Newsletter-Bilder: NICHT zuschneiden, nur auf max. Breite
+            // begrenzen. crop("limit") behält das Seitenverhältnis und
+            // verkleinert nur, wenn das Bild breiter als 1000px ist —
+            // so wird nichts abgeschnitten.
+            // Streifen im Apple-Pass: 375x144 Punkte, also 1125x432 Pixel.
+            case STRIP -> new Transformation<>()
+                    .width(1125).height(432).crop("fill").gravity("center")
+                    .quality("auto").fetchFormat("png");
+            case NEWSLETTER -> new Transformation<>()
+                    .width(1000).crop("limit")
+                    .quality("auto").fetchFormat("jpg");
+            // Original: nichts abschneiden, nur auf max. 1600px Kante
+            // begrenzen, PNG (Transparenz bleibt fuer spaeteres Zuschneiden).
+            case ORIGINAL -> new Transformation<>()
+                    .width(1600).height(1600).crop("limit")
+                    .quality("auto").fetchFormat("png");
+        };
+    }
+
     /**
      * Lädt ein Base64-Bild hoch, formatiert es passend zum Typ und gibt die
      * öffentliche HTTPS-URL zurück.
@@ -65,39 +104,7 @@ public class CloudinaryService {
                         "Bild zu groß (max. " + (MAX_IMAGE_BYTES / (1024 * 1024)) + " MB)");
             }
 
-            Transformation<?> transformation = switch (type) {
-                case LOGO -> new Transformation<>()
-                        .width(660).height(660)
-                        .crop("pad")
-                        .background("transparent")
-                        .border("12px_solid_white")
-                        .radius("max")
-                        .quality("auto").fetchFormat("png");
-                case HERO -> new Transformation<>()
-                        .width(1125).height(369).crop("fill").gravity("center")
-                        .quality("auto").fetchFormat("png");
-                case STAMP -> new Transformation<>()
-                        .width(400).height(400)
-                        .crop("fill")
-                        .gravity("center")     // zentriert den Ausschnitt
-                        .quality("auto").fetchFormat("png");
-                // Newsletter-Bilder: NICHT zuschneiden, nur auf max. Breite
-                // begrenzen. crop("limit") behält das Seitenverhältnis und
-                // verkleinert nur, wenn das Bild breiter als 1000px ist —
-                // so wird nichts abgeschnitten.
-                // Streifen im Apple-Pass: 375x144 Punkte, also 1125x432 Pixel.
-                case STRIP -> new Transformation<>()
-                        .width(1125).height(432).crop("fill").gravity("center")
-                        .quality("auto").fetchFormat("png");
-                case NEWSLETTER -> new Transformation<>()
-                        .width(1000).crop("limit")
-                        .quality("auto").fetchFormat("jpg");
-                // Original: nichts abschneiden, nur auf max. 1600px Kante
-                // begrenzen, PNG (Transparenz bleibt fuer spaeteres Zuschneiden).
-                case ORIGINAL -> new Transformation<>()
-                        .width(1600).height(1600).crop("limit")
-                        .quality("auto").fetchFormat("png");
-            };
+            Transformation<?> transformation = zuschnitt(type);
 
             String folder = switch (type) {
                 case LOGO  -> "stampit/logos";
