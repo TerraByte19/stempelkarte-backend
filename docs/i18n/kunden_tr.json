@@ -432,5 +432,6 @@
  "selbst.expired_text": "Bu kodun süresi doldu. Ekrandaki QR kodu tekrar tara.",
  "selbst.denied_title": "Damga yok",
  "selbst.unknown_customer_text": "Kartını cüzdanında aç ve QR kodu kasada göster. Gizli sekmede kendi kendine tarama çalışmaz – normal bir sekme kullan.",
- "selbst.no_card_text": "Hemen sadakat kartını oluştur (normal sekmede, gizli değil) ve sonra tekrar tara."
+ "selbst.no_card_text": "Hemen sadakat kartını oluştur (normal sekmede, gizli değil) ve sonra tekrar tara.",
+ "signup.normal_tab": "Lütfen gizli değil, normal bir sekmede kaydol – yoksa bir sonraki ziyaretinde tanınmazsın."
 }

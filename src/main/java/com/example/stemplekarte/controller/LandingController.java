@@ -66,6 +66,10 @@ public class LandingController {
     @Value("${stempelkarte.nfc.cookie-secret:}")
     private String nfcCookieSecret;
 
+    // Nur fuer den Hinweis "normaler Tab" auf der Anmeldeseite (Selbst-Scan, NFC).
+    @Value("${stempelkarte.nfc.enabled:false}")
+    private boolean nfcEnabled;
+
     public LandingController(CustomerService customerService, CardService cardService,
                              GoogleWalletService googleWalletService,
                              RewardService rewardService) {
@@ -1880,10 +1884,23 @@ public class LandingController {
         // Name und E-Mail werden abgefragt: der Hinweis auf Datenschutz und
         // Impressum steht deshalb direkt unter dem Knopf (Live-Fund 12.12.).
         if (!sozialAktiv()) {
-            return name + email + felder + haken + karteHolenKnopf(lang, "btn") + datenZeile(lang);
+            return name + email + felder + haken + karteHolenKnopf(lang, "btn") + datenZeile(lang)
+                    + normalerTabZeile(lang);
         }
         return felder + haken + sozialBlock(lang) + "\n" + name + email + karteHolenKnopf(lang, "btn zweit")
-                + datenZeile(lang);
+                + datenZeile(lang) + normalerTabZeile(lang);
+    }
+
+    /**
+     * NFC und Selbst-Scan erkennen den Kunden am Cookie dieser Adresse. Ein
+     * privater Tab verliert es beim Schliessen, und erkennen laesst er sich
+     * nicht zuverlaessig - also ein deutlicher Hinweis, keine Sperre.
+     * Nur mit eingeschaltetem NFC: sonst gibt es kein Cookie.
+     */
+    private String normalerTabZeile(String lang) {
+        if (!nfcEnabled || nfcCookieSecret == null || nfcCookieSecret.isBlank()) return "";
+        return "<div class='normal-tab' style='text-align:center;font-size:13px;font-weight:600;"
+                + "line-height:1.45;margin-top:4px'>" + escapeHtml(t(lang, "signup.normal_tab")) + "</div>";
     }
 
     private static String karteHolenKnopf(String lang, String klassen) {

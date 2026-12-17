@@ -527,6 +527,7 @@ public final class Texts {
         m.put("selbst.denied_title", "Kein Stempel");
         m.put("selbst.unknown_customer_text", "Öffne deine Karte in der Wallet und zeig den QR-Code an der Kasse. Im privaten Tab funktioniert Selbst-Scan nicht – nutze einen normalen Tab.");
         m.put("selbst.no_card_text", "Leg kurz deine Treuekarte an (im normalen Tab, nicht privat) und scanne dann nochmal.");
+        m.put("signup.normal_tab", "Bitte in einem normalen Tab anmelden, nicht privat – sonst wirst du beim nächsten Besuch nicht erkannt.");
         return Map.copyOf(m);
     }
 
@@ -966,6 +967,7 @@ public final class Texts {
         m.put("selbst.denied_title", "No stamp");
         m.put("selbst.unknown_customer_text", "Open your card in your wallet and show the QR code at the till. Self-scan doesn't work in a private tab – use a normal tab.");
         m.put("selbst.no_card_text", "Quickly create your loyalty card (in a normal tab, not a private one) and then scan again.");
+        m.put("signup.normal_tab", "Please sign up in a normal tab, not a private one – otherwise we won't recognise you on your next visit.");
         return Map.copyOf(m);
     }
 
@@ -1405,6 +1407,7 @@ public final class Texts {
         m.put("selbst.denied_title", "لا يوجد ختم");
         m.put("selbst.unknown_customer_text", "افتح بطاقتك في المحفظة وأظهر رمز QR عند الكاشير. لا يعمل المسح الذاتي في علامة التبويب الخاصة – استخدم علامة تبويب عادية.");
         m.put("selbst.no_card_text", "أنشئ بطاقة الولاء الخاصة بك بسرعة (في علامة تبويب عادية، وليست خاصة) ثم امسح الرمز مرة أخرى.");
+        m.put("signup.normal_tab", "يرجى التسجيل في علامة تبويب عادية وليست خاصة – وإلا فلن نتعرّف عليك في زيارتك القادمة.");
         return Map.copyOf(m);
     }
 
@@ -1844,6 +1847,7 @@ public final class Texts {
         m.put("selbst.denied_title", "Damga yok");
         m.put("selbst.unknown_customer_text", "Kartını cüzdanında aç ve QR kodu kasada göster. Gizli sekmede kendi kendine tarama çalışmaz – normal bir sekme kullan.");
         m.put("selbst.no_card_text", "Hemen sadakat kartını oluştur (normal sekmede, gizli değil) ve sonra tekrar tara.");
+        m.put("signup.normal_tab", "Lütfen gizli değil, normal bir sekmede kaydol – yoksa bir sonraki ziyaretinde tanınmazsın.");
         return Map.copyOf(m);
     }
 }

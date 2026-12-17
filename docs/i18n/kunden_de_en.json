@@ -1734,5 +1734,9 @@
  "selbst.no_card_text": {
   "de": "Leg kurz deine Treuekarte an (im normalen Tab, nicht privat) und scanne dann nochmal.",
   "en": "Quickly create your loyalty card (in a normal tab, not a private one) and then scan again."
+ },
+ "signup.normal_tab": {
+  "de": "Bitte in einem normalen Tab anmelden, nicht privat – sonst wirst du beim nächsten Besuch nicht erkannt.",
+  "en": "Please sign up in a normal tab, not a private one – otherwise we won't recognise you on your next visit."
  }
 }
