@@ -12,7 +12,6 @@ import com.example.stemplekarte.repository.ScanLogRepository;
 import com.example.stemplekarte.service.CustomerService;
 import com.example.stemplekarte.service.KundenCookie;
 import com.example.stemplekarte.service.QrPayload;
-import com.example.stemplekarte.service.StandortPflicht;
 import com.example.stemplekarte.wallet.WalletNotifier;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -120,19 +119,9 @@ public class NfcController {
         if (card.isMember() || card.isPackage() || card.isBalance()) {
             return seite(lang, "nfc.not_here_title", Texts.t(lang, "nfc.show_card_text"), shop, false);
         }
-        if (!card.isActive() || !shop.isActive()) {
-            return seite(lang, "nfc.inactive_title", Texts.t(lang, "nfc.shop_paused_text"), shop, false);
-        }
-        // Testphase vorbei: der Scanner ist gesperrt, also auch dieser Weg.
-        if (com.example.stemplekarte.service.TarifPruefung.testVorbei(shop, Instant.now())) {
-            log.warn("[NFC] GESPERRT laden={} grund=testphase_vorbei", shop.getId());
-            return seite(lang, "nfc.blocked_title", Texts.t(lang, "nfc.shop_paused_text"), shop, false);
-        }
-        if (!StandortPflicht.darfScannen(shop, Instant.now())) {
-            log.warn("[NFC] GESPERRT laden={} grund=kein_standort", shop.getId());
-            // Deutsch gleich StandortPflicht.sperrText() (NfcStempelTest prueft das).
-            return seite(lang, "nfc.blocked_title", Texts.t(lang, "nfc.no_location_text"), shop, false);
-        }
+        // Laden/Karte pausiert, Testphase vorbei, Standort fehlt (StempelSperren).
+        Optional<StempelSperren.Grund> sperre = StempelSperren.laden(shop, card, Instant.now(), "NFC");
+        if (sperre.isPresent()) return sperrSeite(lang, sperre.get(), shop);
 
         // Filiale und Name der NFC-Karte fuers Protokoll. Der eine Link je
         // Stempelkarte kennt beides nicht: er zaehlt als Hauptstandort.
@@ -142,24 +131,9 @@ public class NfcController {
             log.warn("[NFC] GESPERRT laden={} grund=nfc_karte_gesperrt tag={}", shop.getId(), tag.getId());
             return seite(lang, "nfc.tag_blocked_title", Texts.t(lang, "nfc.show_card_text"), shop, false);
         }
-        // Kette: dieselben Regeln wie am Scanner - die Karte muss in der
-        // Filiale gelten, und die Filiale muss eingeschaltet sein.
-        if (com.example.stemplekarte.service.OrteService.kette(shop)) {
-            if (!card.giltIn(ortId)) {
-                log.warn("[NFC] GESPERRT laden={} grund=karte_gilt_nicht ort={}", shop.getId(), ortId);
-                // Deutsch gleich KartenGeltung.GILT_NICHT (NfcStempelTest prueft das).
-                return seite(lang, "nfc.wrong_branch_title", Texts.t(lang, "nfc.wrong_branch_text"),
-                        shop, false);
-            }
-            boolean filialeAn = ortId == null
-                    ? shop.isHauptIstFiliale()
-                    : orte != null && orte.findById(ortId)
-                            .map(com.example.stemplekarte.model.ShopOrt::isAktiv).orElse(false);
-            if (!filialeAn) {
-                log.warn("[NFC] GESPERRT laden={} grund=filiale_aus ort={}", shop.getId(), ortId);
-                return seite(lang, "nfc.blocked_title", Texts.t(lang, "nfc.branch_off_text"), shop, false);
-            }
-        }
+        // Kette: Karte gilt in der Filiale, Filiale eingeschaltet (StempelSperren).
+        sperre = StempelSperren.filiale(shop, card, ortId, orte, "NFC");
+        if (sperre.isPresent()) return sperrSeite(lang, sperre.get(), shop);
 
         // Wer ist das Handy? Ohne Cookie kennt der Server den Kunden nicht -
         // die NFC-Karte sagt nur, in welchem Laden getippt wurde.
@@ -319,6 +293,10 @@ public class NfcController {
     private static String langParameter(HttpServletRequest request) {
         String l = Texts.gewaehlt(request.getParameter("lang"));
         return l != null ? l : Texts.STANDARD;
+    }
+
+    private ResponseEntity<String> sperrSeite(String lang, StempelSperren.Grund grund, Shop shop) {
+        return seite(lang, grund.titelKey(), Texts.t(lang, grund.textKey()), shop, false);
     }
 
     private ResponseEntity<String> seite(String lang, String titelSchluessel, String text,
