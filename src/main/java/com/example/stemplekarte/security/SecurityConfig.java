@@ -150,7 +150,8 @@ public class SecurityConfig {
                         .requestMatchers("/t/**").permitAll()
                         // Selbst-Scan: wechselnder QR-Code vom Scan-Display.
                         // Der Kunde weist sich wie bei /t/ mit dem Cookie aus.
-                        .requestMatchers("/s/**").permitAll()
+                        // /S/ = kurzer Code in Grossbuchstaben-Adresse (KundenLink.selbstScanKurz).
+                        .requestMatchers("/s/**", "/S/**").permitAll()
                         // Scan-Display selbst (Rolle ANZEIGE, StaffTokenFilter).
                         .requestMatchers("/api/anzeige/**").hasRole("ANZEIGE")
                         // Gutschein abholen, verschenken, verwalten, einloesen:

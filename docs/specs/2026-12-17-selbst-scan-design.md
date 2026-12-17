@@ -26,6 +26,15 @@ Laden-App (eigener Schritt, braucht ein neues Apple-Review).
 ## Code
 
 - Inhalt: Kennung des Zugangs, Karten-ID, Zeitfenster, HMAC-SHA256.
+- Kurzes Format (Standard, damit der QR klein und grob bleibt): 29 Zeichen Base32
+  aus Karten-ID (4 Byte), Anfang der Zugangs-Kennung (4 Byte) und HMAC (10 Byte)
+  über beides plus Zeitfenster. Das Fenster steht nicht im Code, der Server prüft
+  das aktuelle und das vorige. Die ganze Adresse steht in Großbuchstaben
+  (`HTTPS://KARTE.STAMPIT-APP.DE/S/<code>`, 60 Zeichen) → QR-Alphanumerik-Modus,
+  Version 3 (29×29 Module) statt Version 8 (49×49). `/S/` und `/s/` gehen beide,
+  der Code ist unabhängig von Groß/Klein. Passt der Anfang auf zwei Displays
+  desselben Ladens, gilt der Code nicht. Karten-IDs außerhalb `CARD-XXXXXXXX`
+  bekommen weiter das lange Format; das lange Format wird weiter angenommen.
 - Schlüssel: aus `NFC_COOKIE_SECRET` abgeleitet (eigener Präfix). Ohne den Wert ist
   der Selbst-Scan aus, wie NFC. Der Schlüssel verlässt den Server nie.
 - Zeitfenster 60 Sekunden. Gültig sind das aktuelle und das vorige Fenster, also

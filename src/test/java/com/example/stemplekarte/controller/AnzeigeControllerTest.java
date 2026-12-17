@@ -116,6 +116,24 @@ class AnzeigeControllerTest {
     }
 
     @Test
+    void code_kurz_ganzeAdresseInGrossbuchstaben_hoechstens61Zeichen() {
+        KundenLink.setze("https://karte.stampit-app.de");
+        Card kurzKarte = karte("CARD-1A2B3C4D", shop, true, true);
+        when(cards.findById("CARD-1A2B3C4D")).thenReturn(Optional.of(kurzKarte));
+        Instant vorher = Instant.now();
+        String url = (String) controller().code("CARD-1A2B3C4D", als(display)).getBody().get("url");
+
+        // Nur Zeichen des QR-Alphanumerik-Modus, und kurz genug fuer Version 3 (29x29) bei Stufe M.
+        assertThat(url).startsWith("HTTPS://KARTE.STAMPIT-APP.DE/S/").matches("[0-9A-Z $%*+./:-]+");
+        assertThat(url).hasSizeLessThanOrEqualTo(61);
+        String code = url.substring("HTTPS://KARTE.STAMPIT-APP.DE/S/".length());
+        assertThat(code).hasSize(SelbstScanCode.KURZ_LAENGE);
+        SelbstScanCode.Ziel z = SelbstScanCode.lesen(code, SECRET, vorher).orElseThrow();
+        assertThat(z.cardId()).isEqualTo("CARD-1A2B3C4D");
+        assertThat(z.passt(display.getKennung())).isTrue();
+    }
+
+    @Test
     void code_fremdeOderUnbekannteKarte_404() {
         status(HttpStatus.NOT_FOUND, () -> controller().code("CARD-F", als(display)));
         status(HttpStatus.NOT_FOUND, () -> controller().code("CARD-GIBTSNICHT", als(display)));

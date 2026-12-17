@@ -68,4 +68,18 @@ class KundenLinkTest {
             assertThat(KundenLink.aktiv()).as(kaputt).isFalse();
         }
     }
+
+    /** Kurzer Selbst-Scan-Code: ganze Adresse in Grossbuchstaben (QR-Alphanumerik-Modus). */
+    @Test
+    void selbstScanKurz_grossbuchstaben() {
+        KundenLink.setze("https://karte.stampit-app.de");
+        assertThat(KundenLink.selbstScanKurz(SERVER, "ABC234"))
+                .isEqualTo("HTTPS://KARTE.STAMPIT-APP.DE/S/ABC234");
+        KundenLink.setze(null);
+        assertThat(KundenLink.selbstScanKurz("http://localhost:8080", "ABC234"))
+                .isEqualTo("HTTP://LOCALHOST:8080/S/ABC234");
+        // Serveradresse mit Pfad: nicht anfassen, Pfad koennte Gross/Klein unterscheiden.
+        assertThat(KundenLink.selbstScanKurz("https://server.test/App", "ABC234"))
+                .isEqualTo("https://server.test/App/s/ABC234");
+    }
 }

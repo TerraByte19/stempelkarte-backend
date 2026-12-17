@@ -65,6 +65,103 @@ class SelbstScanCodeTest {
         assertThat(SelbstScanCode.erzeugen(i, G, T)).matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
     }
 
+    // --- kurzes Format (QR am Display: Base32, ohne Fenster, HMAC 80 Bit) ---
+
+    private static final String KARTE = "CARD-1A2B3C4D";
+    private static final String KENNUNG = "abcdef0123456789";
+
+    private static String kurz(Instant wann) {
+        return SelbstScanCode.kurz(KARTE, KENNUNG, G, wann).orElseThrow();
+    }
+
+    @Test
+    void kurz_29ZeichenBase32_undGueltigBisEndeDesFolgefensters() {
+        String c = kurz(T.plusSeconds(59));
+        assertThat(c).hasSize(SelbstScanCode.KURZ_LAENGE).matches("[A-Z2-7]{29}");
+        SelbstScanCode.Ziel z = SelbstScanCode.lesen(c, G, T).orElseThrow();
+        assertThat(z.cardId()).isEqualTo(KARTE);
+        assertThat(z.shopId()).isNull();
+        assertThat(z.passt(KENNUNG)).isTrue();
+        assertThat(z.passt("abcdef01ffffffff")).isTrue(); // nur der Anfang steht drin
+        assertThat(z.passt("bbcdef0123456789")).isFalse();
+        assertThat(SelbstScanCode.lesen(c, G, T.plusSeconds(119))).isPresent();
+        assertThat(SelbstScanCode.lesen(c, G, T.plusSeconds(120))).isEmpty();
+        assertThat(SelbstScanCode.lesen(c, G, T.minusSeconds(1))).isEmpty();
+    }
+
+    @Test
+    void kurz_mindestens60Sekunden_undNachZweiFensternAbgelaufen() {
+        String c = kurz(T);
+        assertThat(SelbstScanCode.lesen(c, G, T.plusSeconds(60))).isPresent();
+        assertThat(SelbstScanCode.lesen(c, G, T.plusSeconds(120))).isEmpty();
+        assertThat(SelbstScanCode.lesen(c, G, T.plusSeconds(600))).isEmpty();
+    }
+
+    @Test
+    void kurz_grossKleinEgal() {
+        String c = kurz(T);
+        assertThat(SelbstScanCode.lesen(c.toLowerCase(), G, T)).isPresent();
+        String gemischt = c.substring(0, 10).toLowerCase() + c.substring(10);
+        assertThat(SelbstScanCode.lesen(gemischt, G, T)).isPresent();
+    }
+
+    @Test
+    void kurz_gefaelschtOderKaputt() {
+        String c = kurz(T);
+        assertThat(SelbstScanCode.lesen(c, G + "x", T)).isEmpty();
+        assertThat(SelbstScanCode.lesen(c, null, T)).isEmpty();
+        // Jedes einzelne Zeichen veraendert: nie gueltig (auch das letzte mit dem Fuellbit).
+        for (int k = 0; k < c.length(); k++) {
+            char alt = c.charAt(k);
+            for (char neu : new char[]{'A', 'B', '7', 'Q'}) {
+                if (neu == alt) continue;
+                String f = c.substring(0, k) + neu + c.substring(k + 1);
+                assertThat(SelbstScanCode.lesen(f, G, T)).as(f).isEmpty();
+            }
+        }
+        for (String s : new String[]{c.substring(1), c + "A", c.replace(c.charAt(3), '1'), "0".repeat(29), "=".repeat(29)}) {
+            assertThat(SelbstScanCode.lesen(s, G, T)).as(s).isEmpty();
+        }
+    }
+
+    @Test
+    void kurz_andereKarteOderAndererZugang_andereSignatur() {
+        String a = kurz(T);
+        String b = SelbstScanCode.kurz("CARD-1A2B3C4E", KENNUNG, G, T).orElseThrow();
+        String z = SelbstScanCode.kurz(KARTE, "bbcdef0123456789", G, T).orElseThrow();
+        // Ziel des einen, Signatur des anderen: ungueltig.
+        assertThat(SelbstScanCode.lesen(b.substring(0, 13) + a.substring(13), G, T)).isEmpty();
+        assertThat(SelbstScanCode.lesen(z.substring(0, 13) + a.substring(13), G, T)).isEmpty();
+    }
+
+    @Test
+    void kurz_nurFuerUeblicheKartenIds() {
+        assertThat(SelbstScanCode.kurz("CARD-1", KENNUNG, G, T)).isEmpty();
+        assertThat(SelbstScanCode.kurz("CARD-1a2b3c4d", KENNUNG, G, T)).isEmpty();
+        assertThat(SelbstScanCode.kurz("CARD-1A2B3C4DE", KENNUNG, G, T)).isEmpty();
+        assertThat(SelbstScanCode.kurz(KARTE, "kurz", G, T)).isEmpty();
+        assertThat(SelbstScanCode.kurz(null, KENNUNG, G, T)).isEmpty();
+    }
+
+    @Test
+    void langesFormatWirdWeiterGelesen() {
+        String c = SelbstScanCode.erzeugen(i, G, T);
+        SelbstScanCode.Ziel z = SelbstScanCode.lesen(c, G, T).orElseThrow();
+        assertThat(z).isEqualTo(new SelbstScanCode.Ziel("SHOP-1", "CARD-1", "abcdef0123456789"));
+        assertThat(z.passt("abcdef0123456789")).isTrue();
+        assertThat(z.passt("abcdef01")).isFalse();
+    }
+
+    @Test
+    void base32_hinUndZurueck() {
+        byte[] b = new byte[18];
+        for (int k = 0; k < b.length; k++) b[k] = (byte) (k * 37 + 5);
+        String s = SelbstScanCode.base32(b);
+        assertThat(s).hasSize(29);
+        assertThat(SelbstScanCode.base32Lesen(s)).isEqualTo(b);
+        assertThat(SelbstScanCode.base32("foobar".getBytes())).isEqualTo("MZXW6YTBOI"); // RFC 4648
+    }
+
     @Test
     void rest() {
         assertThat(SelbstScanCode.restSekunden(T)).isEqualTo(60);

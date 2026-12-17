@@ -125,10 +125,13 @@ public class AnzeigeController {
         }
 
         Instant jetzt = Instant.now();
-        String code = SelbstScanCode.erzeugen(
-                new SelbstScanCode.Inhalt(shop.getId(), staff.getKennung(), card.getId()), geheim, jetzt);
+        // Kurzer Code, wo moeglich (kleiner, grober QR); sonst das lange Format.
+        String url = SelbstScanCode.kurz(card.getId(), staff.getKennung(), geheim, jetzt)
+                .map(k -> KundenLink.selbstScanKurz(props.baseUrl(), k))
+                .orElseGet(() -> KundenLink.selbstScan(props.baseUrl(), SelbstScanCode.erzeugen(
+                        new SelbstScanCode.Inhalt(shop.getId(), staff.getKennung(), card.getId()), geheim, jetzt)));
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("url", KundenLink.selbstScan(props.baseUrl(), code));
+        out.put("url", url);
         out.put("restSekunden", SelbstScanCode.restSekunden(jetzt));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(out);
     }

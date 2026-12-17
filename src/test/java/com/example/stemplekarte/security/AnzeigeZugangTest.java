@@ -161,4 +161,15 @@ class AnzeigeZugangTest {
         int st = mvc.perform(get("/s/irgendwas")).andReturn().getResponse().getStatus();
         assertThat(st).isNotEqualTo(403);
     }
+
+    @Test
+    void selbstScan_kleinUndGrossErreichbar() throws Exception {
+        // Kurzer Code: die Adresse steht ganz in Grossbuchstaben (/S/...).
+        for (String pfad : new String[]{"/s/ABCDEFGHIJKLMNOPQRSTUVWXYZ234", "/S/ABCDEFGHIJKLMNOPQRSTUVWXYZ234"}) {
+            mvc.perform(get(pfad))
+                    .andExpect(status().isOk())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                            .content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
+        }
+    }
 }

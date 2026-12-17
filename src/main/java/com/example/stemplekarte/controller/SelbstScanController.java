@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -77,7 +78,9 @@ public class SelbstScanController {
         this.orte = orte;
     }
 
-    @RequestMapping(value = "/s/{code}", method = {RequestMethod.GET, RequestMethod.HEAD},
+    // /S/: der kurze Code steht in einer Adresse ganz in Grossbuchstaben
+    // (KundenLink.selbstScanKurz), damit der QR im Alphanumerik-Modus bleibt.
+    @RequestMapping(value = {"/s/{code}", "/S/{code}"}, method = {RequestMethod.GET, RequestMethod.HEAD},
             produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> scannen(@PathVariable String code,
                                           HttpServletRequest request,
@@ -100,14 +103,22 @@ public class SelbstScanController {
         // 2. Code, Karte und Zugang. Jeder Fehler hier sieht gleich aus -
         // die Seite verraet nicht, was genau nicht stimmt.
         Instant jetzt = Instant.now();
-        Optional<SelbstScanCode.Inhalt> inhalt = SelbstScanCode.pruefen(code, geheim, jetzt);
+        // Kurzer Code: ohne Laden (kommt ueber die Karte), nur Anfang der
+        // Kennung. Passen zwei Displays des Ladens, gilt keins - lieber
+        // "nochmal scannen" als die falsche Filiale.
+        Optional<SelbstScanCode.Ziel> inhalt = SelbstScanCode.lesen(code, geheim, jetzt);
         Card card = inhalt.flatMap(i -> cardRepo.findById(i.cardId()))
-                .filter(c -> c.getShop() != null && c.getShop().getId().equals(inhalt.get().shopId()))
+                .filter(c -> c.getShop() != null
+                        && (inhalt.get().shopId() == null || c.getShop().getId().equals(inhalt.get().shopId())))
                 .orElse(null);
-        StaffToken zugang = card == null ? null : staffTokens.findByShop(card.getShop()).stream()
+        List<StaffToken> treffer = card == null ? List.of() : staffTokens.findByShop(card.getShop()).stream()
                 .filter(StaffToken::istAnzeige)
-                .filter(t -> t.getKennung().equals(inhalt.get().kennung()))
-                .findFirst().orElse(null);
+                .filter(t -> inhalt.get().passt(t.getKennung()))
+                .toList();
+        if (treffer.size() > 1) {
+            log.warn("[{}] Code passt auf {} Displays des Ladens - abgelehnt", QUELLE, treffer.size());
+        }
+        StaffToken zugang = treffer.size() == 1 ? treffer.get(0) : null;
         if (zugang == null) {
             log.info("[{}] Code ungueltig oder abgelaufen (gueltig={}, karte={})",
                     QUELLE, inhalt.isPresent(), card != null);

@@ -109,6 +109,23 @@ public class KundenLink {
     }
 
     /**
+     * Wie selbstScan, fuer den kurzen Code (SelbstScanCode.kurz): die ganze
+     * Adresse in Grossbuchstaben, z. B. HTTPS://KARTE.STAMPIT-APP.DE/S/ABC...
+     * Dann besteht sie nur aus Zeichen des QR-Alphanumerik-Modus (5,5 statt
+     * 8 Bit je Zeichen), der Code am Display braucht weniger Module. Schema
+     * und Host sind ohnehin egal, der Pfad /S/ ist im SelbstScanController
+     * und in der SecurityConfig freigegeben. Hat die Adresse einen Pfad
+     * (Serveradresse mit Unterordner), bleibt sie, wie sie ist.
+     */
+    public static String selbstScanKurz(String baseUrl, String code) {
+        String b = basis(baseUrl);
+        if (b != null && b.matches("https?://[A-Za-z0-9.-]+(:\\d+)?")) {
+            return (b + "/S/" + code).toUpperCase(java.util.Locale.ROOT);
+        }
+        return b + "/s/" + code;
+    }
+
+    /**
      * Kam die Anfrage ueber die Kundenadresse? Ohne eigene Kundenadresse gibt
      * es nur eine Adresse, dann immer ja.
      */

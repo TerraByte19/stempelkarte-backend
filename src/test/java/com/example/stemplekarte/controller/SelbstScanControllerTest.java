@@ -241,6 +241,103 @@ class SelbstScanControllerTest {
         nochmalScannen(scannen(code(display, "SHOP-1", "CARD-GIBTSNICHT", Instant.now(), SECRET)));
     }
 
+    // ── Kurzer Code (QR in Grossbuchstaben, Base32, ohne Fenster) ─────────
+
+    private static final String KURZ_KARTE = "CARD-00C0FFEE";
+
+    /** Dieselbe Karte unter einer ueblichen ID - nur dafuer gibt es den kurzen Code. */
+    private void kurzeKarte() {
+        when(card.getId()).thenReturn(KURZ_KARTE);
+        when(cards.findById(KURZ_KARTE)).thenReturn(Optional.of(card));
+        when(kunden.getOrCreateCustomerCard(KUNDE, KURZ_KARTE)).thenReturn(cc);
+    }
+
+    private String kurz(StaffToken zugang, Instant wann) {
+        return SelbstScanCode.kurz(KURZ_KARTE, zugang.getKennung(), SECRET, wann).orElseThrow();
+    }
+
+    private ResponseEntity<String> scannenKurz(String code) {
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        KundenCookie.setzen(res, KURZ_KARTE, KUNDE, SECRET, false);
+        String header = res.getHeader("Set-Cookie");
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/S/" + code);
+        req.setCookies(new Cookie(KundenCookie.name(KURZ_KARTE),
+                header.substring(header.indexOf('=') + 1, header.indexOf(';'))));
+        return controller().scannen(code, req, new MockHttpServletResponse());
+    }
+
+    @Test
+    void kurz_gueltig_stempelt() {
+        kurzeKarte();
+        ResponseEntity<String> r = scannenKurz(kurz(display, Instant.now()));
+        assertThat(r.getBody()).contains("Stempel erhalten");
+        verify(kiosk).stempeln(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull());
+    }
+
+    @Test
+    void kurz_vorigesFenster_giltNoch_grossKleinEgal() {
+        kurzeKarte();
+        String c = kurz(display, Instant.now().minusSeconds(60));
+        assertThat(scannenKurz(c.toLowerCase()).getBody()).contains("Stempel erhalten");
+    }
+
+    @Test
+    void kurz_kette_filialeKommtAusDemZugang() {
+        kurzeKarte();
+        when(shop.getTarif()).thenReturn(com.example.stemplekarte.model.Tarif.KETTE);
+        ShopOrt nord = mock(ShopOrt.class);
+        when(nord.isAktiv()).thenReturn(true);
+        when(orte.findById("ORT-N")).thenReturn(Optional.of(nord));
+        display.ort("ORT-N");
+        assertThat(scannenKurz(kurz(display, Instant.now())).getBody()).contains("Stempel erhalten");
+        verify(kiosk).stempeln(eq(shop), eq("SK:CC-1"), any(), anyString(), eq("ORT-N"));
+    }
+
+    @Test
+    void kurz_abgelaufenNachZweiFenstern() {
+        kurzeKarte();
+        nochmalScannen(scannenKurz(kurz(display, Instant.now().minusSeconds(121))));
+    }
+
+    @Test
+    void kurz_gefaelscht() {
+        kurzeKarte();
+        String c = kurz(display, Instant.now());
+        String anders = c.substring(0, 20) + (c.charAt(20) == 'A' ? 'B' : 'A') + c.substring(21);
+        nochmalScannen(scannenKurz(anders));
+        nochmalScannen(scannenKurz(SelbstScanCode.kurz(KURZ_KARTE, display.getKennung(), SECRET + "x",
+                Instant.now()).orElseThrow()));
+    }
+
+    @Test
+    void kurz_zugangGeloescht_oderKeinDisplay() {
+        kurzeKarte();
+        String c = kurz(display, Instant.now());
+        when(tokens.findByShop(shop)).thenReturn(List.of(kasse));
+        nochmalScannen(scannenKurz(c));
+        nochmalScannen(scannenKurz(kurz(kasse, Instant.now())));
+    }
+
+    @Test
+    void kurz_zweiDisplaysMitGleichemAnfang_keinStempel() {
+        kurzeKarte();
+        StaffToken zwilling = mock(StaffToken.class);
+        when(zwilling.istAnzeige()).thenReturn(true);
+        when(zwilling.getKennung()).thenReturn(display.getKennung().substring(0, 8) + "ffffffff");
+        when(tokens.findByShop(shop)).thenReturn(List.of(kasse, display, zwilling));
+        nochmalScannen(scannenKurz(kurz(display, Instant.now())));
+    }
+
+    @Test
+    void kurz_karteEinesAnderenLadens_zugangPasstNicht() {
+        kurzeKarte();
+        Shop anderer = mock(Shop.class);
+        when(anderer.getId()).thenReturn("SHOP-2");
+        when(card.getShop()).thenReturn(anderer);
+        when(tokens.findByShop(anderer)).thenReturn(List.of());
+        nochmalScannen(scannenKurz(kurz(display, Instant.now())));
+    }
+
     // ── Kunde nicht erkannt ───────────────────────────────────────────────
 
     @Test
