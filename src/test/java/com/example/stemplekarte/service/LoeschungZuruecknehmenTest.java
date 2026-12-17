@@ -139,6 +139,10 @@ class LoeschungZuruecknehmenTest {
         assertThat(f.getZahlungGesperrtAb()).isBetween(
                 vorher.plus(Duration.ofDays(ZahlungBuchung.FRIST_TAGE)).truncatedTo(ChronoUnit.MILLIS),
                 nachher.plus(Duration.ofDays(ZahlungBuchung.FRIST_TAGE)));
+        // Die Frist ist auf Millisekunden gekuerzt, bevor sie in die Datenbank
+        // geht. Vorher kam Instant.now() mit 100 ns an, H2/Postgres rundeten
+        // auf Mikrosekunden AUF - und die Frist lag ab und zu nach "nachher".
+        assertThat(f.getZahlungGesperrtAb().getNano() % 1_000_000).isZero();
     }
 
     @Test
