@@ -64,15 +64,16 @@ public class StaffToken {
     @Column(name = "ort_id", length = 64)
     private String ortId;
 
-    // Unter welcher Nummer die Tagesgrenze des Guthabens zaehlt. Null = die
-    // eigene Kennung. Gesetzt nur, wenn das Geraet einen neuen Schluessel bekam
-    // (mitNeuemSchluessel): sonst finge es am selben Tag wieder bei null an.
+    // Nummer des Geraets an Guthaben-Buchungen und Gutscheinen (eigener
+    // Vorgang, neuer Code nur am Verkaufsgeraet). Null = die eigene Kennung.
+    // Gesetzt nur, wenn das Geraet einen neuen Schluessel bekam
+    // (mitNeuemSchluessel): es bleibt dasselbe Geraet.
     @Column(name = "zaehl_nummer", length = 16)
     private String zaehlNummer;
 
-    // Tag der letzten Mail "Tagesgrenze erreicht". Nicht ueber die Entitaet
-    // schreibbar: wer eine frueher geladene Zeile speichert (Umbenennen),
-    // schriebe sonst den alten Wert zurueck (StaffTokenRepository.grenzMailAm).
+    // Tag der letzten Mail "Tagesgrenze erreicht". Seit 17.12.2026 nicht mehr
+    // genutzt (keine Tagesgrenze), die Spalte bleibt stehen.
+    @SuppressWarnings("unused")
     @Column(name = "grenz_mail_am", insertable = false, updatable = false)
     private LocalDate grenzMailAm;
 
@@ -122,13 +123,12 @@ public class StaffToken {
         }
     }
 
-    /** Geraet fuer die Tagesgrenze (GuthabenTagesgrenze). Bleibt beim Umbenennen gleich. */
+    /** Nummer des Geraets fuers Guthaben. Bleibt beim Umbenennen und mit neuem Schluessel gleich. */
     public String getZaehlNummer() { return zaehlNummer != null ? zaehlNummer : getKennung(); }
-    public boolean hatUebernommeneZaehlNummer() { return zaehlNummer != null; }
 
     /**
-     * Dasselbe Geraet mit neuem Schluessel: Name, Rolle und Filiale bleiben,
-     * die Tagesgrenze zaehlt weiter. Den alten Zugang loescht der Aufrufer.
+     * Dasselbe Geraet mit neuem Schluessel: Name, Rolle, Filiale und Nummer
+     * bleiben. Den alten Zugang loescht der Aufrufer.
      */
     public StaffToken mitNeuemSchluessel() {
         StaffToken neu = create(shop, label, getRolle());

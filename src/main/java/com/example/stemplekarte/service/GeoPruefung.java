@@ -81,39 +81,45 @@ public class GeoPruefung {
     }
 
     /**
+     * Wo das Geraet steht, verglichen mit dem Laden. art null = im Laden
+     * (oder der Laden hat keinen Ort, das prueft StandortPflicht).
+     * distanzMeter nur bei WEIT_WEG.
+     */
+    public record Ergebnis(GeoVorfall.Art art, Long distanzMeter) {
+        public boolean imLaden() { return art == null; }
+    }
+
+    /**
      * Entscheidet vor dem Stempel, ob der Scan durch darf. Null heisst ja,
      * sonst kommt der Text fuer das Personal zurueck.
      */
     public String sperre(Shop shop, String staffLabel, Double scanLat, Double scanLon) {
-        // Vom Admin befreit: weder Ort noetig noch Entfernung geprueft.
-        if (shop.isGeoBefreit()) return null;
-        // Hauptort plus weitere Orte (ShopOrt): im Laden ist, wer bei
-        // IRGENDEINEM davon steht. Gemeldet wird die Entfernung zum naechsten.
-        GeoVorfall.Art art = null;
-        Long distanz = null;
-        if (shop.getLatitude() != null && shop.getLongitude() != null) {
-            if (scanLat == null || scanLon == null) {
-                art = GeoVorfall.Art.OHNE_ORT;
-            } else {
-                long naechster = distanzMeter(shop.getLatitude(), shop.getLongitude(), scanLat, scanLon);
-                if (ortRepo != null && OrteService.erlaubt(shop) > 0) {
-                    // Nur die geltenden Orte zaehlen (gleiche Regel wie im Pass):
-                    // vom Tarif erlaubt, bei Ketten eingeschaltet.
-                    for (com.example.stemplekarte.model.ShopOrt o
-                            : OrteService.geltende(shop, ortRepo.findByShopOrderByCreatedAtAsc(shop))) {
-                        naechster = Math.min(naechster, distanzMeter(o.getLatitude(), o.getLongitude(), scanLat, scanLon));
-                    }
-                }
-                if (naechster > RADIUS_METER) {
-                    art = GeoVorfall.Art.WEIT_WEG;
-                    distanz = naechster;
-                }
+        Ergebnis e = ort(shop, scanLat, scanLon);
+        if (e.imLaden()) return null;
+        log.warn("[GEO] GESPERRT laden={} art={}", shop.getId(), e.art());
+        return sperrText(e.art(), e.distanzMeter());
+    }
+
+    /**
+     * Dieselbe Pruefung wie sperre, als Ergebnis statt Text. Hauptort plus
+     * weitere Orte (ShopOrt): im Laden ist, wer bei IRGENDEINEM davon steht.
+     * Gemeldet wird die Entfernung zum naechsten. Vom Admin befreit: weder
+     * Ort noetig noch Entfernung geprueft.
+     */
+    public Ergebnis ort(Shop shop, Double scanLat, Double scanLon) {
+        if (shop.isGeoBefreit()) return new Ergebnis(null, null);
+        if (shop.getLatitude() == null || shop.getLongitude() == null) return new Ergebnis(null, null);
+        if (scanLat == null || scanLon == null) return new Ergebnis(GeoVorfall.Art.OHNE_ORT, null);
+        long naechster = distanzMeter(shop.getLatitude(), shop.getLongitude(), scanLat, scanLon);
+        if (ortRepo != null && OrteService.erlaubt(shop) > 0) {
+            // Nur die geltenden Orte zaehlen (gleiche Regel wie im Pass):
+            // vom Tarif erlaubt, bei Ketten eingeschaltet.
+            for (com.example.stemplekarte.model.ShopOrt o
+                    : OrteService.geltende(shop, ortRepo.findByShopOrderByCreatedAtAsc(shop))) {
+                naechster = Math.min(naechster, distanzMeter(o.getLatitude(), o.getLongitude(), scanLat, scanLon));
             }
         }
-        if (art == null) return null;
-
-        log.warn("[GEO] GESPERRT laden={} art={}", shop.getId(), art);
-        return sperrText(art, distanz);
+        return naechster > RADIUS_METER ? new Ergebnis(GeoVorfall.Art.WEIT_WEG, naechster) : new Ergebnis(null, null);
     }
 
     public static String sperrText(GeoVorfall.Art art, Long distanz) {

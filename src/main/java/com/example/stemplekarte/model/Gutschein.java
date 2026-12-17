@@ -95,7 +95,7 @@ public class Gutschein {
     @Column(name = "staff_label")
     private String staffLabel;
 
-    /** Geraet fuer die Tagesgrenze, wie GuthabenBuchung.geraet. */
+    /** Geraet, das verkauft hat, wie GuthabenBuchung.geraet. */
     @Column(name = "geraet", length = 16)
     private String geraet;
 

@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * "Alle Geraete abmelden". Haelt fest: kein alter Schluessel gilt mehr, auch
  * nicht der von Tablets und Filialen und auch nicht, wenn gerade eine Anfrage
  * damit laeuft; die Geraete bleiben mit Name, Rolle und Filiale in der Liste;
- * ihre Tagesgrenze faengt nicht neu an; andere Laeden merken nichts.
+ * ihre Geraetenummer bleibt; andere Laeden merken nichts.
  */
 class AlleGeraeteAbmeldenTest extends GuthabenTestBasis {
 

@@ -8,11 +8,11 @@ import com.example.stemplekarte.service.GuthabenErsatz;
 import com.example.stemplekarte.service.GuthabenVerlauf;
 import com.example.stemplekarte.service.GutscheinService;
 import com.example.stemplekarte.service.GuthabenService;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -55,9 +55,6 @@ public class GuthabenLadenController {
         this.verlauf = verlauf;
     }
 
-    /** cents = je Geraet, ladenCents = alle zusammen. Fehlt eines, bleibt es, wie es ist. */
-    public record TagesgrenzeRequest(@JsonDeserialize(using = GanzeCents.class) Long cents,
-                                     @JsonDeserialize(using = GanzeCents.class) Long ladenCents) {}
     public record ErsetzenRequest(String idempotencyKey) {}
 
     static final String NUR_ANSEHEN = "Im Support-Zugang lässt sich Guthaben nur ansehen.";
@@ -73,14 +70,25 @@ public class GuthabenLadenController {
         return guthaben.uebersicht(shop(auth));
     }
 
-    @Operation(summary = "Wie viel Guthaben ein Geraet und der ganze Laden am Tag hoechstens verkaufen",
-            description = "Aufladungen und Gutscheine zusammen. cents je Geraet (50 bis 5000 Euro), ladenCents fuer alle "
-                    + "Geraete (50 bis 20000 Euro). Gilt sofort. Abbuchen ist nie begrenzt. Eine Erhoehung meldet "
-                    + "Stampit dem Inhaber per Mail.")
+    /**
+     * Die Tagesgrenze gibt es seit 17.12.2026 nicht mehr (Entscheidung des
+     * Inhabers): Guthaben entsteht nur noch im Laden (GuthabenStandort). Die
+     * Route bleibt, damit ein altes Dashboard eine klare Antwort bekommt statt
+     * 404 ("Server wird aktualisiert"). 410 und nicht 200: ein stilles "OK"
+     * liesse glauben, eine Grenze sei gespeichert. Neuere Dashboards zeigen den
+     * Abschnitt nicht, aeltere blenden ihn aus, sobald die Uebersicht keine
+     * Grenzen mehr liefert. Nichts wird gelesen oder gespeichert.
+     */
+    @Operation(summary = "Entfallen: Tagesgrenze fuer Guthaben",
+            description = "Immer 410 mit code TAGESGRENZE_ENTFALLEN. Guthaben laesst sich nur noch im Laden aufladen "
+                    + "oder verkaufen.")
     @NichtImSupport(NUR_ANSEHEN)
     @PutMapping("/tagesgrenze")
-    public GuthabenService.Uebersicht tagesgrenze(@RequestBody TagesgrenzeRequest req, Authentication auth) {
-        return guthaben.tagesgrenzeSetzen(shop(auth), req.cents(), req.ladenCents());
+    public ResponseEntity<Map<String, String>> tagesgrenze() {
+        return ResponseEntity.status(HttpStatus.GONE).body(Map.of(
+                "error", "Die Tagesgrenze gibt es nicht mehr. Guthaben lässt sich nur noch im Laden aufladen "
+                        + "und als Gutschein verkaufen.",
+                "code", "TAGESGRENZE_ENTFALLEN"));
     }
 
     @Operation(summary = "Karte ersetzen: verloren, gestohlen oder als Bild im Umlauf",
@@ -103,7 +111,8 @@ public class GuthabenLadenController {
     }
 
     @Operation(summary = "Verlauf neben den Buchungen, neueste zuerst, 50 je Seite",
-            description = "Neue Codes, am Geraet gezeigte Kartenlinks, ersetzte Karten, geaenderte Tagesgrenzen, abgemeldete Geraete.")
+            description = "Neue Codes, am Geraet gezeigte Kartenlinks, ersetzte Karten, abgemeldete Geraete; aus der Zeit "
+                    + "bis 17.12.2026 auch geaenderte Tagesgrenzen (GRENZE_GERAET, GRENZE_LADEN).")
     @GetMapping("/verlauf")
     public GuthabenVerlauf.Seite verlauf(@RequestParam(defaultValue = "0") int seite, Authentication auth) {
         GuthabenVerlauf.Seite s = verlauf.seite(shop(auth), seite);

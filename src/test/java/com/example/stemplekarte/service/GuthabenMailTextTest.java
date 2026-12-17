@@ -82,17 +82,4 @@ class GuthabenMailTextTest {
         verify(sender, never()).send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
     }
 
-    @Test
-    void grenzeErhoeht_nenntWelcheUndBeideBetraege() throws Exception {
-        bereit(300);
-        mailer.sendGrenzeErhoehtMail("laden@test.de", "Laden", true, 150_000, 2_000_000);
-        assertThat(teil(geschickt(), 0)).contains("des ganzen Ladens von " + Geld.text(150_000) + " auf " + Geld.text(2_000_000));
-    }
-
-    @Test
-    void ladengrenzeErreicht_nenntVerkauftUndGrenze() throws Exception {
-        bereit(300);
-        mailer.sendLadengrenzeMail("laden@test.de", "Laden", 149_900, 150_000);
-        assertThat(teil(geschickt(), 0)).contains(Geld.text(149_900), Geld.text(150_000), "Abbuchen geht weiter");
-    }
 }

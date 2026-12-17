@@ -31,10 +31,4 @@ public interface StaffTokenRepository extends JpaRepository<StaffToken, String> 
     int benutzt(@org.springframework.data.repository.query.Param("token") String token,
                 @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
 
-    /** Tagesgrenze erreicht: 1 = heute noch keine Mail, jetzt vorgemerkt. Von zwei gleichzeitigen gewinnt eine. */
-    @org.springframework.data.jpa.repository.Modifying
-    @org.springframework.data.jpa.repository.Query("update StaffToken t set t.grenzMailAm = :heute "
-            + "where t.token = :token and (t.grenzMailAm is null or t.grenzMailAm <> :heute)")
-    int grenzMailAm(@org.springframework.data.repository.query.Param("token") String token,
-                    @org.springframework.data.repository.query.Param("heute") java.time.LocalDate heute);
 }

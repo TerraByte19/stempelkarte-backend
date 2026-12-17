@@ -129,13 +129,15 @@ public class GlobalExceptionHandler {
                 "code", com.example.stemplekarte.service.NurInhaber.CODE));
     }
 
-    // Geraet oder Laden hat die Tagesgrenze erreicht. 409 wie oben: auf 403 meldet das Frontend ab.
-    @ExceptionHandler(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht.class)
-    public ResponseEntity<Map<String, Object>> handleTagesgrenze(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
-                "error", e.getMessage(),
-                "code", e.getCode(),
-                "restCents", e.getRestCents()));
+    // Guthaben nur im Laden (GuthabenStandort). 403 wie die Standort-Sperre beim
+    // Stempeln; der Scanner liest es mit fetch und meldet darauf nicht ab.
+    @ExceptionHandler(com.example.stemplekarte.service.GuthabenStandort.class)
+    public ResponseEntity<Map<String, Object>> handleGuthabenStandort(com.example.stemplekarte.service.GuthabenStandort e) {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("error", e.getMessage());
+        body.put("code", e.getGrund().name());
+        if (e.getEntfernungMeter() != null) body.put("entfernungMeter", e.getEntfernungMeter());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
     }
 
     // Gutschein-Link verbraucht, gesperrt oder abgelaufen: 410 mit code, den

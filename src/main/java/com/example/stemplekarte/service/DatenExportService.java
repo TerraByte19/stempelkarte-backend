@@ -909,7 +909,7 @@ public class DatenExportService {
                 "  und stehen nicht drin. verschenkt_am und gesperrt_am bleiben auch nach einem neuen",
                 "  Code stehen, was gilt, sagt status.",
                 "",
-                "guthaben_verlauf.csv  (neue Codes, gezeigte Kartenlinks, ersetzte Karten, geänderte Tagesgrenzen)",
+                "guthaben_verlauf.csv  (neue Codes, gezeigte Kartenlinks, ersetzte Karten, bis 17.12.2026 geänderte Tagesgrenzen)",
                 "  zeitpunkt, art (NEUER_CODE, KARTENLINK, KARTE_ERSETZT, GRENZE_GERAET, GRENZE_LADEN,",
                 "  GERAETE_ABGEMELDET), von (Gerät oder Dashboard), filiale_ref, gutschein_ref,",
                 "  kundenkarte_ref, betrag_euro, status_vorher, verschenkt_am, gesperrt_am (vor dem neuen",

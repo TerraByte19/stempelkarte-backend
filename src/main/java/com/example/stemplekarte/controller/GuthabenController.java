@@ -9,12 +9,14 @@ import com.example.stemplekarte.service.GuthabenService;
 import com.example.stemplekarte.service.GuthabenService.GuthabenAntwort;
 import com.example.stemplekarte.service.GuthabenService.Kasse;
 import com.example.stemplekarte.service.QrPayload;
-import com.example.stemplekarte.service.StandortPflicht;
+import com.example.stemplekarte.service.GuthabenStandort;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -26,7 +28,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -39,12 +40,16 @@ import java.util.Map;
  * kommen sie nach dem Vorgangs-Schluessel, und Abbuchen fragt sie gar nicht.
  *
  * Nachsehen (stand, info, Status eines Gutscheins) fragt nicht nach dem Ort,
- * wie /api/scan/state: der Scanner ruft es ohne Koordinaten auf.
+ * wie /api/scan/state: der Scanner ruft es ohne Koordinaten auf. Jede Buchung
+ * nur im Laden (GuthabenStandort); eine Tagesgrenze gibt es seit 17.12.2026
+ * nicht mehr.
  */
 @Tag(name = "Guthaben", description = "Guthabenkarte und Gutscheine an der Kasse - braucht X-Staff-Token")
 @RestController
 @RequestMapping("/api/guthaben")
 public class GuthabenController {
+
+    private static final Logger log = LoggerFactory.getLogger(GuthabenController.class);
 
     private final GuthabenService guthaben;
     private final GutscheinService gutscheine;
@@ -107,7 +112,9 @@ public class GuthabenController {
 
     @Operation(summary = "Guthaben aufladen",
             description = "idempotencyKey (UUID je Vorgang) ist Pflicht. Derselbe Schluessel noch einmal: kein "
-                    + "zweites Aufladen, sondern der aktuelle Stand. Mit anderen Werten: 409.")
+                    + "zweites Aufladen, sondern der aktuelle Stand. Mit anderen Werten: 409. Nur im Laden: lat/lon "
+                    + "des Geraets, sonst 403 mit code KEIN_STANDORT, ZU_WEIT_WEG (entfernungMeter) oder "
+                    + "KEIN_LADENSTANDORT. Das gilt fuer jede Buchung hier, nicht fuers Nachsehen.")
     @PostMapping("/aufladen")
     public GuthabenAntwort aufladen(@Valid @RequestBody BuchenRequest req, Authentication auth) {
         StaffToken staff = zumBuchen(auth, req.lat(), req.lon());
@@ -140,7 +147,7 @@ public class GuthabenController {
         return Map.of("url", guthaben.kartenlink(req.qrPayload(), kasse(staff, req.lat(), req.lon())));
     }
 
-    @Operation(summary = "Gibt es hier Guthaben, und in welchen Grenzen?",
+    @Operation(summary = "Gibt es hier Guthaben, und in welchen Betraegen?",
             description = "aktiv = hier laesst sich gerade ein Gutschein verkaufen. Bei false bleiben cardId und "
                     + "cardName gefuellt, abbuchen und nachsehen gehen weiter. rechte = was dieser Zugang darf.")
     @GetMapping("/info")
@@ -153,7 +160,8 @@ public class GuthabenController {
                     + "idempotencyKey noch einmal: ein neuer Code fuer denselben Gutschein, der alte ist dann tot. "
                     + "Das gilt wie bei neuer-code nur am selben Geraet und bis 30 Minuten nach dem Verkauf, "
                     + "sonst 409 NUR_INHABER. name ist Pflicht (1-40 Zeichen), sonst 400 mit code NAME_FEHLT, "
-                    + "NAME_ZU_LANG oder NAME_UNGUELTIG; derselbe idempotencyKey mit anderem Namen: 409.")
+                    + "NAME_ZU_LANG oder NAME_UNGUELTIG; derselbe idempotencyKey mit anderem Namen: 409. Nur im Laden, "
+                    + "403 wie bei aufladen.")
     @PostMapping("/gutscheine")
     public GutscheinService.Ausgestellt ausstellen(@RequestBody GutscheinRequest req, Authentication auth) {
         StaffToken staff = staffAus(auth);
@@ -211,12 +219,14 @@ public class GuthabenController {
                 staff.getZaehlNummer());
     }
 
+    /** Nur im Laden, ohne Frist und fuer jeden Laden (GuthabenStandort). 403 mit code. */
     private void pruefeStandort(StaffToken staff, Double lat, Double lon) {
-        if (!StandortPflicht.darfScannen(staff.getShop(), Instant.now())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, StandortPflicht.sperrText());
+        try {
+            GuthabenStandort.pruefe(staff.getShop(), geoPruefung, lat, lon);
+        } catch (GuthabenStandort e) {
+            log.warn("[GUTHABEN] GESPERRT laden={} grund={}", staff.getShop().getId(), e.getGrund());
+            throw e;
         }
-        String geoSperre = geoPruefung.sperre(staff.getShop(), staff.getLabel(), lat, lon);
-        if (geoSperre != null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, geoSperre);
     }
 
     private StaffToken staffAus(Authentication auth) {

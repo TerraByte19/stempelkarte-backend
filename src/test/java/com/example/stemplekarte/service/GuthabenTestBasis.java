@@ -109,9 +109,6 @@ public abstract class GuthabenTestBasis {
         Shop s = Shop.create("guthaben-" + UUID.randomUUID() + "@test.invalid", "hash", name, 3);
         s.setGuthabenAktiv(true);
         s.setGeoBefreit(true);
-        // Hoch, damit nur der Test der Tagesgrenze an sie stoesst (GuthabenTagesgrenzeTest).
-        s.setGuthabenTagesgrenzeCents(GuthabenTagesgrenze.MAX_CENTS);
-        s.setGuthabenLadengrenzeCents(GuthabenTagesgrenze.MAX_LADEN_CENTS);
         return shops.save(s);
     }
 

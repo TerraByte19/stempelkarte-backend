@@ -43,12 +43,6 @@ public interface GuthabenBuchungRepository extends JpaRepository<GuthabenBuchung
             + "and b.art = :art and b.storniertAm is null and b.createdAt >= :ab")
     long summeVonLadenSeit(@Param("shopId") String shopId, @Param("art") GuthabenArt art, @Param("ab") Instant ab);
 
-    // Tagesgrenze: Aufladungen je Geraet, ohne stornierte. Geraet null zaehlt beim Laden mit.
-    @Query("select b.geraet, sum(b.deltaCents) from GuthabenBuchung b where b.shopId = :shopId "
-            + "and b.art = com.example.stemplekarte.model.GuthabenArt.AUFLADUNG and b.storniertAm is null "
-            + "and b.createdAt >= :ab group by b.geraet")
-    List<Object[]> aufgeladenJeGeraet(@Param("shopId") String shopId, @Param("ab") Instant ab);
-
     // GuthabenAuffaellig: Ruecknahmen je Geraet, das zurueckgenommen hat.
     @Query("select b.staffLabel, count(b), sum(abs(b.deltaCents)) from GuthabenBuchung b where b.shopId = :shopId "
             + "and b.art = com.example.stemplekarte.model.GuthabenArt.STORNO and b.createdAt >= :ab and b.createdAt < :bis "
