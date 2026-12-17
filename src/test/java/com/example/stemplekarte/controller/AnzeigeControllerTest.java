@@ -161,10 +161,54 @@ class AnzeigeControllerTest {
 
     @Test
     void karten_nurAktiveStempelkartenDesLadens() {
-        ResponseEntity<List<Map<String, String>>> r = controller().karten(als(display));
+        ResponseEntity<List<Map<String, Object>>> r = controller().karten(als(display));
         assertThat(r.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)).contains("no-store");
         assertThat(r.getBody()).extracting(m -> m.get("id")).containsExactly("CARD-S");
         assertThat(r.getBody().get(0)).containsEntry("name", "Karte CARD-S");
+    }
+
+    @Test
+    void karten_lieferDasDesignDerKarte() {
+        when(stempel.getColorBackground()).thenReturn("#5B3A29");
+        when(stempel.getColorForeground()).thenReturn("#F5E6D3");
+        when(stempel.getLogoUrl()).thenReturn("https://bilder.test/logo.png");
+        when(stempel.getRewardThreshold()).thenReturn(10);
+        when(stempel.getRewardText()).thenReturn("1 Kaffee gratis");
+
+        Map<String, Object> k = controller().karten(als(display)).getBody().get(0);
+
+        assertThat(k).containsEntry("farbe", "#5B3A29")
+                .containsEntry("textFarbe", "#F5E6D3")
+                .containsEntry("logoUrl", "https://bilder.test/logo.png")
+                .containsEntry("kuerzel", "LA")
+                .containsEntry("ladenName", "Laden A")
+                .containsEntry("stempel", 10)
+                .containsEntry("praemie", "1 Kaffee gratis");
+        // Nur Name und Design - nichts, was das Display nicht braucht.
+        assertThat(k.keySet()).containsExactly(
+                "id", "name", "farbe", "textFarbe", "logoUrl", "kuerzel", "ladenName", "stempel", "praemie");
+    }
+
+    @Test
+    void karten_design_rueckfaelle() {
+        // Kein Karten-Logo: das des Ladens (wie Kundenseite); kaputte Farbe: Standard.
+        shop.update(null, "https://bilder.test/laden.png", null, null, null);
+        when(stempel.getColorForeground()).thenReturn(" kaputt");
+        when(stempel.getWalletName()).thenReturn("Laden A Nord");
+        Map<String, Object> k = controller().karten(als(display)).getBody().get(0);
+        assertThat(k).containsEntry("logoUrl", "https://bilder.test/laden.png")
+                .containsEntry("textFarbe", "#FFFFFF")
+                .containsEntry("ladenName", "Laden A Nord")
+                .containsEntry("praemie", "");
+        assertThat((String) k.get("farbe")).matches("#[0-9A-Fa-f]{6}");
+    }
+
+    @Test
+    void karten_logoNurMitHttps() {
+        when(stempel.getLogoUrl()).thenReturn("http://bilder.test/logo.png");
+        assertThat(controller().karten(als(display)).getBody().get(0)).containsEntry("logoUrl", "");
+        when(stempel.getLogoUrl()).thenReturn("javascript:alert(1)");
+        assertThat(controller().karten(als(display)).getBody().get(0)).containsEntry("logoUrl", "");
     }
 
     @Test

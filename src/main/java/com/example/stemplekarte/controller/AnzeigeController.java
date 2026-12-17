@@ -3,12 +3,15 @@ package com.example.stemplekarte.controller;
 import com.example.stemplekarte.config.AppProperties;
 import com.example.stemplekarte.config.KundenLink;
 import com.example.stemplekarte.model.Card;
+import com.example.stemplekarte.model.Farbe;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.model.StaffToken;
 import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.security.StaffTokenFilter;
+import com.example.stemplekarte.service.BildUrl;
 import com.example.stemplekarte.service.OrteService;
 import com.example.stemplekarte.service.SelbstScanCode;
+import com.example.stemplekarte.wallet.GoogleErsatzLogo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.CacheControl;
@@ -41,6 +44,7 @@ import java.util.Map;
 public class AnzeigeController {
 
     static final String AUS = "Selbst-Scan ist ausgeschaltet.";
+    static final String STANDARD_FARBE = "#3C3489";
 
     private final CardRepository cardRepo;
     private final AppProperties props;
@@ -51,21 +55,49 @@ public class AnzeigeController {
     }
 
     @Operation(summary = "Stempelkarten fuer das Scan-Display",
-            description = "Aktive Stempelkarten des Ladens; bei Ketten nur die, die in der Filiale des Zugangs gelten.")
+            description = "Aktive Stempelkarten des Ladens; bei Ketten nur die, die in der Filiale des Zugangs gelten. "
+                    + "Je Karte auch ihr Design fuer den Bildschirm: farbe, textFarbe, logoUrl (nur https, sonst leer), "
+                    + "kuerzel (Ersatz ohne Logo), ladenName, stempel (bis zur Praemie), praemie.")
     @GetMapping("/karten")
-    public ResponseEntity<List<Map<String, String>>> karten(Authentication auth) {
+    public ResponseEntity<List<Map<String, Object>>> karten(Authentication auth) {
         StaffToken staff = anzeige(auth);
         Shop shop = staff.getShop();
-        List<Map<String, String>> liste = cardRepo.findByShopAndActiveTrue(shop).stream()
+        List<Map<String, Object>> liste = cardRepo.findByShopAndActiveTrue(shop).stream()
                 .filter(c -> passt(c, shop, staff))
-                .map(c -> {
-                    Map<String, String> m = new LinkedHashMap<>();
-                    m.put("id", c.getId());
-                    m.put("name", c.getName());
-                    return m;
-                })
+                .map(c -> karte(c, shop))
                 .toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(liste);
+    }
+
+    /**
+     * Eine Karte fuer das Display: Name und Design, wie es ohnehin auf der
+     * Kundenseite und im Wallet-Pass steht. Bewusst nichts sonst - keine
+     * Kunden, keine Zaehler, kein NFC-Token, keine Original-Bilder.
+     *
+     * <p>Farben wie im Pass: Hintergrund der Karte (Rueckfall Laden, dann
+     * Standard), Schrift = Vordergrundfarbe der Karte. Ob die auf dem Grund
+     * lesbar ist, entscheidet das Display (lib/kontrast, wie im Editor).
+     * Logo wie auf der Kundenseite (Karte, sonst Laden), aber nur https - der
+     * Browser des Displays laedt es. Ohne Logo zeigt das Display das Kuerzel,
+     * dieselben Anfangsbuchstaben wie das Google-Ersatz-Logo.
+     *
+     * <p>Der Laden kommt vom Zugang, nicht von c.getShop(): ohne offene
+     * Session ist das nur ein Proxy (LazyInitializationException, 500).
+     */
+    static Map<String, Object> karte(Card c, Shop laden) {
+        String ladenName = laden.getName() != null ? laden.getName() : "";
+        String logo = c.getLogoUrl() != null && !c.getLogoUrl().isBlank() ? c.getLogoUrl() : laden.getLogoUrl();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.getId());
+        m.put("name", c.getName());
+        m.put("farbe", Farbe.oder(c.getColorBackground(), Farbe.oder(laden.getColorBackground(), STANDARD_FARBE)));
+        m.put("textFarbe", Farbe.oder(c.getColorForeground(), "#FFFFFF"));
+        m.put("logoUrl", BildUrl.istHttps(logo) ? logo : "");
+        m.put("kuerzel", GoogleErsatzLogo.zeichen(ladenName));
+        m.put("ladenName", c.getWalletName() != null ? c.getWalletName() : ladenName);
+        m.put("stempel", Math.max(c.getRewardThreshold(), 0));
+        m.put("praemie", c.getRewardText() != null ? c.getRewardText() : "");
+        return m;
     }
 
     @Operation(summary = "Gerade gueltiger Code als Kunden-URL",

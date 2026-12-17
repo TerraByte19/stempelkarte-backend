@@ -1,7 +1,9 @@
 package com.example.stemplekarte.security;
 
+import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.Shop;
 import com.example.stemplekarte.model.StaffToken;
+import com.example.stemplekarte.repository.CardRepository;
 import com.example.stemplekarte.repository.ShopRepository;
 import com.example.stemplekarte.repository.StaffTokenRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,13 +37,15 @@ class AnzeigeZugangTest {
     @Autowired private MockMvc mvc;
     @Autowired private ShopRepository shops;
     @Autowired private StaffTokenRepository tokens;
+    @Autowired private CardRepository cardRepo;
 
     private String anzeige;
     private String mitarbeiter;
+    private Shop shop;
 
     @BeforeEach
     void aufbau() {
-        Shop shop = shops.save(Shop.create(UUID.randomUUID() + "@laden.test", "HASH", "Anzeige-Laden", 5));
+        shop = shops.save(Shop.create(UUID.randomUUID() + "@laden.test", "HASH", "Anzeige-Laden", 5));
         anzeige = tokens.save(StaffToken.create(shop, "Display", "ANZEIGE")).getToken();
         mitarbeiter = tokens.save(StaffToken.create(shop, "Kasse")).getToken();
     }
@@ -59,6 +63,29 @@ class AnzeigeZugangTest {
         int st = mvc.perform(get("/api/anzeige/karten").header("X-Staff-Token", anzeige))
                 .andReturn().getResponse().getStatus();
         assertThat(st).isNotIn(401, 403);
+    }
+
+    @Test
+    void anzeige_kartenMitDesign_ohneSonstigeDaten() throws Exception {
+        Card k = Card.create(shop, "Kaffeekarte", "", 10, "1 Kaffee gratis");
+        k.updateColors("#5B3A29", "#FFFFFF", null);
+        k.setLogoUrl("https://bilder.test/logo.png");
+        cardRepo.save(k);
+
+        mvc.perform(get("/api/anzeige/karten").header("X-Staff-Token", anzeige))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(k.getId()))
+                .andExpect(jsonPath("$[0].name").value("Kaffeekarte"))
+                .andExpect(jsonPath("$[0].farbe").value("#5B3A29"))
+                .andExpect(jsonPath("$[0].textFarbe").value("#FFFFFF"))
+                .andExpect(jsonPath("$[0].logoUrl").value("https://bilder.test/logo.png"))
+                .andExpect(jsonPath("$[0].kuerzel").value("A"))
+                .andExpect(jsonPath("$[0].ladenName").value("Anzeige-Laden"))
+                .andExpect(jsonPath("$[0].stempel").value(10))
+                .andExpect(jsonPath("$[0].praemie").value("1 Kaffee gratis"))
+                .andExpect(jsonPath("$[0].nfcToken").doesNotExist())
+                .andExpect(jsonPath("$[0].shop").doesNotExist());
     }
 
     @Test
