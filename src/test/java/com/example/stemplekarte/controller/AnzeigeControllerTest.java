@@ -95,17 +95,41 @@ class AnzeigeControllerTest {
 
     @Test
     void code_urlAufKundenadresse_undGueltigFuerDiesesDisplay() {
-        Instant vorher = Instant.now();
         ResponseEntity<Map<String, Object>> r = controller().code("CARD-S", als(display));
+        // Erst NACH dem Aufruf: mit einem Zeitpunkt davor war der Test an
+        // der Minutengrenze rot (Code schon im naechsten Fenster = "aus der Zukunft").
+        Instant nachher = Instant.now();
 
         assertThat(r.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)).contains("no-store");
         String url = (String) r.getBody().get("url");
         assertThat(url).startsWith("https://karte.test/s/");
         String code = url.substring("https://karte.test/s/".length());
-        assertThat(SelbstScanCode.pruefen(code, SECRET, vorher))
+        assertThat(SelbstScanCode.pruefen(code, SECRET, nachher))
                 .contains(new SelbstScanCode.Inhalt(shop.getId(), display.getKennung(), "CARD-S"));
         long rest = ((Number) r.getBody().get("restSekunden")).longValue();
         assertThat(rest).isBetween(1L, 60L);
+    }
+
+    @Test
+    void code_mitEigenemDisplaySchluessel_signiertDamitUndNichtMitDemCookieGeheimwert() {
+        String eigener = "eigener-display-schluessel-mindestens-32-zeichen";
+        AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
+                new AppProperties.Nfc(true, SECRET, 43200, eigener));
+        String url = (String) new AnzeigeController(cards, props).code("CARD-S", als(display)).getBody().get("url");
+        Instant nachher = Instant.now();
+        String code = url.substring("https://karte.test/s/".length());
+
+        assertThat(SelbstScanCode.pruefen(code, eigener, nachher)).isPresent();
+        assertThat(SelbstScanCode.pruefen(code, SECRET, nachher)).isEmpty();
+    }
+
+    @Test
+    void code_eigenerSchluesselOhneCookieGeheimwert_bleibtAus() {
+        // Ohne Cookie-Geheimwert erkennt /s/ keinen Kunden - der eigene
+        // Display-Schluessel allein schaltet Selbst-Scan nicht ein.
+        AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
+                new AppProperties.Nfc(true, "", 43200, "eigener-display-schluessel-mindestens-32-zeichen"));
+        status(HttpStatus.BAD_REQUEST, () -> new AnzeigeController(cards, props).code("CARD-S", als(display)));
     }
 
     @Test

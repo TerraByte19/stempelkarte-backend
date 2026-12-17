@@ -194,6 +194,40 @@ class SelbstScanControllerTest {
         verify(kiosk).stempeln(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), eq("ORT-N"));
     }
 
+    // ── Eigener Display-Schluessel (SELBST_SCAN_SECRET) ───────────────────
+
+    private static final String EIGENER = "eigener-display-schluessel-mindestens-32-zeichen";
+
+    private ResponseEntity<String> scannenMitEigenemSchluessel(String code) {
+        AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
+                new AppProperties.Nfc(true, SECRET, 43200, EIGENER));
+        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte)
+                .scannen(code, mitCookie(), new MockHttpServletResponse());
+    }
+
+    @Test
+    void eigenerSchluessel_codeDamitStempelt_cookieBleibtBeimCookieGeheimwert() {
+        // mitCookie() signiert mit SECRET: das Cookie muss weiter gelten,
+        // sonst muessten alle Kunden ihre Karte neu oeffnen.
+        ResponseEntity<String> r = scannenMitEigenemSchluessel(
+                code(display, "SHOP-1", KARTE, Instant.now(), EIGENER));
+        assertThat(r.getBody()).contains("Stempel erhalten");
+        verify(kiosk).stempeln(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull());
+    }
+
+    @Test
+    void eigenerSchluessel_codeMitCookieGeheimwert_giltNichtMehr() {
+        nochmalScannen(scannenMitEigenemSchluessel(code()));
+    }
+
+    @Test
+    void ohneEigenenSchluessel_wieBisherCookieGeheimwert() {
+        AppProperties.Nfc leer = new AppProperties.Nfc(true, SECRET, 43200, "  ");
+        assertThat(leer.selbstScanGeheimwert()).isEqualTo(SECRET);
+        assertThat(new AppProperties.Nfc(true, SECRET, 43200).selbstScanGeheimwert()).isEqualTo(SECRET);
+        assertThat(new AppProperties.Nfc(true, SECRET, 43200, EIGENER).selbstScanGeheimwert()).isEqualTo(EIGENER);
+    }
+
     // ── Code ungueltig: immer dieselbe Seite ──────────────────────────────
 
     private void nochmalScannen(ResponseEntity<String> r) {

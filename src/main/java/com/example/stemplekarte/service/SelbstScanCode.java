@@ -14,8 +14,9 @@ import java.util.Optional;
  * docs/specs/2026-12-17-selbst-scan-design.md).
  *
  * <p>Inhalt: Laden, Kennung des Zugangs, Karte und Zeitfenster, dazu ein
- * HMAC-SHA256. Der Schluessel ist aus NFC_COOKIE_SECRET abgeleitet (eigener
- * Praefix, damit ein Kunden-Cookie nie als Code durchgeht) und verlaesst den
+ * HMAC-SHA256. Der Schluessel kommt aus SELBST_SCAN_SECRET, ohne diesen aus
+ * NFC_COOKIE_SECRET (AppProperties.Nfc.selbstScanGeheimwert), mit eigenem
+ * Praefix, damit ein Kunden-Cookie nie als Code durchgeht, und verlaesst den
  * Server nie. Gueltig sind das Fenster, in dem der Code entstand, und das
  * folgende: mindestens 60, hoechstens 120 Sekunden.
  *

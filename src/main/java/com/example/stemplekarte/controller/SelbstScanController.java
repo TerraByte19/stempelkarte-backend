@@ -100,7 +100,10 @@ public class SelbstScanController {
         // 2. Code, Karte und Zugang. Jeder Fehler hier sieht gleich aus -
         // die Seite verraet nicht, was genau nicht stimmt.
         Instant jetzt = Instant.now();
-        Optional<SelbstScanCode.Inhalt> inhalt = SelbstScanCode.pruefen(code, geheim, jetzt);
+        // Der Code hat seinen eigenen Schluessel (Rueckfall: Cookie-Geheimwert),
+        // das Kunden-Cookie unten bleibt beim Cookie-Geheimwert.
+        Optional<SelbstScanCode.Inhalt> inhalt =
+                SelbstScanCode.pruefen(code, props.nfc().selbstScanGeheimwert(), jetzt);
         Card card = inhalt.flatMap(i -> cardRepo.findById(i.cardId()))
                 .filter(c -> c.getShop() != null && c.getShop().getId().equals(inhalt.get().shopId()))
                 .orElse(null);
