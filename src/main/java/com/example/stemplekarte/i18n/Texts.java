@@ -231,7 +231,6 @@ public final class Texts {
         m.put("pass.balance_big_expired_label", "ABGELAUFENES GUTHABEN");
         m.put("pass.balance_valid_label", "GÜLTIG BIS");
         m.put("pass.balance_expired_label", "ABGELAUFEN AM");
-        m.put("pass.balance_shop_label", "LADEN");
         m.put("pass.balance_gift_label", "PERSÖNLICHE NACHRICHT");
         m.put("pass.balance_gift_from_label", "PERSÖNLICHE NACHRICHT VON {0}");
         m.put("pass.balance_gift_by_label", "GESCHENK VON");
@@ -665,7 +664,6 @@ public final class Texts {
         m.put("pass.balance_big_expired_label", "EXPIRED BALANCE");
         m.put("pass.balance_valid_label", "VALID UNTIL");
         m.put("pass.balance_expired_label", "EXPIRED ON");
-        m.put("pass.balance_shop_label", "SHOP");
         m.put("pass.balance_gift_label", "PERSONAL MESSAGE");
         m.put("pass.balance_gift_from_label", "PERSONAL MESSAGE FROM {0}");
         m.put("pass.balance_gift_by_label", "GIFT FROM");
@@ -1099,7 +1097,6 @@ public final class Texts {
         m.put("pass.balance_big_expired_label", "رصيد منتهي الصلاحية");
         m.put("pass.balance_valid_label", "صالح حتى");
         m.put("pass.balance_expired_label", "انتهى في");
-        m.put("pass.balance_shop_label", "المتجر");
         m.put("pass.balance_gift_label", "رسالة شخصية");
         m.put("pass.balance_gift_from_label", "رسالة شخصية من {0}");
         m.put("pass.balance_gift_by_label", "هدية من");
@@ -1533,7 +1530,6 @@ public final class Texts {
         m.put("pass.balance_big_expired_label", "SÜRESİ DOLMUŞ BAKİYE");
         m.put("pass.balance_valid_label", "SON GEÇERLİLİK");
         m.put("pass.balance_expired_label", "SONA ERDİ");
-        m.put("pass.balance_shop_label", "DÜKKAN");
         m.put("pass.balance_gift_label", "KİŞİSEL MESAJ");
         m.put("pass.balance_gift_from_label", "KİŞİSEL MESAJ, GÖNDEREN: {0}");
         m.put("pass.balance_gift_by_label", "HEDİYE EDEN");

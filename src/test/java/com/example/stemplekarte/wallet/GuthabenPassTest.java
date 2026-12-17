@@ -17,10 +17,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.example.stemplekarte.wallet.WalletPruefstand.feld;
@@ -38,6 +40,10 @@ import static org.mockito.Mockito.when;
  * Buchung nicht), der Stand kommt immer frisch aus dem Konto und nicht aus
  * dem Zwischenspeicher, und die private Nachricht steht nur hinten auf der
  * eigenen Karte.
+ *
+ * Und das Aussehen vorne: der Ladenname steht nur einmal im Kopf (logoText,
+ * kein gezeichnetes Text-Logo daneben), es gibt kein Feld "Laden", und lange
+ * Kundennamen werden nicht abgeschnitten (vorne Vorname, hinten ganz).
  */
 class GuthabenPassTest {
 
@@ -95,7 +101,7 @@ class GuthabenPassTest {
         assertThat(wert(p, "primaryFields", "balance-big")).isEqualTo(betrag);
         assertThat(feld(p, "secondaryFields", "balance-valid").path("label").asText()).isEqualTo(bis);
         assertThat(wert(p, "secondaryFields", "balance-valid")).isEqualTo("31.12.2029");
-        assertThat(wert(p, "secondaryFields", "balance-shop")).isEqualTo("Café Mokka");
+        assertThat(feld(p, "secondaryFields", "balance-shop")).as("kein Feld Laden, steht im Kopf").isNull();
         assertThat(wert(p, "backFields", "balance-provider")).isEqualTo(anbieter);
         assertThat(wert(p, "backFields", "balance-validity")).contains("31.12.2029");
         assertThat(p.path("barcodes").get(0).path("message").asText()).isEqualTo("SG:" + ZAHL);
@@ -112,8 +118,67 @@ class GuthabenPassTest {
     void keinStempelUndKeinePraemie() throws Exception {
         konto(1350, false, null, null);
         assertThat(pass().path("storeCard").findValuesAsText("key")).containsExactlyInAnyOrder(
-                "balance-header", "balance-big", "balance-valid", "balance-shop",
+                "balance-header", "balance-big", "balance-valid",
                 "balance-validity", "balance-provider", "karte-link");
+    }
+
+    // ── Kopf und vordere Zeile ──────────────────────────────────────────
+
+    @Test
+    void ladenName_nurEinmal_alsLogoText_ohneGezeichnetesTextLogo() throws Exception {
+        konto(1350, false, null, null);
+        Map<String, byte[]> dateien = WalletPruefstand.entpacke(apple.generatePass(cc));
+        // Vorher: weisses Text-Logo (logo.png) UND logoText - der Name stand doppelt im Kopf.
+        assertThat(dateien).doesNotContainKeys("logo.png", "logo@2x.png", "logo@3x.png");
+        assertThat(dateien).containsKey("icon.png");
+        assertThat(WalletPruefstand.JSON.readTree(dateien.get("pass.json")).path("logoText").asText())
+                .isEqualTo("Café Mokka");
+    }
+
+    @Test
+    void altesTextLogoInDerVorlage_wirdEntfernt() throws Exception {
+        konto(1350, false, null, null);
+        PassTemplateGenerator vorlagen =
+                (PassTemplateGenerator) ReflectionTestUtils.getField(apple, "templateGenerator");
+        Path vorlage = Path.of(vorlagen.vorlagenOrdner(cc));
+        Files.createDirectories(vorlage);
+        for (String n : List.of("logo.png", "logo@2x.png", "logo@3x.png")) {
+            Files.write(vorlage.resolve(n), new byte[]{1, 2, 3});
+        }
+
+        assertThat(WalletPruefstand.entpacke(apple.generatePass(cc)))
+                .doesNotContainKeys("logo.png", "logo@2x.png", "logo@3x.png");
+    }
+
+    @Test
+    void stempelkarte_behaeltIhrTextLogo() throws Exception {
+        Card stempel = Card.create(cc.getCard().getShop(), "Kaffee", "10 Stempel", 10, "Gratis Kaffee");
+        Map<String, byte[]> dateien = WalletPruefstand.entpacke(
+                apple.generatePass(CustomerCard.create(Customer.createOhneMail(), stempel)));
+        assertThat(dateien).containsKeys("logo.png", "logo@2x.png", "logo@3x.png");
+    }
+
+    @Test
+    void langerKundenname_vorneNurVorname_hintenGanz() throws Exception {
+        cc = CustomerCard.create(Customer.create("Maximilian Mustermann-Schulz", "max@test.invalid"), cc.getCard());
+        konto(1350, false, null, null);
+        JsonNode p = pass();
+        // Vorne eine Zeile mit genau zwei Feldern: Gueltig bis und Kunde.
+        assertThat(p.path("storeCard").path("secondaryFields").findValuesAsText("key"))
+                .containsExactly("balance-valid");
+        assertThat(p.path("storeCard").path("auxiliaryFields").findValuesAsText("key"))
+                .containsExactly("name");
+        assertThat(wert(p, "auxiliaryFields", "name")).isEqualTo("Maximilian");
+        assertThat(wert(p, "backFields", "name-ganz")).isEqualTo("Maximilian Mustermann-Schulz");
+    }
+
+    @Test
+    void kurzerKundenname_ganzVorne_hintenNichtNochmal() throws Exception {
+        cc = CustomerCard.create(Customer.create("Anna", "anna@test.invalid"), cc.getCard());
+        konto(1350, false, null, null);
+        JsonNode p = pass();
+        assertThat(wert(p, "auxiliaryFields", "name")).isEqualTo("Anna");
+        assertThat(feld(p, "backFields", "name-ganz")).isNull();
     }
 
     // ── Nachricht zum Geschenk ──────────────────────────────────────────
