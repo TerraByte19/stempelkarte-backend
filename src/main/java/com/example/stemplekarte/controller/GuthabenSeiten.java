@@ -64,7 +64,7 @@ final class GuthabenSeiten {
     static {
         for (String n : List.of("rahmen.html", "wahl.html", "verwalten.html", "geschenk.html", "karte.html",
                 "hinweis.html", "guthaben.css", "basis.js", "wahl.js", "verwalten.js", "geschenk.js", "karte.js",
-                "hinweis.js")) {
+                "hinweis.js", "feier.css", "feier.js")) {
             DATEIEN.put(n, lies(n));
         }
     }
@@ -156,6 +156,9 @@ final class GuthabenSeiten {
                 + "<div>" + worte + "</div>");
         s.druck("druckUnten", 66, 17).druck("druckOben", -24, 17).druck("druckLinks", -24, 17).druck("druckRechts", 66, 17);
         s.kopfSkript = GESCHENK_KOPF;
+        // Feier nach dem Auspacken: nur der Name aus der festen Liste geht an die Seite.
+        s.wert("feier", a.feier());
+        s.dazu = "feier";
         return s.fertig(200, "gift_tab", "gift_preview");
     }
 
@@ -248,6 +251,8 @@ final class GuthabenSeiten {
         final Map<String, String> texte = new LinkedHashMap<>();
         String kopfSkript;
         String ueberschrift;
+        /** Weitere Datei aus resources/seiten (name.css und name.js), nur auf dieser Seite. */
+        String dazu;
 
         Seite(Sprache sp, LadenAnsicht laden, String vorlage) {
             this.lang = Texts.norm(sp.sprache());
@@ -315,13 +320,14 @@ final class GuthabenSeiten {
                     + (BildUrl.istHttps(logo()) ? "\n<meta property=\"og:image\" content=\"" + esc(logo()) + "\">" : ""));
             r.put("leiste", leiste());
             r.put("farben", GuthabenFarben.css(farbe(), laden != null ? laden.nameColor() : null));
-            r.put("css", DATEIEN.get("guthaben.css"));
+            r.put("css", DATEIEN.get("guthaben.css") + (dazu == null ? "" : DATEIEN.get(dazu + ".css")));
             r.put("kopfSkript", kopfSkript == null ? "" : "<script nonce=\"" + nonce + "\">" + kopfSkript + "</script>");
             r.put("art", "karte".equals(vorlage) ? "kartenseite" : vorlage);
             r.put("koerper", fuelle(lang, bloecke(DATEIEN.get(vorlage + ".html"), bloecke), werte));
             r.put("daten", alsJson(daten));
             r.put("nonce", nonce);
-            r.put("skript", DATEIEN.get("basis.js") + "\n" + DATEIEN.get(vorlage + ".js"));
+            r.put("skript", DATEIEN.get("basis.js") + "\n" + DATEIEN.get(vorlage + ".js")
+                    + (dazu == null ? "" : "\n" + DATEIEN.get(dazu + ".js")));
             return ResponseEntity.status(status)
                     .header("Cache-Control", "no-store")
                     .header("Referrer-Policy", "no-referrer")

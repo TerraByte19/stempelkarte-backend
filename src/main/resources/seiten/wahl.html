@@ -31,6 +31,20 @@
       <textarea id="nachricht" maxlength="{{nachrichtMax}}" rows="4" dir="auto" aria-describedby="zaehler" placeholder="{{t:message_example}}"></textarea>
       <div class="zaehler" id="zaehler"></div>
     </div>
+    <fieldset class="feld anlaesse" aria-describedby="anlass-hinweis">
+      <legend class="feld-kopf">{{t:occasion}}</legend>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="anlass" value="" checked><span><i aria-hidden="true">✨</i>{{t:occasion_auto}}</span></label>
+        <label class="chip"><input type="radio" name="anlass" value="GEBURTSTAG"><span><i aria-hidden="true">🎂</i>{{t:occasion_birthday}}</span></label>
+        <label class="chip"><input type="radio" name="anlass" value="LIEBE"><span><i aria-hidden="true">❤️</i>{{t:occasion_love}}</span></label>
+        <label class="chip"><input type="radio" name="anlass" value="DANKE"><span><i aria-hidden="true">🙏</i>{{t:occasion_thanks}}</span></label>
+        <label class="chip"><input type="radio" name="anlass" value="WEIHNACHTEN"><span><i aria-hidden="true">🎄</i>{{t:occasion_christmas}}</span></label>
+        <label class="chip"><input type="radio" name="anlass" value="SILVESTER"><span><i aria-hidden="true">🎆</i>{{t:occasion_newyear}}</span></label>
+        <label class="chip"><input type="radio" name="anlass" value="OSTERN"><span><i aria-hidden="true">🐣</i>{{t:occasion_easter}}</span></label>
+        <label class="chip"><input type="radio" name="anlass" value="HALLOWEEN"><span><i aria-hidden="true">🎃</i>{{t:occasion_halloween}}</span></label>
+      </div>
+      <p class="zaehler anlass-hinweis" id="anlass-hinweis">{{t:occasion_hint}}</p>
+    </fieldset>
     <div class="vorschau">
       <div class="vorschau-titel">{{t:preview}}</div>
       <div class="vorschau-blatt">
