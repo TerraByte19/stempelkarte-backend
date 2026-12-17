@@ -124,13 +124,17 @@ class GuthabenEndpunkteTest extends GuthabenTestBasis {
         guthaben.abbuchen(qr(cc), 50, ab, kasse(s));
         var gs = gutscheine.ausstellen(700, verkauf, kasse(s));
 
-        // Vorsatz klein, wie ihn manche Leser liefern.
-        JsonNode v = body(scanner(g, "/verlauf", "qrPayload", "sg:" + qr(cc).substring(3)).andExpect(status().isOk()));
-        assertThat(v.get("buchungen")).hasSize(10);
-        assertThat(v.at("/buchungen/0").fieldNames()).toIterable()
-                .containsExactly("id", "art", "deltaCents", "createdAt", "staffLabel", "storniertAm");
-        assertThat(v.at("/buchungen/0/deltaCents").asLong()).isEqualTo(-50);
-        assertThat(v.at("/buchungen/0/staffLabel").asText()).isEqualTo("Kasse 1");
+        // Vorsatz klein, wie ihn manche Leser liefern. Die Kasse sieht 10 Buchungen,
+        // die Aushilfe nur die letzte: in derselben Form, damit ihre Anzeige gleich bleibt.
+        String kasse = geraet(s, StaffToken.ROLLE_MITARBEITER);
+        for (String[] wer : new String[][]{{kasse, "10"}, {g, "1"}}) {
+            JsonNode v = body(scanner(wer[0], "/verlauf", "qrPayload", "sg:" + qr(cc).substring(3)).andExpect(status().isOk()));
+            assertThat(v.get("buchungen")).hasSize(Integer.parseInt(wer[1]));
+            assertThat(v.at("/buchungen/0").fieldNames()).toIterable()
+                    .containsExactly("id", "art", "deltaCents", "createdAt", "staffLabel", "storniertAm");
+            assertThat(v.at("/buchungen/0/deltaCents").asLong()).isEqualTo(-50);
+            assertThat(v.at("/buchungen/0/staffLabel").asText()).isEqualTo("Kasse 1");
+        }
 
         scanner(g, "/vorgang", "idempotencyKey", ab).andExpect(status().isOk())
                 .andExpect(jsonPath("$.gebucht").value(true)).andExpect(jsonPath("$.art").value("ABBUCHUNG"))

@@ -88,7 +88,8 @@ public class GuthabenController {
         return guthaben.stand(req.qrPayload(), kasse(staff, req.lat(), req.lon()));
     }
 
-    @Operation(summary = "Die letzten 10 Buchungen einer Guthabenkarte", description = "Neueste zuerst.")
+    @Operation(summary = "Die letzten 10 Buchungen einer Guthabenkarte",
+            description = "Neueste zuerst. Aushilfe: nur die letzte Buchung, gleiche Form.")
     @PostMapping("/verlauf")
     public GuthabenService.KartenVerlauf verlauf(@Valid @RequestBody KartenRequest req, Authentication auth) {
         return guthaben.verlauf(req.qrPayload(), kasse(staffAus(auth), req.lat(), req.lon()));

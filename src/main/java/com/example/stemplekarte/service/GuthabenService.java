@@ -290,9 +290,16 @@ public class GuthabenService {
     }
 
     /** Die letzten Buchungen der gescannten Karte, neueste zuerst. */
+    /**
+     * Die letzten 10 Buchungen, fuer die Aushilfe nur die letzte: damit sie
+     * nach einem Verbindungsabbruch sieht, ob ihre Abbuchung durch ist, und
+     * nicht doppelt bucht. Mehr braucht sie nicht, und mehr verraet, wann und
+     * wofuer der Kunde sonst bezahlt hat.
+     */
     public KartenVerlauf verlauf(String qrPayload, Kasse kasse) {
+        int wieviele = kasse.aushilfe() ? 1 : VERLAUF;
         return tx.lesen(() -> new KartenVerlauf(buchungen.findByCustomerCardIdOrderByCreatedAtDesc(
-                        ladeKundenkarte(qrPayload, kasse).getId(), PageRequest.of(0, VERLAUF)).stream()
+                        ladeKundenkarte(qrPayload, kasse).getId(), PageRequest.of(0, wieviele)).stream()
                 .map(b -> new BuchungKurz(b.getId(), b.getArt().name(), b.getDeltaCents(), b.getCreatedAt(),
                         b.getStaffLabel(), b.getStorniertAm())).toList()));
     }
