@@ -284,7 +284,7 @@ public class ShopController {
 
     public record KioskRequest(int stunden) {}
 
-    @Operation(summary = "Sperrzeit am Tablet (Selbst-Stempeln) setzen, 1 bis 24 Stunden")
+    @Operation(summary = "Sperrzeit am Tablet (Selbst-Stempeln) setzen, 0 (keine) bis 24 Stunden")
     @PutMapping("/me/kiosk")
     public Map<String, Object> updateKiosk(@RequestBody KioskRequest req, Authentication auth) {
         Shop updated = shopService.updateKioskSperre(currentShop(auth).getId(), req.stunden());

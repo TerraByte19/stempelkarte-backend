@@ -158,7 +158,7 @@ public class KioskService {
         if (k.getStamps() >= card.getRewardThreshold()) {
             throw new Ablehnung(Texts.t(lang, "kiosk.full", card.getRewardText()), null);
         }
-        Duration sperre = Duration.ofHours(shop.getKioskSperreStunden());
+        Duration sperre = Shop.kioskSperreDauer(shop.getKioskSperreStunden());
         scanLogRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(
                         shop.getId(), qr.customerId(), card.getId())
                 .map(ScanLog::getScannedAt)

@@ -317,4 +317,30 @@ class KioskServiceTest {
         echt.updateKioskSperre(24);
         assertThat(echt.getKioskSperreStunden()).isEqualTo(24);
     }
+
+    @Test
+    void keineSperre_nurEineMinuteMindestabstand() {
+        when(shop.getKioskSperreStunden()).thenReturn(0);
+        karte(3);
+        ScanLog letzter = mock(ScanLog.class);
+        when(logRepo.findTopByShopIdAndCustomerIdAndCardIdOrderByScannedAtDesc(eq("SHOP-1"), eq("CUST-1"), anyString()))
+                .thenReturn(Optional.of(letzter));
+
+        // Neuladen der Seite 30 Sekunden spaeter: kein zweiter Stempel
+        when(letzter.getScannedAt()).thenReturn(JETZT.minus(Duration.ofSeconds(30)));
+        assertThatThrownBy(() -> dienst.pruefe(shop, QR, JETZT)).isInstanceOf(IllegalArgumentException.class);
+
+        // Nach einer Minute: naechster Stempel (zweiter Kaffee)
+        when(letzter.getScannedAt()).thenReturn(JETZT.minus(Duration.ofSeconds(61)));
+        assertThatCode(() -> dienst.pruefe(shop, QR, JETZT)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void sperrzeitEinstellung_keineIstNullStunden_eineMinuteAbstand() {
+        assertThat(Shop.kioskSperreDauer(0)).isEqualTo(Duration.ofMinutes(1));
+        assertThat(Shop.kioskSperreDauer(2)).isEqualTo(Duration.ofHours(2));
+        Shop echt = Shop.create("a@b.de", "hash", "Laden", 3);
+        echt.updateKioskSperre(0);
+        assertThat(echt.getKioskSperreStunden()).isZero();
+    }
 }
