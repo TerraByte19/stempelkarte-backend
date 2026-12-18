@@ -68,9 +68,12 @@ public class NfcController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.stemplekarte.repository.ShopOrtRepository orte;
 
+    private final WalletKnopf walletKnopf;
+
     public NfcController(CardRepository cardRepo, CustomerService customerService,
                          WalletNotifier notifier, ScanLogRepository scanLogRepo,
-                         AppProperties props) {
+                         AppProperties props, WalletKnopf walletKnopf) {
+        this.walletKnopf = walletKnopf;
         this.cardRepo = cardRepo;
         this.customerService = customerService;
         this.notifier = notifier;
@@ -228,7 +231,9 @@ public class NfcController {
             text = Texts.t(lang, "nfc.redeemed_text", card.getRewardText());
         }
 
-        return seite(lang, titel, text, shop, true);
+        // Karte noch nicht in der Wallet: Stempel trotzdem, darunter der Knopf.
+        return seite(lang, titel, text, shop, true,
+                walletKnopf.html(cc, lang, request.getHeader(HttpHeaders.USER_AGENT)));
     }
 
     /**

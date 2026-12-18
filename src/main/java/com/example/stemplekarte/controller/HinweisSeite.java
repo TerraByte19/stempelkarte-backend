@@ -105,6 +105,8 @@ final class HinweisSeite {
                             background: rgba(255,255,255,0.2);
                         }
                         .laden { font-size: 14px; opacity: 0.7; margin-top: 28px; }
+                        .wallet-hinweis { margin-top: 26px; font-size: 15px; }
+                        .wallet-hinweis + .knopf { margin-top: 12px; }
                         .knopf {
                             display: inline-block; margin-top: 22px;
                             padding: 13px 26px; border-radius: 12px;

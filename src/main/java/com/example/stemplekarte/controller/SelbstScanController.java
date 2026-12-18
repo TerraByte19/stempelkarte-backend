@@ -69,11 +69,12 @@ public class SelbstScanController {
     private final AppProperties props;
     private final ShopOrtRepository orte;
     private final AnzeigeStempelMeldung meldung;
+    private final WalletKnopf walletKnopf;
 
     public SelbstScanController(CardRepository cardRepo, StaffTokenRepository staffTokens,
                                 CustomerService customerService, KioskService kioskService,
                                 WalletNotifier notifier, AppProperties props, ShopOrtRepository orte,
-                                AnzeigeStempelMeldung meldung) {
+                                AnzeigeStempelMeldung meldung, WalletKnopf walletKnopf) {
         this.cardRepo = cardRepo;
         this.staffTokens = staffTokens;
         this.customerService = customerService;
@@ -82,6 +83,7 @@ public class SelbstScanController {
         this.props = props;
         this.orte = orte;
         this.meldung = meldung;
+        this.walletKnopf = walletKnopf;
     }
 
     // /S/: der kurze Code steht in einer Adresse ganz in Grossbuchstaben
@@ -210,7 +212,9 @@ public class SelbstScanController {
         boolean eingeloest = result instanceof ScanResult.Redeemed;
         meldung.merken(shop.getId(), zugang.getKennung(), card.getId(),
                 neu.getStamps(), card.getRewardThreshold(), voll, eingeloest, jetzt);
-        return erfolgSeite(lang, card, shop, neu.getStamps(), voll, eingeloest);
+        // Karte noch nicht in der Wallet: Stempel trotzdem, darunter der Knopf.
+        String knopf = walletKnopf.html(neu, lang, request.getHeader(HttpHeaders.USER_AGENT));
+        return erfolgSeite(lang, card, shop, neu.getStamps(), voll, eingeloest, knopf);
     }
 
     /**
@@ -220,7 +224,7 @@ public class SelbstScanController {
      * bisher "Stempel erhalten, 4 von 10".
      */
     static ResponseEntity<String> erfolgSeite(String lang, Card card, Shop shop, int stempel,
-                                              boolean voll, boolean eingeloest) {
+                                              boolean voll, boolean eingeloest, String knopf) {
         int ziel = card.getRewardThreshold();
         ScanNachrichten.Moment m = ScanNachrichten.nachStempel(stempel, ziel, voll, eingeloest);
         boolean bewegung = card.isScanFeier();
@@ -233,7 +237,7 @@ public class SelbstScanController {
                     ? Texts.t(lang, "selbst.neu_pill", Math.max(0, Math.min(stempel, ziel)), ziel)
                     : Texts.t(lang, "selbst.praemie_pill", praemie);
             String extra = "<div class='" + (einl ? "bald" : "bald gold") + "' dir='auto'>"
-                    + LandingController.escapeHtml(pill) + "</div>";
+                    + LandingController.escapeHtml(pill) + "</div>" + knopf;
             return antwort(HinweisSeite.html(lang, n.titel(), n.text(), shop, true, extra,
                     einl ? HinweisSeite.Feier.EINGELOEST : HinweisSeite.Feier.VOLL, bewegung));
         }
@@ -243,7 +247,7 @@ public class SelbstScanController {
             extra = "<div class='bald' dir='auto'>" + LandingController.escapeHtml(n.titel() + " " + n.text()) + "</div>";
         }
         return antwort(HinweisSeite.html(lang, Texts.t(lang, "nfc.stamped_title"),
-                Texts.t(lang, "nfc.stamped_text", stempel, ziel), shop, true, extra));
+                Texts.t(lang, "nfc.stamped_text", stempel, ziel), shop, true, extra + knopf));
     }
 
     /**

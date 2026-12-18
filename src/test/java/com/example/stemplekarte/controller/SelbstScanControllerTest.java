@@ -116,7 +116,7 @@ class SelbstScanControllerTest {
     private SelbstScanController controller(boolean nfcAn, String secret) {
         AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
                 new AppProperties.Nfc(nfcAn, secret, 43200));
-        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte, meldung);
+        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte, meldung, knopf());
     }
 
     private SelbstScanController controller() {
@@ -205,7 +205,7 @@ class SelbstScanControllerTest {
     private ResponseEntity<String> scannenMitEigenemSchluessel(String code) {
         AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
                 new AppProperties.Nfc(true, SECRET, 43200, EIGENER));
-        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte, meldung)
+        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte, meldung, knopf())
                 .scannen(code, mitCookie(), new MockHttpServletResponse());
     }
 
@@ -321,7 +321,7 @@ class SelbstScanControllerTest {
                 header.substring(header.indexOf('=') + 1, header.indexOf(';'))));
         AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
                 new AppProperties.Nfc(true, SECRET, 43200, EIGENER));
-        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte, meldung)
+        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte, meldung, knopf())
                 .scannen(code, req, new MockHttpServletResponse());
     }
 
@@ -720,5 +720,67 @@ class SelbstScanControllerTest {
     void ablehnung_keinKonfetti() {
         ablehnung("Gerade schon gestempelt");
         assertThat(scannen(code()).getBody()).doesNotContain("class='konfetti'").doesNotContain("class='bald'");
+    }
+
+    // ── Karte noch nicht in der Wallet: Stempel + Knopf ───────────────────
+
+    private final com.example.stemplekarte.repository.AppleDeviceRepository appleGeraete =
+            mock(com.example.stemplekarte.repository.AppleDeviceRepository.class);
+    private final com.example.stemplekarte.wallet.GoogleWalletService googleDienst =
+            mock(com.example.stemplekarte.wallet.GoogleWalletService.class);
+
+    private WalletKnopf knopf() {
+        return new WalletKnopf(appleGeraete, googleDienst, new AppProperties(10, "https://x.test", null, null, null,
+                new AppProperties.Nfc(true, SECRET, 120)));
+    }
+
+    private void nichtInDerWallet() {
+        when(cc.getGoogleGeholt()).thenReturn(false);
+        com.example.stemplekarte.model.Customer kundeObj = mock(com.example.stemplekarte.model.Customer.class);
+        when(kundeObj.getId()).thenReturn("KUNDE-1");
+        when(cc.getCustomer()).thenReturn(kundeObj);
+        when(cc.getCard()).thenReturn(card);
+        when(cc.getId()).thenReturn("CC-1");
+    }
+
+    private String scannenMit(String ua) {
+        MockHttpServletRequest req = mitCookie();
+        req.addHeader("User-Agent", ua);
+        return controller().scannen(code(), req, new MockHttpServletResponse()).getBody();
+    }
+
+    @Test
+    void ohneWallet_iphone_stempelUndAppleKnopf() {
+        nichtInDerWallet();
+        String body = scannenMit("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)");
+        assertThat(body).contains("Stempel erhalten").contains("class='knopf'")
+                .contains("/api/customer/KUNDE-1/card/" + KARTE + "/apple-pass").contains("Apple Wallet");
+        verify(kiosk).stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    void ohneWallet_android_googleKnopf() {
+        nichtInDerWallet();
+        when(googleDienst.istBereit()).thenReturn(true);
+        assertThat(scannenMit("Mozilla/5.0 (Linux; Android 14)")).contains("Google Wallet").doesNotContain("apple-pass");
+    }
+
+    @Test
+    void ohneWallet_anderesGeraet_zurKartenseite() {
+        nichtInDerWallet();
+        assertThat(scannenMit("Mozilla/5.0 (Windows NT 10.0)")).contains("Karte in die Wallet holen");
+    }
+
+    @Test
+    void appleWalletAngemeldet_keinKnopf() {
+        nichtInDerWallet();
+        when(appleGeraete.findSerialsMitGeraet(any())).thenReturn(java.util.List.of("CC-1"));
+        assertThat(scannenMit("Mozilla/5.0 (iPhone)")).doesNotContain("class='knopf'");
+    }
+
+    @Test
+    void googleGeholt_keinKnopf() {
+        when(cc.getGoogleGeholt()).thenReturn(true);
+        assertThat(scannenMit("Mozilla/5.0 (Linux; Android 14)")).doesNotContain("class='knopf'");
     }
 }

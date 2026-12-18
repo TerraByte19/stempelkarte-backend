@@ -158,7 +158,7 @@ class EinzelLinkAbschaltenTest {
         NfcController nfc = new NfcController(cardRepo, mock(CustomerService.class),
                 mock(WalletNotifier.class), mock(ScanLogRepository.class),
                 new AppProperties(10, "http://localhost:8080", null, null, null,
-                        new AppProperties.Nfc(true, SECRET, 120)));
+                        new AppProperties.Nfc(true, SECRET, 120)), mock(WalletKnopf.class));
         ReflectionTestUtils.setField(nfc, "nfcTags", tags);
         ReflectionTestUtils.setField(nfc, "orte", mock(ShopOrtRepository.class));
 

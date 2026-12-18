@@ -98,7 +98,9 @@ class NfcStempelTest {
         when(service.processScan(any(QrPayload.class), any(Shop.class), anyInt()))
                 .thenReturn(new ScanResult.Stamped(cc, "Stempel hinzugefuegt (3/10)", 0));
 
-        return new NfcController(cardRepo, service, notifier, scanLogRepo, props);
+        return new NfcController(cardRepo, service, notifier, scanLogRepo, props,
+                new WalletKnopf(mock(com.example.stemplekarte.repository.AppleDeviceRepository.class),
+                        mock(com.example.stemplekarte.wallet.GoogleWalletService.class), props));
     }
 
     private MockHttpServletRequest mitCookie(String wert) {

@@ -1842,5 +1842,13 @@
  "selbst.neu_pill": {
   "de": "Deine Karte fängt neu an: {0} von {1}",
   "en": "Your card starts again: {0} of {1}"
+ },
+ "selbst.wallet_hinweis": {
+  "de": "Hol dir deine Karte in die Wallet, dann siehst du deine Stempel jederzeit.",
+  "en": "Add your card to your wallet to see your stamps any time."
+ },
+ "selbst.wallet_karte": {
+  "de": "Karte in die Wallet holen",
+  "en": "Add card to wallet"
  }
 }

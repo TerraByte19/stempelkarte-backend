@@ -1,0 +1,70 @@
+package com.example.stemplekarte.controller;
+
+import com.example.stemplekarte.config.AppProperties;
+import com.example.stemplekarte.config.KundenLink;
+import com.example.stemplekarte.i18n.Texts;
+import com.example.stemplekarte.model.CustomerCard;
+import com.example.stemplekarte.repository.AppleDeviceRepository;
+import com.example.stemplekarte.wallet.GoogleWalletService;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
+/**
+ * Knopf "Zu Apple/Google Wallet hinzufuegen" auf der Seite nach einem Stempel
+ * (Selbst-Scan, NFC). Laeden ohne Anmeldung: der Kunde bekommt Stempel, auch
+ * wenn er die Karte nie in die Wallet geholt hat - dann sieht er sie nirgends.
+ * Der Stempel kommt trotzdem, darunter steht der Knopf.
+ *
+ * <p>In der Wallet heisst: Apple - ein iPhone hat sich fuer diese Karte
+ * angemeldet (das passiert nur, wenn sie wirklich in der Wallet liegt).
+ * Google - der Kunde hat "Zu Google Wallet" gedrueckt (googleGeholt). Ob er
+ * dort auch gespeichert hat, meldet Google uns nicht. null = Karte von vor
+ * diesem Merker, zaehlt als drin.
+ */
+@Component
+public class WalletKnopf {
+
+    private final AppleDeviceRepository appleGeraete;
+    private final GoogleWalletService google;
+    private final AppProperties props;
+
+    public WalletKnopf(AppleDeviceRepository appleGeraete, GoogleWalletService google, AppProperties props) {
+        this.appleGeraete = appleGeraete;
+        this.google = google;
+        this.props = props;
+    }
+
+    /** Liegt die Karte (vermutlich) in einer Wallet? */
+    public boolean inWallet(CustomerCard cc) {
+        if (cc.getGoogleGeholt() == null || cc.getGoogleGeholt()) return true;
+        return !appleGeraete.findSerialsMitGeraet(List.of(cc.getId())).isEmpty();
+    }
+
+    /**
+     * Fertiges HTML fuer HinweisSeite (extra), "" wenn die Karte schon in der
+     * Wallet liegt. Ein Knopf passend zum Handy: iPhone Apple, Android Google,
+     * sonst zur Kartenseite (dort stehen beide).
+     */
+    public String html(CustomerCard cc, String lang, String userAgent) {
+        if (cc == null || inWallet(cc)) return "";
+        String customerId = cc.getCustomer().getId();
+        String cardId = cc.getCard().getId();
+        String ua = userAgent != null ? userAgent : "";
+        String link;
+        String text;
+        if (ua.contains("iPhone") || ua.contains("iPad") || ua.contains("iPod")) {
+            link = props.baseUrl() + "/api/customer/" + customerId + "/card/" + cardId + "/apple-pass";
+            text = Texts.t(lang, "card.apple");
+        } else if (ua.contains("Android") && google.istBereit()) {
+            link = GoogleWalletService.holLink(props.baseUrl(), customerId, cardId);
+            text = Texts.t(lang, "card.google");
+        } else {
+            link = KundenLink.kartenseite(props.baseUrl(), customerId, cardId);
+            text = Texts.t(lang, "selbst.wallet_karte");
+        }
+        return "<p class='wallet-hinweis' dir='auto'>" + LandingController.escapeHtml(Texts.t(lang, "selbst.wallet_hinweis"))
+                + "</p><a class='knopf' href='" + LandingController.escapeHtml(link) + "'>"
+                + LandingController.escapeHtml(text) + "</a>";
+    }
+}

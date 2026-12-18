@@ -459,5 +459,7 @@
  "selbst.einl_text": "{praemie} keyfini çıkar! Lütfen personele göster.",
  "selbst.praemie_wort": "ödül",
  "selbst.praemie_pill": "Ödül: {0}",
- "selbst.neu_pill": "Kartın yeniden başlıyor: {0}/{1}"
+ "selbst.neu_pill": "Kartın yeniden başlıyor: {0}/{1}",
+ "selbst.wallet_hinweis": "Damgalarını her zaman görmek için kartını cüzdanına ekle.",
+ "selbst.wallet_karte": "Kartı cüzdana ekle"
 }
