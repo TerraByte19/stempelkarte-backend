@@ -263,6 +263,13 @@ class GoogleRueckmeldungTest {
     }
 
     @Test
+    void keineSchluesselVonGoogle_503_googleSchicktSpaeterNochmal() throws Exception {
+        when(schluessel.aktuelle()).thenReturn(List.of());
+        when(schluessel.neuLaden()).thenReturn(false);
+        senden(token(Bau.normal(), nachricht("save")), status().isServiceUnavailable());
+    }
+
+    @Test
     void wurzelschluesselAbgelaufen() throws Exception {
         when(schluessel.aktuelle()).thenReturn(List.of(wurzel(WURZEL, Duration.ofSeconds(-1))));
         abgelehnt(token(Bau.normal(), nachricht("save")));

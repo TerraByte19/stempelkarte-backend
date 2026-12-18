@@ -24,8 +24,10 @@ public class GoogleRueckmeldungController {
 
     @PostMapping(GoogleRueckmeldung.PFAD)
     public ResponseEntity<Void> empfangen(@RequestBody(required = false) String body) {
-        return rueckmeldung.verarbeiten(body) == GoogleRueckmeldung.Ergebnis.UNGUELTIG
-                ? ResponseEntity.badRequest().build()
-                : ResponseEntity.ok().build();
+        return switch (rueckmeldung.verarbeiten(body)) {
+            case UNGUELTIG -> ResponseEntity.badRequest().build();
+            case NICHT_BEREIT -> ResponseEntity.status(503).build();
+            default -> ResponseEntity.ok().build();
+        };
     }
 }

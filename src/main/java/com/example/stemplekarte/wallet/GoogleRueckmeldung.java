@@ -52,7 +52,7 @@ public class GoogleRueckmeldung {
     /** Groesser ist keine Nachricht von Google (die sind unter 2 KB). */
     static final int MAX_LAENGE = 16 * 1024;
 
-    public enum Ergebnis { UEBERNOMMEN, DOPPELT, VERALTET, UNBEKANNT, UNGUELTIG }
+    public enum Ergebnis { UEBERNOMMEN, DOPPELT, VERALTET, UNBEKANNT, UNGUELTIG, NICHT_BEREIT }
 
     private final AppProperties props;
     private final CustomerCardRepository kundenkarten;
@@ -83,6 +83,12 @@ public class GoogleRueckmeldung {
         try {
             n = lesen(body);
         } catch (GoogleRueckmeldungSignatur.Ungueltig u) {
+            // Googles Schluessel nicht geholt (Kaltstart, Google nicht erreichbar):
+            // 503, damit Google die Meldung spaeter noch einmal schickt.
+            if (schluessel.aktuelle().isEmpty()) {
+                log.warn("[GOOGLE-RUECKMELDUNG] keine Schluessel von Google - spaeter noch einmal");
+                return Ergebnis.NICHT_BEREIT;
+            }
             log.warn("[GOOGLE-RUECKMELDUNG] abgelehnt: {}", u.getMessage());
             return Ergebnis.UNGUELTIG;
         }

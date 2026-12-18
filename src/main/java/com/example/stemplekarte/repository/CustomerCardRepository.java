@@ -275,7 +275,7 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     @Transactional
     @Query("update CustomerCard cc set cc.googleGespeichert = :gespeichert, cc.googleGespeichertAm = :jetzt, "
             + "cc.googleMeldungAblauf = :ablauf where cc.id = :id "
-            + "and (cc.googleMeldungAblauf is null or cc.googleMeldungAblauf < :ablauf)")
+            + "and (cc.googleMeldungAblauf is null or cc.googleMeldungAblauf <= :ablauf)")
     int googleRueckmeldung(@org.springframework.data.repository.query.Param("id") String id,
                            @org.springframework.data.repository.query.Param("gespeichert") boolean gespeichert,
                            @org.springframework.data.repository.query.Param("ablauf") java.time.Instant ablauf,
