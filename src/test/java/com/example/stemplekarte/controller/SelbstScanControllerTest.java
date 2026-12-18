@@ -86,6 +86,8 @@ class SelbstScanControllerTest {
         when(card.isStamp()).thenReturn(true);
         when(card.getRewardText()).thenReturn("1 Kaffee gratis");
         when(card.getRewardThreshold()).thenReturn(10);
+        when(card.getScanNachrichten()).thenReturn(new String[8]);
+        when(card.isScanFeier()).thenReturn(true);
         when(card.giltIn(any())).thenReturn(true);
         when(cards.findById(KARTE)).thenReturn(Optional.of(card));
 
@@ -648,20 +650,21 @@ class SelbstScanControllerTest {
         verify(notifier, never()).googleKarteVoll(anyString(), anyString());
     }
 
-    // ── Fast voll und Feier ───────────────────────────────────────────────
+    // ── Vier Momente nach dem Scan ────────────────────────────────────────
 
     @Test
-    void nochZweiStempel_kleineZeile() {
+    void nochZweiStempel_zeileMitPraemie() {
         when(cc.getStamps()).thenReturn(8);
         String body = scannen(code()).getBody();
-        assertThat(body).contains("8 von 10").contains("class='bald'").contains("Nur noch 2 Stempel bis zur Prämie!");
+        assertThat(body).contains("8 von 10").contains("class='bald'")
+                .contains("Noch 2 Stempel! Dann gibt es 1 Kaffee gratis.");
         assertThat(body).doesNotContain("class='konfetti'");
     }
 
     @Test
-    void nochEinStempel_kleineZeile() {
+    void nochEinStempel_zeile() {
         when(cc.getStamps()).thenReturn(9);
-        assertThat(scannen(code()).getBody()).contains("Nur noch 1 Stempel");
+        assertThat(scannen(code()).getBody()).contains("Nur noch 1 Stempel! Beim nächsten Mal gibt es 1 Kaffee gratis.");
     }
 
     @Test
@@ -671,41 +674,51 @@ class SelbstScanControllerTest {
     }
 
     @Test
-    void karteVoll_konfettiUndKeineZeile() {
+    void karteVoll_pokalKonfettiUndEinloesenBeimNaechstenBesuch() {
         when(cc.getStamps()).thenReturn(0);
         when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenReturn(new ScanResult.Stamped(cc, "voll", 1));
         String body = scannen(code()).getBody();
-        assertThat(body).contains("Karte voll").contains("class='konfetti'").contains("🎉")
-                .doesNotContain("class='bald'");
+        assertThat(body).contains("Karte voll!").contains("Löse deine Prämie beim nächsten Besuch ein.")
+                .contains("zeichen gold").contains("Prämie: 1 Kaffee gratis").contains("@keyframes fallen")
+                .doesNotContain("#14704a");
+        AnzeigeStempelMeldung.Meldung m = meldung.lesen("SHOP-1", display.getKennung(), KARTE, Instant.now()).orElseThrow();
+        assertThat(m.voll()).isTrue();
+        assertThat(m.eingeloest()).isFalse();
     }
 
     @Test
-    void eingeloest_konfettiUndDisplayZeigtVoll() {
+    void eingeloest_grueneSeiteSterneUndDisplayWeissEs() {
         display.einloesenErlauben(true);
         when(cc.getStamps()).thenReturn(0);
         when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenReturn(new ScanResult.Redeemed(cc, "eingelöst", 0));
-        assertThat(scannen(code()).getBody()).contains("Prämie eingelöst").contains("class='konfetti'");
+        String body = scannen(code()).getBody();
+        assertThat(body).contains("Prämie eingelöst").contains("Viel Spaß mit 1 Kaffee gratis!")
+                .contains("#14704a").contains("zeichen weiss").contains("@keyframes platzen")
+                .contains("0 von 10").doesNotContain("@keyframes fallen");
         AnzeigeStempelMeldung.Meldung m = meldung.lesen("SHOP-1", display.getKennung(), KARTE, Instant.now()).orElseThrow();
         assertThat(m.voll()).isTrue();
+        assertThat(m.eingeloest()).isTrue();
         assertThat(m.stempel()).isEqualTo(10);
+    }
+
+    @Test
+    void eigeneTexteDesLadens_undFeierAus() {
+        when(cc.getStamps()).thenReturn(0);
+        when(card.getScanNachrichten()).thenReturn(new String[] {null, null, null, null,
+                "Geschafft <b>!", "Hol dir {praemie} morgen.", null, null});
+        when(card.isScanFeier()).thenReturn(false);
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(new ScanResult.Stamped(cc, "voll", 1));
+        String body = scannen(code()).getBody();
+        assertThat(body).contains("Geschafft &lt;b&gt;!").contains("Hol dir 1 Kaffee gratis morgen.")
+                .doesNotContain("class='konfetti'").contains("zeichen gold");
     }
 
     @Test
     void ablehnung_keinKonfetti() {
         ablehnung("Gerade schon gestempelt");
         assertThat(scannen(code()).getBody()).doesNotContain("class='konfetti'").doesNotContain("class='bald'");
-    }
-
-    @Test
-    void baldVoll_sprachenUndGrenzen() {
-        assertThat(SelbstScanController.baldVoll("en", 3, 5)).contains("Just 2 more stamps");
-        assertThat(SelbstScanController.baldVoll("tr", 4, 5)).contains("1 damga");
-        assertThat(SelbstScanController.baldVoll("de", 5, 5)).isEmpty();
-        assertThat(SelbstScanController.baldVoll("de", 2, 5)).isEmpty();
-        // Ziel 2 und noch kein Stempel: "noch 2" waere die ganze Karte - keine Zeile.
-        assertThat(SelbstScanController.baldVoll("de", 0, 2)).isEmpty();
-        assertThat(SelbstScanController.baldVoll("de", 1, 2)).contains("Nur noch 1");
     }
 }

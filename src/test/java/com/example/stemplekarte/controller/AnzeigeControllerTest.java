@@ -235,7 +235,7 @@ class AnzeigeControllerTest {
         // Nur Name und Design - nichts, was das Display nicht braucht.
         assertThat(k.keySet()).containsExactly(
                 "id", "name", "farbe", "textFarbe", "logoUrl", "kuerzel", "ladenName", "stempel", "praemie",
-                "stempelSymbol", "stempelBilder", "stempelFarbe", "leereStempel");
+                "stempelSymbol", "stempelBilder", "stempelFarbe", "leereStempel", "nachrichten", "feier");
     }
 
     @Test
@@ -359,7 +359,7 @@ class AnzeigeControllerTest {
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(r.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)).contains("no-store");
         Map<String, Object> m = r.getBody();
-        assertThat(m.keySet()).containsExactly("nr", "stempel", "von", "voll", "alterMs");
+        assertThat(m.keySet()).containsExactly("nr", "stempel", "von", "voll", "eingeloest", "alterMs");
         assertThat(m).containsEntry("stempel", 5).containsEntry("von", 8).containsEntry("voll", false);
         assertThat(((Number) m.get("alterMs")).longValue()).isBetween(1000L, 5000L);
         // Keine Datenbank: das Display fragt alle 2 Sekunden.

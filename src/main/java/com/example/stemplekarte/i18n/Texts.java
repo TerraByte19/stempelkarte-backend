@@ -530,8 +530,6 @@ public final class Texts {
         m.put("selbst.unknown_customer_text", "Öffne deine Karte in der Wallet und zeig den QR-Code an der Kasse. Im privaten Tab funktioniert Selbst-Scan nicht – nutze einen normalen Tab.");
         m.put("selbst.no_card_text", "Leg kurz deine Treuekarte an (im normalen Tab, nicht privat) und scanne dann nochmal.");
         m.put("signup.normal_tab", "Bitte in einem normalen Tab anmelden, nicht privat – sonst wirst du beim nächsten Besuch nicht erkannt.");
-        m.put("selbst.noch_zwei", "Nur noch 2 Stempel bis zur Prämie!");
-        m.put("selbst.noch_eins", "Nur noch 1 Stempel – dann gehört die Prämie dir!");
         m.put("guthaben.occasion", "Anlass");
         m.put("guthaben.occasion_hint", "Nach dem Auspacken gibt es eine kleine Animation. Automatisch passt sie zur Jahreszeit.");
         m.put("guthaben.occasion_auto", "Automatisch");
@@ -545,6 +543,17 @@ public final class Texts {
         m.put("kiosk.redeem_locked", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier ab {0} Uhr.");
         m.put("kiosk.redeem_locked_tomorrow", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier morgen ab {0} Uhr.");
         m.put("kiosk.redeem_locked_date", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier am {0} ab {1} Uhr.");
+        m.put("selbst.n2_titel", "Noch 2 Stempel!");
+        m.put("selbst.n2_text", "Dann gibt es {praemie}.");
+        m.put("selbst.n1_titel", "Nur noch 1 Stempel!");
+        m.put("selbst.n1_text", "Beim nächsten Mal gibt es {praemie}.");
+        m.put("selbst.voll_titel", "Karte voll!");
+        m.put("selbst.voll_text", "Löse deine Prämie beim nächsten Besuch ein.");
+        m.put("selbst.einl_titel", "Prämie eingelöst");
+        m.put("selbst.einl_text", "Viel Spaß mit {praemie}! Bitte dem Personal zeigen.");
+        m.put("selbst.praemie_wort", "Prämie");
+        m.put("selbst.praemie_pill", "Prämie: {0}");
+        m.put("selbst.neu_pill", "Deine Karte fängt neu an: {0} von {1}");
         return Map.copyOf(m);
     }
 
@@ -987,8 +996,6 @@ public final class Texts {
         m.put("selbst.unknown_customer_text", "Open your card in your wallet and show the QR code at the till. Self-scan doesn't work in a private tab – use a normal tab.");
         m.put("selbst.no_card_text", "Quickly create your loyalty card (in a normal tab, not a private one) and then scan again.");
         m.put("signup.normal_tab", "Please sign up in a normal tab, not a private one – otherwise we won't recognise you on your next visit.");
-        m.put("selbst.noch_zwei", "Just 2 more stamps to your reward!");
-        m.put("selbst.noch_eins", "Just 1 more stamp – then the reward is yours!");
         m.put("guthaben.occasion", "Occasion");
         m.put("guthaben.occasion_hint", "A little animation plays after unwrapping. Automatic matches the season.");
         m.put("guthaben.occasion_auto", "Automatic");
@@ -1002,6 +1009,17 @@ public final class Texts {
         m.put("kiosk.redeem_locked", "Your card is full! You can redeem your reward here from {0}.");
         m.put("kiosk.redeem_locked_tomorrow", "Your card is full! You can redeem your reward here tomorrow from {0}.");
         m.put("kiosk.redeem_locked_date", "Your card is full! You can redeem your reward here on {0} from {1}.");
+        m.put("selbst.n2_titel", "Just 2 more stamps!");
+        m.put("selbst.n2_text", "Then you get {praemie}.");
+        m.put("selbst.n1_titel", "Just 1 more stamp!");
+        m.put("selbst.n1_text", "Next time you get {praemie}.");
+        m.put("selbst.voll_titel", "Card full!");
+        m.put("selbst.voll_text", "Redeem your reward on your next visit.");
+        m.put("selbst.einl_titel", "Reward redeemed");
+        m.put("selbst.einl_text", "Enjoy {praemie}! Please show this to the staff.");
+        m.put("selbst.praemie_wort", "reward");
+        m.put("selbst.praemie_pill", "Reward: {0}");
+        m.put("selbst.neu_pill", "Your card starts again: {0} of {1}");
         return Map.copyOf(m);
     }
 
@@ -1444,8 +1462,6 @@ public final class Texts {
         m.put("selbst.unknown_customer_text", "افتح بطاقتك في المحفظة وأظهر رمز QR عند الكاشير. لا يعمل المسح الذاتي في علامة التبويب الخاصة – استخدم علامة تبويب عادية.");
         m.put("selbst.no_card_text", "أنشئ بطاقة الولاء الخاصة بك بسرعة (في علامة تبويب عادية، وليست خاصة) ثم امسح الرمز مرة أخرى.");
         m.put("signup.normal_tab", "يرجى التسجيل في علامة تبويب عادية وليست خاصة – وإلا فلن نتعرّف عليك في زيارتك القادمة.");
-        m.put("selbst.noch_zwei", "بقي ختمان فقط حتى المكافأة!");
-        m.put("selbst.noch_eins", "بقي ختم واحد فقط – ثم المكافأة لك!");
         m.put("guthaben.occasion", "المناسبة");
         m.put("guthaben.occasion_hint", "بعد فتح الهدية تظهر حركة صغيرة. الخيار التلقائي يناسب موسم السنة.");
         m.put("guthaben.occasion_auto", "تلقائي");
@@ -1459,6 +1475,17 @@ public final class Texts {
         m.put("kiosk.redeem_locked", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا ابتداءً من الساعة {0}.");
         m.put("kiosk.redeem_locked_tomorrow", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا غدًا ابتداءً من الساعة {0}.");
         m.put("kiosk.redeem_locked_date", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا يوم {0} ابتداءً من الساعة {1}.");
+        m.put("selbst.n2_titel", "بقي ختمان فقط!");
+        m.put("selbst.n2_text", "بعدها تحصل على {praemie}.");
+        m.put("selbst.n1_titel", "بقي ختم واحد فقط!");
+        m.put("selbst.n1_text", "في المرة القادمة تحصل على {praemie}.");
+        m.put("selbst.voll_titel", "اكتملت البطاقة!");
+        m.put("selbst.voll_text", "استلم مكافأتك في زيارتك القادمة.");
+        m.put("selbst.einl_titel", "تم استلام المكافأة");
+        m.put("selbst.einl_text", "استمتع بـ {praemie}! يرجى إظهار هذه الصفحة للموظفين.");
+        m.put("selbst.praemie_wort", "المكافأة");
+        m.put("selbst.praemie_pill", "المكافأة: {0}");
+        m.put("selbst.neu_pill", "تبدأ بطاقتك من جديد: {0} من {1}");
         return Map.copyOf(m);
     }
 
@@ -1901,8 +1928,6 @@ public final class Texts {
         m.put("selbst.unknown_customer_text", "Kartını cüzdanında aç ve QR kodu kasada göster. Gizli sekmede kendi kendine tarama çalışmaz – normal bir sekme kullan.");
         m.put("selbst.no_card_text", "Hemen sadakat kartını oluştur (normal sekmede, gizli değil) ve sonra tekrar tara.");
         m.put("signup.normal_tab", "Lütfen gizli değil, normal bir sekmede kaydol – yoksa bir sonraki ziyaretinde tanınmazsın.");
-        m.put("selbst.noch_zwei", "Ödüle sadece 2 damga kaldı!");
-        m.put("selbst.noch_eins", "Sadece 1 damga kaldı – sonra ödül senin!");
         m.put("guthaben.occasion", "Vesile");
         m.put("guthaben.occasion_hint", "Paket açılınca küçük bir animasyon oynar. Otomatik, mevsime uygun olanı seçer.");
         m.put("guthaben.occasion_auto", "Otomatik");
@@ -1916,6 +1941,17 @@ public final class Texts {
         m.put("kiosk.redeem_locked", "Kartın doldu! Ödülünü burada saat {0} itibarıyla kullanabilirsin.");
         m.put("kiosk.redeem_locked_tomorrow", "Kartın doldu! Ödülünü burada yarın saat {0} itibarıyla kullanabilirsin.");
         m.put("kiosk.redeem_locked_date", "Kartın doldu! Ödülünü burada {0} tarihinde saat {1} itibarıyla kullanabilirsin.");
+        m.put("selbst.n2_titel", "Sadece 2 damga kaldı!");
+        m.put("selbst.n2_text", "Sonra {praemie} senin.");
+        m.put("selbst.n1_titel", "Sadece 1 damga kaldı!");
+        m.put("selbst.n1_text", "Bir dahaki sefere {praemie} senin.");
+        m.put("selbst.voll_titel", "Kart doldu!");
+        m.put("selbst.voll_text", "Ödülünü bir sonraki ziyaretinde kullan.");
+        m.put("selbst.einl_titel", "Ödül kullanıldı");
+        m.put("selbst.einl_text", "{praemie} keyfini çıkar! Lütfen personele göster.");
+        m.put("selbst.praemie_wort", "ödül");
+        m.put("selbst.praemie_pill", "Ödül: {0}");
+        m.put("selbst.neu_pill", "Kartın yeniden başlıyor: {0}/{1}");
         return Map.copyOf(m);
     }
 }

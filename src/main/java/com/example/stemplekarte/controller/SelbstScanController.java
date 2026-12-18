@@ -16,6 +16,7 @@ import com.example.stemplekarte.service.CustomerService;
 import com.example.stemplekarte.service.KioskService;
 import com.example.stemplekarte.service.KundenCookie;
 import com.example.stemplekarte.service.QrPayload;
+import com.example.stemplekarte.service.ScanNachrichten;
 import com.example.stemplekarte.service.SelbstScanCode;
 import com.example.stemplekarte.wallet.WalletNotifier;
 import jakarta.servlet.http.HttpServletRequest;
@@ -205,32 +206,44 @@ public class SelbstScanController {
         if (voll) notifier.googleKarteVoll(neu.getId(), card.getRewardText());
         // Das Display fuellt kurz seine Stempelreihe (GET /api/anzeige/stempel).
         // Nur Zahlen, kein Kunde; volle Karte = alle Kreise.
-        // Eingeloest zaehlt dort wie voll: alle Kreise und Konfetti.
+        // Eingeloest: das Display zeigt alle Kreise, gruen, mit Sternen.
         boolean eingeloest = result instanceof ScanResult.Redeemed;
         meldung.merken(shop.getId(), zugang.getKennung(), card.getId(),
-                neu.getStamps(), card.getRewardThreshold(), voll || eingeloest, jetzt);
-
-        // Eingeloest: der Kunde zeigt die Seite dem Personal und bekommt die Praemie.
-        String titel = eingeloest ? "nfc.redeemed_title" : voll ? "nfc.full_title" : "nfc.stamped_title";
-        String text = eingeloest
-                ? Texts.t(lang, "nfc.redeemed_text", card.getRewardText())
-                : voll
-                ? Texts.t(lang, "nfc.full_text", card.getRewardText())
-                : Texts.t(lang, "nfc.stamped_text", neu.getStamps(), card.getRewardThreshold());
-        boolean feier = eingeloest || voll;
-        String bald = feier ? "" : baldVoll(lang, neu.getStamps(), card.getRewardThreshold());
-        return seite(lang, titel, text, shop, true, bald, feier);
+                neu.getStamps(), card.getRewardThreshold(), voll, eingeloest, jetzt);
+        return erfolgSeite(lang, card, shop, neu.getStamps(), voll, eingeloest);
     }
 
     /**
-     * Kleine Zeile, wenn nur noch 2 oder 1 Stempel bis zur Praemie fehlen,
-     * sonst "". Fertiges HTML fuer HinweisSeite (extra).
+     * Seite nach einem Stempel. Vier Momente mit Texten des Ladens
+     * (service.ScanNachrichten): noch 2 / noch 1 = normale Seite mit Zeile,
+     * voll = Pokal + Konfetti, eingeloest = gruene Seite + Sterne. Sonst wie
+     * bisher "Stempel erhalten, 4 von 10".
      */
-    static String baldVoll(String lang, int stempel, int ziel) {
-        int fehlen = ziel - stempel;
-        String key = fehlen == 2 ? "selbst.noch_zwei" : fehlen == 1 ? "selbst.noch_eins" : null;
-        if (key == null || ziel <= fehlen) return "";
-        return "<div class='bald'>" + LandingController.escapeHtml(Texts.t(lang, key)) + "</div>";
+    static ResponseEntity<String> erfolgSeite(String lang, Card card, Shop shop, int stempel,
+                                              boolean voll, boolean eingeloest) {
+        int ziel = card.getRewardThreshold();
+        ScanNachrichten.Moment m = ScanNachrichten.nachStempel(stempel, ziel, voll, eingeloest);
+        boolean bewegung = card.isScanFeier();
+        String praemie = card.getRewardText() != null && !card.getRewardText().isBlank()
+                ? card.getRewardText() : Texts.t(lang, "selbst.praemie_wort");
+        if (m == ScanNachrichten.Moment.EINGELOEST || m == ScanNachrichten.Moment.VOLL) {
+            ScanNachrichten.Nachricht n = ScanNachrichten.fuer(card, m, lang);
+            boolean einl = m == ScanNachrichten.Moment.EINGELOEST;
+            String pill = einl
+                    ? Texts.t(lang, "selbst.neu_pill", Math.max(0, Math.min(stempel, ziel)), ziel)
+                    : Texts.t(lang, "selbst.praemie_pill", praemie);
+            String extra = "<div class='" + (einl ? "bald" : "bald gold") + "'>"
+                    + LandingController.escapeHtml(pill) + "</div>";
+            return antwort(HinweisSeite.html(lang, n.titel(), n.text(), shop, true, extra,
+                    einl ? HinweisSeite.Feier.EINGELOEST : HinweisSeite.Feier.VOLL, bewegung));
+        }
+        String extra = "";
+        if (m != null) {
+            ScanNachrichten.Nachricht n = ScanNachrichten.fuer(card, m, lang);
+            extra = "<div class='bald'>" + LandingController.escapeHtml(n.titel() + " " + n.text()) + "</div>";
+        }
+        return antwort(HinweisSeite.html(lang, Texts.t(lang, "nfc.stamped_title"),
+                Texts.t(lang, "nfc.stamped_text", stempel, ziel), shop, true, extra));
     }
 
     /**
@@ -280,12 +293,10 @@ public class SelbstScanController {
 
     private ResponseEntity<String> seite(String lang, String titelSchluessel, String text, Shop shop,
                                          boolean erfolg, String extra) {
-        return seite(lang, titelSchluessel, text, shop, erfolg, extra, false);
+        return antwort(HinweisSeite.html(lang, Texts.t(lang, titelSchluessel), text, shop, erfolg, extra));
     }
 
-    private ResponseEntity<String> seite(String lang, String titelSchluessel, String text, Shop shop,
-                                         boolean erfolg, String extra, boolean feier) {
-        String html = HinweisSeite.html(lang, Texts.t(lang, titelSchluessel), text, shop, erfolg, extra, feier);
+    private static ResponseEntity<String> antwort(String html) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "no-store, no-cache, must-revalidate")
                 .header(HttpHeaders.PRAGMA, "no-cache")

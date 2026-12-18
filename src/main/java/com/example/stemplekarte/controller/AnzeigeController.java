@@ -67,7 +67,8 @@ public class AnzeigeController {
                     + "Je Karte auch ihr Design fuer den Bildschirm: farbe, textFarbe, logoUrl (nur https, sonst leer), "
                     + "kuerzel (Ersatz ohne Logo), ladenName, stempel (bis zur Praemie), praemie, "
                     + "und die Stempel wie auf der Karte: stempelSymbol, stempelBilder (eigene Bilder, nur https), "
-                    + "stempelFarbe, leereStempel (number oder faded).")
+                    + "stempelFarbe, leereStempel (number oder faded); nachrichten (eigene Texte nach dem Scan, "
+                    + "null = Standard) und feier (Konfetti an).")
     @GetMapping("/karten")
     public ResponseEntity<List<Map<String, Object>>> karten(Authentication auth) {
         StaffToken staff = anzeige(auth);
@@ -109,6 +110,9 @@ public class AnzeigeController {
         m.put("stempel", Math.max(c.getRewardThreshold(), 0));
         m.put("praemie", c.getRewardText() != null ? c.getRewardText() : "");
         stempelDesign(c, m);
+        // Eigene Texte nach dem Scan (null je Feld = Standard im Display) und Konfetti-Schalter.
+        m.put("nachrichten", com.example.stemplekarte.service.ScanNachrichten.alsMap(c));
+        m.put("feier", c.isScanFeier());
         return m;
     }
 
@@ -174,6 +178,7 @@ public class AnzeigeController {
     @Operation(summary = "Letzter Selbst-Scan an diesem Display",
             description = "Fuer die kurze Anzeige nach einem Stempel: nr (steigt mit jedem Stempel), "
                     + "stempel (nach dem Scan), von (bis zur Praemie), voll (Karte voll geworden), "
+                    + "eingeloest (Praemie gerade eingeloest, dann auch voll), "
                     + "alterMs. 204 ohne Inhalt, wenn in den letzten 30 Sekunden nichts kam. "
                     + "Keine Kundendaten. Das Display fragt alle paar Sekunden.")
     @GetMapping("/stempel")
@@ -196,6 +201,7 @@ public class AnzeigeController {
         out.put("stempel", x.stempel());
         out.put("von", x.von());
         out.put("voll", x.voll());
+        out.put("eingeloest", x.eingeloest());
         out.put("alterMs", Math.max(0, Duration.between(x.wann(), jetzt).toMillis()));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(out);
     }

@@ -21,27 +21,42 @@ final class HinweisSeite {
      * @param extra  fertiges HTML unter dem Text (z.B. ein Knopf), sonst ""
      */
     static String html(String lang, String titel, String text, Shop shop, boolean erfolg, String extra) {
-        return html(lang, titel, text, shop, erfolg, extra, false);
+        return html(lang, titel, text, shop, erfolg, extra, Feier.KEINE, false);
     }
 
+    /** Besonderer Moment nach einem Stempel (Selbst-Scan). */
+    enum Feier { KEINE, VOLL, EINGELOEST }
+
     /**
-     * Wie oben. feier = Karte voll oder Praemie eingeloest: statt Haken ein
-     * Partyzeichen und kurz Konfetti (reines CSS, ohne Skript; faellt bei
-     * "weniger Bewegung" im Handy weg).
+     * Wie oben, fuer die zwei grossen Momente nach dem Selbst-Scan:
+     * VOLL = Pokal auf Gold, Konfetti von oben; EINGELOEST = ganze Seite gruen,
+     * Geschenk, goldene Sterne aus der Mitte. bewegung = Konfetti/Sterne zeigen
+     * (Schalter der Karte); bei "weniger Bewegung" am Handy faellt beides weg.
      */
     static String html(String lang, String titel, String text, Shop shop, boolean erfolg, String extra,
-                       boolean feier) {
+                       Feier feier, boolean bewegung) {
         // Die Ladenfarbe landet roh in einer CSS-Regel. Sie wird nirgends
         // geprueft, wenn der Laden sie setzt - "red;}body{opacity:0" reicht,
         // um die Seite seiner Kunden umzubauen. safeCssColor haelt das ab und
         // steht schon auf der Kartenseite (KartenseiteEscapingTest).
-        String bg = LandingController.safeCssColor(
+        String bg = feier == Feier.EINGELOEST ? GRUEN : LandingController.safeCssColor(
                 shop != null ? shop.getColorBackground() : null);
         String ladenName = shop != null ? LandingController.escapeHtml(shop.getName()) : "";
         String logo = shop != null && shop.getLogoUrl() != null && !shop.getLogoUrl().isBlank()
                 ? "<img class='logo' src='" + LandingController.escapeHtml(shop.getLogoUrl()) + "' alt=''>"
                 : "";
-        String zeichen = feier ? "🎉" : erfolg ? "✓" : "!";
+        String zeichen = switch (feier) {
+            case VOLL -> POKAL;
+            case EINGELOEST -> GESCHENK;
+            case KEINE -> erfolg ? "✓" : "!";
+        };
+        String zeichenKlasse = switch (feier) {
+            case VOLL -> "zeichen gold";
+            case EINGELOEST -> "zeichen weiss";
+            case KEINE -> "zeichen";
+        };
+        String animCss = !bewegung ? "" : feier == Feier.VOLL ? KONFETTI_CSS : feier == Feier.EINGELOEST ? STERNE_CSS : "";
+        String animHtml = !bewegung ? "" : feier == Feier.VOLL ? KONFETTI_HTML : feier == Feier.EINGELOEST ? STERNE_HTML : "";
 
         return """
                 <!DOCTYPE html>
@@ -99,6 +114,9 @@ final class HinweisSeite {
                             animation: pop 0.35s ease-out 0.2s both;
                         }
                         %s
+                        .zeichen.gold { background: #ffd54a; }
+                        .zeichen.weiss { background: #ffffff; }
+                        .bald.gold { background: #ffd54a; color: #3a2700; }
                         @media (prefers-reduced-motion: reduce) {
                             .zeichen, .bald { animation: none; }
                             .konfetti { display: none; }
@@ -109,7 +127,7 @@ final class HinweisSeite {
                     %s
                     <div class="box">
                         %s
-                        <div class="zeichen">%s</div>
+                        <div class="%s">%s</div>
                         <h1>%s</h1>
                         <p>%s</p>
                         %s
@@ -118,47 +136,87 @@ final class HinweisSeite {
                 </body>
                 </html>
                 """.formatted(Texts.htmlAttrs(lang), LandingController.escapeHtml(titel), bg, bg, bg,
-                feier ? KONFETTI_CSS : "", feier ? KONFETTI_HTML : "", logo, zeichen,
+                animCss, animHtml, logo, zeichenKlasse, zeichen,
                 LandingController.escapeHtml(titel), LandingController.escapeHtml(text), extra, ladenName);
     }
 
-    /** Bunte Schnipsel, die einmal von oben durchs Bild fallen. */
-    private static final int SCHNIPSEL = 28;
-    private static final String[] FARBEN = {"#ffffff", "#ffd54a", "#ff7a7a", "#7ad3ff", "#9be59b", "#ffb3ec"};
+    private static final String GRUEN = "#14704a";
+    private static final String POKAL = "<svg width='52' height='52' viewBox='0 0 24 24' fill='none' stroke='#3a2700' "
+            + "stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
+            + "<path d='M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z'/>"
+            + "<path d='M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3'/></svg>";
+    private static final String GESCHENK = "<svg width='52' height='52' viewBox='0 0 24 24' fill='none' stroke='" + GRUEN + "' "
+            + "stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
+            + "<path d='M20 12v9H4v-9M2 7h20v5H2zM12 21V7'/>"
+            + "<path d='M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z'/></svg>";
+
+    /** Karte voll: bunte Schnipsel, Kreise und Streifen fallen einmal von oben. */
+    private static final int SCHNIPSEL = 70;
+    private static final String[] FARBEN = {"#ffffff", "#ffd54a", "#ff7a7a", "#7ad3ff", "#9be59b", "#ffb3ec", "#ffa94d"};
     static final String KONFETTI_HTML;
     static final String KONFETTI_CSS;
+    /** Praemie eingeloest: goldene Sterne platzen einmal aus der Mitte. */
+    private static final int STERNE = 40;
+    private static final String[] GOLD = {"#ffd54a", "#fff3b0", "#ffffff", "#ffc233"};
+    static final String STERNE_HTML;
+    static final String STERNE_CSS;
 
     static {
+        // Feste Streuung statt Zufall: jede Seite sieht gleich aus, Tests bleiben stabil.
         StringBuilder html = new StringBuilder("<div class='konfetti' aria-hidden='true'>");
         StringBuilder css = new StringBuilder("""
                 .konfetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
                 .konfetti i {
-                    position: absolute; top: -20px; width: 9px; height: 15px; border-radius: 2px;
-                    opacity: 0; animation: fallen 2.8s cubic-bezier(.25,.6,.5,1) forwards;
+                    position: absolute; top: -30px; border-radius: 2px;
+                    opacity: 0; animation: fallen 4.6s cubic-bezier(.25,.6,.5,1) forwards;
                 }
                 @keyframes fallen {
                     0%   { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
-                    85%  { opacity: 1; }
+                    80%  { opacity: 1; }
                     100% { opacity: 0; transform: translate3d(var(--x), 110vh, 0) rotate(var(--r)); }
                 }
                 """);
-        // Feste Streuung statt Zufall: jede Seite sieht gleich aus, Tests bleiben stabil.
         for (int i = 0; i < SCHNIPSEL; i++) {
             html.append("<i></i>");
-            int links = (i * 37 + 7) % 100;
-            int x = ((i * 53) % 120) - 60;
-            int r = 360 + (i * 97) % 540;
-            int verzug = (i * 71) % 700;
-            int dauer = 2200 + (i * 131) % 1200;
-            css.append(".konfetti i:nth-child(").append(i + 1).append(") { left: ").append(links)
-                    .append("%; --x: ").append(x).append("px; --r: ").append(i % 2 == 0 ? r : -r)
+            int form = i % 4;
+            String groesse = form == 3 ? "width: 4px; height: 22px;"
+                    : form == 0 ? "width: 10px; height: 10px; border-radius: 50%;" : "width: 9px; height: 15px;";
+            css.append(".konfetti i:nth-child(").append(i + 1).append(") { left: ").append((i * 37 + 5) % 100)
+                    .append("%; ").append(groesse).append(" --x: ").append((i * 41) % 140 - 70)
+                    .append("px; --r: ").append((i % 2 == 0 ? 1 : -1) * (360 + (i * 97) % 720))
                     .append("deg; background: ").append(FARBEN[i % FARBEN.length])
-                    .append("; animation-delay: ").append(verzug).append("ms; animation-duration: ")
-                    .append(dauer).append("ms;")
-                    .append(i % 3 == 0 ? " width: 10px; height: 10px; border-radius: 50%;" : "")
-                    .append(" }\n");
+                    .append("; animation-delay: ").append((i * 53) % 1800).append("ms; }\n");
         }
         KONFETTI_HTML = html.append("</div>").toString();
         KONFETTI_CSS = css.toString();
+
+        StringBuilder sh = new StringBuilder("<div class='konfetti' aria-hidden='true'>");
+        StringBuilder sc = new StringBuilder("""
+                .konfetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+                .konfetti i {
+                    position: absolute; left: 50%; top: 32%; opacity: 0;
+                    clip-path: polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);
+                    animation: platzen 2.4s cubic-bezier(.15,.7,.4,1) forwards;
+                }
+                @keyframes platzen {
+                    0%   { opacity: 1; transform: translate3d(0, 0, 0) scale(.3); }
+                    70%  { opacity: 1; }
+                    100% { opacity: 0; transform: translate3d(var(--x), var(--y), 0) scale(1) rotate(var(--r)); }
+                }
+                """);
+        for (int i = 0; i < STERNE; i++) {
+            sh.append("<i></i>");
+            double w = i * 2 * Math.PI / STERNE;
+            int weit = 130 + (i * 29) % 110;
+            int g = 10 + (i % 4) * 5;
+            sc.append(".konfetti i:nth-child(").append(i + 1).append(") { width: ").append(g)
+                    .append("px; height: ").append(g).append("px; --x: ").append(Math.round(Math.cos(w) * weit))
+                    .append("px; --y: ").append(Math.round(Math.sin(w) * weit * 1.4))
+                    .append("px; --r: ").append(180 + (i * 61) % 360).append("deg; background: ")
+                    .append(GOLD[i % GOLD.length]).append("; animation-delay: ").append((i * 37) % 600)
+                    .append("ms; }\n");
+        }
+        STERNE_HTML = sh.append("</div>").toString();
+        STERNE_CSS = sc.toString();
     }
 }

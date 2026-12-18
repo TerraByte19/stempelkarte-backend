@@ -1747,14 +1747,6 @@
   "de": "Bitte in einem normalen Tab anmelden, nicht privat – sonst wirst du beim nächsten Besuch nicht erkannt.",
   "en": "Please sign up in a normal tab, not a private one – otherwise we won't recognise you on your next visit."
  },
- "selbst.noch_zwei": {
-  "de": "Nur noch 2 Stempel bis zur Prämie!",
-  "en": "Just 2 more stamps to your reward!"
- },
- "selbst.noch_eins": {
-  "de": "Nur noch 1 Stempel – dann gehört die Prämie dir!",
-  "en": "Just 1 more stamp – then the reward is yours!"
- },
  "guthaben.occasion": {
   "de": "Anlass",
   "en": "Occasion"
@@ -1806,5 +1798,49 @@
  "kiosk.redeem_locked_date": {
   "de": "Deine Karte ist voll! Einlösen kannst du deine Prämie hier am {0} ab {1} Uhr.",
   "en": "Your card is full! You can redeem your reward here on {0} from {1}."
+ },
+ "selbst.n2_titel": {
+  "de": "Noch 2 Stempel!",
+  "en": "Just 2 more stamps!"
+ },
+ "selbst.n2_text": {
+  "de": "Dann gibt es {praemie}.",
+  "en": "Then you get {praemie}."
+ },
+ "selbst.n1_titel": {
+  "de": "Nur noch 1 Stempel!",
+  "en": "Just 1 more stamp!"
+ },
+ "selbst.n1_text": {
+  "de": "Beim nächsten Mal gibt es {praemie}.",
+  "en": "Next time you get {praemie}."
+ },
+ "selbst.voll_titel": {
+  "de": "Karte voll!",
+  "en": "Card full!"
+ },
+ "selbst.voll_text": {
+  "de": "Löse deine Prämie beim nächsten Besuch ein.",
+  "en": "Redeem your reward on your next visit."
+ },
+ "selbst.einl_titel": {
+  "de": "Prämie eingelöst",
+  "en": "Reward redeemed"
+ },
+ "selbst.einl_text": {
+  "de": "Viel Spaß mit {praemie}! Bitte dem Personal zeigen.",
+  "en": "Enjoy {praemie}! Please show this to the staff."
+ },
+ "selbst.praemie_wort": {
+  "de": "Prämie",
+  "en": "reward"
+ },
+ "selbst.praemie_pill": {
+  "de": "Prämie: {0}",
+  "en": "Reward: {0}"
+ },
+ "selbst.neu_pill": {
+  "de": "Deine Karte fängt neu an: {0} von {1}",
+  "en": "Your card starts again: {0} of {1}"
  }
 }

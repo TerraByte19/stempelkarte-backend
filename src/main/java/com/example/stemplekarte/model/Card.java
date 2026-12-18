@@ -164,6 +164,28 @@ public class Card {
     private Boolean welcomeShowHint;
 
 
+    // ── Nachrichten nach dem Selbst-Scan (Scan-Display + Kundenseite) ──────
+    // Eigene Texte des Ladens je Moment; null = Standardtext (i18n). Nullable,
+    // bestehende Karten aendern sich nicht. scanFeierAus: null/false = Konfetti an.
+    @Column(name = "scan_noch2_titel", length = 60)
+    private String scanNoch2Titel;
+    @Column(name = "scan_noch2_text", length = 160)
+    private String scanNoch2Text;
+    @Column(name = "scan_noch1_titel", length = 60)
+    private String scanNoch1Titel;
+    @Column(name = "scan_noch1_text", length = 160)
+    private String scanNoch1Text;
+    @Column(name = "scan_voll_titel", length = 60)
+    private String scanVollTitel;
+    @Column(name = "scan_voll_text", length = 160)
+    private String scanVollText;
+    @Column(name = "scan_eingeloest_titel", length = 60)
+    private String scanEingeloestTitel;
+    @Column(name = "scan_eingeloest_text", length = 160)
+    private String scanEingeloestText;
+    @Column(name = "scan_feier_aus")
+    private Boolean scanFeierAus;
+
     // ── Stufen (Bronze, Silber, Gold nach Besuchen) ────────────────────────
     // Nur Stempelkarten. Stufe 1 ab 0 Besuchen, Stufe 2 ab stufe2Ab, Stufe 3
     // ab stufe3Ab. Namen leer = Standard. Nullable -> bestehende Karten aus.
@@ -407,6 +429,33 @@ public class Card {
     public int getStufe3Ab() {
         int ab3 = stufe3Ab != null && stufe3Ab > 0 ? stufe3Ab : STUFE3_AB_STANDARD;
         return Math.max(ab3, getStufe2Ab() + 1);
+    }
+
+    /**
+     * Eigene Texte nach dem Selbst-Scan, Reihenfolge: noch2Titel, noch2Text,
+     * noch1Titel, noch1Text, vollTitel, vollText, eingeloestTitel,
+     * eingeloestText. Eintraege null = Standard.
+     */
+    public String[] getScanNachrichten() {
+        return new String[] {scanNoch2Titel, scanNoch2Text, scanNoch1Titel, scanNoch1Text,
+                scanVollTitel, scanVollText, scanEingeloestTitel, scanEingeloestText};
+    }
+
+    /** Konfetti/Sterne nach dem Scan; Standard an. */
+    public boolean isScanFeier() { return !Boolean.TRUE.equals(scanFeierAus); }
+
+    /** Geprueft und bereinigt vom Aufrufer (service.ScanNachrichten#pruefe), 8 Eintraege. */
+    public void updateScanNachrichten(String[] texte, boolean feier) {
+        if (texte == null || texte.length != 8) throw new IllegalArgumentException("8 Texte erwartet");
+        this.scanNoch2Titel = texte[0];
+        this.scanNoch2Text = texte[1];
+        this.scanNoch1Titel = texte[2];
+        this.scanNoch1Text = texte[3];
+        this.scanVollTitel = texte[4];
+        this.scanVollText = texte[5];
+        this.scanEingeloestTitel = texte[6];
+        this.scanEingeloestText = texte[7];
+        this.scanFeierAus = feier ? null : Boolean.TRUE;
     }
 
     /** Geprueft und bereinigt vom Aufrufer (service.Stufen#pruefe); null-Name = Standard. */

@@ -37,7 +37,7 @@ public class AnzeigeStempelMeldung {
      * Neustart hinweg, Start = Uhrzeit in ms): daran erkennt das Display
      * einen neuen Stempel.
      */
-    public record Meldung(long nr, int stempel, int von, boolean voll, Instant wann) {}
+    public record Meldung(long nr, int stempel, int von, boolean voll, boolean eingeloest, Instant wann) {}
 
     private final ConcurrentHashMap<String, Meldung> meldungen = new ConcurrentHashMap<>();
     private final AtomicLong zaehler = new AtomicLong(System.currentTimeMillis());
@@ -45,12 +45,19 @@ public class AnzeigeStempelMeldung {
     /** Stempel gefallen. Volle Karte: stempel = von, egal ob sie schon neu angefangen hat. */
     public void merken(String shopId, String kennung, String cardId,
                        int stempel, int von, boolean voll, Instant jetzt) {
+        merken(shopId, kennung, cardId, stempel, von, voll, false, jetzt);
+    }
+
+    /** Wie oben; eingeloest = Praemie gerade am Display eingeloest (zaehlt auch als voll). */
+    public void merken(String shopId, String kennung, String cardId,
+                       int stempel, int von, boolean voll, boolean eingeloest, Instant jetzt) {
         if (shopId == null || kennung == null || cardId == null || jetzt == null) return;
         aufraeumen(jetzt);
         int ziel = Math.max(von, 0);
-        int s = voll ? ziel : Math.max(0, Math.min(stempel, ziel));
+        boolean ganz = voll || eingeloest;
+        int s = ganz ? ziel : Math.max(0, Math.min(stempel, ziel));
         meldungen.put(schluessel(shopId, kennung, cardId),
-                new Meldung(zaehler.incrementAndGet(), s, ziel, voll, jetzt));
+                new Meldung(zaehler.incrementAndGet(), s, ziel, ganz, eingeloest, jetzt));
     }
 
     /** Juengster Stempel an diesem Display fuer diese Karte, wenn nicht aelter als HALTBAR. */
