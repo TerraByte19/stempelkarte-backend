@@ -1862,5 +1862,13 @@
  "opera.kopiert": {
   "de": "Kopiert – jetzt in Safari einfügen",
   "en": "Copied – now paste it in Safari"
+ },
+ "browser.hinweis": {
+  "de": "Du nutzt gerade {0}. Hast du deine Karte in einem anderen Browser geholt? Dann kennt {0} dich noch nicht. So klappt's: Öffne deine Karte in der Wallet, tippe auf den Link zu deiner Karte und öffne ihn hier in {0}. Danach geht der Scan.",
+  "en": "You're using {0}. Did you get your card in another browser? Then {0} doesn't know you yet. Here's how: open your card in your wallet, tap the link to your card and open it here in {0}. After that, scanning works."
+ },
+ "browser.opera_ios": {
+  "de": "Achtung: Opera kann keine Wallet-Karten speichern. Nutze dafür Safari.",
+  "en": "Note: Opera can't save wallet cards. Use Safari for that."
  }
 }

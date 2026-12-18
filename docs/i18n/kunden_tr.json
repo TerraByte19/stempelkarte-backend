@@ -464,5 +464,7 @@
  "selbst.wallet_karte": "Kartı cüzdana ekle",
  "opera.hinweis": "Opera cüzdan kartlarını açamıyor. Bağlantıyı kopyala, Safari'yi aç ve adres çubuğuna yapıştır – orada kartı kaydedebilirsin.",
  "opera.kopieren": "Safari için bağlantıyı kopyala",
- "opera.kopiert": "Kopyalandı – şimdi Safari'ye yapıştır"
+ "opera.kopiert": "Kopyalandı – şimdi Safari'ye yapıştır",
+ "browser.hinweis": "Şu anda {0} kullanıyorsun. Kartını başka bir tarayıcıda mı aldın? O zaman {0} seni henüz tanımıyor. Çözüm: Kartını cüzdanda aç, kartının bağlantısına dokun ve burada {0} ile aç. Sonra tarama çalışır.",
+ "browser.opera_ios": "Dikkat: Opera cüzdan kartlarını kaydedemez. Bunun için Safari kullan."
 }

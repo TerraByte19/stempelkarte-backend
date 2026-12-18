@@ -725,7 +725,8 @@ class NfcStempelTest {
         org.assertj.core.api.Assertions.assertThat(html)
                 .contains("<html lang=\"de\" dir=\"ltr\">")
                 .contains("Noch keine Karte")
-                .doesNotContain("<script>");
+                // Der Parameter landet nirgends (die Seite hat eigene Skripte, z. B. browserHinweis)
+                .doesNotContain("xx\"").doesNotContain("\"><script>");
     }
 
     /** Die gespeicherte Wahl des Kunden schlaegt den Parameter. */

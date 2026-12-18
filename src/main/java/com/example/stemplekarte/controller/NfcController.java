@@ -252,10 +252,10 @@ public class NfcController {
     private ResponseEntity<String> nichtErkannt(String lang, Shop shop, Card card) {
         if (shop.isAnmeldungOhneMail()) {
             return seite(lang, "nfc.unknown_customer_title", Texts.t(lang, "nfc.unknown_customer_text"),
-                    shop, false);
+                    shop, false, LandingController.browserHinweis(lang));
         }
         return seite(lang, "nfc.no_card_title", Texts.t(lang, "nfc.no_card_text"),
-                shop, false, anlegenKnopf(lang, card));
+                shop, false, anlegenKnopf(lang, card) + LandingController.browserHinweis(lang));
     }
 
     private String anlegenKnopf(String lang, Card card) {

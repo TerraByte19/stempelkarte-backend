@@ -420,7 +420,10 @@ class SelbstScanControllerTest {
         ResponseEntity<String> r = controller().scannen(code(), new MockHttpServletRequest("GET", "/s/x"),
                 new MockHttpServletResponse());
         assertThat(r.getBody()).contains("Wir erkennen dich nicht").contains("privaten Tab")
-                .doesNotContain("karte-neu");
+                .doesNotContain("karte-neu")
+                // Welcher Browser offen ist und warum er den Kunden nicht kennt
+                .contains("id='browser-hinweis'").contains("navigator.brave")
+                .contains("Hast du deine Karte in einem anderen Browser geholt?");
         keinStempel();
     }
 

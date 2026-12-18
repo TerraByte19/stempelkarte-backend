@@ -258,13 +258,14 @@ public class SelbstScanController {
     private ResponseEntity<String> nichtErkannt(String lang, Shop shop, Card card) {
         if (shop.isAnmeldungOhneMail()) {
             return seite(lang, "nfc.unknown_customer_title", Texts.t(lang, "selbst.unknown_customer_text"),
-                    shop, false, "");
+                    shop, false, LandingController.browserHinweis(lang));
         }
         String mitLang = Texts.STANDARD.equals(lang) ? "" : "?lang=" + lang;
         String knopf = "<a class='knopf' href='"
                 + LandingController.escapeHtml(KundenLink.anmeldung(props.baseUrl(), card.getId()) + mitLang)
                 + "'>" + LandingController.escapeHtml(Texts.t(lang, "nfc.create_button")) + "</a>";
-        return seite(lang, "nfc.no_card_title", Texts.t(lang, "selbst.no_card_text"), shop, false, knopf);
+        return seite(lang, "nfc.no_card_title", Texts.t(lang, "selbst.no_card_text"), shop, false,
+                knopf + LandingController.browserHinweis(lang));
     }
 
     private String geheimwert() {

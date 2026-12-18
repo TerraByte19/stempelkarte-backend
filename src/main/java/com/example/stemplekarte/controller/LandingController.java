@@ -1843,11 +1843,38 @@ public class LandingController {
                 + " n++; var url = a.href; a.textContent = KOP;"
                 + " a.addEventListener('click', function (e) { e.preventDefault();"
                 + " var zeig = function () { var c = document.getElementById('opera-link');"
-                + " if (c) { c.textContent = url; c.style.display = 'block'; } };"
-                + " if (navigator.clipboard && navigator.clipboard.writeText) {"
-                + " navigator.clipboard.writeText(url).then(function () { a.textContent = OK; zeig(); }, zeig); } else zeig(); }); });"
+                + " if (c) { c.textContent = url; c.style.display = 'block';"
+                + " if (c.scrollIntoView) c.scrollIntoView({ block: 'center' }); } };"
+                + " try { navigator.clipboard.writeText(url).then(function () { a.textContent = OK; zeig(); }, zeig); }"
+                + " catch (x) { zeig(); } }); });"
                 + " if (n) { var h = document.getElementById('opera-ios'); if (h) h.style.display = 'block'; } }"
                 + " if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los(); })();";
+    }
+
+    /**
+     * Unter "Wir erkennen dich nicht" (Selbst-Scan, NFC): welcher Browser
+     * gerade offen ist und warum er den Kunden nicht kennt. Das Kunden-Cookie
+     * gilt nur im Browser, in dem die Karte geholt wurde; die Kamera oeffnet
+     * aber den Standard-Browser (Live-Fund 18.12.: Brave). Erkennung im
+     * Browser, Brave nur per navigator.brave (Kennung wie Chrome).
+     */
+    static String browserHinweis(String lang) {
+        return "<div id='browser-hinweis' role='note' dir='auto' style='display:none;margin:22px auto 0;max-width:340px;"
+                + "padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.16);font-size:14px;"
+                + "line-height:1.5;text-align:start'></div>"
+                + "<script>(function () { var ua = navigator.userAgent || '', n = '';"
+                + " if (navigator.brave) n = 'Brave';"
+                + " else if (/OPR\\/|OPT\\/|OPiOS\\//.test(ua)) n = 'Opera';"
+                + " else if (/EdgA\\/|EdgiOS\\/|Edg\\//.test(ua)) n = 'Edge';"
+                + " else if (/SamsungBrowser/.test(ua)) n = 'Samsung Internet';"
+                + " else if (/DuckDuckGo|Ddg\\//.test(ua)) n = 'DuckDuckGo';"
+                + " else if (/FxiOS|Firefox\\//.test(ua)) n = 'Firefox';"
+                + " else if (/CriOS|Chrome\\//.test(ua)) n = 'Chrome';"
+                + " else if (/Safari\\//.test(ua)) n = 'Safari';"
+                + " if (!n) return;"
+                + " var t = '" + jsText(t(lang, "browser.hinweis")) + "'.split('{0}').join(n);"
+                + " if (n === 'Opera' && /iPhone|iPad|iPod/.test(ua)) t += ' ' + '" + jsText(t(lang, "browser.opera_ios")) + "';"
+                + " var b = document.getElementById('browser-hinweis'); b.textContent = t; b.style.display = 'block'; })();</script>";
     }
 
     /** Text in einem JS-String mit einfachen Anfuehrungszeichen, auch sicher im script-Tag. */

@@ -559,6 +559,8 @@ public final class Texts {
         m.put("opera.hinweis", "Opera kann keine Wallet-Karten öffnen. Kopiere den Link, öffne Safari und füge ihn oben in die Adresszeile ein – dort kannst du die Karte speichern.");
         m.put("opera.kopieren", "Link für Safari kopieren");
         m.put("opera.kopiert", "Kopiert – jetzt in Safari einfügen");
+        m.put("browser.hinweis", "Du nutzt gerade {0}. Hast du deine Karte in einem anderen Browser geholt? Dann kennt {0} dich noch nicht. So klappt's: Öffne deine Karte in der Wallet, tippe auf den Link zu deiner Karte und öffne ihn hier in {0}. Danach geht der Scan.");
+        m.put("browser.opera_ios", "Achtung: Opera kann keine Wallet-Karten speichern. Nutze dafür Safari.");
         return Map.copyOf(m);
     }
 
@@ -1030,6 +1032,8 @@ public final class Texts {
         m.put("opera.hinweis", "Opera can't open wallet cards. Copy the link, open Safari and paste it into the address bar – there you can save the card.");
         m.put("opera.kopieren", "Copy link for Safari");
         m.put("opera.kopiert", "Copied – now paste it in Safari");
+        m.put("browser.hinweis", "You're using {0}. Did you get your card in another browser? Then {0} doesn't know you yet. Here's how: open your card in your wallet, tap the link to your card and open it here in {0}. After that, scanning works.");
+        m.put("browser.opera_ios", "Note: Opera can't save wallet cards. Use Safari for that.");
         return Map.copyOf(m);
     }
 
@@ -1501,6 +1505,8 @@ public final class Texts {
         m.put("opera.hinweis", "لا يستطيع Opera فتح بطاقات المحفظة. انسخ الرابط وافتح Safari والصقه في شريط العنوان، وهناك يمكنك حفظ البطاقة.");
         m.put("opera.kopieren", "انسخ الرابط لـ Safari");
         m.put("opera.kopiert", "تم النسخ – الصقه الآن في Safari");
+        m.put("browser.hinweis", "أنت تستخدم {0} الآن. هل حصلت على بطاقتك في متصفح آخر؟ إذن لا يعرفك {0} بعد. الحل: افتح بطاقتك في المحفظة، واضغط على رابط بطاقتك وافتحه هنا في {0}. بعد ذلك سيعمل المسح.");
+        m.put("browser.opera_ios", "تنبيه: لا يستطيع Opera حفظ بطاقات المحفظة. استخدم Safari لذلك.");
         return Map.copyOf(m);
     }
 
@@ -1972,6 +1978,8 @@ public final class Texts {
         m.put("opera.hinweis", "Opera cüzdan kartlarını açamıyor. Bağlantıyı kopyala, Safari'yi aç ve adres çubuğuna yapıştır – orada kartı kaydedebilirsin.");
         m.put("opera.kopieren", "Safari için bağlantıyı kopyala");
         m.put("opera.kopiert", "Kopyalandı – şimdi Safari'ye yapıştır");
+        m.put("browser.hinweis", "Şu anda {0} kullanıyorsun. Kartını başka bir tarayıcıda mı aldın? O zaman {0} seni henüz tanımıyor. Çözüm: Kartını cüzdanda aç, kartının bağlantısına dokun ve burada {0} ile aç. Sonra tarama çalışır.");
+        m.put("browser.opera_ios", "Dikkat: Opera cüzdan kartlarını kaydedemez. Bunun için Safari kullan.");
         return Map.copyOf(m);
     }
 }
