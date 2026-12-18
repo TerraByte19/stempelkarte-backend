@@ -136,6 +136,29 @@ class GoogleNurMitWalletTest {
     }
 
     @Test
+    void altbestand_googleMeldeteGespeichert_bekommtTrotzHasUsersFalseAlles() {
+        // Rueckmeldung "save" (GoogleRueckmeldung) schlaegt hasUsers=false
+        google.altkartenStoppen(true);
+        altbestand();
+        ReflectionTestUtils.setField(cc, "googleGespeichert", true);
+        hasUsers = false;
+        alleNachrichten();
+        assertThat(aufrufe).filteredOn("objekt:addMessage"::equals).hasSize(5);
+        assertThat(aufrufe).filteredOn("objekt:patch"::equals).hasSize(2);
+    }
+
+    @Test
+    void altbestand_googleMeldeteGeloescht_wieOhneRueckmeldung() {
+        // "del" stoppt allein nichts - es bleibt bei hasUsers und dem Schalter
+        google.altkartenStoppen(true);
+        altbestand();
+        ReflectionTestUtils.setField(cc, "googleGespeichert", false);
+        hasUsers = false;
+        alleNachrichten();
+        assertThat(aufrufe).hasSize(6).containsOnly("objekt:get");
+    }
+
+    @Test
     void altbestand_schalterAus_bekommtTrotzHasUsersFalseAlles() {
         altbestand();
         hasUsers = false;

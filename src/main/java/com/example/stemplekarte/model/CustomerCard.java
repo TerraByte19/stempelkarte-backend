@@ -168,6 +168,24 @@ public class CustomerCard {
     @Column(name = "google_geholt", updatable = false)
     private Boolean googleGeholt;
 
+    // Rueckmeldung von Google (wallet.GoogleRueckmeldung): true = der Kunde
+    // hat die Karte in Google Wallet gespeichert, false = wieder geloescht,
+    // null = nie eine Rueckmeldung (Altkarte, Klasse ohne callbackOptions oder
+    // nur gedrueckt, nicht gespeichert). Geschrieben nur ueber
+    // CustomerCardRepository#googleRueckmeldung - updatable = false aus
+    // demselben Grund wie googleGeholt.
+    @Column(name = "google_gespeichert", updatable = false)
+    private Boolean googleGespeichert;
+
+    // Wann die letzte Rueckmeldung ankam (nur zum Nachsehen).
+    @Column(name = "google_gespeichert_am", updatable = false)
+    private Instant googleGespeichertAm;
+
+    // Ablaufzeit (expTimeMillis) der zuletzt uebernommenen Rueckmeldung. Eine
+    // aeltere, die Google spaeter noch einmal zustellt, ueberschreibt sie nicht.
+    @Column(name = "google_meldung_ablauf", updatable = false)
+    private Instant googleMeldungAblauf;
+
     // Einmal-Lauf wallet.GoogleNamenLauf: diese Karte ist durch. Nur dafuer da,
     // dass der Lauf nach einem Neustart weitermacht, wo er aufgehoert hat.
     @Column(name = "google_altlast_am", updatable = false)
@@ -236,6 +254,9 @@ public class CustomerCard {
     /** null = unbekannt (Karte von vor dieser Spalte), siehe Feld. */
     public Boolean getGoogleGeholt() { return googleGeholt; }
     public Instant getGoogleAltlastAm() { return googleAltlastAm; }
+    /** null = Google hat zu dieser Karte nie etwas gemeldet, siehe Feld. */
+    public Boolean getGoogleGespeichert() { return googleGespeichert; }
+    public Instant getGoogleGespeichertAm() { return googleGespeichertAm; }
 
     public void addStamp() {
         this.stamps++;

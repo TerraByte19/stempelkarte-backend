@@ -155,6 +155,36 @@ public class AdminController {
         }
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.wallet.GoogleWalletService googleWallet;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.stemplekarte.wallet.GoogleTakt googleTakt;
+
+    /**
+     * Rueckmeldungs-Adresse (callbackOptions) an alle bestehenden Google-Klassen
+     * schreiben (wallet.GoogleRueckmeldung). Nur mit GOOGLE_RUECKMELDUNG_AKTIV=true.
+     * Neue Klassen und jede Klasse, die sich aendert (Design, Knopf "Zu Google
+     * Wallet"), bekommen sie ohnehin von selbst; das hier ist fuer den Rest.
+     * Laeuft im Hintergrund, Ergebnis im Log "[GOOGLE-RUECKMELDUNG] Nachziehen fertig".
+     */
+    @PostMapping("/google-wallet/rueckmeldung-nachziehen")
+    public ResponseEntity<Map<String, Object>> googleRueckmeldungNachziehen() {
+        if (googleWallet == null || googleTakt == null) {
+            return ResponseEntity.status(503).body(Map.of("error", "Google Wallet nicht verfuegbar"));
+        }
+        try {
+            googleWallet.rueckmeldungNachziehenPruefen();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+        List<String> klassen = googleWallet.klassenVon(cardRepo.findAll());
+        if (!googleWallet.rueckmeldungNachziehenImHintergrund(klassen, googleTakt)) {
+            return ResponseEntity.status(409).body(Map.of("error", "Laeuft schon"));
+        }
+        log.info("[ADMIN] Google-Rueckmeldung nachziehen gestartet klassen={}", klassen.size());
+        return ResponseEntity.accepted().body(Map.of("klassen", klassen.size(), "gestartet", true));
+    }
+
     /** Alle Laeden des Admin-Panels - ohne die archivierten (die stehen unter /shops/archiviert). */
     @GetMapping("/shops")
     public ResponseEntity<List<Map<String, Object>>> getAllShops() {

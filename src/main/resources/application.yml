@@ -126,6 +126,17 @@ stempelkarte:
   # geprueft ist: eine gespeicherte Karte muss hasUsers=true zeigen.
   google-altkarten-stoppen:
     aktiv: ${GOOGLE_ALTKARTEN_STOPPEN_AKTIV:false}
+  # ── Rueckmeldung von Google Wallet: Karte gespeichert/geloescht (wallet.GoogleRueckmeldung) ──
+  # Der Endpunkt POST /api/google-wallet/rueckmeldung ist immer an (ohne
+  # Login, Nachrichten von Google signiert). Damit Google dorthin meldet, muss
+  # die Adresse an der Klasse stehen (callbackOptions.url = APP_BASE_URL + Pfad).
+  # GOOGLE_RUECKMELDUNG_AKTIV=false (Standard): Klassen bekommen keine Adresse,
+  # Google meldet nichts, alles wie bisher (Merker google_geholt). true = jede
+  # Klasse, die angelegt oder aktualisiert wird, bekommt die Adresse; fuer alle
+  # uebrigen einmal POST /api/admin/google-wallet/rueckmeldung-nachziehen.
+  # Ausschalten nimmt die Adresse NICHT wieder von den Klassen.
+  google-rueckmeldung:
+    aktiv: ${GOOGLE_RUECKMELDUNG_AKTIV:false}
   # ── Einmal-Lauf: Namen aus alten Google-Objekten nehmen (wallet.GoogleNamenLauf) ──
   # Betrifft nur Karten, die in keinem Google Wallet liegen (hasUsers=false).
   # GOOGLE_NAMEN_LEEREN_AKTIV=false (Standard): keine Aufrufe. true = laeuft

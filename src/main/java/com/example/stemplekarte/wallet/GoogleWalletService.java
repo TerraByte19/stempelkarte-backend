@@ -62,6 +62,107 @@ public class GoogleWalletService {
     // public: GoogleNamenLauf fragt den Spring-Proxy (wegen @Async), nicht dieses Objekt.
     public boolean altkartenStoppen() { return altkartenStoppen; }
 
+    // Rueckmeldung von Google bei Speichern/Loeschen (GoogleRueckmeldung):
+    // callbackOptions.url an jede Klasse schreiben, die hier angelegt oder
+    // aktualisiert wird. Standard aus - GOOGLE_RUECKMELDUNG_AKTIV=true schaltet
+    // es ein (application.yml). Bestehende Klassen: rueckmeldungNachziehen.
+    @Value("${stempelkarte.google-rueckmeldung.aktiv:false}")
+    private boolean rueckmeldungAktiv;
+
+    void rueckmeldungAktiv(boolean an) { this.rueckmeldungAktiv = an; }
+    public boolean rueckmeldungAktiv() { return rueckmeldungAktiv; }
+
+    /** Adresse, an die Google Speichern/Loeschen meldet (GoogleRueckmeldungController). */
+    public static String rueckmeldungsUrl(String baseUrl) {
+        return baseUrl + GoogleRueckmeldung.PFAD;
+    }
+
+    /**
+     * callbackOptions fuer eine Klasse, oder null: Schalter aus, Adresse nicht
+     * https (Google verlangt https), oder Testkarten-Klasse aus dem Editor
+     * (deren Objekte sind keine Kundenkarten).
+     */
+    CallbackOptions rueckmeldungFuer(Card card, String classId) {
+        if (!rueckmeldungAktiv || !isHttps(props.baseUrl())) return null;
+        if (classId.equals(vorschauClassIdFor(card))) return null;
+        return new CallbackOptions().setUrl(rueckmeldungsUrl(props.baseUrl()));
+    }
+
+    /** Ergebnis von rueckmeldungNachziehen: Anzahl Klassen je Ausgang. */
+    public record Nachzug(int aktualisiert, int ohneKlasse, int fehler) {}
+
+    /** Die Google-Klassen dieser Karten, jede einmal (ohne Testkarten-Klassen). */
+    public List<String> klassenVon(List<Card> karten) {
+        return karten.stream().map(this::classIdFor).distinct().toList();
+    }
+
+    /**
+     * Wirft, wenn rueckmeldungNachziehen nicht laufen kann - der Admin soll
+     * das sofort sehen, nicht erst im Log.
+     */
+    public void rueckmeldungNachziehenPruefen() {
+        if (!istBereit()) throw new IllegalStateException("Google Wallet ist auf dem Server nicht eingerichtet.");
+        if (!rueckmeldungAktiv) throw new IllegalStateException("GOOGLE_RUECKMELDUNG_AKTIV ist aus.");
+        if (!isHttps(props.baseUrl())) throw new IllegalStateException("APP_BASE_URL ist kein https.");
+    }
+
+    /**
+     * Schreibt callbackOptions an bestehende Klassen (Admin-Endpunkt, nur
+     * bei eingeschaltetem Schalter). Klassen, die es bei Google noch nicht
+     * gibt, werden NICHT angelegt - die bekommen die Adresse beim ersten
+     * Anlegen (createOrUpdateClass). Je Klasse ein get und ein patch mit nur
+     * callbackOptions; Design und Texte bleiben, wie sie sind. Hoechstens 5
+     * Anfragen je Sekunde (GoogleTakt). Fehlergruende nur als Status (die
+     * Klasse koennte eine Guthabenkarte sein, siehe grund).
+     */
+    public Nachzug rueckmeldungNachziehen(List<String> klassen, GoogleTakt takt) {
+        rueckmeldungNachziehenPruefen();
+        CallbackOptions ziel = new CallbackOptions().setUrl(rueckmeldungsUrl(props.baseUrl()));
+        int aktualisiert = 0, ohneKlasse = 0, fehler = 0;
+        for (String classId : klassen) {
+            try {
+                takt.warte();
+                walletClient.loyaltyclass().get(classId).execute();
+                takt.warte();
+                walletClient.loyaltyclass().patch(classId, new LoyaltyClass()
+                        .setId(classId)
+                        .setReviewStatus("underReview")
+                        .setCallbackOptions(ziel))
+                        .execute();
+                aktualisiert++;
+            } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
+                if (e.getStatusCode() == 404) {
+                    ohneKlasse++;
+                } else {
+                    fehler++;
+                    log.warn("[GOOGLE-RUECKMELDUNG] Nachziehen abgelehnt: {} grund={}", classId, grund((Card) null, e));
+                }
+            } catch (Exception e) {
+                fehler++;
+                log.warn("[GOOGLE-RUECKMELDUNG] Nachziehen fehlgeschlagen: {} grund={}", classId, grund((Card) null, e));
+            }
+        }
+        log.info("[GOOGLE-RUECKMELDUNG] Nachziehen fertig: aktualisiert={} ohneKlasse={} fehler={}",
+                aktualisiert, ohneKlasse, fehler);
+        return new Nachzug(aktualisiert, ohneKlasse, fehler);
+    }
+
+    private final java.util.concurrent.atomic.AtomicBoolean nachzugLaeuft = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * rueckmeldungNachziehen neben dem Request (bei 5 Anfragen je Sekunde
+     * dauert das bei vielen Laeden laenger, als ein Aufruf warten darf).
+     * Ergebnis steht im Log "[GOOGLE-RUECKMELDUNG] Nachziehen fertig".
+     * false = es laeuft schon einer.
+     */
+    public boolean rueckmeldungNachziehenImHintergrund(List<String> klassen, GoogleTakt takt) {
+        rueckmeldungNachziehenPruefen();
+        if (nachzugLaeuft.get()) return false;
+        GoogleTakt.imHintergrund("google-rueckmeldung-nachziehen", nachzugLaeuft,
+                () -> rueckmeldungNachziehen(klassen, takt));
+        return true;
+    }
+
     // Wegen des zweiten Konstruktors (Tests) muss Spring hier gesagt werden, welcher gilt.
     @Autowired
     public GoogleWalletService(AppProperties props, CustomerCardRepository customerCardRepo,
@@ -130,7 +231,11 @@ public class GoogleWalletService {
     }
 
     private String classIdFor(Shop shop) {
-        return props.google().issuerId() + ".shop_" + shop.getId().replace("-", "_");
+        return klassenId(props.google().issuerId(), shop);
+    }
+
+    static String klassenId(String issuerId, Shop shop) {
+        return issuerId + ".shop_" + shop.getId().replace("-", "_");
     }
 
     /**
@@ -140,9 +245,14 @@ public class GoogleWalletService {
      * auch die Stempelkarte "Guthaben".
      */
     private String classIdFor(Card card) {
+        return klassenId(props.google().issuerId(), card);
+    }
+
+    /** Klasse einer Karte bei Google, auch fuer GoogleRueckmeldung (ohne diesen Dienst). */
+    static String klassenId(String issuerId, Card card) {
         return card.isBalance()
-                ? props.google().issuerId() + ".guthaben_" + card.getId().replace("-", "_")
-                : classIdFor(card.getShop());
+                ? issuerId + ".guthaben_" + card.getId().replace("-", "_")
+                : klassenId(issuerId, card.getShop());
     }
 
     /**
@@ -205,7 +315,12 @@ public class GoogleWalletService {
     }
 
     private String objectIdFor(String customerCardId) {
-        return props.google().issuerId() + "." + customerCardId.replace("-", "_");
+        return objektId(props.google().issuerId(), customerCardId);
+    }
+
+    /** Objekt einer Kundenkarte bei Google, auch fuer GoogleRueckmeldung. */
+    static String objektId(String issuerId, String customerCardId) {
+        return issuerId + "." + customerCardId.replace("-", "_");
     }
 
     /** ACTIVE, solange die Karte beim Laden aktiv ist, sonst EXPIRED. */
@@ -402,6 +517,11 @@ public class GoogleWalletService {
             boolean altkarte = cc.getGoogleGeholt() == null;
             log.info("[GOOGLE-NUTZER] {} hasUsers={} altkarte={}", objectId, objekt.getHasUsers(), altkarte);
             if (!Boolean.FALSE.equals(objekt.getHasUsers())) return true;
+            // Google hat selbst "gespeichert" gemeldet (GoogleRueckmeldung):
+            // dann liegt sie in einem Wallet, egal was hasUsers sagt. Nur das
+            // ja zaehlt hier - ein "geloescht" stoppt keine Updates, weil eine
+            // verpasste spaetere Speicher-Meldung die Karte sonst stilllegte.
+            if (Boolean.TRUE.equals(cc.getGoogleGespeichert())) return true;
             if (!altkarte || !altkartenStoppen) return true;
             log.info("Google Wallet: {} liegt in keinem Wallet (hasUsers=false), kein Update", objectId);
             return false;
@@ -803,6 +923,8 @@ public class GoogleWalletService {
                 .setHexBackgroundColor(GoogleErsatzLogo.farbe(card))
                 .setReviewStatus("underReview")
                 .setCountryCode("DE");
+        CallbackOptions rueckmeldung = rueckmeldungFuer(card, classId);
+        if (rueckmeldung != null) lc.setCallbackOptions(rueckmeldung);
 
         // programLogo ist bei Google Pflicht: ohne lehnt insert die neue
         // Klasse mit 400 ab (siehe GoogleErsatzLogo). Ohne Logo ->

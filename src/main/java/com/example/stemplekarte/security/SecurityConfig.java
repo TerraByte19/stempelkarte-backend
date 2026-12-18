@@ -164,6 +164,11 @@ public class SecurityConfig {
                         // (ZahlungService.ereignis prueft sie).
                         .requestMatchers(org.springframework.http.HttpMethod.POST,
                                 "/api/stripe/webhook").permitAll()
+                        // Rueckmeldung von Google Wallet (Speichern/Loeschen einer
+                        // Karte): ohne Login, dafuer von Google signiert
+                        // (wallet.GoogleRueckmeldung prueft sie).
+                        .requestMatchers(org.springframework.http.HttpMethod.POST,
+                                com.example.stemplekarte.wallet.GoogleRueckmeldung.PFAD).permitAll()
                         .requestMatchers("/api/admin/login").permitAll()
                         // Abo: die einzigen Admin-Endpunkte, die auch der
                         // API-Schluessel der Automatik oeffnet (AdminApiKeyFilter,

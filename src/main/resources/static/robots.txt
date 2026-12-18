@@ -1,3 +1,10 @@
 # Kundenseiten (karte.stampit-app.de) und API: nichts davon gehoert in eine Suchmaschine.
+# Einzige Ausnahme: die Rueckmeldung von Google Wallet (wallet.GoogleRueckmeldung).
+# Google schickt sie als "Googlebot" und verlangt, dass robots.txt diese Adresse
+# fuer Googlebot freigibt. Es ist ein POST ohne Seite, im Index landet nichts.
+User-agent: Googlebot
+Allow: /api/google-wallet/rueckmeldung
+Disallow: /
+
 User-agent: *
 Disallow: /

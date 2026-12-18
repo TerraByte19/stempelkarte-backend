@@ -239,9 +239,11 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     // Guthabenkarte ersetzen (GuthabenErsatz): dieselbe Kundenkarte mit neuer ID
     // und neuem Apple-Schluessel. Nativ, weil JPA einen Primaerschluessel nie
     // aendert; keine andere Tabelle verweist mit einem Fremdschluessel hierher.
-    // google_geholt false: das neue Objekt gibt es bei Google noch nicht.
+    // google_geholt false: das neue Objekt gibt es bei Google noch nicht -
+    // deshalb auch keine Rueckmeldung dazu (google_gespeichert...).
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "update customer_cards set id = :neu, auth_token = :token, google_geholt = false, "
+            + "google_gespeichert = null, google_gespeichert_am = null, google_meldung_ablauf = null, "
             + "updated_at = :jetzt where id = :alt", nativeQuery = true)
     int umziehen(@org.springframework.data.repository.query.Param("alt") String alt,
                  @org.springframework.data.repository.query.Param("neu") String neu,
@@ -263,6 +265,21 @@ public interface CustomerCardRepository extends JpaRepository<CustomerCard, Stri
     @Transactional
     @Query("update CustomerCard cc set cc.googleGeholt = true where cc.id = :id")
     int googleGeholt(@org.springframework.data.repository.query.Param("id") String id);
+
+    // Rueckmeldung von Google: gespeichert (true) oder geloescht (false), siehe
+    // CustomerCard.googleGespeichert. Eine UPDATE-Zeile wie bei googleGeholt.
+    // Nur wenn diese Meldung juenger ist als die zuletzt uebernommene (Google
+    // stellt eine Meldung bei Stoerungen auch spaeter noch einmal zu).
+    // 0 = Karte unbekannt oder schon eine neuere Meldung da.
+    @Modifying
+    @Transactional
+    @Query("update CustomerCard cc set cc.googleGespeichert = :gespeichert, cc.googleGespeichertAm = :jetzt, "
+            + "cc.googleMeldungAblauf = :ablauf where cc.id = :id "
+            + "and (cc.googleMeldungAblauf is null or cc.googleMeldungAblauf < :ablauf)")
+    int googleRueckmeldung(@org.springframework.data.repository.query.Param("id") String id,
+                           @org.springframework.data.repository.query.Param("gespeichert") boolean gespeichert,
+                           @org.springframework.data.repository.query.Param("ablauf") java.time.Instant ablauf,
+                           @org.springframework.data.repository.query.Param("jetzt") java.time.Instant jetzt);
 
     // Einmal-Lauf GoogleNamenLauf: Karten von vor dem Google-Merker, die noch
     // nicht dran waren, der Reihe nach ab der zuletzt behandelten.

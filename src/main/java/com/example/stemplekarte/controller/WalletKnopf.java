@@ -18,9 +18,10 @@ import java.util.List;
  *
  * <p>In der Wallet heisst: Apple - ein iPhone hat sich fuer diese Karte
  * angemeldet (das passiert nur, wenn sie wirklich in der Wallet liegt).
- * Google - der Kunde hat "Zu Google Wallet" gedrueckt (googleGeholt). Ob er
- * dort auch gespeichert hat, meldet Google uns nicht. null = Karte von vor
- * diesem Merker, zaehlt als drin.
+ * Google - hat Google gemeldet, dass er gespeichert (oder wieder geloescht)
+ * hat (googleGespeichert, wallet.GoogleRueckmeldung), gilt das. Sonst wie
+ * frueher: der Kunde hat "Zu Google Wallet" gedrueckt (googleGeholt); null =
+ * Karte von vor diesem Merker, zaehlt als drin.
  */
 @Component
 public class WalletKnopf {
@@ -38,11 +39,14 @@ public class WalletKnopf {
     /**
      * Liegt die Karte (vermutlich) in der Wallet dieses Handys?
      * iPhone: nur die Anmeldung zaehlt - sicher, und nimmt der Kunde die Karte
-     * raus, meldet sich das iPhone ab. Android: der Google-Merker (null =
-     * Altkarte, zaehlt als drin). Unbekanntes Geraet: eins von beiden.
+     * raus, meldet sich das iPhone ab. Android: Googles Rueckmeldung, ohne
+     * die der Google-Merker (null = Altkarte, zaehlt als drin). Unbekanntes
+     * Geraet: eins von beiden.
      */
     public boolean inWallet(CustomerCard cc, String userAgent) {
-        boolean google = cc.getGoogleGeholt() == null || cc.getGoogleGeholt();
+        boolean google = cc.getGoogleGespeichert() != null
+                ? cc.getGoogleGespeichert()
+                : cc.getGoogleGeholt() == null || cc.getGoogleGeholt();
         if (istIphone(userAgent)) return appleAngemeldet(cc);
         if (istAndroid(userAgent)) return google;
         return google || appleAngemeldet(cc);

@@ -99,6 +99,8 @@ class SelbstScanControllerTest {
         when(customer.getId()).thenReturn(KUNDE);
         cc = mock(CustomerCard.class);
         when(cc.getId()).thenReturn("CC-1");
+        // Wie eine echte Karte ohne Rueckmeldung von Google (Mockito gaebe false).
+        when(cc.getGoogleGespeichert()).thenReturn(null);
         when(cc.getCustomer()).thenReturn(customer);
         when(cc.getCard()).thenReturn(card);
         when(cc.getStamps()).thenReturn(4);
@@ -799,6 +801,39 @@ class SelbstScanControllerTest {
     void googleGeholt_aberIphoneOhneAnmeldung_knopf() {
         nichtInDerWallet();
         when(cc.getGoogleGeholt()).thenReturn(true);
+        assertThat(scannenMit("Mozilla/5.0 (iPhone)")).contains("apple-pass");
+    }
+
+    @Test
+    void googleMeldetGespeichert_android_keinKnopf() {
+        nichtInDerWallet();
+        when(cc.getGoogleGespeichert()).thenReturn(true);
+        assertThat(scannenMit("Mozilla/5.0 (Linux; Android 14)")).doesNotContain("class='knopf'");
+    }
+
+    @Test
+    void googleMeldetGeloescht_android_knopf_obwohlGeholt() {
+        nichtInDerWallet();
+        when(cc.getGoogleGeholt()).thenReturn(true);
+        when(cc.getGoogleGespeichert()).thenReturn(false);
+        when(googleDienst.istBereit()).thenReturn(true);
+        assertThat(scannenMit("Mozilla/5.0 (Linux; Android 14)")).contains("Google Wallet");
+    }
+
+    @Test
+    void googleMeldetGeloescht_altkarte_android_knopf() {
+        nichtInDerWallet();
+        when(cc.getGoogleGeholt()).thenReturn(null);
+        when(cc.getGoogleGespeichert()).thenReturn(false);
+        when(googleDienst.istBereit()).thenReturn(true);
+        assertThat(scannenMit("Mozilla/5.0 (Linux; Android 14)")).contains("Google Wallet");
+    }
+
+    @Test
+    void googleMeldetGespeichert_iphoneOhneAnmeldung_trotzdemAppleKnopf() {
+        // iPhone-Zweig unveraendert: nur die Apple-Anmeldung zaehlt
+        nichtInDerWallet();
+        when(cc.getGoogleGespeichert()).thenReturn(true);
         assertThat(scannenMit("Mozilla/5.0 (iPhone)")).contains("apple-pass");
     }
 
