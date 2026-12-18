@@ -509,6 +509,31 @@ public class GoogleWalletService {
      * GOOGLE_ALTKARTEN_STOPPEN_AKTIV aus ist, werden sie deshalb immer
      * aktualisiert, wenn das Objekt existiert; der Wert steht nur im Log.
      */
+    /**
+     * Liegt die Karte gerade in einem Google Wallet? Fragt Google (hasUsers)
+     * fuer den Wallet-Knopf nach dem Stempel. Test 18.12.: hasUsers springt
+     * beim Loeschen sofort auf false (20:15 true, 20:16 nach Loeschen false).
+     * Leer = unbekannt (Google nicht bereit, Fehler, kein Wert): dann
+     * entscheidet der Aufrufer wie bisher.
+     */
+    public java.util.Optional<Boolean> hatNutzer(CustomerCard cc) {
+        if (!istBereit() || cc == null) return java.util.Optional.empty();
+        if (!kannBeiGoogleSein(cc)) return java.util.Optional.of(false);
+        String objectId = objectIdFor(cc);
+        try {
+            LoyaltyObject objekt = walletClient.loyaltyobject().get(objectId).execute();
+            log.info("[GOOGLE-NUTZER] knopf {} hasUsers={}", objectId, objekt.getHasUsers());
+            return java.util.Optional.ofNullable(objekt.getHasUsers());
+        } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
+            if (e.getStatusCode() == 404) return java.util.Optional.of(false);
+            log.warn("[GOOGLE-NUTZER] knopf {} Abfrage abgelehnt ({})", objectId, e.getStatusCode());
+            return java.util.Optional.empty();
+        } catch (Exception e) {
+            log.warn("[GOOGLE-NUTZER] knopf {} Abfrage fehlgeschlagen: {}", objectId, e.toString());
+            return java.util.Optional.empty();
+        }
+    }
+
     private boolean liegtInGoogleWallet(CustomerCard cc) {
         if (!kannBeiGoogleSein(cc)) return false;
         String objectId = objectIdFor(cc);

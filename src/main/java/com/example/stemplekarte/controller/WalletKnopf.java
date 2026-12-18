@@ -21,7 +21,8 @@ import java.util.List;
  * Google - hat Google gemeldet, dass er gespeichert (oder wieder geloescht)
  * hat (googleGespeichert, wallet.GoogleRueckmeldung), gilt das. Sonst wie
  * frueher: der Kunde hat "Zu Google Wallet" gedrueckt (googleGeholt); null =
- * Karte von vor diesem Merker, zaehlt als drin.
+ * Karte von vor diesem Merker, zaehlt als drin. Auf Android fragt der Knopf
+ * vorher Google selbst (hasUsers) - das gilt vor allem anderen.
  */
 @Component
 public class WalletKnopf {
@@ -48,9 +49,33 @@ public class WalletKnopf {
                 ? cc.getGoogleGespeichert()
                 : cc.getGoogleGeholt() == null || cc.getGoogleGeholt();
         if (istIphone(userAgent)) return appleAngemeldet(cc);
-        if (istAndroid(userAgent)) return google;
+        if (istAndroid(userAgent)) return googleJetzt(cc).orElse(google);
         return google || appleAngemeldet(cc);
     }
+
+    /**
+     * Android: Google selbst fragen (hasUsers), hoechstens FRAGEN_MS lang -
+     * die Stempelseite soll nicht an Google haengen. Keine Antwort = leer,
+     * dann gilt Rueckmeldung bzw. Merker wie bisher.
+     */
+    private java.util.Optional<Boolean> googleJetzt(CustomerCard cc) {
+        java.util.concurrent.Future<java.util.Optional<Boolean>> f = FRAGEN.submit(() -> google.hatNutzer(cc));
+        try {
+            java.util.Optional<Boolean> r = f.get(FRAGEN_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+            return r != null ? r : java.util.Optional.empty();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            f.cancel(true);
+            return java.util.Optional.empty();
+        } catch (Exception e) {
+            f.cancel(true);
+            return java.util.Optional.empty();
+        }
+    }
+
+    static final long FRAGEN_MS = 2500;
+    private static final java.util.concurrent.ExecutorService FRAGEN =
+            java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
 
     private boolean appleAngemeldet(CustomerCard cc) {
         return !appleGeraete.findSerialsMitGeraet(List.of(cc.getId())).isEmpty();

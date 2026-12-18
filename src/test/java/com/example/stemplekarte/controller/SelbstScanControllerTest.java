@@ -821,6 +821,42 @@ class SelbstScanControllerTest {
     }
 
     @Test
+    void googleSagtLiveNichtInDerWallet_android_knopf_obwohlGeholt() {
+        // Live-Fund 18.12.: Karte geholt, dann in Google Wallet geloescht -
+        // Google meldet hasUsers=false, Rueckmeldung kam (noch) keine.
+        nichtInDerWallet();
+        when(cc.getGoogleGeholt()).thenReturn(true);
+        when(googleDienst.istBereit()).thenReturn(true);
+        when(googleDienst.hatNutzer(cc)).thenReturn(java.util.Optional.of(false));
+        assertThat(scannenMit("Mozilla/5.0 (Linux; Android 14)")).contains("Google Wallet");
+    }
+
+    @Test
+    void googleSagtLiveDrin_android_keinKnopf_obwohlRueckmeldungGeloescht() {
+        nichtInDerWallet();
+        when(cc.getGoogleGespeichert()).thenReturn(false);
+        when(googleDienst.hatNutzer(cc)).thenReturn(java.util.Optional.of(true));
+        assertThat(scannenMit("Mozilla/5.0 (Linux; Android 14)")).doesNotContain("class='knopf'");
+    }
+
+    @Test
+    void googleAntwortetNicht_android_wieBisher() {
+        nichtInDerWallet();
+        when(cc.getGoogleGeholt()).thenReturn(true);
+        when(googleDienst.hatNutzer(cc)).thenAnswer(i -> { Thread.sleep(WalletKnopf.FRAGEN_MS + 1500); return java.util.Optional.of(false); });
+        long start = System.currentTimeMillis();
+        assertThat(scannenMit("Mozilla/5.0 (Linux; Android 14)")).doesNotContain("class='knopf'");
+        assertThat(System.currentTimeMillis() - start).isLessThan(WalletKnopf.FRAGEN_MS + 1200);
+    }
+
+    @Test
+    void iphone_fragtGoogleNicht() {
+        nichtInDerWallet();
+        scannenMit("Mozilla/5.0 (iPhone)");
+        verify(googleDienst, never()).hatNutzer(any());
+    }
+
+    @Test
     void googleMeldetGeloescht_altkarte_android_knopf() {
         nichtInDerWallet();
         when(cc.getGoogleGeholt()).thenReturn(null);
