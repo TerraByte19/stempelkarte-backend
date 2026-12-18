@@ -205,11 +205,15 @@ public class AnzeigeController {
         return c.isStamp() && (!OrteService.kette(shop) || c.giltIn(staff.getOrtId()));
     }
 
-    /** Wie NfcController.tippen: ohne Schalter oder eigenen Geheimwert ist Selbst-Scan aus. */
+    /**
+     * Wie NfcController.tippen: ohne Schalter oder Cookie-Geheimwert ist
+     * Selbst-Scan aus (ohne Kunden-Cookie kann /s/ niemanden erkennen).
+     * Signiert wird mit dem eigenen Display-Schluessel, falls gesetzt.
+     */
     private String geheimwert() {
         if (props.nfc() == null || !props.nfc().enabled()) return null;
         String g = props.nfc().cookieSecret();
-        return g == null || g.isBlank() ? null : g;
+        return g == null || g.isBlank() ? null : props.nfc().selbstScanGeheimwert();
     }
 
     private static StaffToken anzeige(Authentication auth) {

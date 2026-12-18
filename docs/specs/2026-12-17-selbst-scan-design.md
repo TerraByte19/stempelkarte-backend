@@ -35,8 +35,12 @@ Laden-App (eigener Schritt, braucht ein neues Apple-Review).
   der Code ist unabhängig von Groß/Klein. Passt der Anfang auf zwei Displays
   desselben Ladens, gilt der Code nicht. Karten-IDs außerhalb `CARD-XXXXXXXX`
   bekommen weiter das lange Format; das lange Format wird weiter angenommen.
-- Schlüssel: aus `NFC_COOKIE_SECRET` abgeleitet (eigener Präfix). Ohne den Wert ist
-  der Selbst-Scan aus, wie NFC. Der Schlüssel verlässt den Server nie.
+- Schlüssel: `SELBST_SCAN_SECRET`, falls gesetzt, sonst aus `NFC_COOKIE_SECRET`
+  abgeleitet (eigener Präfix). Das Kunden-Cookie bleibt bei `NFC_COOKIE_SECRET`.
+  Ohne `NFC_COOKIE_SECRET` ist der Selbst-Scan aus, wie NFC. Wird
+  `SELBST_SCAN_SECRET` neu gesetzt, gelten offene Display-Codes nicht mehr
+  (Display holt in unter einer Minute einen neuen). Der Schlüssel verlässt den
+  Server nie.
 - Zeitfenster 60 Sekunden. Gültig sind das aktuelle und das vorige Fenster, also
   mindestens 60 und höchstens 120 Sekunden.
 - Ein Code gilt für beliebig viele Kunden. Gegen Doppelstempel schützt die Sperrzeit.

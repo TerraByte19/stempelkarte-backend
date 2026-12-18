@@ -111,7 +111,10 @@ public class SelbstScanController {
         // Kurzer Code: ohne Laden (kommt ueber die Karte), nur Anfang der
         // Kennung. Passen zwei Displays des Ladens, gilt keins - lieber
         // "nochmal scannen" als die falsche Filiale.
-        Optional<SelbstScanCode.Ziel> inhalt = SelbstScanCode.lesen(code, geheim, jetzt);
+        // Der Code hat seinen eigenen Schluessel (Rueckfall: Cookie-Geheimwert),
+        // das Kunden-Cookie unten bleibt beim Cookie-Geheimwert.
+        String codeGeheim = props.nfc().selbstScanGeheimwert();
+        Optional<SelbstScanCode.Ziel> inhalt = SelbstScanCode.lesen(code, codeGeheim, jetzt);
         Card card = inhalt.flatMap(i -> cardRepo.findById(i.cardId()))
                 .filter(c -> c.getShop() != null
                         && (inhalt.get().shopId() == null || c.getShop().getId().equals(inhalt.get().shopId())))
@@ -173,7 +176,7 @@ public class SelbstScanController {
         try {
             // Schalter "Darf Prämien einlösen" am Display: volle Karte = einloesen.
             result = kioskService.stempelnProCode(shop, QrPayload.fuer(cc), jetzt, protokoll, ortId,
-                    SelbstScanCode.beginn(code, geheim, jetzt).orElse(jetzt), zugang.selbstEinloesen());
+                    SelbstScanCode.beginn(code, codeGeheim, jetzt).orElse(jetzt), zugang.selbstEinloesen());
         } catch (KioskService.Ablehnung a) {
             if (KioskService.FREMD.equals(a.getCode())) {
                 log.warn("[{}] Kundenkarte weg, Cookie wird geloescht, kunde={}", QUELLE, customerId);

@@ -245,6 +245,10 @@ stempelkarte:
     # 12 Stunden: die NFC-Karte traegt einen festen Link, den der Kunde aus dem
     # Verlauf wieder oeffnen koennte. So gibt es hoechstens einen Stempel je halbem Tag.
     cooldown-seconds: ${NFC_COOLDOWN_SECONDS:43200}
+    # Eigener Schluessel fuer den QR-Code des Scan-Displays. Leer = wie bisher
+    # NFC_COOKIE_SECRET. Wechsel macht nur laufende Display-Codes (max. 2 Min.)
+    # ungueltig, nicht die Kunden-Cookies.
+    selbst-scan-secret: ${SELBST_SCAN_SECRET:}
 
   apns:
     enabled: ${APNS_ENABLED:false}

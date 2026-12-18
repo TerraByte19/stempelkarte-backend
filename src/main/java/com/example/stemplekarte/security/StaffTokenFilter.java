@@ -29,9 +29,11 @@ public class StaffTokenFilter extends OncePerRequestFilter {
     }
 
     /**
-     * "Zuletzt benutzt" fuer die Team-Uebersicht. Nur bei POST (stempeln,
-     * buchen), gedrosselt, und nie so, dass ein Datenbankfehler den Scan
-     * aufhaelt - deshalb alles im catch.
+     * "Zuletzt benutzt" fuer die Team-Uebersicht. Bei POST (stempeln,
+     * buchen) und bei jedem erlaubten Abruf des Scan-Displays, gedrosselt
+     * (BENUTZT_ABSTAND, verglichen mit dem frisch geladenen Wert: ein Display,
+     * das jede Minute den Code holt, schreibt hoechstens alle 10 Minuten),
+     * und nie so, dass ein Datenbankfehler den Scan aufhaelt - deshalb alles im catch.
      */
     private void merkeBenutzt(StaffToken staff) {
         try {
@@ -70,7 +72,11 @@ public class StaffTokenFilter extends OncePerRequestFilter {
                         List.of(new SimpleGrantedAuthority(anzeige ? "ROLE_ANZEIGE" : "ROLE_STAFF"))
                 );
                 SecurityContextHolder.getContext().setAuthentication(auth);
-                if ("POST".equalsIgnoreCase(req.getMethod())) merkeBenutzt(staff);
+                // Das Scan-Display macht nur GETs (Code holen jede Minute).
+                // Nur bei POST zu merken hiess: ein gestohlener Display-Zugang,
+                // von zu Hause benutzt, tauchte in der Team-Uebersicht nie auf.
+                // Hier ist die Anfrage schon durch die Erlaubnisliste.
+                if (anzeige || "POST".equalsIgnoreCase(req.getMethod())) merkeBenutzt(staff);
             });
         }
 

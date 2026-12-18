@@ -122,7 +122,11 @@ public class KontoLoeschung {
      */
     @Transactional
     public void zuruecknehmen(String shopId) {
-        zuruecknehmen(shopId, Instant.now());
+        // Auf Millisekunden kuerzen wie beim Antrag: Instant.now() hat unter
+        // Windows 100 ns, die Datenbank speichert Mikrosekunden und RUNDET.
+        // Gespeichert war die Frist dadurch bis zu 0,5 us spaeter als hier
+        // gerechnet und geloggt (LoeschungZuruecknehmenTest war deshalb wackelig).
+        zuruecknehmen(shopId, Instant.now().truncatedTo(ChronoUnit.MILLIS));
     }
 
     @Transactional

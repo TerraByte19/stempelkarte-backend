@@ -15,11 +15,16 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -88,6 +93,42 @@ class AnzeigeRolleTest {
         new StaffTokenFilter(repo).doFilter(req, new MockHttpServletResponse(), new MockFilterChain());
         assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
                 .extracting(GrantedAuthority::getAuthority).containsExactly("ROLE_STAFF");
+    }
+
+    /*
+     * "Zuletzt benutzt": das Display macht nur GETs. Frueher wurde nur bei
+     * POST gemerkt - ein gestohlener Display-Zugang, von zu Hause benutzt,
+     * war in der Team-Uebersicht unsichtbar.
+     */
+
+    @Test
+    void codeAbruf_merktZuletztBenutzt() throws Exception {
+        anmelden("GET", "/api/anzeige/code");
+        verify(repo).benutzt(eq(anzeige.getToken()), any(Instant.class));
+    }
+
+    @Test
+    void codeAbruf_gedrosselt_schreibtNichtJedeMinute() throws Exception {
+        anzeige.benutzt(Instant.now().minusSeconds(60));
+        anmelden("GET", "/api/anzeige/code");
+        verify(repo, never()).benutzt(anyString(), any());
+
+        anzeige.benutzt(Instant.now().minus(StaffTokenFilter.BENUTZT_ABSTAND).minusSeconds(1));
+        anmelden("GET", "/api/anzeige/code");
+        verify(repo).benutzt(eq(anzeige.getToken()), any(Instant.class));
+    }
+
+    @Test
+    void gesperrterAbruf_merktNichts() throws Exception {
+        anmelden("GET", "/api/shop/me");
+        anmelden("POST", "/api/scan");
+        verify(repo, never()).benutzt(anyString(), any());
+    }
+
+    @Test
+    void datenbankfehlerBeimMerken_haeltDenAbrufNichtAuf() throws Exception {
+        when(repo.benutzt(anyString(), any())).thenThrow(new RuntimeException("DB weg"));
+        assertThat(anmelden("GET", "/api/anzeige/code")).isNotNull();
     }
 
     @Test
