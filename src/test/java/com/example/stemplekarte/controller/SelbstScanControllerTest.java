@@ -783,4 +783,26 @@ class SelbstScanControllerTest {
         when(cc.getGoogleGeholt()).thenReturn(true);
         assertThat(scannenMit("Mozilla/5.0 (Linux; Android 14)")).doesNotContain("class='knopf'");
     }
+
+    @Test
+    void altkarte_iphoneOhneAnmeldung_knopf() {
+        // Karte von vor dem Google-Merker (null), auf dem iPhone rausgenommen
+        nichtInDerWallet();
+        when(cc.getGoogleGeholt()).thenReturn(null);
+        assertThat(scannenMit("Mozilla/5.0 (iPhone)")).contains("apple-pass");
+    }
+
+    @Test
+    void googleGeholt_aberIphoneOhneAnmeldung_knopf() {
+        nichtInDerWallet();
+        when(cc.getGoogleGeholt()).thenReturn(true);
+        assertThat(scannenMit("Mozilla/5.0 (iPhone)")).contains("apple-pass");
+    }
+
+    @Test
+    void altkarte_android_keinKnopf() {
+        nichtInDerWallet();
+        when(cc.getGoogleGeholt()).thenReturn(null);
+        assertThat(scannenMit("Mozilla/5.0 (Linux; Android 14)")).doesNotContain("class='knopf'");
+    }
 }

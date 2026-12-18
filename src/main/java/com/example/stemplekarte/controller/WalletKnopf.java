@@ -35,10 +35,29 @@ public class WalletKnopf {
         this.props = props;
     }
 
-    /** Liegt die Karte (vermutlich) in einer Wallet? */
-    public boolean inWallet(CustomerCard cc) {
-        if (cc.getGoogleGeholt() == null || cc.getGoogleGeholt()) return true;
+    /**
+     * Liegt die Karte (vermutlich) in der Wallet dieses Handys?
+     * iPhone: nur die Anmeldung zaehlt - sicher, und nimmt der Kunde die Karte
+     * raus, meldet sich das iPhone ab. Android: der Google-Merker (null =
+     * Altkarte, zaehlt als drin). Unbekanntes Geraet: eins von beiden.
+     */
+    public boolean inWallet(CustomerCard cc, String userAgent) {
+        boolean google = cc.getGoogleGeholt() == null || cc.getGoogleGeholt();
+        if (istIphone(userAgent)) return appleAngemeldet(cc);
+        if (istAndroid(userAgent)) return google;
+        return google || appleAngemeldet(cc);
+    }
+
+    private boolean appleAngemeldet(CustomerCard cc) {
         return !appleGeraete.findSerialsMitGeraet(List.of(cc.getId())).isEmpty();
+    }
+
+    static boolean istIphone(String ua) {
+        return ua != null && (ua.contains("iPhone") || ua.contains("iPad") || ua.contains("iPod"));
+    }
+
+    static boolean istAndroid(String ua) {
+        return ua != null && ua.contains("Android");
     }
 
     /**
@@ -47,16 +66,16 @@ public class WalletKnopf {
      * sonst zur Kartenseite (dort stehen beide).
      */
     public String html(CustomerCard cc, String lang, String userAgent) {
-        if (cc == null || inWallet(cc)) return "";
+        if (cc == null || inWallet(cc, userAgent)) return "";
         String customerId = cc.getCustomer().getId();
         String cardId = cc.getCard().getId();
         String ua = userAgent != null ? userAgent : "";
         String link;
         String text;
-        if (ua.contains("iPhone") || ua.contains("iPad") || ua.contains("iPod")) {
+        if (istIphone(ua)) {
             link = props.baseUrl() + "/api/customer/" + customerId + "/card/" + cardId + "/apple-pass";
             text = Texts.t(lang, "card.apple");
-        } else if (ua.contains("Android") && google.istBereit()) {
+        } else if (istAndroid(ua) && google.istBereit()) {
             link = GoogleWalletService.holLink(props.baseUrl(), customerId, cardId);
             text = Texts.t(lang, "card.google");
         } else {
