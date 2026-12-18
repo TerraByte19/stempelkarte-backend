@@ -203,7 +203,7 @@ class SelbstScanControllerTest {
     private ResponseEntity<String> scannenMitEigenemSchluessel(String code) {
         AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
                 new AppProperties.Nfc(true, SECRET, 43200, EIGENER));
-        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte)
+        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte, meldung)
                 .scannen(code, mitCookie(), new MockHttpServletResponse());
     }
 
@@ -214,7 +214,7 @@ class SelbstScanControllerTest {
         ResponseEntity<String> r = scannenMitEigenemSchluessel(
                 code(display, "SHOP-1", KARTE, Instant.now(), EIGENER));
         assertThat(r.getBody()).contains("Stempel erhalten");
-        verify(kiosk).stempeln(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull());
+        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull(), any(), eq(false));
     }
 
     @Test
@@ -308,6 +308,33 @@ class SelbstScanControllerTest {
         ResponseEntity<String> r = scannenKurz(kurz(display, Instant.now()));
         assertThat(r.getBody()).contains("Stempel erhalten");
         verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull(), any(), eq(false));
+    }
+
+    private ResponseEntity<String> scannenKurzMitEigenemSchluessel(String code) {
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        KundenCookie.setzen(res, KURZ_KARTE, KUNDE, SECRET, false);
+        String header = res.getHeader("Set-Cookie");
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/S/" + code);
+        req.setCookies(new Cookie(KundenCookie.name(KURZ_KARTE),
+                header.substring(header.indexOf('=') + 1, header.indexOf(';'))));
+        AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
+                new AppProperties.Nfc(true, SECRET, 43200, EIGENER));
+        return new SelbstScanController(cards, tokens, kunden, kiosk, notifier, props, orte, meldung)
+                .scannen(code, req, new MockHttpServletResponse());
+    }
+
+    @Test
+    void kurz_eigenerSchluessel_stempelt_cookieBleibtBeimCookieGeheimwert() {
+        kurzeKarte();
+        String c = SelbstScanCode.kurz(KURZ_KARTE, display.getKennung(), EIGENER, Instant.now()).orElseThrow();
+        assertThat(scannenKurzMitEigenemSchluessel(c).getBody()).contains("Stempel erhalten");
+        verify(kiosk).stempelnProCode(eq(shop), eq("SK:CC-1"), any(), eq("Scan-Display: Display Tresen"), isNull(), any(), eq(false));
+    }
+
+    @Test
+    void kurz_eigenerSchluessel_codeMitCookieGeheimwert_giltNichtMehr() {
+        kurzeKarte();
+        nochmalScannen(scannenKurzMitEigenemSchluessel(kurz(display, Instant.now())));
     }
 
     @Test

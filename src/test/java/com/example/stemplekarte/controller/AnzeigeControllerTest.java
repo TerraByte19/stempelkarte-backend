@@ -117,7 +117,7 @@ class AnzeigeControllerTest {
         String eigener = "eigener-display-schluessel-mindestens-32-zeichen";
         AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
                 new AppProperties.Nfc(true, SECRET, 43200, eigener));
-        String url = (String) new AnzeigeController(cards, props).code("CARD-S", als(display)).getBody().get("url");
+        String url = (String) new AnzeigeController(cards, props, meldung).code("CARD-S", als(display)).getBody().get("url");
         Instant nachher = Instant.now();
         String code = url.substring("https://karte.test/s/".length());
 
@@ -131,7 +131,7 @@ class AnzeigeControllerTest {
         // Display-Schluessel allein schaltet Selbst-Scan nicht ein.
         AppProperties props = new AppProperties(10, "http://localhost:8080", null, null, null,
                 new AppProperties.Nfc(true, "", 43200, "eigener-display-schluessel-mindestens-32-zeichen"));
-        status(HttpStatus.BAD_REQUEST, () -> new AnzeigeController(cards, props).code("CARD-S", als(display)));
+        status(HttpStatus.BAD_REQUEST, () -> new AnzeigeController(cards, props, meldung).code("CARD-S", als(display)));
     }
 
     @Test
