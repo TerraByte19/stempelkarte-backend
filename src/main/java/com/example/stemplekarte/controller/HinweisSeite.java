@@ -55,6 +55,11 @@ final class HinweisSeite {
             case EINGELOEST -> "zeichen weiss";
             case KEINE -> "zeichen";
         };
+        // Texte des Ladens koennen in anderer Schrift stehen als die Seite
+        // (deutscher Text auf arabischer Seite): Richtung aus dem Text. Nur
+        // hier - feste Texte (NFC) beginnen teils mit der lateinischen Praemie
+        // und stuenden mit "auto" verdreht.
+        String richtung = feier == Feier.KEINE ? "" : " dir=\"auto\"";
         String animCss = !bewegung ? "" : feier == Feier.VOLL ? KONFETTI_CSS : feier == Feier.EINGELOEST ? STERNE_CSS : "";
         String animHtml = !bewegung ? "" : feier == Feier.VOLL ? KONFETTI_HTML : feier == Feier.EINGELOEST ? STERNE_HTML : "";
 
@@ -128,8 +133,8 @@ final class HinweisSeite {
                     <div class="box">
                         %s
                         <div class="%s">%s</div>
-                        <h1 dir="auto">%s</h1>
-                        <p dir="auto">%s</p>
+                        <h1%s>%s</h1>
+                        <p%s>%s</p>
                         %s
                         <div class="laden">%s</div>
                     </div>
@@ -137,7 +142,8 @@ final class HinweisSeite {
                 </html>
                 """.formatted(Texts.htmlAttrs(lang), LandingController.escapeHtml(titel), bg, bg, bg,
                 animCss, animHtml, logo, zeichenKlasse, zeichen,
-                LandingController.escapeHtml(titel), LandingController.escapeHtml(text), extra, ladenName);
+                richtung, LandingController.escapeHtml(titel), richtung, LandingController.escapeHtml(text),
+                extra, ladenName);
     }
 
     private static final String GRUEN = "#14704a";

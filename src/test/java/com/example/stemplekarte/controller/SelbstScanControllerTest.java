@@ -694,7 +694,7 @@ class SelbstScanControllerTest {
         when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenReturn(new ScanResult.Redeemed(cc, "eingelöst", 0));
         String body = scannen(code()).getBody();
-        assertThat(body).contains("Prämie eingelöst").contains("Viel Spaß mit 1 Kaffee gratis!")
+        assertThat(body).contains("Prämie eingelöst").contains("Viel Spaß mit 1 Kaffee gratis!").contains("<h1 dir=\"auto\">")
                 .contains("#14704a").contains("zeichen weiss").contains("@keyframes platzen")
                 .contains("0 von 10").doesNotContain("@keyframes fallen");
         AnzeigeStempelMeldung.Meldung m = meldung.lesen("SHOP-1", display.getKennung(), KARTE, Instant.now()).orElseThrow();
