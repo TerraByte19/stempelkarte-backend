@@ -56,6 +56,10 @@ public class WalletKnopf {
         return ua != null && (ua.contains("iPhone") || ua.contains("iPad") || ua.contains("iPod"));
     }
 
+    static boolean istOperaIos(String ua) {
+        return ua != null && java.util.regex.Pattern.compile(LandingController.OPERA_IOS).matcher(ua).find();
+    }
+
     static boolean istAndroid(String ua) {
         return ua != null && ua.contains("Android");
     }
@@ -72,9 +76,16 @@ public class WalletKnopf {
         String ua = userAgent != null ? userAgent : "";
         String link;
         String text;
+        String vorweg = "";
         if (istIphone(ua)) {
             link = props.baseUrl() + "/api/customer/" + customerId + "/card/" + cardId + "/apple-pass";
             text = Texts.t(lang, "card.apple");
+            // Opera oeffnet keine .pkpass ("Adresse ungueltig"): ueber Safari.
+            if (istOperaIos(ua) && link.startsWith("https://")) {
+                link = "x-safari-" + link;
+                vorweg = "<p class='wallet-hinweis' dir='auto'>"
+                        + LandingController.escapeHtml(Texts.t(lang, "opera.safari")) + "</p>";
+            }
         } else if (istAndroid(ua) && google.istBereit()) {
             link = GoogleWalletService.holLink(props.baseUrl(), customerId, cardId);
             text = Texts.t(lang, "card.google");
@@ -82,7 +93,7 @@ public class WalletKnopf {
             link = KundenLink.kartenseite(props.baseUrl(), customerId, cardId);
             text = Texts.t(lang, "selbst.wallet_karte");
         }
-        return "<p class='wallet-hinweis' dir='auto'>" + LandingController.escapeHtml(Texts.t(lang, "selbst.wallet_hinweis"))
+        return vorweg + "<p class='wallet-hinweis' dir='auto'>" + LandingController.escapeHtml(Texts.t(lang, "selbst.wallet_hinweis"))
                 + "</p><a class='knopf' href='" + LandingController.escapeHtml(link) + "'>"
                 + LandingController.escapeHtml(text) + "</a>";
     }

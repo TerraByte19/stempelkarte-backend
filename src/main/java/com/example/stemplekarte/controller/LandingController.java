@@ -1811,6 +1811,8 @@ public class LandingController {
      */
     static final String IN_APP_MUSTER =
             "Instagram|FBAN|FBAV|FB_IAB|WhatsApp|BytedanceWebview|musical_ly|TikTok|Snapchat|LinkedInApp| Line\\/|Twitter";
+    /** Opera auf iPhone/iPad: "OPT/" (aktuell) oder "OPiOS/" (alt). */
+    static final String OPERA_IOS = "OPT\\/|OPiOS\\/";
     /** Android-WebView in fremden Apps: "; wv)" in der Kennung. */
     static final String ANDROID_WEBVIEW = "; wv\\)";
 
@@ -1831,10 +1833,21 @@ public class LandingController {
                 + "<a id='inapp-chrome' href='#' style='display:none;margin-top:8px;padding:8px 12px;border-radius:8px;"
                 + "background:#4A3B00;color:#fff;text-decoration:none;font-weight:600'>" + t(lang, "inapp.chrome") + "</a>"
                 + "</div>"
+                + "<div id='opera-ios' role='note' style='display:none;margin-bottom:18px;padding:12px 14px;border-radius:12px;"
+                + "background:#FFF4CE;color:#4A3B00;font-size:13px;line-height:1.5;text-align:start'>"
+                + t(lang, "opera.safari") + "</div>"
                 + "<script>(function () {"
                 + " var ua = navigator.userAgent || '';"
                 + " var android = /Android/.test(ua);"
                 + " var inApp = /" + IN_APP_MUSTER + "/.test(ua) || (android && /" + ANDROID_WEBVIEW + "/.test(ua));"
+                // Opera auf dem iPhone oeffnet keine .pkpass (Live-Fund 18.12.:
+                // "Adresse ungueltig"). Apple-Knoepfe gehen ueber x-safari-https
+                // an Safari, darueber ein Hinweis.
+                + " if (/iPhone|iPad|iPod/.test(ua) && /" + OPERA_IOS + "/.test(ua)) {"
+                + " document.addEventListener('DOMContentLoaded', function () {"
+                + " var n = 0; document.querySelectorAll('a[href]').forEach(function (a) {"
+                + " if (/^https:\\/\\/.*(\\/apple-pass|\\/apple)$/.test(a.href)) { a.href = 'x-safari-' + a.href; n++; } });"
+                + " if (n) document.getElementById('opera-ios').style.display = 'block'; }); }"
                 + " if (!inApp) return;"
                 + " document.documentElement.classList.add('inapp');"
                 + " document.getElementById('inapp').style.display = 'block';"

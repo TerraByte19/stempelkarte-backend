@@ -805,4 +805,12 @@ class SelbstScanControllerTest {
         when(cc.getGoogleGeholt()).thenReturn(null);
         assertThat(scannenMit("Mozilla/5.0 (Linux; Android 14)")).doesNotContain("class='knopf'");
     }
+
+    @Test
+    void ohneWallet_operaAufDemIphone_ueberSafari() {
+        nichtInDerWallet();
+        String body = scannenMit("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.0 OPT/5.2.0 Mobile/15E148");
+        assertThat(body).contains("href='x-safari-https://x.test/api/customer/KUNDE-1/card/" + KARTE + "/apple-pass'")
+                .contains("Opera kann keine Wallet-Karten");
+    }
 }

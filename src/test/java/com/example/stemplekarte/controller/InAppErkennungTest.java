@@ -65,4 +65,20 @@ class InAppErkennungTest {
                 .contains("/" + LandingController.IN_APP_MUSTER + "/.test(ua)")
                 .contains("/" + LandingController.ANDROID_WEBVIEW + "/.test(ua)");
     }
+
+    @Test
+    void operaAufDemIphone_wirdErkannt_safariNicht() {
+        String opera = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 "
+                + "(KHTML, like Gecko) Version/18.0 OPT/5.2.0 Mobile/15E148 Safari/604.1";
+        String alt = "Mozilla/5.0 (iPhone; CPU iPhone OS 12_0 like Mac OS X) AppleWebKit/605.1.15 "
+                + "(KHTML, like Gecko) OPiOS/16.0.14 Mobile/15E148 Safari/9537.53";
+        String safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 "
+                + "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+        org.assertj.core.api.Assertions.assertThat(WalletKnopf.istOperaIos(opera)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(WalletKnopf.istOperaIos(alt)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(WalletKnopf.istOperaIos(safari)).isFalse();
+        // Hinweis steht versteckt auf jeder Kundenseite, das Skript kennt das Muster
+        org.assertj.core.api.Assertions.assertThat(LandingController.inAppHinweis("de"))
+                .contains("id='opera-ios'").contains("x-safari-").contains("OPT\\/");
+    }
 }

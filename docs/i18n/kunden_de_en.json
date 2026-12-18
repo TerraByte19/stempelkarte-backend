@@ -1850,5 +1850,9 @@
  "selbst.wallet_karte": {
   "de": "Karte in die Wallet holen",
   "en": "Add card to wallet"
+ },
+ "opera.safari": {
+  "de": "Opera kann keine Wallet-Karten öffnen. Der Knopf öffnet die Karte in Safari. Klappt das nicht, öffne diese Seite in Safari.",
+  "en": "Opera can't open wallet cards. The button opens the card in Safari. If that doesn't work, open this page in Safari."
  }
 }

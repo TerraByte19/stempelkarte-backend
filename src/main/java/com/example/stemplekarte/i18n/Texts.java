@@ -556,6 +556,7 @@ public final class Texts {
         m.put("selbst.neu_pill", "Deine Karte fängt neu an: {0} von {1}");
         m.put("selbst.wallet_hinweis", "Hol dir deine Karte in die Wallet, dann siehst du deine Stempel jederzeit.");
         m.put("selbst.wallet_karte", "Karte in die Wallet holen");
+        m.put("opera.safari", "Opera kann keine Wallet-Karten öffnen. Der Knopf öffnet die Karte in Safari. Klappt das nicht, öffne diese Seite in Safari.");
         return Map.copyOf(m);
     }
 
@@ -1024,6 +1025,7 @@ public final class Texts {
         m.put("selbst.neu_pill", "Your card starts again: {0} of {1}");
         m.put("selbst.wallet_hinweis", "Add your card to your wallet to see your stamps any time.");
         m.put("selbst.wallet_karte", "Add card to wallet");
+        m.put("opera.safari", "Opera can't open wallet cards. The button opens the card in Safari. If that doesn't work, open this page in Safari.");
         return Map.copyOf(m);
     }
 
@@ -1492,6 +1494,7 @@ public final class Texts {
         m.put("selbst.neu_pill", "تبدأ بطاقتك من جديد: {0} من {1}");
         m.put("selbst.wallet_hinweis", "أضف بطاقتك إلى المحفظة لترى أختامك في أي وقت.");
         m.put("selbst.wallet_karte", "أضف البطاقة إلى المحفظة");
+        m.put("opera.safari", "لا يستطيع Opera فتح بطاقات المحفظة. الزر يفتح البطاقة في Safari. إذا لم ينجح ذلك، افتح هذه الصفحة في Safari.");
         return Map.copyOf(m);
     }
 
@@ -1960,6 +1963,7 @@ public final class Texts {
         m.put("selbst.neu_pill", "Kartın yeniden başlıyor: {0}/{1}");
         m.put("selbst.wallet_hinweis", "Damgalarını her zaman görmek için kartını cüzdanına ekle.");
         m.put("selbst.wallet_karte", "Kartı cüzdana ekle");
+        m.put("opera.safari", "Opera cüzdan kartlarını açamıyor. Düğme kartı Safari'de açar. Olmazsa bu sayfayı Safari'de aç.");
         return Map.copyOf(m);
     }
 }
