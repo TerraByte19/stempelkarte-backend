@@ -128,8 +128,8 @@ final class HinweisSeite {
                     <div class="box">
                         %s
                         <div class="%s">%s</div>
-                        <h1>%s</h1>
-                        <p>%s</p>
+                        <h1 dir="auto">%s</h1>
+                        <p dir="auto">%s</p>
                         %s
                         <div class="laden">%s</div>
                     </div>

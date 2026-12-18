@@ -106,6 +106,7 @@ class SupportSchreibwegeTest extends GuthabenTestBasis {
             "DELETE /api/shop/cards/{cardId}/rewards/{rewardId}",
             "PUT /api/shop/cards/{cardId}/filialen",
             "PUT /api/shop/cards/{cardId}/stufen",
+            "PUT /api/shop/cards/{cardId}/scan-nachrichten",
             "POST /api/shop/cards/{cardId}/nfc-tags",
             "DELETE /api/shop/cards/{cardId}/nfc-tags/einzel-link",
             "PUT /api/shop/cards/{cardId}/nfc-tags/{id}/sperre",

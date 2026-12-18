@@ -97,7 +97,7 @@ public final class ScanNachrichten {
         for (int i = 0; i < FELDER.length; i++) {
             String v = eingaben[i];
             if (v != null) {
-                v = v.replaceAll("[\\p{Cntrl}\\p{Cf}&&[^\\u200E\\u200F]]", " ").replaceAll("\\s+", " ").strip();
+                v = v.replaceAll("[\\p{Cntrl}\\p{Cf}&&[^\\u200D\\u200E\\u200F]]", " ").replaceAll("\\s+", " ").strip();
             }
             if (v == null || v.isEmpty()) continue;
             int max = i % 2 == 0 ? TITEL_MAX : TEXT_MAX;

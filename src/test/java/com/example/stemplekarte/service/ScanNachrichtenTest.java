@@ -51,6 +51,10 @@ class ScanNachrichtenTest {
         assertThat(aus[0]).isNull();
         assertThat(aus[1]).isEqualTo("Hallo du");
         assertThat(aus[3]).isEqualTo("x");
+        // Familien-Emoji bleibt zusammen (Zero-Width-Joiner)
+        String familie = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67";
+        assertThat(ScanNachrichten.pruefe(new String[] {familie, null, null, null, null, null, null, null})[0])
+                .isEqualTo(familie);
         assertThatThrownBy(() -> ScanNachrichten.pruefe(new String[] {"a".repeat(61), null, null, null, null, null, null, null}))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("60");
         assertThatThrownBy(() -> ScanNachrichten.pruefe(new String[] {null, "a".repeat(161), null, null, null, null, null, null}))

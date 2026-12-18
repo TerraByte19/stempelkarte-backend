@@ -232,7 +232,7 @@ public class SelbstScanController {
             String pill = einl
                     ? Texts.t(lang, "selbst.neu_pill", Math.max(0, Math.min(stempel, ziel)), ziel)
                     : Texts.t(lang, "selbst.praemie_pill", praemie);
-            String extra = "<div class='" + (einl ? "bald" : "bald gold") + "'>"
+            String extra = "<div class='" + (einl ? "bald" : "bald gold") + "' dir='auto'>"
                     + LandingController.escapeHtml(pill) + "</div>";
             return antwort(HinweisSeite.html(lang, n.titel(), n.text(), shop, true, extra,
                     einl ? HinweisSeite.Feier.EINGELOEST : HinweisSeite.Feier.VOLL, bewegung));
@@ -240,7 +240,7 @@ public class SelbstScanController {
         String extra = "";
         if (m != null) {
             ScanNachrichten.Nachricht n = ScanNachrichten.fuer(card, m, lang);
-            extra = "<div class='bald'>" + LandingController.escapeHtml(n.titel() + " " + n.text()) + "</div>";
+            extra = "<div class='bald' dir='auto'>" + LandingController.escapeHtml(n.titel() + " " + n.text()) + "</div>";
         }
         return antwort(HinweisSeite.html(lang, Texts.t(lang, "nfc.stamped_title"),
                 Texts.t(lang, "nfc.stamped_text", stempel, ziel), shop, true, extra));
