@@ -80,11 +80,10 @@ public class WalletKnopf {
         if (istIphone(ua)) {
             link = props.baseUrl() + "/api/customer/" + customerId + "/card/" + cardId + "/apple-pass";
             text = Texts.t(lang, "card.apple");
-            // Opera oeffnet keine .pkpass ("Adresse ungueltig"): ueber Safari.
-            if (istOperaIos(ua) && link.startsWith("https://")) {
-                link = "x-safari-" + link;
-                vorweg = "<p class='wallet-hinweis' dir='auto'>"
-                        + LandingController.escapeHtml(Texts.t(lang, "opera.safari")) + "</p>";
+            // Opera oeffnet keine .pkpass und kein x-safari-https: Link kopieren.
+            if (istOperaIos(ua)) {
+                vorweg = LandingController.operaHinweis(lang, true)
+                        + "<script>" + LandingController.operaKopieren(lang) + "</script>";
             }
         } else if (istAndroid(ua) && google.istBereit()) {
             link = GoogleWalletService.holLink(props.baseUrl(), customerId, cardId);

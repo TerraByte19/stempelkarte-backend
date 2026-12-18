@@ -462,5 +462,7 @@
  "selbst.neu_pill": "Kartın yeniden başlıyor: {0}/{1}",
  "selbst.wallet_hinweis": "Damgalarını her zaman görmek için kartını cüzdanına ekle.",
  "selbst.wallet_karte": "Kartı cüzdana ekle",
- "opera.safari": "Opera cüzdan kartlarını açamıyor. Düğme kartı Safari'de açar. Olmazsa bu sayfayı Safari'de aç."
+ "opera.hinweis": "Opera cüzdan kartlarını açamıyor. Bağlantıyı kopyala, Safari'yi aç ve adres çubuğuna yapıştır – orada kartı kaydedebilirsin.",
+ "opera.kopieren": "Safari için bağlantıyı kopyala",
+ "opera.kopiert": "Kopyalandı – şimdi Safari'ye yapıştır"
 }

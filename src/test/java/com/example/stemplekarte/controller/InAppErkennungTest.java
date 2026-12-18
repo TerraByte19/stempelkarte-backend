@@ -79,6 +79,11 @@ class InAppErkennungTest {
         org.assertj.core.api.Assertions.assertThat(WalletKnopf.istOperaIos(safari)).isFalse();
         // Hinweis steht versteckt auf jeder Kundenseite, das Skript kennt das Muster
         org.assertj.core.api.Assertions.assertThat(LandingController.inAppHinweis("de"))
-                .contains("id='opera-ios'").contains("x-safari-").contains("OPT\\/");
+                .contains("id='opera-ios'").contains("id='opera-link'").contains("clipboard.writeText")
+                .contains("OPT\\/").doesNotContain("x-safari");
+        // Apostroph im englischen Text bricht den JS-String nicht auf
+        org.assertj.core.api.Assertions.assertThat(LandingController.inAppHinweis("en")).contains("Copy link for Safari");
+        org.assertj.core.api.Assertions.assertThat(LandingController.jsText("can't </script>"))
+                .isEqualTo("can\\'t \\u003c/script>");
     }
 }

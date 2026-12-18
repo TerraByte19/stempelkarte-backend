@@ -1813,6 +1813,48 @@ public class LandingController {
             "Instagram|FBAN|FBAV|FB_IAB|WhatsApp|BytedanceWebview|musical_ly|TikTok|Snapchat|LinkedInApp| Line\\/|Twitter";
     /** Opera auf iPhone/iPad: "OPT/" (aktuell) oder "OPiOS/" (alt). */
     static final String OPERA_IOS = "OPT\\/|OPiOS\\/";
+    /**
+     * Hinweis fuer Opera auf dem iPhone. Opera oeffnet keine Apple-Wallet-Karte
+     * (.pkpass: "Adresse ungueltig") und reicht auch x-safari-https nicht an
+     * Safari weiter (Live-Fund 18.12.). Was bleibt: Link kopieren, in Safari
+     * einfuegen - dort kommt die Karte direkt. sichtbar = der Server weiss
+     * schon, dass es Opera ist (WalletKnopf), sonst zeigt ihn operaKopieren.
+     */
+    static String operaHinweis(String lang, boolean sichtbar) {
+        return "<div id='opera-ios' role='note' style='display:" + (sichtbar ? "block" : "none")
+                + ";margin:18px 0;padding:12px 14px;border-radius:12px;"
+                + "background:#FFF4CE;color:#4A3B00;font-size:13px;line-height:1.5;text-align:start' dir='auto'>"
+                + escapeHtml(t(lang, "opera.hinweis"))
+                + "<div id='opera-link' style='display:none;margin-top:8px;word-break:break-all;"
+                + "-webkit-user-select:all;user-select:all;font-family:monospace'></div></div>";
+    }
+
+    /**
+     * Skript-Anweisungen (ohne script-Tag, fuer ein bestehendes Skript mit
+     * Nonce): bei Opera iOS wird jeder Apple-Wallet-Link zu "Link kopieren".
+     * Klappt das Kopieren nicht, steht der Link markierbar im Hinweis.
+     */
+    static String operaKopieren(String lang) {
+        return " (function () { var ua = navigator.userAgent || '';"
+                + " if (!(/iPhone|iPad|iPod/.test(ua) && /" + OPERA_IOS + "/.test(ua))) return;"
+                + " var KOP = '" + jsText(t(lang, "opera.kopieren")) + "', OK = '" + jsText(t(lang, "opera.kopiert")) + "';"
+                + " function los() { var n = 0; document.querySelectorAll('a[href]').forEach(function (a) {"
+                + " if (!/^https:\\/\\/.*(\\/apple-pass|\\/apple)$/.test(a.href)) return;"
+                + " n++; var url = a.href; a.textContent = KOP;"
+                + " a.addEventListener('click', function (e) { e.preventDefault();"
+                + " var zeig = function () { var c = document.getElementById('opera-link');"
+                + " if (c) { c.textContent = url; c.style.display = 'block'; } };"
+                + " if (navigator.clipboard && navigator.clipboard.writeText) {"
+                + " navigator.clipboard.writeText(url).then(function () { a.textContent = OK; zeig(); }, zeig); } else zeig(); }); });"
+                + " if (n) { var h = document.getElementById('opera-ios'); if (h) h.style.display = 'block'; } }"
+                + " if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los(); })();";
+    }
+
+    /** Text in einem JS-String mit einfachen Anfuehrungszeichen, auch sicher im script-Tag. */
+    static String jsText(String s) {
+        return s.replace("\\", "\\\\").replace("'", "\\'").replace("<", "\\u003c").replace("\n", " ");
+    }
+
     /** Android-WebView in fremden Apps: "; wv)" in der Kennung. */
     static final String ANDROID_WEBVIEW = "; wv\\)";
 
@@ -1833,21 +1875,13 @@ public class LandingController {
                 + "<a id='inapp-chrome' href='#' style='display:none;margin-top:8px;padding:8px 12px;border-radius:8px;"
                 + "background:#4A3B00;color:#fff;text-decoration:none;font-weight:600'>" + t(lang, "inapp.chrome") + "</a>"
                 + "</div>"
-                + "<div id='opera-ios' role='note' style='display:none;margin-bottom:18px;padding:12px 14px;border-radius:12px;"
-                + "background:#FFF4CE;color:#4A3B00;font-size:13px;line-height:1.5;text-align:start'>"
-                + t(lang, "opera.safari") + "</div>"
+                + operaHinweis(lang, false)
                 + "<script>(function () {"
                 + " var ua = navigator.userAgent || '';"
                 + " var android = /Android/.test(ua);"
                 + " var inApp = /" + IN_APP_MUSTER + "/.test(ua) || (android && /" + ANDROID_WEBVIEW + "/.test(ua));"
-                // Opera auf dem iPhone oeffnet keine .pkpass (Live-Fund 18.12.:
-                // "Adresse ungueltig"). Apple-Knoepfe gehen ueber x-safari-https
-                // an Safari, darueber ein Hinweis.
-                + " if (/iPhone|iPad|iPod/.test(ua) && /" + OPERA_IOS + "/.test(ua)) {"
-                + " document.addEventListener('DOMContentLoaded', function () {"
-                + " var n = 0; document.querySelectorAll('a[href]').forEach(function (a) {"
-                + " if (/^https:\\/\\/.*(\\/apple-pass|\\/apple)$/.test(a.href)) { a.href = 'x-safari-' + a.href; n++; } });"
-                + " if (n) document.getElementById('opera-ios').style.display = 'block'; }); }"
+                // Opera auf dem iPhone: weder .pkpass noch x-safari-https (Live-Fund 18.12.)
+                + operaKopieren(lang)
                 + " if (!inApp) return;"
                 + " document.documentElement.classList.add('inapp');"
                 + " document.getElementById('inapp').style.display = 'block';"

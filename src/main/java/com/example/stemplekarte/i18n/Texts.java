@@ -556,7 +556,9 @@ public final class Texts {
         m.put("selbst.neu_pill", "Deine Karte fängt neu an: {0} von {1}");
         m.put("selbst.wallet_hinweis", "Hol dir deine Karte in die Wallet, dann siehst du deine Stempel jederzeit.");
         m.put("selbst.wallet_karte", "Karte in die Wallet holen");
-        m.put("opera.safari", "Opera kann keine Wallet-Karten öffnen. Der Knopf öffnet die Karte in Safari. Klappt das nicht, öffne diese Seite in Safari.");
+        m.put("opera.hinweis", "Opera kann keine Wallet-Karten öffnen. Kopiere den Link, öffne Safari und füge ihn oben in die Adresszeile ein – dort kannst du die Karte speichern.");
+        m.put("opera.kopieren", "Link für Safari kopieren");
+        m.put("opera.kopiert", "Kopiert – jetzt in Safari einfügen");
         return Map.copyOf(m);
     }
 
@@ -1025,7 +1027,9 @@ public final class Texts {
         m.put("selbst.neu_pill", "Your card starts again: {0} of {1}");
         m.put("selbst.wallet_hinweis", "Add your card to your wallet to see your stamps any time.");
         m.put("selbst.wallet_karte", "Add card to wallet");
-        m.put("opera.safari", "Opera can't open wallet cards. The button opens the card in Safari. If that doesn't work, open this page in Safari.");
+        m.put("opera.hinweis", "Opera can't open wallet cards. Copy the link, open Safari and paste it into the address bar – there you can save the card.");
+        m.put("opera.kopieren", "Copy link for Safari");
+        m.put("opera.kopiert", "Copied – now paste it in Safari");
         return Map.copyOf(m);
     }
 
@@ -1494,7 +1498,9 @@ public final class Texts {
         m.put("selbst.neu_pill", "تبدأ بطاقتك من جديد: {0} من {1}");
         m.put("selbst.wallet_hinweis", "أضف بطاقتك إلى المحفظة لترى أختامك في أي وقت.");
         m.put("selbst.wallet_karte", "أضف البطاقة إلى المحفظة");
-        m.put("opera.safari", "لا يستطيع Opera فتح بطاقات المحفظة. الزر يفتح البطاقة في Safari. إذا لم ينجح ذلك، افتح هذه الصفحة في Safari.");
+        m.put("opera.hinweis", "لا يستطيع Opera فتح بطاقات المحفظة. انسخ الرابط وافتح Safari والصقه في شريط العنوان، وهناك يمكنك حفظ البطاقة.");
+        m.put("opera.kopieren", "انسخ الرابط لـ Safari");
+        m.put("opera.kopiert", "تم النسخ – الصقه الآن في Safari");
         return Map.copyOf(m);
     }
 
@@ -1963,7 +1969,9 @@ public final class Texts {
         m.put("selbst.neu_pill", "Kartın yeniden başlıyor: {0}/{1}");
         m.put("selbst.wallet_hinweis", "Damgalarını her zaman görmek için kartını cüzdanına ekle.");
         m.put("selbst.wallet_karte", "Kartı cüzdana ekle");
-        m.put("opera.safari", "Opera cüzdan kartlarını açamıyor. Düğme kartı Safari'de açar. Olmazsa bu sayfayı Safari'de aç.");
+        m.put("opera.hinweis", "Opera cüzdan kartlarını açamıyor. Bağlantıyı kopyala, Safari'yi aç ve adres çubuğuna yapıştır – orada kartı kaydedebilirsin.");
+        m.put("opera.kopieren", "Safari için bağlantıyı kopyala");
+        m.put("opera.kopiert", "Kopyalandı – şimdi Safari'ye yapıştır");
         return Map.copyOf(m);
     }
 }
