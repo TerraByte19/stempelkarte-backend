@@ -647,4 +647,65 @@ class SelbstScanControllerTest {
         verify(notifier).nachStempelAenderung(cc);
         verify(notifier, never()).googleKarteVoll(anyString(), anyString());
     }
+
+    // ── Fast voll und Feier ───────────────────────────────────────────────
+
+    @Test
+    void nochZweiStempel_kleineZeile() {
+        when(cc.getStamps()).thenReturn(8);
+        String body = scannen(code()).getBody();
+        assertThat(body).contains("8 von 10").contains("class='bald'").contains("Nur noch 2 Stempel bis zur Prämie!");
+        assertThat(body).doesNotContain("class='konfetti'");
+    }
+
+    @Test
+    void nochEinStempel_kleineZeile() {
+        when(cc.getStamps()).thenReturn(9);
+        assertThat(scannen(code()).getBody()).contains("Nur noch 1 Stempel");
+    }
+
+    @Test
+    void weitWeg_keineZeile_keinKonfetti() {
+        String body = scannen(code()).getBody();
+        assertThat(body).doesNotContain("class='bald'").doesNotContain("class='konfetti'").contains("✓");
+    }
+
+    @Test
+    void karteVoll_konfettiUndKeineZeile() {
+        when(cc.getStamps()).thenReturn(0);
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(new ScanResult.Stamped(cc, "voll", 1));
+        String body = scannen(code()).getBody();
+        assertThat(body).contains("Karte voll").contains("class='konfetti'").contains("🎉")
+                .doesNotContain("class='bald'");
+    }
+
+    @Test
+    void eingeloest_konfettiUndDisplayZeigtVoll() {
+        display.einloesenErlauben(true);
+        when(cc.getStamps()).thenReturn(0);
+        when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(new ScanResult.Redeemed(cc, "eingelöst", 0));
+        assertThat(scannen(code()).getBody()).contains("Prämie eingelöst").contains("class='konfetti'");
+        AnzeigeStempelMeldung.Meldung m = meldung.lesen("SHOP-1", display.getKennung(), KARTE, Instant.now()).orElseThrow();
+        assertThat(m.voll()).isTrue();
+        assertThat(m.stempel()).isEqualTo(10);
+    }
+
+    @Test
+    void ablehnung_keinKonfetti() {
+        ablehnung("Gerade schon gestempelt");
+        assertThat(scannen(code()).getBody()).doesNotContain("class='konfetti'").doesNotContain("class='bald'");
+    }
+
+    @Test
+    void baldVoll_sprachenUndGrenzen() {
+        assertThat(SelbstScanController.baldVoll("en", 3, 5)).contains("Just 2 more stamps");
+        assertThat(SelbstScanController.baldVoll("tr", 4, 5)).contains("1 damga");
+        assertThat(SelbstScanController.baldVoll("de", 5, 5)).isEmpty();
+        assertThat(SelbstScanController.baldVoll("de", 2, 5)).isEmpty();
+        // Ziel 2 und noch kein Stempel: "noch 2" waere die ganze Karte - keine Zeile.
+        assertThat(SelbstScanController.baldVoll("de", 0, 2)).isEmpty();
+        assertThat(SelbstScanController.baldVoll("de", 1, 2)).contains("Nur noch 1");
+    }
 }

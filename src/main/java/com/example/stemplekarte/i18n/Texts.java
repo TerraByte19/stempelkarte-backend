@@ -231,6 +231,7 @@ public final class Texts {
         m.put("pass.balance_big_expired_label", "ABGELAUFENES GUTHABEN");
         m.put("pass.balance_valid_label", "GÜLTIG BIS");
         m.put("pass.balance_expired_label", "ABGELAUFEN AM");
+        m.put("pass.balance_shop_label", "LADEN");
         m.put("pass.balance_gift_label", "PERSÖNLICHE NACHRICHT");
         m.put("pass.balance_gift_from_label", "PERSÖNLICHE NACHRICHT VON {0}");
         m.put("pass.balance_gift_by_label", "GESCHENK VON");
@@ -426,16 +427,6 @@ public final class Texts {
         m.put("guthaben.message_example", "Alles Gute zum Geburtstag!");
         m.put("guthaben.count", "{0} von {1} Zeichen");
         m.put("guthaben.preview", "So sieht dein Geschenk aus");
-        m.put("guthaben.occasion", "Anlass");
-        m.put("guthaben.occasion_hint", "Nach dem Auspacken gibt es eine kleine Animation. Automatisch passt sie zur Jahreszeit.");
-        m.put("guthaben.occasion_auto", "Automatisch");
-        m.put("guthaben.occasion_birthday", "Geburtstag");
-        m.put("guthaben.occasion_love", "Liebe");
-        m.put("guthaben.occasion_christmas", "Weihnachten");
-        m.put("guthaben.occasion_newyear", "Silvester");
-        m.put("guthaben.occasion_easter", "Ostern");
-        m.put("guthaben.occasion_halloween", "Halloween");
-        m.put("guthaben.occasion_thanks", "Danke");
         m.put("guthaben.create_link", "Geschenk-Link erstellen");
         m.put("guthaben.back", "Zurück");
         m.put("guthaben.manage_tab", "Dein Geschenk");
@@ -524,10 +515,6 @@ public final class Texts {
         m.put("guthaben.delete_all", "Achtung: Du hast noch {0} Guthaben. Mit dem Löschen ist es weg.");
         m.put("kiosk.locked_tomorrow", "Schon gestempelt. Der nächste Stempel geht morgen ab {0} Uhr.");
         m.put("kiosk.locked_date", "Schon gestempelt. Der nächste Stempel geht am {0} ab {1} Uhr.");
-        // Schalter "Darf Prämien einlösen": volle Karte, aber noch in der Sperrzeit.
-        m.put("kiosk.redeem_locked", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier ab {0} Uhr.");
-        m.put("kiosk.redeem_locked_tomorrow", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier morgen ab {0} Uhr.");
-        m.put("kiosk.redeem_locked_date", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier am {0} ab {1} Uhr.");
         m.put("pass.preview_name", "TEST · Max Muster");
         m.put("pass.preview_description", "TEST: {0}");
         m.put("pass.preview_label", "TEST - NUR VORSCHAU");
@@ -543,6 +530,21 @@ public final class Texts {
         m.put("selbst.unknown_customer_text", "Öffne deine Karte in der Wallet und zeig den QR-Code an der Kasse. Im privaten Tab funktioniert Selbst-Scan nicht – nutze einen normalen Tab.");
         m.put("selbst.no_card_text", "Leg kurz deine Treuekarte an (im normalen Tab, nicht privat) und scanne dann nochmal.");
         m.put("signup.normal_tab", "Bitte in einem normalen Tab anmelden, nicht privat – sonst wirst du beim nächsten Besuch nicht erkannt.");
+        m.put("selbst.noch_zwei", "Nur noch 2 Stempel bis zur Prämie!");
+        m.put("selbst.noch_eins", "Nur noch 1 Stempel – dann gehört die Prämie dir!");
+        m.put("guthaben.occasion", "Anlass");
+        m.put("guthaben.occasion_hint", "Nach dem Auspacken gibt es eine kleine Animation. Automatisch passt sie zur Jahreszeit.");
+        m.put("guthaben.occasion_auto", "Automatisch");
+        m.put("guthaben.occasion_birthday", "Geburtstag");
+        m.put("guthaben.occasion_love", "Liebe");
+        m.put("guthaben.occasion_christmas", "Weihnachten");
+        m.put("guthaben.occasion_newyear", "Silvester");
+        m.put("guthaben.occasion_easter", "Ostern");
+        m.put("guthaben.occasion_halloween", "Halloween");
+        m.put("guthaben.occasion_thanks", "Danke");
+        m.put("kiosk.redeem_locked", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier ab {0} Uhr.");
+        m.put("kiosk.redeem_locked_tomorrow", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier morgen ab {0} Uhr.");
+        m.put("kiosk.redeem_locked_date", "Deine Karte ist voll! Einlösen kannst du deine Prämie hier am {0} ab {1} Uhr.");
         return Map.copyOf(m);
     }
 
@@ -686,6 +688,7 @@ public final class Texts {
         m.put("pass.balance_big_expired_label", "EXPIRED BALANCE");
         m.put("pass.balance_valid_label", "VALID UNTIL");
         m.put("pass.balance_expired_label", "EXPIRED ON");
+        m.put("pass.balance_shop_label", "SHOP");
         m.put("pass.balance_gift_label", "PERSONAL MESSAGE");
         m.put("pass.balance_gift_from_label", "PERSONAL MESSAGE FROM {0}");
         m.put("pass.balance_gift_by_label", "GIFT FROM");
@@ -881,16 +884,6 @@ public final class Texts {
         m.put("guthaben.message_example", "Happy birthday!");
         m.put("guthaben.count", "{0} of {1} characters");
         m.put("guthaben.preview", "This is what your gift looks like");
-        m.put("guthaben.occasion", "Occasion");
-        m.put("guthaben.occasion_hint", "A little animation plays after unwrapping. Automatic matches the season.");
-        m.put("guthaben.occasion_auto", "Automatic");
-        m.put("guthaben.occasion_birthday", "Birthday");
-        m.put("guthaben.occasion_love", "Love");
-        m.put("guthaben.occasion_christmas", "Christmas");
-        m.put("guthaben.occasion_newyear", "New Year");
-        m.put("guthaben.occasion_easter", "Easter");
-        m.put("guthaben.occasion_halloween", "Halloween");
-        m.put("guthaben.occasion_thanks", "Thank you");
         m.put("guthaben.create_link", "Create gift link");
         m.put("guthaben.back", "Back");
         m.put("guthaben.manage_tab", "Your gift");
@@ -979,10 +972,6 @@ public final class Texts {
         m.put("guthaben.delete_all", "Careful: you still have {0} of credit. It is gone once you delete.");
         m.put("kiosk.locked_tomorrow", "Already stamped. The next stamp is possible tomorrow from {0}.");
         m.put("kiosk.locked_date", "Already stamped. The next stamp is possible on {0} from {1}.");
-        // Schalter "Darf Prämien einlösen": volle Karte, aber noch in der Sperrzeit.
-        m.put("kiosk.redeem_locked", "Your card is full! You can redeem your reward here from {0}.");
-        m.put("kiosk.redeem_locked_tomorrow", "Your card is full! You can redeem your reward here tomorrow from {0}.");
-        m.put("kiosk.redeem_locked_date", "Your card is full! You can redeem your reward here on {0} from {1}.");
         m.put("pass.preview_name", "TEST · Max Sample");
         m.put("pass.preview_description", "TEST: {0}");
         m.put("pass.preview_label", "TEST - PREVIEW ONLY");
@@ -998,6 +987,21 @@ public final class Texts {
         m.put("selbst.unknown_customer_text", "Open your card in your wallet and show the QR code at the till. Self-scan doesn't work in a private tab – use a normal tab.");
         m.put("selbst.no_card_text", "Quickly create your loyalty card (in a normal tab, not a private one) and then scan again.");
         m.put("signup.normal_tab", "Please sign up in a normal tab, not a private one – otherwise we won't recognise you on your next visit.");
+        m.put("selbst.noch_zwei", "Just 2 more stamps to your reward!");
+        m.put("selbst.noch_eins", "Just 1 more stamp – then the reward is yours!");
+        m.put("guthaben.occasion", "Occasion");
+        m.put("guthaben.occasion_hint", "A little animation plays after unwrapping. Automatic matches the season.");
+        m.put("guthaben.occasion_auto", "Automatic");
+        m.put("guthaben.occasion_birthday", "Birthday");
+        m.put("guthaben.occasion_love", "Love");
+        m.put("guthaben.occasion_christmas", "Christmas");
+        m.put("guthaben.occasion_newyear", "New Year");
+        m.put("guthaben.occasion_easter", "Easter");
+        m.put("guthaben.occasion_halloween", "Halloween");
+        m.put("guthaben.occasion_thanks", "Thank you");
+        m.put("kiosk.redeem_locked", "Your card is full! You can redeem your reward here from {0}.");
+        m.put("kiosk.redeem_locked_tomorrow", "Your card is full! You can redeem your reward here tomorrow from {0}.");
+        m.put("kiosk.redeem_locked_date", "Your card is full! You can redeem your reward here on {0} from {1}.");
         return Map.copyOf(m);
     }
 
@@ -1141,6 +1145,7 @@ public final class Texts {
         m.put("pass.balance_big_expired_label", "رصيد منتهي الصلاحية");
         m.put("pass.balance_valid_label", "صالح حتى");
         m.put("pass.balance_expired_label", "انتهى في");
+        m.put("pass.balance_shop_label", "المتجر");
         m.put("pass.balance_gift_label", "رسالة شخصية");
         m.put("pass.balance_gift_from_label", "رسالة شخصية من {0}");
         m.put("pass.balance_gift_by_label", "هدية من");
@@ -1336,16 +1341,6 @@ public final class Texts {
         m.put("guthaben.message_example", "عيد ميلاد سعيد!");
         m.put("guthaben.count", "الأحرف: {0} من {1}");
         m.put("guthaben.preview", "هكذا ستبدو هديتك");
-        m.put("guthaben.occasion", "المناسبة");
-        m.put("guthaben.occasion_hint", "بعد فتح الهدية تظهر حركة صغيرة. الخيار التلقائي يناسب موسم السنة.");
-        m.put("guthaben.occasion_auto", "تلقائي");
-        m.put("guthaben.occasion_birthday", "عيد ميلاد");
-        m.put("guthaben.occasion_love", "حب");
-        m.put("guthaben.occasion_christmas", "عيد الميلاد");
-        m.put("guthaben.occasion_newyear", "رأس السنة");
-        m.put("guthaben.occasion_easter", "عيد الفصح");
-        m.put("guthaben.occasion_halloween", "الهالوين");
-        m.put("guthaben.occasion_thanks", "شكرًا");
         m.put("guthaben.create_link", "إنشاء رابط الهدية");
         m.put("guthaben.back", "رجوع");
         m.put("guthaben.manage_tab", "هديتك");
@@ -1434,10 +1429,6 @@ public final class Texts {
         m.put("guthaben.delete_all", "تنبيه: لا يزال لديك رصيد بقيمة {0}. سيضيع عند الحذف.");
         m.put("kiosk.locked_tomorrow", "تم الختم بالفعل. الختم التالي ممكن غدًا ابتداءً من الساعة {0}.");
         m.put("kiosk.locked_date", "تم الختم بالفعل. الختم التالي ممكن يوم {0} ابتداءً من الساعة {1}.");
-        // Schalter "Darf Prämien einlösen": volle Karte, aber noch in der Sperrzeit.
-        m.put("kiosk.redeem_locked", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا ابتداءً من الساعة {0}.");
-        m.put("kiosk.redeem_locked_tomorrow", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا غدًا ابتداءً من الساعة {0}.");
-        m.put("kiosk.redeem_locked_date", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا يوم {0} ابتداءً من الساعة {1}.");
         m.put("pass.preview_name", "تجربة · أحمد علي");
         m.put("pass.preview_description", "تجربة: {0}");
         m.put("pass.preview_label", "تجربة - معاينة فقط");
@@ -1453,6 +1444,21 @@ public final class Texts {
         m.put("selbst.unknown_customer_text", "افتح بطاقتك في المحفظة وأظهر رمز QR عند الكاشير. لا يعمل المسح الذاتي في علامة التبويب الخاصة – استخدم علامة تبويب عادية.");
         m.put("selbst.no_card_text", "أنشئ بطاقة الولاء الخاصة بك بسرعة (في علامة تبويب عادية، وليست خاصة) ثم امسح الرمز مرة أخرى.");
         m.put("signup.normal_tab", "يرجى التسجيل في علامة تبويب عادية وليست خاصة – وإلا فلن نتعرّف عليك في زيارتك القادمة.");
+        m.put("selbst.noch_zwei", "بقي ختمان فقط حتى المكافأة!");
+        m.put("selbst.noch_eins", "بقي ختم واحد فقط – ثم المكافأة لك!");
+        m.put("guthaben.occasion", "المناسبة");
+        m.put("guthaben.occasion_hint", "بعد فتح الهدية تظهر حركة صغيرة. الخيار التلقائي يناسب موسم السنة.");
+        m.put("guthaben.occasion_auto", "تلقائي");
+        m.put("guthaben.occasion_birthday", "عيد ميلاد");
+        m.put("guthaben.occasion_love", "حب");
+        m.put("guthaben.occasion_christmas", "عيد الميلاد");
+        m.put("guthaben.occasion_newyear", "رأس السنة");
+        m.put("guthaben.occasion_easter", "عيد الفصح");
+        m.put("guthaben.occasion_halloween", "الهالوين");
+        m.put("guthaben.occasion_thanks", "شكرًا");
+        m.put("kiosk.redeem_locked", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا ابتداءً من الساعة {0}.");
+        m.put("kiosk.redeem_locked_tomorrow", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا غدًا ابتداءً من الساعة {0}.");
+        m.put("kiosk.redeem_locked_date", "بطاقتك ممتلئة! يمكنك استلام مكافأتك هنا يوم {0} ابتداءً من الساعة {1}.");
         return Map.copyOf(m);
     }
 
@@ -1596,6 +1602,7 @@ public final class Texts {
         m.put("pass.balance_big_expired_label", "SÜRESİ DOLMUŞ BAKİYE");
         m.put("pass.balance_valid_label", "SON GEÇERLİLİK");
         m.put("pass.balance_expired_label", "SONA ERDİ");
+        m.put("pass.balance_shop_label", "DÜKKAN");
         m.put("pass.balance_gift_label", "KİŞİSEL MESAJ");
         m.put("pass.balance_gift_from_label", "KİŞİSEL MESAJ, GÖNDEREN: {0}");
         m.put("pass.balance_gift_by_label", "HEDİYE EDEN");
@@ -1791,16 +1798,6 @@ public final class Texts {
         m.put("guthaben.message_example", "Doğum günün kutlu olsun!");
         m.put("guthaben.count", "{0} / {1} karakter");
         m.put("guthaben.preview", "Hediyen böyle görünecek");
-        m.put("guthaben.occasion", "Vesile");
-        m.put("guthaben.occasion_hint", "Paket açılınca küçük bir animasyon oynar. Otomatik, mevsime uygun olanı seçer.");
-        m.put("guthaben.occasion_auto", "Otomatik");
-        m.put("guthaben.occasion_birthday", "Doğum günü");
-        m.put("guthaben.occasion_love", "Aşk");
-        m.put("guthaben.occasion_christmas", "Noel");
-        m.put("guthaben.occasion_newyear", "Yılbaşı");
-        m.put("guthaben.occasion_easter", "Paskalya");
-        m.put("guthaben.occasion_halloween", "Cadılar Bayramı");
-        m.put("guthaben.occasion_thanks", "Teşekkürler");
         m.put("guthaben.create_link", "Hediye bağlantısı oluştur");
         m.put("guthaben.back", "Geri");
         m.put("guthaben.manage_tab", "Hediyen");
@@ -1889,10 +1886,6 @@ public final class Texts {
         m.put("guthaben.delete_all", "Dikkat: Hâlâ {0} bakiyen var. Silersen kaybolur.");
         m.put("kiosk.locked_tomorrow", "Damga zaten alındı. Bir sonraki damga yarın saat {0} itibarıyla mümkün.");
         m.put("kiosk.locked_date", "Damga zaten alındı. Bir sonraki damga {0} tarihinde saat {1} itibarıyla mümkün.");
-        // Schalter "Darf Prämien einlösen": volle Karte, aber noch in der Sperrzeit.
-        m.put("kiosk.redeem_locked", "Kartın doldu! Ödülünü burada saat {0} itibarıyla kullanabilirsin.");
-        m.put("kiosk.redeem_locked_tomorrow", "Kartın doldu! Ödülünü burada yarın saat {0} itibarıyla kullanabilirsin.");
-        m.put("kiosk.redeem_locked_date", "Kartın doldu! Ödülünü burada {0} tarihinde saat {1} itibarıyla kullanabilirsin.");
         m.put("pass.preview_name", "TEST · Ali Örnek");
         m.put("pass.preview_description", "TEST: {0}");
         m.put("pass.preview_label", "TEST - SADECE ÖNİZLEME");
@@ -1908,6 +1901,21 @@ public final class Texts {
         m.put("selbst.unknown_customer_text", "Kartını cüzdanında aç ve QR kodu kasada göster. Gizli sekmede kendi kendine tarama çalışmaz – normal bir sekme kullan.");
         m.put("selbst.no_card_text", "Hemen sadakat kartını oluştur (normal sekmede, gizli değil) ve sonra tekrar tara.");
         m.put("signup.normal_tab", "Lütfen gizli değil, normal bir sekmede kaydol – yoksa bir sonraki ziyaretinde tanınmazsın.");
+        m.put("selbst.noch_zwei", "Ödüle sadece 2 damga kaldı!");
+        m.put("selbst.noch_eins", "Sadece 1 damga kaldı – sonra ödül senin!");
+        m.put("guthaben.occasion", "Vesile");
+        m.put("guthaben.occasion_hint", "Paket açılınca küçük bir animasyon oynar. Otomatik, mevsime uygun olanı seçer.");
+        m.put("guthaben.occasion_auto", "Otomatik");
+        m.put("guthaben.occasion_birthday", "Doğum günü");
+        m.put("guthaben.occasion_love", "Aşk");
+        m.put("guthaben.occasion_christmas", "Noel");
+        m.put("guthaben.occasion_newyear", "Yılbaşı");
+        m.put("guthaben.occasion_easter", "Paskalya");
+        m.put("guthaben.occasion_halloween", "Cadılar Bayramı");
+        m.put("guthaben.occasion_thanks", "Teşekkürler");
+        m.put("kiosk.redeem_locked", "Kartın doldu! Ödülünü burada saat {0} itibarıyla kullanabilirsin.");
+        m.put("kiosk.redeem_locked_tomorrow", "Kartın doldu! Ödülünü burada yarın saat {0} itibarıyla kullanabilirsin.");
+        m.put("kiosk.redeem_locked_date", "Kartın doldu! Ödülünü burada {0} tarihinde saat {1} itibarıyla kullanabilirsin.");
         return Map.copyOf(m);
     }
 }

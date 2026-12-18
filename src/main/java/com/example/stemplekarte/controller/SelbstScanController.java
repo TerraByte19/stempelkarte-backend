@@ -205,18 +205,32 @@ public class SelbstScanController {
         if (voll) notifier.googleKarteVoll(neu.getId(), card.getRewardText());
         // Das Display fuellt kurz seine Stempelreihe (GET /api/anzeige/stempel).
         // Nur Zahlen, kein Kunde; volle Karte = alle Kreise.
+        // Eingeloest zaehlt dort wie voll: alle Kreise und Konfetti.
+        boolean eingeloest = result instanceof ScanResult.Redeemed;
         meldung.merken(shop.getId(), zugang.getKennung(), card.getId(),
-                neu.getStamps(), card.getRewardThreshold(), voll, jetzt);
+                neu.getStamps(), card.getRewardThreshold(), voll || eingeloest, jetzt);
 
         // Eingeloest: der Kunde zeigt die Seite dem Personal und bekommt die Praemie.
-        boolean eingeloest = result instanceof ScanResult.Redeemed;
         String titel = eingeloest ? "nfc.redeemed_title" : voll ? "nfc.full_title" : "nfc.stamped_title";
         String text = eingeloest
                 ? Texts.t(lang, "nfc.redeemed_text", card.getRewardText())
                 : voll
                 ? Texts.t(lang, "nfc.full_text", card.getRewardText())
                 : Texts.t(lang, "nfc.stamped_text", neu.getStamps(), card.getRewardThreshold());
-        return seite(lang, titel, text, shop, true, "");
+        boolean feier = eingeloest || voll;
+        String bald = feier ? "" : baldVoll(lang, neu.getStamps(), card.getRewardThreshold());
+        return seite(lang, titel, text, shop, true, bald, feier);
+    }
+
+    /**
+     * Kleine Zeile, wenn nur noch 2 oder 1 Stempel bis zur Praemie fehlen,
+     * sonst "". Fertiges HTML fuer HinweisSeite (extra).
+     */
+    static String baldVoll(String lang, int stempel, int ziel) {
+        int fehlen = ziel - stempel;
+        String key = fehlen == 2 ? "selbst.noch_zwei" : fehlen == 1 ? "selbst.noch_eins" : null;
+        if (key == null || ziel <= fehlen) return "";
+        return "<div class='bald'>" + LandingController.escapeHtml(Texts.t(lang, key)) + "</div>";
     }
 
     /**
@@ -266,7 +280,12 @@ public class SelbstScanController {
 
     private ResponseEntity<String> seite(String lang, String titelSchluessel, String text, Shop shop,
                                          boolean erfolg, String extra) {
-        String html = HinweisSeite.html(lang, Texts.t(lang, titelSchluessel), text, shop, erfolg, extra);
+        return seite(lang, titelSchluessel, text, shop, erfolg, extra, false);
+    }
+
+    private ResponseEntity<String> seite(String lang, String titelSchluessel, String text, Shop shop,
+                                         boolean erfolg, String extra, boolean feier) {
+        String html = HinweisSeite.html(lang, Texts.t(lang, titelSchluessel), text, shop, erfolg, extra, feier);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "no-store, no-cache, must-revalidate")
                 .header(HttpHeaders.PRAGMA, "no-cache")

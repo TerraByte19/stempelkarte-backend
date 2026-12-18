@@ -435,5 +435,20 @@
  "selbst.denied_title": "Damga yok",
  "selbst.unknown_customer_text": "Kartını cüzdanında aç ve QR kodu kasada göster. Gizli sekmede kendi kendine tarama çalışmaz – normal bir sekme kullan.",
  "selbst.no_card_text": "Hemen sadakat kartını oluştur (normal sekmede, gizli değil) ve sonra tekrar tara.",
- "signup.normal_tab": "Lütfen gizli değil, normal bir sekmede kaydol – yoksa bir sonraki ziyaretinde tanınmazsın."
+ "signup.normal_tab": "Lütfen gizli değil, normal bir sekmede kaydol – yoksa bir sonraki ziyaretinde tanınmazsın.",
+ "selbst.noch_zwei": "Ödüle sadece 2 damga kaldı!",
+ "selbst.noch_eins": "Sadece 1 damga kaldı – sonra ödül senin!",
+ "guthaben.occasion": "Vesile",
+ "guthaben.occasion_hint": "Paket açılınca küçük bir animasyon oynar. Otomatik, mevsime uygun olanı seçer.",
+ "guthaben.occasion_auto": "Otomatik",
+ "guthaben.occasion_birthday": "Doğum günü",
+ "guthaben.occasion_love": "Aşk",
+ "guthaben.occasion_christmas": "Noel",
+ "guthaben.occasion_newyear": "Yılbaşı",
+ "guthaben.occasion_easter": "Paskalya",
+ "guthaben.occasion_halloween": "Cadılar Bayramı",
+ "guthaben.occasion_thanks": "Teşekkürler",
+ "kiosk.redeem_locked": "Kartın doldu! Ödülünü burada saat {0} itibarıyla kullanabilirsin.",
+ "kiosk.redeem_locked_tomorrow": "Kartın doldu! Ödülünü burada yarın saat {0} itibarıyla kullanabilirsin.",
+ "kiosk.redeem_locked_date": "Kartın doldu! Ödülünü burada {0} tarihinde saat {1} itibarıyla kullanabilirsin."
 }

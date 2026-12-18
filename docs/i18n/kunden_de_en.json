@@ -1746,5 +1746,65 @@
  "signup.normal_tab": {
   "de": "Bitte in einem normalen Tab anmelden, nicht privat – sonst wirst du beim nächsten Besuch nicht erkannt.",
   "en": "Please sign up in a normal tab, not a private one – otherwise we won't recognise you on your next visit."
+ },
+ "selbst.noch_zwei": {
+  "de": "Nur noch 2 Stempel bis zur Prämie!",
+  "en": "Just 2 more stamps to your reward!"
+ },
+ "selbst.noch_eins": {
+  "de": "Nur noch 1 Stempel – dann gehört die Prämie dir!",
+  "en": "Just 1 more stamp – then the reward is yours!"
+ },
+ "guthaben.occasion": {
+  "de": "Anlass",
+  "en": "Occasion"
+ },
+ "guthaben.occasion_hint": {
+  "de": "Nach dem Auspacken gibt es eine kleine Animation. Automatisch passt sie zur Jahreszeit.",
+  "en": "A little animation plays after unwrapping. Automatic matches the season."
+ },
+ "guthaben.occasion_auto": {
+  "de": "Automatisch",
+  "en": "Automatic"
+ },
+ "guthaben.occasion_birthday": {
+  "de": "Geburtstag",
+  "en": "Birthday"
+ },
+ "guthaben.occasion_love": {
+  "de": "Liebe",
+  "en": "Love"
+ },
+ "guthaben.occasion_christmas": {
+  "de": "Weihnachten",
+  "en": "Christmas"
+ },
+ "guthaben.occasion_newyear": {
+  "de": "Silvester",
+  "en": "New Year"
+ },
+ "guthaben.occasion_easter": {
+  "de": "Ostern",
+  "en": "Easter"
+ },
+ "guthaben.occasion_halloween": {
+  "de": "Halloween",
+  "en": "Halloween"
+ },
+ "guthaben.occasion_thanks": {
+  "de": "Danke",
+  "en": "Thank you"
+ },
+ "kiosk.redeem_locked": {
+  "de": "Deine Karte ist voll! Einlösen kannst du deine Prämie hier ab {0} Uhr.",
+  "en": "Your card is full! You can redeem your reward here from {0}."
+ },
+ "kiosk.redeem_locked_tomorrow": {
+  "de": "Deine Karte ist voll! Einlösen kannst du deine Prämie hier morgen ab {0} Uhr.",
+  "en": "Your card is full! You can redeem your reward here tomorrow from {0}."
+ },
+ "kiosk.redeem_locked_date": {
+  "de": "Deine Karte ist voll! Einlösen kannst du deine Prämie hier am {0} ab {1} Uhr.",
+  "en": "Your card is full! You can redeem your reward here on {0} from {1}."
  }
 }
