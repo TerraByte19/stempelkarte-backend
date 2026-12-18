@@ -299,6 +299,16 @@ public class Shop {
     @Column(name = "guthaben_grenz_mail_am", insertable = false, updatable = false)
     private java.time.LocalDate guthabenGrenzMailAm;
 
+    // Tagesgrenze fuer neues Guthaben, die der Inhaber selbst festlegt
+    // (GuthabenTagesgrenze, seit 18.12.2026). Null = keine Grenze, so stehen
+    // alle Laeden bis zur ersten Einstellung. Eigene Spalte statt der alten
+    // oben: dort stehen noch Werte von vor dem 17.12., die sonst ungefragt
+    // wieder gaelten. Nur ueber ShopRepository.guthabenTagesgrenzeSetzen
+    // schreibbar: viele Wege speichern einen frueher geladenen Laden und
+    // schrieben sonst den alten Wert zurueck.
+    @Column(name = "guthaben_tagesgrenze_laden_cents", insertable = false, updatable = false)
+    private Long guthabenTagesgrenzeLadenCents;
+
     // Bis zu welchem Tag die Tagesmail zum Guthaben verschickt ist. Wie oben
     // nur gezielt geschrieben (ShopRepository.guthabenMailVormerken).
     @Column(name = "guthaben_mail_bis", insertable = false, updatable = false)
@@ -1346,6 +1356,9 @@ public class Shop {
 
     /** Nur der Schalter des Ladens. Ob es wirklich an ist, sagt GuthabenSchalter.aktiv. */
     public boolean isGuthabenAktiv() { return Boolean.TRUE.equals(guthabenAktiv); }
+
+    /** Null = keine Tagesgrenze fuer neues Guthaben (GuthabenTagesgrenze). */
+    public Long getGuthabenTagesgrenzeLadenCents() { return guthabenTagesgrenzeLadenCents; }
 
     /** Vom Admin. */
     public void setGuthabenAktiv(boolean an) {

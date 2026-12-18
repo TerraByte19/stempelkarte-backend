@@ -41,8 +41,9 @@ import java.util.Map;
  *
  * Nachsehen (stand, info, Status eines Gutscheins) fragt nicht nach dem Ort,
  * wie /api/scan/state: der Scanner ruft es ohne Koordinaten auf. Jede Buchung
- * nur im Laden (GuthabenStandort); eine Tagesgrenze gibt es seit 17.12.2026
- * nicht mehr.
+ * nur im Laden (GuthabenStandort). Die feste Tagesgrenze je Geraet und Laden
+ * gibt es seit 17.12.2026 nicht mehr; seit 18.12. kann der Laden selbst eine
+ * fuer alle Geraete zusammen festlegen (GuthabenTagesgrenze).
  */
 @Tag(name = "Guthaben", description = "Guthabenkarte und Gutscheine an der Kasse - braucht X-Staff-Token")
 @RestController
@@ -114,7 +115,9 @@ public class GuthabenController {
             description = "idempotencyKey (UUID je Vorgang) ist Pflicht. Derselbe Schluessel noch einmal: kein "
                     + "zweites Aufladen, sondern der aktuelle Stand. Mit anderen Werten: 409. Nur im Laden: lat/lon "
                     + "des Geraets, sonst 403 mit code KEIN_STANDORT, ZU_WEIT_WEG (entfernungMeter) oder "
-                    + "KEIN_LADENSTANDORT. Das gilt fuer jede Buchung hier, nicht fuers Nachsehen.")
+                    + "KEIN_LADENSTANDORT. Das gilt fuer jede Buchung hier, nicht fuers Nachsehen. Hat der Laden "
+                    + "eine Tagesgrenze festgelegt und reicht sie nicht mehr: 409 mit code TAGESGRENZE_LADEN, "
+                    + "restCents (was heute noch geht) und grenzeCents.")
     @PostMapping("/aufladen")
     public GuthabenAntwort aufladen(@Valid @RequestBody BuchenRequest req, Authentication auth) {
         StaffToken staff = zumBuchen(auth, req.lat(), req.lon());
@@ -161,7 +164,7 @@ public class GuthabenController {
                     + "Das gilt wie bei neuer-code nur am selben Geraet und bis 30 Minuten nach dem Verkauf, "
                     + "sonst 409 NUR_INHABER. name ist Pflicht (1-40 Zeichen), sonst 400 mit code NAME_FEHLT, "
                     + "NAME_ZU_LANG oder NAME_UNGUELTIG; derselbe idempotencyKey mit anderem Namen: 409. Nur im Laden, "
-                    + "403 wie bei aufladen.")
+                    + "403 wie bei aufladen; Tagesgrenze des Ladens: 409 TAGESGRENZE_LADEN wie bei aufladen.")
     @PostMapping("/gutscheine")
     public GutscheinService.Ausgestellt ausstellen(@RequestBody GutscheinRequest req, Authentication auth) {
         StaffToken staff = staffAus(auth);

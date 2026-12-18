@@ -8,6 +8,7 @@ import com.example.stemplekarte.service.GuthabenErsatz;
 import com.example.stemplekarte.service.GuthabenVerlauf;
 import com.example.stemplekarte.service.GutscheinService;
 import com.example.stemplekarte.service.GuthabenService;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -57,6 +58,25 @@ public class GuthabenLadenController {
 
     public record ErsetzenRequest(String idempotencyKey) {}
 
+    /**
+     * cents null = keine Grenze. Das Feld muss da sein (gesetzt = true): ein
+     * leerer Rumpf von einem kaputten oder alten Client soll die Grenze nicht
+     * still loeschen.
+     */
+    public static final class LadengrenzeRequest {
+        private Long cents;
+        private boolean gesetzt;
+
+        @JsonDeserialize(using = GanzeCents.class)
+        public void setCents(Long cents) {
+            this.cents = cents;
+            this.gesetzt = true;
+        }
+
+        public Long cents() { return cents; }
+        public boolean gesetzt() { return gesetzt; }
+    }
+
     static final String NUR_ANSEHEN = "Im Support-Zugang lässt sich Guthaben nur ansehen.";
 
     private static Shop shop(Authentication auth) {
@@ -71,8 +91,10 @@ public class GuthabenLadenController {
     }
 
     /**
-     * Die Tagesgrenze gibt es seit 17.12.2026 nicht mehr (Entscheidung des
-     * Inhabers): Guthaben entsteht nur noch im Laden (GuthabenStandort). Die
+     * Die feste Tagesgrenze je Geraet und Laden gibt es seit 17.12.2026 nicht
+     * mehr (Entscheidung des Inhabers): Guthaben entsteht nur noch im Laden
+     * (GuthabenStandort); seit 18.12. legt der Laden selbst eine Grenze fest,
+     * aber unter /ladengrenze und ohne Grenze je Geraet. Die
      * Route bleibt, damit ein altes Dashboard eine klare Antwort bekommt statt
      * 404 ("Server wird aktualisiert"). 410 und nicht 200: ein stilles "OK"
      * liesse glauben, eine Grenze sei gespeichert. Neuere Dashboards zeigen den
@@ -86,9 +108,31 @@ public class GuthabenLadenController {
     @PutMapping("/tagesgrenze")
     public ResponseEntity<Map<String, String>> tagesgrenze() {
         return ResponseEntity.status(HttpStatus.GONE).body(Map.of(
-                "error", "Die Tagesgrenze gibt es nicht mehr. Guthaben lässt sich nur noch im Laden aufladen "
-                        + "und als Gutschein verkaufen.",
+                "error", "Die Tagesgrenze je Gerät gibt es nicht mehr. Bitte die Seite neu laden: die "
+                        + "Tagesgrenze für den ganzen Laden steht jetzt unter Guthaben.",
                 "code", "TAGESGRENZE_ENTFALLEN"));
+    }
+
+    /**
+     * Tagesgrenze, die der Laden selbst festlegt (seit 18.12.2026). Eigene
+     * Adresse neben der alten /tagesgrenze: die bleibt 410, damit ein
+     * Dashboard von vor dem 17.12. mit seiner Grenze je Geraet nicht still
+     * etwas anderes speichert. Nur der Inhaber: /api/shop/** ist ROLE_SHOP
+     * (keine Geraete, keine Filial-Logins), der Support-Zugang bekommt 409.
+     */
+    @Operation(summary = "Tagesgrenze fuer neues Guthaben, vom Laden selbst",
+            description = "cents: ganze Cent von 100 bis 10000000, oder null = keine Grenze. Das Feld ist Pflicht, "
+                    + "sonst 400. Aufladungen und verkaufte Gutscheine aller Geraete und Filialen zusammen, je Tag "
+                    + "(Europe/Berlin); Abbuchen und Einloesen zaehlen nicht, Zurueckgenommenes gibt frei. Gilt "
+                    + "sofort. Darueber antworten Aufladen und Gutschein-Verkauf 409 mit code TAGESGRENZE_LADEN "
+                    + "und restCents. Jede Aenderung steht im Verlauf (GRENZE_LADEN).")
+    @NichtImSupport(NUR_ANSEHEN)
+    @PutMapping("/ladengrenze")
+    public GuthabenService.Uebersicht ladengrenze(@RequestBody LadengrenzeRequest req, Authentication auth) {
+        if (req == null || !req.gesetzt()) {
+            throw new IllegalArgumentException("Bitte eine Tagesgrenze angeben, oder leer für keine Grenze.");
+        }
+        return guthaben.tagesgrenzeSetzen(shop(auth), req.cents());
     }
 
     @Operation(summary = "Karte ersetzen: verloren, gestohlen oder als Bild im Umlauf",

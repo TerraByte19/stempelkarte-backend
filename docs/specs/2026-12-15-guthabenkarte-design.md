@@ -166,27 +166,41 @@ neue Karte aus. Nicht im Support-Zugang, nicht am Scanner.
   vorher dran oder findet die Karte nicht mehr.
 - Gleicher `idempotencyKey`: dieselbe neue Karte. Karte schon ersetzt: 409.
 
-## Tagesgrenze je Gerät und je Laden
+## Tagesgrenze des Ladens (seit 18.12.2026)
 
-Aufladungen und verkaufte Gutscheine zusammen, je Kalendertag in Berlin. Je Gerät
-Standard 500 Euro (50 bis 5000), für alle Geräte des Ladens zusammen Standard
-1500 Euro (50 bis 20000). Beides stellt der Inhaber ein, nicht der Support-Zugang.
-Es gilt der kleinere Rest. Abbuchen ist nie begrenzt.
+Die feste Grenze (500 Euro je Gerät, 1500 Euro je Laden, Mails) wurde am
+17.12.2026 entfernt (Backend `484ad33`, Schutz über den Standort). Seit 18.12.
+legt der Laden selbst eine Tagesgrenze fest (Entscheidung des Inhabers, keine
+Warn-Mail), `GuthabenTagesgrenze`:
 
-- Am selben Tag Zurückgenommenes zählt nicht mit, aber erst, wenn das Geld
-  wirklich weg ist: eine Aufladung nur, solange sie auf der Karte liegt, ein
-  Gutschein nur, solange er OFFEN ist. Geprüft wird in derselben Transaktion
-  unter der Sperre des Ladens, die jeder Verkauf hält.
-- Gezählt wird je Gerät, nicht je Name: Umbenennen und ein neuer Schlüssel
-  (Login-Sperre der Filiale, alle Geräte abmelden) setzen nichts zurück.
-- Löschen und neu anlegen kann außer dem Inhaber auch ein Filial-Login. Ein heute
-  angelegtes Gerät erbt deshalb, was heute mit inzwischen gelöschten Geräten
-  verkauft wurde. Viele Geräte nebeneinander fängt die Grenze des Ladens ab.
-- Darüber: 409 mit `code: "TAGESGRENZE"` (Gerät) oder `"TAGESGRENZE_LADEN"` und
-  `restCents`. Dazu eine Mail an den Inhaber, höchstens eine je Gerät und eine je
-  Laden am Tag, auch wenn genau der letzte Cent verkauft wurde.
-- Jede Änderung einer Grenze steht im Verlauf. Eine Erhöhung geht zusätzlich als
-  Mail an den Inhaber (gestohlenes Login), für höchstens fünf Erhöhungen am Tag.
+- Spalte `shops.guthaben_tagesgrenze_laden_cents`, null = keine Grenze (so
+  stehen alle Läden bis zur ersten Einstellung). Bewusst nicht die alten
+  Spalten `guthaben_tagesgrenze_cents`/`guthaben_ladengrenze_cents`: dort
+  stehen noch Werte von vor dem 17.12. Geschrieben nur per Update-Abfrage
+  (`ShopRepository.guthabenTagesgrenzeSetzen`), damit ein früher geladener
+  Laden sie beim Speichern nicht zurückschreibt.
+- Gezählt je Laden (Shop, also alle Geräte und Filialen) und Kalendertag in
+  Berlin: Aufladungen und verkaufte Gutscheine, jeweils ohne Storniertes.
+  Einlösen zählt nicht noch einmal, Abbuchen nie. Zurückgenommenes gibt frei,
+  aber nur, solange das Geld wirklich weg ist (Aufladung noch auf der Karte,
+  Gutschein noch OFFEN).
+- Geprüft in der Transaktion des Verkaufs unter der Sperre des Ladens, die
+  Aufladen und Ausstellen ohnehin halten; dieselbe Sperre hält das Ändern.
+  Geprüft nach Vorgangs-Schlüssel, Schalter und Monatsgrenze: eine
+  Wiederholung mit demselben Schlüssel zeigt das alte Ergebnis.
+- Darüber: 409 `{error, code: "TAGESGRENZE_LADEN", restCents, grenzeCents}`.
+  Nicht 403 (meldet das Dashboard ab); derselbe code wie früher, ältere
+  Scanner übersetzen ihn noch.
+- Einstellen nur der Inhaber: `PUT /api/shop/guthaben/ladengrenze {cents}`,
+  `cents` ganze Cent 100 bis 10000000 oder null = keine Grenze; das Feld ist
+  Pflicht, sonst 400. Support-Zugang 409. Jede Änderung steht im Verlauf
+  (`GRENZE_LADEN`, vorher/nachher, null = keine).
+- Übersicht additiv `ladenTagesgrenzeCents` (null = keine) und
+  `heuteVerkauftCents`. Die alten Felder `tagesgrenzeCents`,
+  `tagesgrenzeLadenCents` kommen nicht zurück: Dashboards von vor dem 17.12.
+  zeigten sonst ihren alten Abschnitt mit Grenze je Gerät.
+- `PUT /api/shop/guthaben/tagesgrenze` (alt, je Gerät) bleibt 410
+  `TAGESGRENZE_ENTFALLEN`.
 
 ## Auffälliges
 
@@ -455,16 +469,16 @@ Nachsehen (`stand`, `info`) fragt nicht nach dem Ort, wie `/api/scan/state`.
   (`VERSCHENKT`, `GESPERRT`, `EINGELOEST`)
 - `POST /api/scan/state` lehnt Guthabenkarten mit 400 ab. Der Scanner erkennt
   `SG:` selbst und ruft direkt `/api/guthaben/stand`.
-- Tagesgrenze erreicht (Aufladen, Ausstellen): 409 `{error, code, restCents}`,
-  `code` = `TAGESGRENZE` oder `TAGESGRENZE_LADEN`. Zu viele falsche Codes: 429.
+- Tagesgrenze des Ladens erreicht (Aufladen, Ausstellen): 409 `{error, code:
+  "TAGESGRENZE_LADEN", restCents, grenzeCents}`. Zu viele falsche Codes: 429.
 
 Laden (JWT, `/api/shop`):
 - `POST /api/shop/cards/balance {name, description, Farben, logoUrl,
   heroImageUrl}` -> `CardResponse` mit `type: BALANCE`
 - `GET /api/shop/guthaben/uebersicht` -> `{aktiv, offenCents, karten,
   aufgeladenMonatCents, abgebuchtMonatCents, gutscheineOffenCents,
-  gutscheineOffen, verkauftMonatCents, tagesgrenzeCents, tagesgrenzeLadenCents,
-  verkauftHeuteCents, auffaelligAb, auffaellig[{geraet, ruecknahmen,
+  gutscheineOffen, verkauftMonatCents, ladenTagesgrenzeCents (null = keine),
+  heuteVerkauftCents, auffaelligAb, auffaellig[{geraet, ruecknahmen,
   ruecknahmenCents, neueCodes, neueCodesCents, kartenlinks,
   ersetzteKarten, ersetzteKartenCents, abmeldungen}]}`. Nicht abgeholte
   Gutscheine zaehlen zum offenen Geld. `verkauftMonatCents` = Aufladungen plus in diesem Monat
@@ -479,9 +493,9 @@ Laden (JWT, `/api/shop`):
 - `POST /api/shop/guthaben/gutscheine/{id}/neuer-code`
 - `POST /api/shop/guthaben/gutscheine/{id}/storno` -> wie am Scanner, ohne
   Zeitgrenze
-- `PUT /api/shop/guthaben/tagesgrenze {cents, ladenCents}` -> Uebersicht. `cents`
-  je Geraet 5000 bis 500000, `ladenCents` 5000 bis 2000000, sonst 400. Fehlt eines,
-  bleibt es, wie es ist
+- `PUT /api/shop/guthaben/ladengrenze {cents}` -> Uebersicht (seit 18.12.2026,
+  siehe "Tagesgrenze des Ladens"). `PUT /api/shop/guthaben/tagesgrenze` (bis
+  17.12. je Geraet und Laden): immer 410 `TAGESGRENZE_ENTFALLEN`
 - `POST /api/shop/team/abmelden` -> `{abgemeldet}`
 - `POST /api/shop/guthaben/karten/{customerCardId}/ersetzen {idempotencyKey}` ->
   `{url, customerCardId, standCents}`. `url` nur als QR-Code zeigen. Schon

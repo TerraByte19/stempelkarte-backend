@@ -86,6 +86,7 @@ public class GuthabenService {
     private final GuthabenErsetzungRepository ersetzungen;
     private final ScanLogRepository scanLogs;
     private final GuthabenSchalter schalter;
+    private final GuthabenTagesgrenze tagesgrenze;
     private final GuthabenVerlauf verlauf;
     private final GuthabenAuffaellig auffaellig;
     private final GuthabenEreignisRepository ereignisse;
@@ -111,7 +112,7 @@ public class GuthabenService {
                            GuthabenBuchungRepository buchungen, GutscheinRepository gutscheine,
                            GuthabenErsetzungRepository ersetzungen,
                            ScanLogRepository scanLogs, GuthabenSchalter schalter,
-                           GuthabenVerlauf verlauf, GuthabenAuffaellig auffaellig,
+                           GuthabenTagesgrenze tagesgrenze, GuthabenVerlauf verlauf, GuthabenAuffaellig auffaellig,
                            GuthabenEreignisRepository ereignisse, GuthabenTx tx,
                            ObjectProvider<GuthabenMeldung> meldungen) {
         this.kundenkarten = kundenkarten;
@@ -124,6 +125,7 @@ public class GuthabenService {
         this.ersetzungen = ersetzungen;
         this.scanLogs = scanLogs;
         this.schalter = schalter;
+        this.tagesgrenze = tagesgrenze;
         this.verlauf = verlauf;
         this.auffaellig = auffaellig;
         this.ereignisse = ereignisse;
@@ -177,13 +179,17 @@ public class GuthabenService {
      * Aufladungen. verkauft: alles Guthaben, das der Laden kassiert hat, also
      * dazu die in diesem Monat verkauften Gutscheine. auffaellig: Ruecknahmen,
      * neue Codes, Kartenlinks, ersetzte Karten und Abmeldungen je Geraet seit auffaelligAb (Berlin, bis jetzt).
-     * Ohne die Felder der Tagesgrenze (seit 17.12.2026): aeltere Dashboards
-     * blenden den Abschnitt dann aus.
+     * Ohne die Felder der alten Tagesgrenze (tagesgrenzeCents,
+     * tagesgrenzeLadenCents): Dashboards von vor dem 17.12.2026 zeigten sonst
+     * ihren alten Abschnitt wieder an, mit Grenze je Geraet. Die Grenze, die
+     * der Laden selbst festlegt, steht in ladenTagesgrenzeCents (null = keine),
+     * heuteVerkauftCents ist das neue Guthaben von heute (Berlin), das dagegen
+     * zaehlt.
      */
     public record Uebersicht(boolean aktiv, long offenCents, long karten, long aufgeladenMonatCents,
                              long abgebuchtMonatCents, long gutscheineOffenCents, long gutscheineOffen,
                              long verkauftMonatCents, List<GuthabenAuffaellig.Geraet> auffaellig,
-                             LocalDate auffaelligAb) {}
+                             LocalDate auffaelligAb, Long ladenTagesgrenzeCents, long heuteVerkauftCents) {}
 
     /**
      * auffaellig: RUECKNAHME (das Geraet steht in staffLabel) oder NEUER_CODE,
@@ -437,6 +443,7 @@ public class GuthabenService {
                         + Geld.text(GuthabenRegeln.MAX_MONAT_CENTS) + " Aufladung je Karte. Diesen Monat gehen noch "
                         + Geld.text(monat) + ".");
             }
+            tagesgrenze.pruefe(shop, betragCents, jetzt());
             GuthabenBuchung b = buche(cc, konto, shop, GuthabenArt.AUFLADUNG, betragCents, key, kasse, null, null);
             konto.verlaengern(GuthabenRegeln.gueltigBis(b.getCreatedAt()));
             konten.saveAndFlush(konto);
@@ -673,8 +680,30 @@ public class GuthabenService {
                     inGutscheinen, gutscheine.anzahlOffenVonLaden(id),
                     aufgeladen + gutscheine.verkauftVonLadenSeit(id, ab),
                     auffaellig.jeGeraet(id, seit.atStartOfDay(GuthabenRegeln.ZONE).toInstant(),
-                            jetzt().plus(1, ChronoUnit.MINUTES)), seit);
+                            jetzt().plus(1, ChronoUnit.MINUTES)), seit,
+                    shop.getGuthabenTagesgrenzeLadenCents(), tagesgrenze.heuteVerkauft(id, jetzt()));
         });
+    }
+
+    /**
+     * Tagesgrenze fuer neues Guthaben, vom Inhaber (der Controller laesst nur
+     * ihn, nicht den Support-Zugang). null = keine Grenze. Gilt sofort, auch
+     * fuer heute; unter der Sperre des Ladens, damit kein Verkauf mit der
+     * alten Grenze dazwischenrutscht. Jede Aenderung steht im Verlauf: wer ein
+     * gestohlenes Login hat und die Grenze loest, bleibt sichtbar.
+     */
+    public Uebersicht tagesgrenzeSetzen(Shop laden, Long cents) {
+        GuthabenTagesgrenze.pruefeEinstellung(cents);
+        tx.schreiben(() -> {
+            Shop shop = sperreLaden(laden.getId());
+            Long vorher = shop.getGuthabenTagesgrenzeLadenCents();
+            if (Objects.equals(vorher, cents)) return GuthabenTx.Ergebnis.von(shop);
+            laeden.guthabenTagesgrenzeSetzen(shop.getId(), cents);
+            log.info("[GUTHABEN] Tagesgrenze laden={} vorher={} neu={}", shop.getId(), vorher, cents);
+            verlauf.merke(GuthabenEreignis.grenze(shop.getId(), vorher, cents, GutscheinService.DASHBOARD, jetzt()));
+            return GuthabenTx.Ergebnis.von(shop);
+        });
+        return uebersicht(laden);
     }
 
     public BuchungsSeite buchungen(Shop shop, int seite) {

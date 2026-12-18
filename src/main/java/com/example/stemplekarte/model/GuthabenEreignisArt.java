@@ -8,8 +8,12 @@ public enum GuthabenEreignisArt {
     KARTENLINK,
     /** Verlorene oder kopierte Karte: neue Karte mit demselben Geld, die alte ist tot. */
     KARTE_ERSETZT,
-    /** Tagesgrenze je Geraet bzw. des Ladens geaendert. Nur noch alte Eintraege: die Grenze gibt es seit 17.12.2026 nicht mehr. */
+    /** Tagesgrenze je Geraet geaendert. Nur noch alte Eintraege: die gibt es seit 17.12.2026 nicht mehr. */
     GRENZE_GERAET,
+    /**
+     * Tagesgrenze des Ladens geaendert. Bis 17.12.2026 die feste, seit 18.12.
+     * die, die der Laden selbst festlegt; vorherCents/nachherCents null = keine.
+     */
     GRENZE_LADEN,
     GERAETE_ABGEMELDET
 }

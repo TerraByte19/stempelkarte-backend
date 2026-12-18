@@ -60,6 +60,7 @@ class SupportSchreibwegeTest extends GuthabenTestBasis {
             "POST /api/shop/guthaben/gutscheine/{id}/storno",
             "POST /api/shop/guthaben/gutscheine/{id}/kartenlink",
             "PUT /api/shop/guthaben/tagesgrenze",
+            "PUT /api/shop/guthaben/ladengrenze",
             "POST /api/shop/guthaben/karten/{customerCardId}/ersetzen");
 
     private static final Set<String> ERLAUBT = Set.of(

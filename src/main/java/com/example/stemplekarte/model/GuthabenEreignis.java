@@ -7,8 +7,9 @@ import java.util.UUID;
 
 /**
  * Verlauf fuer den Inhaber: Vorgaenge, die keine Buchung sind, mit denen aber
- * jemand an fremdes Geld kaeme (neuer Code, Kartenlink, Karte ersetzt), bis
- * 17.12.2026 auch geaenderte Tagesgrenzen. Wird nur angehaengt, nie geaendert.
+ * jemand an fremdes Geld kaeme (neuer Code, Kartenlink, Karte ersetzt), und
+ * geaenderte Tagesgrenzen (bis 17.12.2026 je Geraet und Laden, seit 18.12.
+ * die des Ladens, vom Laden selbst). Wird nur angehaengt, nie geaendert.
  *
  * Nur Kennungen und Zeitpunkte: kein Code, kein Link, kein Name und keine
  * Nachricht des Kunden.
@@ -117,6 +118,17 @@ public class GuthabenEreignis {
         GuthabenEreignis e = neu(shopId, GuthabenEreignisArt.KARTE_ERSETZT, wer, am);
         e.customerCardId = neueKarte;
         e.betragCents = standCents;
+        return e;
+    }
+
+    /**
+     * Tagesgrenze des Ladens geaendert (seit 18.12.2026 vom Laden selbst
+     * festgelegt). vorher, nachher: null = keine Grenze.
+     */
+    public static GuthabenEreignis grenze(String shopId, Long vorher, Long nachher, String wer, Instant am) {
+        GuthabenEreignis e = neu(shopId, GuthabenEreignisArt.GRENZE_LADEN, wer, am);
+        e.vorherCents = vorher;
+        e.nachherCents = nachher;
         return e;
     }
 

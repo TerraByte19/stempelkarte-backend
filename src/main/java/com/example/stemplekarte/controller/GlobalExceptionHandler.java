@@ -129,6 +129,18 @@ public class GlobalExceptionHandler {
                 "code", com.example.stemplekarte.service.NurInhaber.CODE));
     }
 
+    // Tagesgrenze, die der Laden selbst festgelegt hat. 409 wie NurInhaber:
+    // auf 403 meldet das Dashboard ab. code und restCents wie bei der alten
+    // Grenze des Ladens, die Scanner von vor dem 17.12. kennen.
+    @ExceptionHandler(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht.class)
+    public ResponseEntity<Map<String, Object>> handleTagesgrenze(com.example.stemplekarte.service.GuthabenTagesgrenze.Erreicht e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", e.getMessage(),
+                "code", e.getCode(),
+                "restCents", e.getRestCents(),
+                "grenzeCents", e.getGrenzeCents()));
+    }
+
     // Guthaben nur im Laden (GuthabenStandort). 403 wie die Standort-Sperre beim
     // Stempeln; der Scanner liest es mit fetch und meldet darauf nicht ab.
     @ExceptionHandler(com.example.stemplekarte.service.GuthabenStandort.class)
