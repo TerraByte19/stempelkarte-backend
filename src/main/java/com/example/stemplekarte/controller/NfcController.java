@@ -244,16 +244,10 @@ public class NfcController {
      * <p>Laden mit Anmeldung: Knopf "Karte anlegen". Wer schon eine Karte hat,
      * findet sie mit derselben E-Mail bzw. Apple/Google wieder.
      *
-     * <p>Laden mit "Karte ohne Anmeldung": kein Knopf. Dort waere jeder Klick
-     * ein neuer Kunde mit leerer Karte, und echte Kunden saessen am Ende auf
-     * mehreren halben Karten. Erkannt wird dann nur ueber den QR auf der
-     * Wallet-Karte an der Kasse; neue Karten gibt es ueber den QR-Aushang.
+     * <p>Auch beim Laden mit "Karte ohne Anmeldung" kommt der Knopf: ohne ihn
+     * steht ein neuer Kunde am Tag ohne jeden Weg zur Karte.
      */
     private ResponseEntity<String> nichtErkannt(String lang, Shop shop, Card card) {
-        if (shop.isAnmeldungOhneMail()) {
-            return seite(lang, "nfc.unknown_customer_title", Texts.t(lang, "nfc.unknown_customer_text"),
-                    shop, false, LandingController.browserHinweis(lang));
-        }
         return seite(lang, "nfc.no_card_title", Texts.t(lang, "nfc.no_card_text"),
                 shop, false, anlegenKnopf(lang, card) + LandingController.browserHinweis(lang));
     }

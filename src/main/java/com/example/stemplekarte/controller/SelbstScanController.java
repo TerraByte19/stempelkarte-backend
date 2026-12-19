@@ -252,14 +252,10 @@ public class SelbstScanController {
 
     /**
      * Wie NfcController.nichtErkannt, mit dem Hinweis auf den normalen Tab.
-     * Laden mit "Karte ohne Anmeldung": kein Knopf, sonst entstuende bei
-     * jedem Klick ein neuer Kunde mit leerer Karte.
+     * Auch beim Laden mit "Karte ohne Anmeldung" kommt der Knopf: ohne ihn
+     * steht ein neuer Kunde vor dem Display ohne jeden Weg zur Karte.
      */
     private ResponseEntity<String> nichtErkannt(String lang, Shop shop, Card card) {
-        if (shop.isAnmeldungOhneMail()) {
-            return seite(lang, "nfc.unknown_customer_title", Texts.t(lang, "selbst.unknown_customer_text"),
-                    shop, false, LandingController.browserHinweis(lang));
-        }
         String mitLang = Texts.STANDARD.equals(lang) ? "" : "?lang=" + lang;
         String knopf = "<a class='knopf' href='"
                 + LandingController.escapeHtml(KundenLink.anmeldung(props.baseUrl(), card.getId()) + mitLang)

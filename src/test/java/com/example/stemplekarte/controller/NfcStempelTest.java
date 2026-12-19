@@ -402,9 +402,8 @@ class NfcStempelTest {
 
     // ── Laden mit "Karte ohne Anmeldung" ──────────────────────────────────
     // Ohne Cookie (privater Tab, anderer Browser, neues Handy) kennt der
-    // Server den Kunden nicht. Ohne Anmeldung gibt es auch keinen Weg, ihn
-    // wiederzufinden: jeder Klick auf "Karte anlegen" waere ein neuer Kunde
-    // mit leerer Karte. Der NFC-Weg darf deshalb nicht zum Anlegen fuehren.
+    // Server den Kunden nicht. Auch ohne Anmeldung kommt der Knopf
+    // "Karte anlegen": sonst haette ein neuer Kunde keinen Weg zur Karte.
 
     private NfcController ohneMailController() {
         NfcController c = controller(120);
@@ -414,7 +413,7 @@ class NfcStempelTest {
     }
 
     @Test
-    void ohneMailLaden_ohneCookie_keinAnlegenKnopf_sondernQrUndPrivaterTabHinweis() {
+    void ohneMailLaden_ohneCookie_anlegenKnopf() {
         com.example.stemplekarte.config.KundenLink.setze("https://karte.test");
         NfcController c = ohneMailController();
         MockHttpServletRequest req = new MockHttpServletRequest();
@@ -423,25 +422,23 @@ class NfcStempelTest {
         String html = c.tippen(TOKEN, req, new MockHttpServletResponse()).getBody();
 
         org.assertj.core.api.Assertions.assertThat(html)
-                .contains("Wir erkennen dich nicht")
-                .contains("QR-Code")
-                .contains("privaten Tab")
-                .doesNotContain("Karte anlegen")
-                .doesNotContain("href='https://karte.test/" + KARTE + "'");
+                .contains("Noch keine Karte")
+                .contains("Karte anlegen")
+                .contains("href='https://karte.test/" + KARTE + "'");
         verify(service, never()).processScan(any(QrPayload.class), any(Shop.class), anyInt());
     }
 
-    /** Cookie zeigt auf geloeschten Kunden: auch dann kein Anlegen ohne Anmeldung. */
+    /** Cookie zeigt auf geloeschten Kunden: neue Karte anlegen, auch ohne Anmeldung. */
     @Test
-    void ohneMailLaden_cookieInsLeere_keinAnlegenKnopf() {
+    void ohneMailLaden_cookieInsLeere_anlegenKnopf() {
         NfcController c = ohneMailController();
         when(service.getOrCreateCustomerCard(KUNDE, KARTE)).thenThrow(new RuntimeException("weg"));
 
         String html = c.tippen(TOKEN, mitCookie(echtesCookie()), new MockHttpServletResponse()).getBody();
 
         org.assertj.core.api.Assertions.assertThat(html)
-                .contains("Wir erkennen dich nicht")
-                .doesNotContain("Karte anlegen");
+                .contains("Noch keine Karte")
+                .contains("Karte anlegen");
     }
 
     /** Laden mit Anmeldung: dieselbe E-Mail bzw. Apple/Google findet die alte Karte - Knopf bleibt. */
@@ -744,9 +741,9 @@ class NfcStempelTest {
         org.assertj.core.api.Assertions.assertThat(html).contains("<html lang=\"ar\" dir=\"rtl\">");
     }
 
-    /** Laden "ohne Anmeldung": Verhalten wie gehabt (kein Knopf), nur uebersetzt. */
+    /** Laden "ohne Anmeldung": Knopf wie bei allen Laeden, uebersetzt. */
     @Test
-    void ohneMailLaden_wirErkennenDichNicht_aufArabisch_ohneKnopf() {
+    void ohneMailLaden_keineKarte_aufArabisch_mitKnopf() {
         com.example.stemplekarte.config.KundenLink.setze("https://karte.test");
         NfcController c = ohneMailController();
         MockHttpServletRequest req = new MockHttpServletRequest();
@@ -757,13 +754,11 @@ class NfcStempelTest {
 
         org.assertj.core.api.Assertions.assertThat(html)
                 .contains("<html lang=\"ar\" dir=\"rtl\">")
-                .contains(com.example.stemplekarte.i18n.Texts.t("ar", "nfc.unknown_customer_title"))
-                .contains(com.example.stemplekarte.i18n.Texts.t("ar", "nfc.unknown_customer_text"))
-                // Der Hinweis auf den privaten Tab ist der Kern der Seite (1a5db2a).
-                .contains("علامة التبويب الخاصة")
+                .contains(com.example.stemplekarte.i18n.Texts.t("ar", "nfc.no_card_title"))
+                .contains(com.example.stemplekarte.i18n.Texts.t("ar", "nfc.create_button"))
                 .doesNotContain("privaten Tab")
-                .doesNotContain("class='knopf'")
-                .doesNotContain("href='https://karte.test/" + KARTE);
+                .contains("class='knopf'")
+                .contains("href='https://karte.test/" + KARTE + "?lang=ar'");
     }
 
     /** Die Weiterleitung zur Kundenadresse darf die gewaehlte Sprache nicht verlieren. */

@@ -417,12 +417,13 @@ class SelbstScanControllerTest {
     }
 
     @Test
-    void keinCookie_ladenOhneAnmeldung_keinKnopf_walletHinweis() {
+    void keinCookie_ladenOhneAnmeldung_auchAnlegenKnopf() {
+        // Chocspot 19.12.: ohne Knopf stand ein neuer Kunde ohne Weg zur Karte da.
         when(shop.isAnmeldungOhneMail()).thenReturn(true);
         ResponseEntity<String> r = controller().scannen(code(), new MockHttpServletRequest("GET", "/s/x"),
                 new MockHttpServletResponse());
-        assertThat(r.getBody()).contains("Wir erkennen dich nicht").contains("privaten Tab")
-                .doesNotContain("karte-neu")
+        assertThat(r.getBody()).contains("Noch keine Karte").contains("normalen Tab")
+                .contains("http://localhost:8080/karte-neu/" + KARTE)
                 // Welcher Browser offen ist und warum er den Kunden nicht kennt
                 .contains("id='browser-hinweis'").contains("navigator.brave")
                 .contains("Hast du deine Karte in einem anderen Browser geholt?");
