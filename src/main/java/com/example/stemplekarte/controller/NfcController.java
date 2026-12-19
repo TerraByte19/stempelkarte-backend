@@ -160,9 +160,9 @@ public class NfcController {
                                 KundenLink.nfc(props.baseUrl(), token) + "?weiter=1" + mitLang)
                         .build();
             }
-            log.info("[NFC] kein Kunden-Cookie - Noch keine Karte, laden={} karte={} host={}",
+            log.info("[NFC] kein Kunden-Cookie - weiter zur Anmeldung, laden={} karte={} host={}",
                     shop.getId(), card.getId(), request.getServerName());
-            return nichtErkannt(lang, shop, card);
+            return nichtErkannt(lang, card);
         }
         String customerId = kunde.get();
 
@@ -175,7 +175,7 @@ public class NfcController {
             // bei jedem Antippen in denselben Fehler.
             log.warn("[NFC] Cookie zeigt auf unbekannten Kunden {} - wird geloescht", customerId);
             KundenCookie.loeschen(response, card.getId());
-            return nichtErkannt(lang, shop, card);
+            return nichtErkannt(lang, card);
         }
 
         // Erkannt: das Jahr des Cookies laeuft neu, egal ob gleich gestempelt wird.
@@ -239,27 +239,29 @@ public class NfcController {
     /**
      * Handy ohne (gueltiges) Kunden-Cookie: privater Tab, anderer Browser,
      * geloeschter Verlauf oder wirklich neu - der Server kann das nicht
-     * unterscheiden.
-     *
-     * <p>Laden mit Anmeldung: Knopf "Karte anlegen". Wer schon eine Karte hat,
-     * findet sie mit derselben E-Mail bzw. Apple/Google wieder.
-     *
-     * <p>Auch beim Laden mit "Karte ohne Anmeldung" kommt der Knopf: ohne ihn
-     * steht ein neuer Kunde am Tag ohne jeden Weg zur Karte.
+     * unterscheiden. Also direkt weiter zum Anmeldeformular: wer schon eine
+     * Karte hat, findet sie mit derselben E-Mail bzw. Apple/Google wieder,
+     * und beim Anmelden entsteht das Cookie fuer das naechste Antippen.
      */
-    private ResponseEntity<String> nichtErkannt(String lang, Shop shop, Card card) {
-        return seite(lang, "nfc.no_card_title", Texts.t(lang, "nfc.no_card_text"),
-                shop, false, anlegenKnopf(lang, card) + LandingController.browserHinweis(lang));
+    private ResponseEntity<String> nichtErkannt(String lang, Card card) {
+        return zurAnmeldung(props.baseUrl(), lang, card);
     }
 
-    private String anlegenKnopf(String lang, Card card) {
-        // Kundenadresse, nicht Serveradresse: dort entsteht beim Anmelden das
-        // Cookie, das der Tag beim naechsten Antippen lesen muss.
-        // Nicht-Deutsch geht als ?lang= mit, wie bei der Sprachleiste der
-        // Anmeldeseite - sonst springt der Kunde dort zurueck auf Deutsch.
+    /**
+     * 302 zur Anmeldeseite der Karte. Kundenadresse, nicht Serveradresse:
+     * dort entsteht beim Anmelden das Cookie, das NFC und Display lesen.
+     * Nicht-Deutsch geht als ?lang= mit, wie bei der Sprachleiste der
+     * Anmeldeseite - sonst springt der Kunde dort zurueck auf Deutsch.
+     * no-store: die Weiterleitung haengt am Cookie und darf nicht im
+     * Zwischenspeicher landen.
+     */
+    static ResponseEntity<String> zurAnmeldung(String baseUrl, String lang, Card card) {
         String mitLang = Texts.STANDARD.equals(lang) ? "" : "?lang=" + lang;
-        return "<a class='knopf' href='" + KundenLink.anmeldung(props.baseUrl(), card.getId()) + mitLang
-                + "'>" + LandingController.escapeHtml(Texts.t(lang, "nfc.create_button")) + "</a>";
+        return ResponseEntity.status(302)
+                .header(HttpHeaders.LOCATION, KundenLink.anmeldung(baseUrl, card.getId()) + mitLang)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store, no-cache, must-revalidate")
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .build();
     }
 
     /**

@@ -213,17 +213,6 @@ class NeuBeiZweitemLadenTest {
         hatBeideKarten();
     }
 
-    /** Laden ohne Anmeldung: neuer Kunde ohne Namen, die Karte bei A bleibt unberuehrt. */
-    @Test
-    void ohneAnmeldung() throws Exception {
-        ladenB.updateAnmeldungOhneMail(true);
-        shops.save(ladenB);
-        MockHttpServletResponse antwort = sende("/karte-neu/register-direkt", Map.of("cardId", karteB.getId()), null);
-        assertThat(antwort.getStatus()).isEqualTo(200);
-        assertThat(ruf(get(json.readTree(text(antwort)).path("url").asText())).getStatus()).isEqualTo(200);
-        assertThat(customerCards.findByCustomer_Id(kunde.getId())).hasSize(1);
-    }
-
     // ── Stempeln bei B ──────────────────────────────────────────────────
 
     /** Erstes Antippen fuehrt zur Anmeldung, nach dem Oeffnen der Karte gibt es den Stempel. */
@@ -233,7 +222,9 @@ class NeuBeiZweitemLadenTest {
         Cookie[] vonA = ruf(get(seite(karteA))).getCookies();
         assertThat(vonA).isNotEmpty();
         String tag = "/t/" + karteB.getNfcToken() + "?weiter=1";
-        assertThat(text(ruf(get(tag).cookie(vonA)))).contains("Noch keine Karte").contains(karteB.getId());
+        MockHttpServletResponse ohneKarte = ruf(get(tag).cookie(vonA));
+        assertThat(ohneKarte.getStatus()).isEqualTo(302);
+        assertThat(ohneKarte.getHeader("Location")).endsWith("/" + karteB.getId());
         assertThat(kundenkarte(karteB)).isNull();
 
         Cookie[] vonB = ruf(get(anmelden("register-google", karteB))).getCookies();

@@ -407,26 +407,28 @@ class SelbstScanControllerTest {
 
     // ── Kunde nicht erkannt ───────────────────────────────────────────────
 
+    /** Unbekanntes Handy: 302 direkt zum Anmeldeformular, nicht zwischengespeichert. */
+    private static void zurAnmeldung(ResponseEntity<String> r, String ziel) {
+        assertThat(r.getStatusCode().value()).isEqualTo(302);
+        assertThat(r.getHeaders().getLocation()).hasToString(ziel);
+        assertThat(r.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(r.getBody()).isNull();
+    }
+
     @Test
-    void keinCookie_ladenMitAnmeldung_anlegenKnopfUndNormalerTab() {
+    void keinCookie_direktZumAnmeldeformular() {
         ResponseEntity<String> r = controller().scannen(code(), new MockHttpServletRequest("GET", "/s/x"),
                 new MockHttpServletResponse());
-        assertThat(r.getBody()).contains("Noch keine Karte").contains("normalen Tab")
-                .contains("http://localhost:8080/karte-neu/" + KARTE);
+        zurAnmeldung(r, "http://localhost:8080/karte-neu/" + KARTE);
         keinStempel();
     }
 
     @Test
-    void keinCookie_ladenOhneAnmeldung_auchAnlegenKnopf() {
-        // Chocspot 19.12.: ohne Knopf stand ein neuer Kunde ohne Weg zur Karte da.
-        when(shop.isAnmeldungOhneMail()).thenReturn(true);
-        ResponseEntity<String> r = controller().scannen(code(), new MockHttpServletRequest("GET", "/s/x"),
-                new MockHttpServletResponse());
-        assertThat(r.getBody()).contains("Noch keine Karte").contains("normalen Tab")
-                .contains("http://localhost:8080/karte-neu/" + KARTE)
-                // Welcher Browser offen ist und warum er den Kunden nicht kennt
-                .contains("id='browser-hinweis'").contains("navigator.brave")
-                .contains("Hast du deine Karte in einem anderen Browser geholt?");
+    void keinCookie_gewaehlteSpracheGehtMit() {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/s/x");
+        req.setParameter("lang", "tr");
+        ResponseEntity<String> r = controller().scannen(code(), req, new MockHttpServletResponse());
+        zurAnmeldung(r, "http://localhost:8080/karte-neu/" + KARTE + "?lang=tr");
         keinStempel();
     }
 
@@ -449,7 +451,7 @@ class SelbstScanControllerTest {
         when(kunden.getOrCreateCustomerCard(KUNDE, KARTE)).thenThrow(new NoSuchElementException("weg"));
         MockHttpServletResponse res = new MockHttpServletResponse();
         ResponseEntity<String> r = controller().scannen(code(), mitCookie(), res);
-        assertThat(r.getBody()).contains("Noch keine Karte");
+        zurAnmeldung(r, "http://localhost:8080/karte-neu/" + KARTE);
         assertThat(res.getHeader("Set-Cookie")).contains(KundenCookie.name(KARTE)).contains("Max-Age=0");
         keinStempel();
     }
@@ -460,7 +462,7 @@ class SelbstScanControllerTest {
                 .thenThrow(new KioskService.Ablehnung("fremd", KioskService.FREMD));
         MockHttpServletResponse res = new MockHttpServletResponse();
         ResponseEntity<String> r = controller().scannen(code(), mitCookie(), res);
-        assertThat(r.getBody()).contains("Noch keine Karte");
+        zurAnmeldung(r, "http://localhost:8080/karte-neu/" + KARTE);
         assertThat(res.getHeaders("Set-Cookie")).hasSize(1);
         assertThat(res.getHeader("Set-Cookie")).contains("Max-Age=0");
         verify(notifier, never()).nachStempelAenderung(any());

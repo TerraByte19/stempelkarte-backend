@@ -118,13 +118,10 @@ class GuthabenAbgrenzungTest extends GuthabenTestBasis {
     @Test
     void niemandKannSichFuerDieGuthabenkarteAnmelden() throws Exception {
         Shop s = laden("Anmelden");
-        s.updateAnmeldungOhneMail(true);
-        shops.save(s);
         Card card = karte(s);
         CustomerCard anderer = stempelkunde(s);
         long vorher = customers.count();
         for (Runnable r : List.<Runnable>of(
-                () -> kunden.registerOhneMail(card.getId(), "de"),
                 () -> kunden.registerForCardBestaetigt("Neu", "neu-" + key() + "@test.de", card.getId(), false, null, null, "de"))) {
             assertThatThrownBy(r::run).isInstanceOf(IllegalArgumentException.class);
         }

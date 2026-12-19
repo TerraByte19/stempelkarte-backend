@@ -911,10 +911,6 @@
   "de": "oder mit E-Mail",
   "en": "or with email"
  },
- "signup.direct_text": {
-  "de": "Ein Tipp, und deine Karte ist da. Ohne Anmeldung, ohne E-Mail.",
-  "en": "One tap and your card is ready. No sign-up, no email."
- },
  "signup.text_schnell": {
   "de": "Melde dich an und hol dir die Stempelkarte in deine Wallet.",
   "en": "Sign up and get the stamp card into your wallet."
@@ -1014,26 +1010,6 @@
  "nfc.redeemed_text": {
   "de": "{0} - bitte dem Personal zeigen.",
   "en": "{0} - please show this to the staff."
- },
- "nfc.unknown_customer_title": {
-  "de": "Wir erkennen dich nicht",
-  "en": "We don't recognise you"
- },
- "nfc.unknown_customer_text": {
-  "de": "Öffne deine Karte in der Wallet und zeig den QR-Code an der Kasse. Im privaten Tab funktioniert NFC nicht.",
-  "en": "Open your card in your wallet and show the QR code at the till. NFC doesn't work in a private tab."
- },
- "nfc.no_card_title": {
-  "de": "Noch keine Karte",
-  "en": "No card yet"
- },
- "nfc.no_card_text": {
-  "de": "Leg kurz deine Treuekarte an, dann zählt jedes Antippen.",
-  "en": "Quickly create your loyalty card, then every tap counts."
- },
- "nfc.create_button": {
-  "de": "Karte anlegen",
-  "en": "Create card"
  },
  "page.delete_choice_title": {
   "de": "Was sollen wir löschen?",
@@ -1735,14 +1711,6 @@
   "de": "Kein Stempel",
   "en": "No stamp"
  },
- "selbst.unknown_customer_text": {
-  "de": "Öffne deine Karte in der Wallet und zeig den QR-Code an der Kasse. Im privaten Tab funktioniert Selbst-Scan nicht – nutze einen normalen Tab.",
-  "en": "Open your card in your wallet and show the QR code at the till. Self-scan doesn't work in a private tab – use a normal tab."
- },
- "selbst.no_card_text": {
-  "de": "Leg kurz deine Treuekarte an (im normalen Tab, nicht privat) und scanne dann nochmal.",
-  "en": "Quickly create your loyalty card (in a normal tab, not a private one) and then scan again."
- },
  "signup.normal_tab": {
   "de": "Bitte in einem normalen Tab anmelden, nicht privat – sonst wirst du beim nächsten Besuch nicht erkannt.",
   "en": "Please sign up in a normal tab, not a private one – otherwise we won't recognise you on your next visit."
@@ -1862,13 +1830,5 @@
  "opera.kopiert": {
   "de": "Kopiert – jetzt in Safari einfügen",
   "en": "Copied – now paste it in Safari"
- },
- "browser.hinweis": {
-  "de": "Du nutzt gerade {0}. Hast du deine Karte in einem anderen Browser geholt? Dann kennt {0} dich noch nicht. So klappt's: Öffne deine Karte in der Wallet, tippe auf den Link zu deiner Karte und öffne ihn hier in {0}. Danach geht der Scan.",
-  "en": "You're using {0}. Did you get your card in another browser? Then {0} doesn't know you yet. Here's how: open your card in your wallet, tap the link to your card and open it here in {0}. After that, scanning works."
- },
- "browser.opera_ios": {
-  "de": "Achtung: Opera kann keine Wallet-Karten speichern. Nutze dafür Safari.",
-  "en": "Note: Opera can't save wallet cards. Use Safari for that."
  }
 }

@@ -61,8 +61,7 @@ class KundenSeiteHinweiseTest {
     }
 
     @Test
-    void anmeldung_ohneMail_undKartenseite_habenDieLinksAuch() {
-        when(shop.isAnmeldungOhneMail()).thenReturn(true);
+    void anmeldung_undKartenseite_habenDieLinksAuch() {
         assertThat(controller.newCustomerPage("CARD-1", null).getBody())
                 .contains("/datenschutz'").contains("/impressum'").contains("id='inapp'");
 

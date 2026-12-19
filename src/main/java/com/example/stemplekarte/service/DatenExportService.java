@@ -233,7 +233,6 @@ public class DatenExportService {
         Map<String, Object> anmeldung = new LinkedHashMap<>();
         anmeldung.put("geburtstag", s.getSignupBirthday());
         anmeldung.put("telefon", s.getSignupPhone());
-        anmeldung.put("ohne_email", s.isAnmeldungOhneMail());
         m.put("anmeldung_felder", anmeldung);
 
         Map<String, Object> geb = new LinkedHashMap<>();

@@ -46,13 +46,6 @@ class NormalerTabHinweisTest {
     }
 
     @Test
-    void ohneAnmeldung_hinweisStehtAuchDa() {
-        nfc(true, "geheim-mindestens-32-zeichen-lang-0123456789");
-        when(shop.isAnmeldungOhneMail()).thenReturn(true);
-        assertThat(seite(null)).contains(LandingController.escapeHtml(Texts.t("de", "signup.normal_tab")));
-    }
-
-    @Test
     void nfcAn_hinweisSteht() {
         nfc(true, "geheim-mindestens-32-zeichen-lang-0123456789");
         assertThat(seite(null)).contains(LandingController.escapeHtml(Texts.t("de", "signup.normal_tab")));

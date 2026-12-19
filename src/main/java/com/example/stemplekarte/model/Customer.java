@@ -82,8 +82,10 @@ public class Customer {
     public static final String OHNE_MAIL_ENDUNG = "@ohne-mail.stampit.invalid";
 
     /**
-     * Kunde ohne Anmeldung (Laden hat "Karte ohne E-Mail" eingeschaltet):
-     * kein Name, keine Adresse. Der Name bleibt leer (User 2026-11-19: kein
+     * Kunde ohne E-Mail: heute nur noch beim Gutschein-Verkauf an der Kasse.
+     * Die fruehere "Karte ohne Anmeldung" (bis 2026-12-19) legte solche
+     * Kunden auch an; ihre Karten gelten weiter (isOhneMail, EmailService).
+     * Kein Name, keine Adresse. Der Name bleibt leer (User 2026-11-19: kein
      * erfundenes "Kunde 12345") - Karte, Wallet und Kundenseite lassen das
      * Namensfeld dann ganz weg.
      */

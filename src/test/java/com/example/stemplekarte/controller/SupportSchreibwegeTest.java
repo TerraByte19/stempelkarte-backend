@@ -76,7 +76,6 @@ class SupportSchreibwegeTest extends GuthabenTestBasis {
             "PUT /api/shop/me/kiosk",
             "PUT /api/shop/me/geburtstag",
             "PUT /api/shop/me/anmeldefelder",
-            "PUT /api/shop/me/anmeldung-ohne-mail",
             "PUT /api/shop/me/google-review",
             "PUT /api/shop/me/bewertungs-erinnerung",
             "PUT /api/shop/me/name-color",

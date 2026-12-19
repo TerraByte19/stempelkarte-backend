@@ -1,7 +1,6 @@
 package com.example.stemplekarte.controller;
 
 import com.example.stemplekarte.config.AppProperties;
-import com.example.stemplekarte.config.KundenLink;
 import com.example.stemplekarte.i18n.Texts;
 import com.example.stemplekarte.model.Card;
 import com.example.stemplekarte.model.CustomerCard;
@@ -142,7 +141,7 @@ public class SelbstScanController {
         String ortId = zugang.getOrtId();
 
         // 3. Nur Stempelkarten (der KioskService prueft es auch, aber erst
-        // nach dem Cookie - so sieht kein Kunde "Karte anlegen" fuer eine
+        // nach dem Cookie - so landet kein Kunde auf der Anmeldung fuer eine
         // Karte, die hier gar nicht geht).
         if (!card.isStamp()) {
             return seite(lang, "nfc.not_here_title", Texts.t(lang, "nfc.show_card_text"), shop, false, "");
@@ -156,7 +155,7 @@ public class SelbstScanController {
         Optional<String> kunde = KundenCookie.lesen(request, card.getId(), geheim);
         if (kunde.isEmpty()) {
             log.info("[{}] kein Kunden-Cookie, laden={} karte={}", QUELLE, shop.getId(), card.getId());
-            return nichtErkannt(lang, shop, card);
+            return nichtErkannt(lang, card);
         }
         String customerId = kunde.get();
 
@@ -169,7 +168,7 @@ public class SelbstScanController {
             // Kunde geloescht (DSGVO) oder Cookie aus einer alten Datenbank.
             log.warn("[{}] Cookie zeigt auf unbekannten Kunden {} - wird geloescht", QUELLE, customerId);
             KundenCookie.loeschen(response, card.getId());
-            return nichtErkannt(lang, shop, card);
+            return nichtErkannt(lang, card);
         }
 
         // 5. Stempeln: Pruefung und Stempel in einer Transaktion mit Zeilensperre.
@@ -184,7 +183,7 @@ public class SelbstScanController {
             if (KioskService.FREMD.equals(a.getCode())) {
                 log.warn("[{}] Kundenkarte weg, Cookie wird geloescht, kunde={}", QUELLE, customerId);
                 KundenCookie.loeschen(response, card.getId());
-                return nichtErkannt(lang, shop, card);
+                return nichtErkannt(lang, card);
             }
             log.info("[{}] abgelehnt kunde={} karte={} grund={}", QUELLE, customerId, card.getId(), a.getMessage());
             // Erkannt, nur gerade gesperrt oder voll: das Jahr laeuft trotzdem neu.
@@ -250,18 +249,9 @@ public class SelbstScanController {
                 Texts.t(lang, "nfc.stamped_text", stempel, ziel), shop, true, extra + knopf));
     }
 
-    /**
-     * Wie NfcController.nichtErkannt, mit dem Hinweis auf den normalen Tab.
-     * Auch beim Laden mit "Karte ohne Anmeldung" kommt der Knopf: ohne ihn
-     * steht ein neuer Kunde vor dem Display ohne jeden Weg zur Karte.
-     */
-    private ResponseEntity<String> nichtErkannt(String lang, Shop shop, Card card) {
-        String mitLang = Texts.STANDARD.equals(lang) ? "" : "?lang=" + lang;
-        String knopf = "<a class='knopf' href='"
-                + LandingController.escapeHtml(KundenLink.anmeldung(props.baseUrl(), card.getId()) + mitLang)
-                + "'>" + LandingController.escapeHtml(Texts.t(lang, "nfc.create_button")) + "</a>";
-        return seite(lang, "nfc.no_card_title", Texts.t(lang, "selbst.no_card_text"), shop, false,
-                knopf + LandingController.browserHinweis(lang));
+    /** Wie NfcController.nichtErkannt: direkt weiter zum Anmeldeformular der Karte. */
+    private ResponseEntity<String> nichtErkannt(String lang, Card card) {
+        return NfcController.zurAnmeldung(props.baseUrl(), lang, card);
     }
 
     private String geheimwert() {

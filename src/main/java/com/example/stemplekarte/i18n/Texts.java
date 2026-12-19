@@ -321,7 +321,6 @@ public final class Texts {
         m.put("signup.apple_error", "Apple-Anmeldung fehlgeschlagen. Nimm den Weg über die E-Mail.");
         m.put("signup.apple_close", "Anmeldung läuft. Du kannst dieses Fenster schließen.");
         m.put("signup.oder", "oder mit E-Mail");
-        m.put("signup.direct_text", "Ein Tipp, und deine Karte ist da. Ohne Anmeldung, ohne E-Mail.");
         m.put("signup.text_schnell", "Melde dich an und hol dir die Stempelkarte in deine Wallet.");
         m.put("signup.text_gift_schnell", "Hol dir die Karte in die Wallet. Zeig sie an der Kasse, und das Geschenk gehört dir. Danach sammelst du Stempel.");
         m.put("nfc.off_title", "NFC ist abgeschaltet");
@@ -347,11 +346,6 @@ public final class Texts {
         m.put("nfc.stamped_text", "Du hast jetzt {0} von {1} Stempeln. Steht schon in deiner Wallet.");
         m.put("nfc.redeemed_title", "Prämie eingelöst");
         m.put("nfc.redeemed_text", "{0} - bitte dem Personal zeigen.");
-        m.put("nfc.unknown_customer_title", "Wir erkennen dich nicht");
-        m.put("nfc.unknown_customer_text", "Öffne deine Karte in der Wallet und zeig den QR-Code an der Kasse. Im privaten Tab funktioniert NFC nicht.");
-        m.put("nfc.no_card_title", "Noch keine Karte");
-        m.put("nfc.no_card_text", "Leg kurz deine Treuekarte an, dann zählt jedes Antippen.");
-        m.put("nfc.create_button", "Karte anlegen");
         m.put("page.delete_choice_title", "Was sollen wir löschen?");
         m.put("page.delete_choice_final", "Gelöschtes lässt sich nicht zurückholen. Gelöschte Karten werden auch in deinem Wallet ungültig.");
         m.put("page.delete_shop_text", "Alle deine Karten bei {0} werden gelöscht, mit Stempeln, Punkten und Prämien.");
@@ -527,8 +521,6 @@ public final class Texts {
         m.put("selbst.expired_title", "Bitte nochmal scannen");
         m.put("selbst.expired_text", "Dieser Code ist abgelaufen. Scanne den QR-Code am Bildschirm einfach nochmal.");
         m.put("selbst.denied_title", "Kein Stempel");
-        m.put("selbst.unknown_customer_text", "Öffne deine Karte in der Wallet und zeig den QR-Code an der Kasse. Im privaten Tab funktioniert Selbst-Scan nicht – nutze einen normalen Tab.");
-        m.put("selbst.no_card_text", "Leg kurz deine Treuekarte an (im normalen Tab, nicht privat) und scanne dann nochmal.");
         m.put("signup.normal_tab", "Bitte in einem normalen Tab anmelden, nicht privat – sonst wirst du beim nächsten Besuch nicht erkannt.");
         m.put("guthaben.occasion", "Anlass");
         m.put("guthaben.occasion_hint", "Nach dem Auspacken gibt es eine kleine Animation. Automatisch passt sie zur Jahreszeit.");
@@ -559,8 +551,6 @@ public final class Texts {
         m.put("opera.hinweis", "Opera kann keine Wallet-Karten öffnen. Kopiere den Link, öffne Safari und füge ihn oben in die Adresszeile ein – dort kannst du die Karte speichern.");
         m.put("opera.kopieren", "Link für Safari kopieren");
         m.put("opera.kopiert", "Kopiert – jetzt in Safari einfügen");
-        m.put("browser.hinweis", "Du nutzt gerade {0}. Hast du deine Karte in einem anderen Browser geholt? Dann kennt {0} dich noch nicht. So klappt's: Öffne deine Karte in der Wallet, tippe auf den Link zu deiner Karte und öffne ihn hier in {0}. Danach geht der Scan.");
-        m.put("browser.opera_ios", "Achtung: Opera kann keine Wallet-Karten speichern. Nutze dafür Safari.");
         return Map.copyOf(m);
     }
 
@@ -794,7 +784,6 @@ public final class Texts {
         m.put("signup.apple_error", "Apple sign-in failed. Use the email option instead.");
         m.put("signup.apple_close", "Signing you in. You can close this window.");
         m.put("signup.oder", "or with email");
-        m.put("signup.direct_text", "One tap and your card is ready. No sign-up, no email.");
         m.put("signup.text_schnell", "Sign up and get the stamp card into your wallet.");
         m.put("signup.text_gift_schnell", "Get the card into your wallet. Show it at the till and the gift is yours. After that you collect stamps.");
         m.put("nfc.off_title", "NFC is switched off");
@@ -820,11 +809,6 @@ public final class Texts {
         m.put("nfc.stamped_text", "You now have {0} of {1} stamps. It's already in your wallet.");
         m.put("nfc.redeemed_title", "Reward redeemed");
         m.put("nfc.redeemed_text", "{0} - please show this to the staff.");
-        m.put("nfc.unknown_customer_title", "We don't recognise you");
-        m.put("nfc.unknown_customer_text", "Open your card in your wallet and show the QR code at the till. NFC doesn't work in a private tab.");
-        m.put("nfc.no_card_title", "No card yet");
-        m.put("nfc.no_card_text", "Quickly create your loyalty card, then every tap counts.");
-        m.put("nfc.create_button", "Create card");
         m.put("page.delete_choice_title", "What should we delete?");
         m.put("page.delete_choice_final", "Deleted data cannot be restored. Deleted cards also become invalid in your wallet.");
         m.put("page.delete_shop_text", "All your cards at {0} will be deleted, including stamps, points and rewards.");
@@ -1000,8 +984,6 @@ public final class Texts {
         m.put("selbst.expired_title", "Please scan again");
         m.put("selbst.expired_text", "This code has expired. Just scan the QR code on the screen again.");
         m.put("selbst.denied_title", "No stamp");
-        m.put("selbst.unknown_customer_text", "Open your card in your wallet and show the QR code at the till. Self-scan doesn't work in a private tab – use a normal tab.");
-        m.put("selbst.no_card_text", "Quickly create your loyalty card (in a normal tab, not a private one) and then scan again.");
         m.put("signup.normal_tab", "Please sign up in a normal tab, not a private one – otherwise we won't recognise you on your next visit.");
         m.put("guthaben.occasion", "Occasion");
         m.put("guthaben.occasion_hint", "A little animation plays after unwrapping. Automatic matches the season.");
@@ -1032,8 +1014,6 @@ public final class Texts {
         m.put("opera.hinweis", "Opera can't open wallet cards. Copy the link, open Safari and paste it into the address bar – there you can save the card.");
         m.put("opera.kopieren", "Copy link for Safari");
         m.put("opera.kopiert", "Copied – now paste it in Safari");
-        m.put("browser.hinweis", "You're using {0}. Did you get your card in another browser? Then {0} doesn't know you yet. Here's how: open your card in your wallet, tap the link to your card and open it here in {0}. After that, scanning works.");
-        m.put("browser.opera_ios", "Note: Opera can't save wallet cards. Use Safari for that.");
         return Map.copyOf(m);
     }
 
@@ -1267,7 +1247,6 @@ public final class Texts {
         m.put("signup.apple_error", "فشل تسجيل الدخول عبر Apple. استخدم طريقة البريد الإلكتروني.");
         m.put("signup.apple_close", "جارٍ تسجيل الدخول. يمكنك إغلاق هذه النافذة.");
         m.put("signup.oder", "أو عبر البريد الإلكتروني");
-        m.put("signup.direct_text", "ضغطة واحدة وبطاقتك جاهزة. بدون تسجيل وبدون بريد إلكتروني.");
         m.put("signup.text_schnell", "سجّل واحصل على بطاقة الأختام في محفظتك.");
         m.put("signup.text_gift_schnell", "أضِف البطاقة إلى محفظتك. أظهرها عند الكاشير والهدية لك. بعد ذلك تبدأ بجمع الأختام.");
         m.put("nfc.off_title", "خدمة NFC متوقفة");
@@ -1293,11 +1272,6 @@ public final class Texts {
         m.put("nfc.stamped_text", "عدد أختامك الآن {0} من {1}. تمت إضافة الختم إلى محفظتك.");
         m.put("nfc.redeemed_title", "تم استلام المكافأة");
         m.put("nfc.redeemed_text", "{0} - يرجى إظهارها للموظفين.");
-        m.put("nfc.unknown_customer_title", "لم نتعرّف عليك");
-        m.put("nfc.unknown_customer_text", "افتح بطاقتك في المحفظة وأظهر رمز QR عند الكاشير. لا تعمل NFC في علامة التبويب الخاصة.");
-        m.put("nfc.no_card_title", "لا توجد لديك بطاقة بعد");
-        m.put("nfc.no_card_text", "أنشئ بطاقة الولاء الخاصة بك بسرعة، وبعدها تُحتسب كل نقرة.");
-        m.put("nfc.create_button", "إنشاء البطاقة");
         m.put("page.delete_choice_title", "ماذا تريد أن نحذف؟");
         m.put("page.delete_choice_final", "لا يمكن استرجاع ما يُحذف. البطاقات المحذوفة تصبح غير صالحة في محفظتك أيضًا.");
         m.put("page.delete_shop_text", "ستُحذف جميع بطاقاتك لدى {0} مع الأختام والنقاط والمكافآت.");
@@ -1473,8 +1447,6 @@ public final class Texts {
         m.put("selbst.expired_title", "يرجى المسح مرة أخرى");
         m.put("selbst.expired_text", "انتهت صلاحية هذا الرمز. امسح رمز QR الظاهر على الشاشة مرة أخرى.");
         m.put("selbst.denied_title", "لا يوجد ختم");
-        m.put("selbst.unknown_customer_text", "افتح بطاقتك في المحفظة وأظهر رمز QR عند الكاشير. لا يعمل المسح الذاتي في علامة التبويب الخاصة – استخدم علامة تبويب عادية.");
-        m.put("selbst.no_card_text", "أنشئ بطاقة الولاء الخاصة بك بسرعة (في علامة تبويب عادية، وليست خاصة) ثم امسح الرمز مرة أخرى.");
         m.put("signup.normal_tab", "يرجى التسجيل في علامة تبويب عادية وليست خاصة – وإلا فلن نتعرّف عليك في زيارتك القادمة.");
         m.put("guthaben.occasion", "المناسبة");
         m.put("guthaben.occasion_hint", "بعد فتح الهدية تظهر حركة صغيرة. الخيار التلقائي يناسب موسم السنة.");
@@ -1505,8 +1477,6 @@ public final class Texts {
         m.put("opera.hinweis", "لا يستطيع Opera فتح بطاقات المحفظة. انسخ الرابط وافتح Safari والصقه في شريط العنوان، وهناك يمكنك حفظ البطاقة.");
         m.put("opera.kopieren", "انسخ الرابط لـ Safari");
         m.put("opera.kopiert", "تم النسخ – الصقه الآن في Safari");
-        m.put("browser.hinweis", "أنت تستخدم {0} الآن. هل حصلت على بطاقتك في متصفح آخر؟ إذن لا يعرفك {0} بعد. الحل: افتح بطاقتك في المحفظة، واضغط على رابط بطاقتك وافتحه هنا في {0}. بعد ذلك سيعمل المسح.");
-        m.put("browser.opera_ios", "تنبيه: لا يستطيع Opera حفظ بطاقات المحفظة. استخدم Safari لذلك.");
         return Map.copyOf(m);
     }
 
@@ -1740,7 +1710,6 @@ public final class Texts {
         m.put("signup.apple_error", "Apple ile giriş başarısız oldu. E-posta yolunu kullan.");
         m.put("signup.apple_close", "Giriş yapılıyor. Bu pencereyi kapatabilirsin.");
         m.put("signup.oder", "veya e-posta ile");
-        m.put("signup.direct_text", "Tek dokunuşla kartın hazır. Kayıt yok, e-posta yok.");
         m.put("signup.text_schnell", "Kaydol ve damga kartını cüzdanına ekle.");
         m.put("signup.text_gift_schnell", "Kartı cüzdanına ekle. Kasada göster, hediye senin. Sonra damga toplamaya başlarsın.");
         m.put("nfc.off_title", "NFC kapalı");
@@ -1766,11 +1735,6 @@ public final class Texts {
         m.put("nfc.stamped_text", "Artık {0}/{1} damgan var. Cüzdanına da eklendi.");
         m.put("nfc.redeemed_title", "Ödül kullanıldı");
         m.put("nfc.redeemed_text", "{0} - lütfen personele göster.");
-        m.put("nfc.unknown_customer_title", "Seni tanıyamadık");
-        m.put("nfc.unknown_customer_text", "Kartını cüzdanında aç ve QR kodu kasada göster. Gizli sekmede NFC çalışmaz.");
-        m.put("nfc.no_card_title", "Henüz kartın yok");
-        m.put("nfc.no_card_text", "Hemen sadakat kartını oluştur, sonra her dokunuş sayılır.");
-        m.put("nfc.create_button", "Kart oluştur");
         m.put("page.delete_choice_title", "Neyi silelim?");
         m.put("page.delete_choice_final", "Silinenler geri getirilemez. Silinen kartlar cüzdanında da geçersiz olur.");
         m.put("page.delete_shop_text", "{0} işletmesindeki tüm kartların damgalar, puanlar ve ödüllerle birlikte silinir.");
@@ -1946,8 +1910,6 @@ public final class Texts {
         m.put("selbst.expired_title", "Lütfen tekrar tara");
         m.put("selbst.expired_text", "Bu kodun süresi doldu. Ekrandaki QR kodu tekrar tara.");
         m.put("selbst.denied_title", "Damga yok");
-        m.put("selbst.unknown_customer_text", "Kartını cüzdanında aç ve QR kodu kasada göster. Gizli sekmede kendi kendine tarama çalışmaz – normal bir sekme kullan.");
-        m.put("selbst.no_card_text", "Hemen sadakat kartını oluştur (normal sekmede, gizli değil) ve sonra tekrar tara.");
         m.put("signup.normal_tab", "Lütfen gizli değil, normal bir sekmede kaydol – yoksa bir sonraki ziyaretinde tanınmazsın.");
         m.put("guthaben.occasion", "Vesile");
         m.put("guthaben.occasion_hint", "Paket açılınca küçük bir animasyon oynar. Otomatik, mevsime uygun olanı seçer.");
@@ -1978,8 +1940,6 @@ public final class Texts {
         m.put("opera.hinweis", "Opera cüzdan kartlarını açamıyor. Bağlantıyı kopyala, Safari'yi aç ve adres çubuğuna yapıştır – orada kartı kaydedebilirsin.");
         m.put("opera.kopieren", "Safari için bağlantıyı kopyala");
         m.put("opera.kopiert", "Kopyalandı – şimdi Safari'ye yapıştır");
-        m.put("browser.hinweis", "Şu anda {0} kullanıyorsun. Kartını başka bir tarayıcıda mı aldın? O zaman {0} seni henüz tanımıyor. Çözüm: Kartını cüzdanda aç, kartının bağlantısına dokun ve burada {0} ile aç. Sonra tarama çalışır.");
-        m.put("browser.opera_ios", "Dikkat: Opera cüzdan kartlarını kaydedemez. Bunun için Safari kullan.");
         return Map.copyOf(m);
     }
 }

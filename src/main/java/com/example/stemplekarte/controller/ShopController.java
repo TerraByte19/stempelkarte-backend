@@ -250,9 +250,7 @@ public class ShopController {
         map.put("kioskSperreStunden", shop.getKioskSperreStunden());
         map.put("signupBirthday", shop.getSignupBirthday());
         map.put("signupPhone", shop.getSignupPhone());
-        map.put("signupOhneMail", shop.isAnmeldungOhneMail());
-        // Vom Admin: keine E-Mails fuer diesen Laden. Dann gibt es Karten
-        // nur ohne Anmeldung, egal wie signupOhneMail steht.
+        // Vom Admin: kein Newsletter fuer diesen Laden.
         map.put("mailsAus", shop.isMailsAus());
         map.put("birthdayGreetingEnabled", shop.isGeburtstagsgrussAktiv());
         map.put("birthdayGreetingText", shop.getBirthdayGreetingText());
@@ -332,18 +330,6 @@ public class ShopController {
         out.put("signupBirthday", updated.getSignupBirthday());
         out.put("signupPhone", updated.getSignupPhone());
         return out;
-    }
-
-    public record OhneMailRequest(boolean enabled) {}
-
-    @Operation(summary = "Karte ohne Anmeldung ein- oder ausschalten",
-            description = "An: auf /karte-neu/{cardId} tippt der Kunde nichts ein, ein Tipp auf "
-                    + "\"Karte holen\" reicht. Solche Kunden haben keinen Namen und keine E-Mail "
-                    + "(kein Newsletter, keine Wiederherstellung) und bekommen kein Willkommensgeschenk.")
-    @PutMapping("/me/anmeldung-ohne-mail")
-    public Map<String, Object> updateAnmeldungOhneMail(@RequestBody OhneMailRequest req, Authentication auth) {
-        Shop updated = shopService.updateAnmeldungOhneMail(currentShop(auth).getId(), req.enabled());
-        return Map.of("signupOhneMail", updated.isAnmeldungOhneMail());
     }
 
     public record GoogleReviewRequest(String url) {}

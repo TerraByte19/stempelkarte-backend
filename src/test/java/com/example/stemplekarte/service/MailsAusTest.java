@@ -132,19 +132,6 @@ class MailsAusTest {
     }
 
     @Test
-    void karteOhneAnmeldung_haengtNurAmEigenenSchalterDesLadens() {
-        EmailService mail = mock(EmailService.class);
-        CustomerRepository customerRepo = mock(CustomerRepository.class);
-        CustomerCardRepository ccRepo = mock(CustomerCardRepository.class);
-        Card card = Card.create(aus, "Brotkarte", "x", 10, "1 Brot gratis");
-        assertThat(aus.isAnmeldungOhneMail()).isFalse();
-
-        assertThatThrownBy(() -> kundenDienst(card, mail, customerRepo, ccRepo).registerOhneMail(card.getId(), null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Anmeldung");
-    }
-
-    @Test
     void testphasenErinnerung_gehtAnBeideLaeden() {
         EmailService mail = mock(EmailService.class);
         when(mail.sendTestphaseMail(any(), any(), any(), anyString(), anyString(), anyBoolean())).thenReturn(true);

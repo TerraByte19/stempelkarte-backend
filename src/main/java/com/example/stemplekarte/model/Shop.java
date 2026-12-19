@@ -168,11 +168,6 @@ public class Shop {
     @Column(name = "signup_phone", length = 10)
     private String signupPhone;
 
-    // Karte ohne Anmeldung: der Kunde tippt nichts, ein Tipp auf "Karte
-    // holen" reicht. Null = aus (wie bisher mit Name und E-Mail).
-    @Column(name = "signup_ohne_mail")
-    private Boolean signupOhneMail;
-
     // Automatischer Geburtstagsgruss: am Geburtstag eine Kampagne an alle
     // Karten, die heute Geburtstag haben (GeburtstagsService). Null = aus.
     @Column(name = "birthday_greeting_enabled")
@@ -194,7 +189,12 @@ public class Shop {
 
     // Vom Admin: fuer diesen Laden geht KEINE E-Mail raus - nicht an Kunden,
     // nicht an den Laden, kein Newsletter. Push auf die Wallet-Karte bleibt.
-    // Karten gibt es dann nur ohne Anmeldung. Null = Mails an.
+    // Null = Mails an.
+    //
+    // Die fruehere Spalte signup_ohne_mail ("Karte ohne Anmeldung", entfernt
+    // 2026-12-19) bleibt in der Datenbank stehen (ddl-auto: update loescht
+    // keine Spalten), wird aber nicht mehr gelesen: alle Laeden melden mit
+    // E-Mail bzw. Apple/Google an.
     @Column(name = "mails_aus")
     private Boolean mailsAus;
 
@@ -777,8 +777,6 @@ public class Shop {
         this.updatedAt = Instant.now();
     }
 
-    public boolean isAnmeldungOhneMail() { return Boolean.TRUE.equals(signupOhneMail); }
-
     public boolean isMailsAus() { return Boolean.TRUE.equals(mailsAus); }
 
     /** Vom Admin. */
@@ -787,11 +785,6 @@ public class Shop {
         this.updatedAt = Instant.now();
     }
 
-
-    public void updateAnmeldungOhneMail(boolean an) {
-        this.signupOhneMail = an;
-        this.updatedAt = Instant.now();
-    }
 
     // ── Geburtstagsgruss ────────────────────────────────────────────────
 

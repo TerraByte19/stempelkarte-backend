@@ -12,8 +12,8 @@ import java.util.List;
 
 /**
  * Knopf "Zu Apple/Google Wallet hinzufuegen" auf der Seite nach einem Stempel
- * (Selbst-Scan, NFC). Laeden ohne Anmeldung: der Kunde bekommt Stempel, auch
- * wenn er die Karte nie in die Wallet geholt hat - dann sieht er sie nirgends.
+ * (Selbst-Scan, NFC). Der Kunde bekommt Stempel, auch wenn er die Karte nie
+ * in die Wallet geholt hat - dann sieht er sie nirgends.
  * Der Stempel kommt trotzdem, darunter steht der Knopf.
  *
  * <p>In der Wallet heisst: Apple - ein iPhone hat sich fuer diese Karte

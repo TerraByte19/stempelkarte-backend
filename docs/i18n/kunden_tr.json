@@ -227,7 +227,6 @@
  "signup.apple_error": "Apple ile giriş başarısız oldu. E-posta yolunu kullan.",
  "signup.apple_close": "Giriş yapılıyor. Bu pencereyi kapatabilirsin.",
  "signup.oder": "veya e-posta ile",
- "signup.direct_text": "Tek dokunuşla kartın hazır. Kayıt yok, e-posta yok.",
  "signup.text_schnell": "Kaydol ve damga kartını cüzdanına ekle.",
  "signup.text_gift_schnell": "Kartı cüzdanına ekle. Kasada göster, hediye senin. Sonra damga toplamaya başlarsın.",
  "nfc.off_title": "NFC kapalı",
@@ -253,11 +252,6 @@
  "nfc.stamped_text": "Artık {0}/{1} damgan var. Cüzdanına da eklendi.",
  "nfc.redeemed_title": "Ödül kullanıldı",
  "nfc.redeemed_text": "{0} - lütfen personele göster.",
- "nfc.unknown_customer_title": "Seni tanıyamadık",
- "nfc.unknown_customer_text": "Kartını cüzdanında aç ve QR kodu kasada göster. Gizli sekmede NFC çalışmaz.",
- "nfc.no_card_title": "Henüz kartın yok",
- "nfc.no_card_text": "Hemen sadakat kartını oluştur, sonra her dokunuş sayılır.",
- "nfc.create_button": "Kart oluştur",
  "page.delete_choice_title": "Neyi silelim?",
  "page.delete_choice_final": "Silinenler geri getirilemez. Silinen kartlar cüzdanında da geçersiz olur.",
  "page.delete_shop_text": "{0} işletmesindeki tüm kartların damgalar, puanlar ve ödüllerle birlikte silinir.",
@@ -433,8 +427,6 @@
  "selbst.expired_title": "Lütfen tekrar tara",
  "selbst.expired_text": "Bu kodun süresi doldu. Ekrandaki QR kodu tekrar tara.",
  "selbst.denied_title": "Damga yok",
- "selbst.unknown_customer_text": "Kartını cüzdanında aç ve QR kodu kasada göster. Gizli sekmede kendi kendine tarama çalışmaz – normal bir sekme kullan.",
- "selbst.no_card_text": "Hemen sadakat kartını oluştur (normal sekmede, gizli değil) ve sonra tekrar tara.",
  "signup.normal_tab": "Lütfen gizli değil, normal bir sekmede kaydol – yoksa bir sonraki ziyaretinde tanınmazsın.",
  "guthaben.occasion": "Vesile",
  "guthaben.occasion_hint": "Paket açılınca küçük bir animasyon oynar. Otomatik, mevsime uygun olanı seçer.",
@@ -464,7 +456,5 @@
  "selbst.wallet_karte": "Kartı cüzdana ekle",
  "opera.hinweis": "Opera cüzdan kartlarını açamıyor. Bağlantıyı kopyala, Safari'yi aç ve adres çubuğuna yapıştır – orada kartı kaydedebilirsin.",
  "opera.kopieren": "Safari için bağlantıyı kopyala",
- "opera.kopiert": "Kopyalandı – şimdi Safari'ye yapıştır",
- "browser.hinweis": "Şu anda {0} kullanıyorsun. Kartını başka bir tarayıcıda mı aldın? O zaman {0} seni henüz tanımıyor. Çözüm: Kartını cüzdanda aç, kartının bağlantısına dokun ve burada {0} ile aç. Sonra tarama çalışır.",
- "browser.opera_ios": "Dikkat: Opera cüzdan kartlarını kaydedemez. Bunun için Safari kullan."
+ "opera.kopiert": "Kopyalandı – şimdi Safari'ye yapıştır"
 }

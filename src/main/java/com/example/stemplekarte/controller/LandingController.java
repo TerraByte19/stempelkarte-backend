@@ -153,43 +153,6 @@ public class LandingController {
         return Map.of("status", "ok", "url", "/karte/" + cc.getCustomer().getId() + "/" + req.cardId());
     }
 
-    public record DirektRequest(String cardId, String language) {}
-
-    // Offener Endpunkt, der bei jedem Aufruf einen Kunden anlegt: je Adresse
-    // begrenzen. Grosszuegiger als bei Google/Apple, weil im Laden viele
-    // Kunden ueber dasselbe WLAN (eine Adresse) kommen koennen.
-    private static final com.example.stemplekarte.service.Drossel DIREKT_DROSSEL =
-            new com.example.stemplekarte.service.Drossel(60, java.time.Duration.ofMinutes(10));
-
-    /**
-     * Karte ohne Anmeldung: nur wenn der Laden es eingeschaltet hat. Kein
-     * Name, keine E-Mail, keine Mail - die Antwort traegt den Link zur Karte
-     * und die Kunden-ID, die sich die Anmeldeseite im Browser merkt.
-     */
-    @PostMapping("/karte-neu/register-direkt")
-    public Map<String, Object> registerDirekt(@RequestBody DirektRequest req,
-                                              jakarta.servlet.http.HttpServletRequest http) {
-        if (req == null || req.cardId() == null || req.cardId().isBlank()) {
-            throw new IllegalArgumentException("cardId fehlt");
-        }
-        DIREKT_DROSSEL.pruefe(ClientIp.schluessel(http), java.time.Instant.now());
-        CustomerCard cc = customerService.registerOhneMail(req.cardId(), Texts.gewaehlt(req.language()));
-        String customerId = cc.getCustomer().getId();
-        log.info("[DIREKT] Anmeldung ohne E-Mail karte={} kunde={}", req.cardId(), customerId);
-        return Map.of("status", "ok", "customerId", customerId,
-                "url", "/karte/" + customerId + "/" + req.cardId());
-    }
-
-    /**
-     * Fragt die Anmeldeseite, bevor sie auf eine gemerkte Karte weiterleitet:
-     * gibt es die Karte noch? Ohne diese Frage landete ein Kunde, dessen
-     * Karte geloescht wurde, fuer immer auf "Karte nicht gefunden".
-     */
-    @GetMapping("/karte-neu/vorhanden/{customerId}/{cardId}")
-    public Map<String, Object> karteVorhanden(@PathVariable String customerId, @PathVariable String cardId) {
-        return Map.of("vorhanden", customerService.hatKarte(customerId, cardId));
-    }
-
     public record AppleRegisterRequest(String credential, String name, String cardId, boolean marketingConsent,
                                        String birthday, String phone, String language) {}
 
@@ -959,8 +922,7 @@ public class LandingController {
      * Log; frueher stand sie roh auf der Seite (samt IDs).
      *
      * 404 statt 200: Suchmaschinen und Link-Vorschauen sollen die Seite nicht
-     * als Inhalt fuehren. Nichts im Frontend fragt diese Seiten ab - die
-     * Anmeldeseite prueft eine gemerkte Karte ueber /karte-neu/vorhanden.
+     * als Inhalt fuehren. Nichts im Frontend fragt diese Seiten ab.
      * Unerwartete Fehler (kein NoSuchElementException) kommen als 500 und
      * mit Stacktrace ins Log, damit sie nicht als "nicht gefunden" untergehen.
      */
@@ -1005,19 +967,6 @@ public class LandingController {
             if (card.isBalance()) {
                 return GuthabenSeiten.nurAnDerKasse(new GuthabenSeiten.Sprache(lang, explizit),
                         com.example.stemplekarte.service.GutscheinService.LadenAnsicht.von(card));
-            }
-
-            // Laden gibt Karten ohne Anmeldung aus: eigene, kleine Seite mit
-            // einem Knopf. Die Seite darunter bleibt fuer alle anderen Laeden
-            // Zeichen fuer Zeichen wie bisher.
-            if (card.getShop().isAnmeldungOhneMail()) {
-                return ResponseEntity.ok()
-                        .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "no-cache")
-                        .body(kundenSeite(direktSeite(lang, explizit, card, cardId, shopName, bgColor, logoUrl)
-                                // Auch ohne Anmeldung gehoert das Cookie in den normalen Tab.
-                                .replace("<div class=\"error\" id=\"error\"></div>",
-                                        normalerTabZeile(lang) + "<div class=\"error\" id=\"error\"></div>"), lang,
-                                bgColor, card.getShop().getNameColor()));
             }
 
             String html = """
@@ -1337,132 +1286,6 @@ public class LandingController {
         } catch (Exception e) {
             return karteNichtGefunden(langParam, e);
         }
-    }
-
-    /**
-     * Anmeldeseite ohne Formular: ein Knopf "Karte holen".
-     *
-     * Ohne E-Mail erkennt der Server niemanden wieder. Deshalb merkt sich
-     * die Seite die Kunden-ID im Browser (localStorage, je Karte) und leitet
-     * beim naechsten Aufruf auf die vorhandene Karte weiter, statt eine
-     * zweite, leere auszugeben. Vorher fragt sie den Server, ob es die Karte
-     * noch gibt. Ist der Speicher gesperrt (privates Fenster) oder geleert,
-     * gibt es eine neue Karte - das laesst sich ohne Anmeldung nicht aendern.
-     *
-     * Der Knopf ist Absicht: legte schon der Seitenaufruf eine Karte an,
-     * erzeugte jede Link-Vorschau (WhatsApp, Suchmaschine) einen Kunden.
-     */
-    static String direktSeite(String lang, String explizit, Card card, String cardId,
-                              String shopName, String bgColor, String logoUrl) {
-        return """
-                <!DOCTYPE html>
-                <html%s>
-                <head>
-                    <meta charset="UTF-8">
-                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                    <title>%s - %s</title>
-                    <style>
-                        * { margin: 0; padding: 0; box-sizing: border-box; }
-                        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #f5f5f7;
-                               min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
-                        .card { background: %s; border-radius: 20px; padding: 28px; width: 100%%; max-width: 380px;
-                                color: rgb(var(--ink)); box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
-                        .header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
-                        .logo { width: 50px; height: 50px; border-radius: 12px; object-fit: cover; }
-                        .shop-name { font-size: 20px; font-weight: 600; }
-                        .info { background: rgba(var(--ink),0.15); border-radius: 12px; padding: 16px;
-                                margin-bottom: 20px; text-align: center; }
-                        .info-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
-                        .info-text { font-size: 13px; opacity: 0.85; line-height: 1.5; }
-                        .form { display: none; flex-direction: column; gap: 12px; }
-                        .btn { padding: 16px; border-radius: 12px; border: none; background: rgb(var(--ink));
-                               color: rgb(var(--ink-gegen)); font-size: 16px; font-weight: 600; cursor: pointer; width: 100%%; }
-                        .btn:disabled { opacity: 0.6; }
-                        .error { background: rgba(255,0,0,0.2); padding: 10px; border-radius: 8px; font-size: 13px;
-                                 text-align: center; display: none; margin-bottom: 12px; }
-                    </style>
-                </head>
-                <body>
-                    <div class="card">
-                        <div class="header">
-                            %s
-                            <div><div class="shop-name">%s</div></div>
-                        </div>
-                        <div class="info">
-                            <div class="info-title">%s</div>
-                            <div class="info-text">%s</div>
-                        </div>
-                        <div class="error" id="error"></div>
-                        <div class="form" id="form">
-                            <button class="btn" id="btn" onclick="karteHolen()">%s</button>
-                        </div>
-                        %s
-                        %s
-                    </div>
-                    <script>
-                        const CARD_ID = %s;
-                        const LANG = %s;
-                        const ERR = %s;
-                        const MERK = 'stampit_karte_' + CARD_ID;
-                        function zeigKnopf() { document.getElementById('form').style.display = 'flex' }
-                        function gemerkt() { try { return localStorage.getItem(MERK) } catch (e) { return null } }
-                        // Zurueck-Taste: der Browser zeigt die Seite aus dem Zwischenspeicher,
-                        // mit gesperrtem Knopf. Neu laden, dann greift die Weiterleitung.
-                        window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload() });
-                        (async function () {
-                            const alt = gemerkt()
-                            if (!alt) { zeigKnopf(); return }
-                            try {
-                                const r = await fetch('/karte-neu/vorhanden/' + encodeURIComponent(alt) + '/' + encodeURIComponent(CARD_ID))
-                                const j = await r.json()
-                                if (r.ok && j.vorhanden === true) {
-                                    location.replace('/karte/' + encodeURIComponent(alt) + '/' + encodeURIComponent(CARD_ID))
-                                    return
-                                }
-                                // Nur bei einem klaren Nein vergessen - nicht bei einem Netzfehler.
-                                if (r.ok && j.vorhanden === false) { try { localStorage.removeItem(MERK) } catch (e) {} }
-                            } catch (e) {}
-                            zeigKnopf()
-                        })()
-                        async function karteHolen() {
-                            const knopf = document.getElementById('btn')
-                            const errorEl = document.getElementById('error')
-                            // Doppeltipp darf keine zwei Karten anlegen.
-                            if (knopf.disabled) return
-                            knopf.disabled = true
-                            errorEl.style.display = 'none'
-                            try {
-                                const res = await fetch('/karte-neu/register-direkt', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({
-                                        cardId: CARD_ID,
-                                        language: LANG
-                                    })
-                                })
-                                const j = await res.json().catch(function () { return {} })
-                                if (!res.ok || !j.url || !j.customerId) throw new Error(j.error || ERR)
-                                try { localStorage.setItem(MERK, j.customerId) } catch (e) {}
-                                location.href = j.url
-                            } catch (e) {
-                                errorEl.style.display = 'block'
-                                errorEl.textContent = (e && e.message) ? e.message : ERR
-                                knopf.disabled = false
-                            }
-                        }
-                    </script>
-                </body>
-                </html>
-                """.formatted(
-                Texts.htmlAttrs(lang), escapeHtml(shopName), t(lang, "signup.title"), safeCssColor(bgColor),
-                logoUrl.isBlank() ? "" : "<img src='" + escapeHtml(logoUrl) + "' class='logo' alt='Logo'>",
-                escapeHtml(shopName),
-                t(lang, "signup.headline"), t(lang, "signup.direct_text"),
-                t(lang, "signup.button"),
-                bewertungsLink(lang, card.getShop()) + rechtsZeile(lang),
-                sprachenLeiste(lang, com.example.stemplekarte.config.KundenLink.anmeldePfad(cardId)),
-                toJsString(cardId), explizit != null ? toJsString(explizit) : "null",
-                toJsString(t(lang, "signup.err_generic")));
     }
 
     /**
@@ -1849,32 +1672,6 @@ public class LandingController {
                 + " catch (x) { zeig(); } }); });"
                 + " if (n) { var h = document.getElementById('opera-ios'); if (h) h.style.display = 'block'; } }"
                 + " if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los(); })();";
-    }
-
-    /**
-     * Unter "Wir erkennen dich nicht" (Selbst-Scan, NFC): welcher Browser
-     * gerade offen ist und warum er den Kunden nicht kennt. Das Kunden-Cookie
-     * gilt nur im Browser, in dem die Karte geholt wurde; die Kamera oeffnet
-     * aber den Standard-Browser (Live-Fund 18.12.: Brave). Erkennung im
-     * Browser, Brave nur per navigator.brave (Kennung wie Chrome).
-     */
-    static String browserHinweis(String lang) {
-        return "<div id='browser-hinweis' role='note' dir='auto' style='display:none;margin:22px auto 0;max-width:340px;"
-                + "padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.16);font-size:14px;"
-                + "line-height:1.5;text-align:start'></div>"
-                + "<script>(function () { var ua = navigator.userAgent || '', n = '';"
-                + " if (navigator.brave) n = 'Brave';"
-                + " else if (/OPR\\/|OPT\\/|OPiOS\\//.test(ua)) n = 'Opera';"
-                + " else if (/EdgA\\/|EdgiOS\\/|Edg\\//.test(ua)) n = 'Edge';"
-                + " else if (/SamsungBrowser/.test(ua)) n = 'Samsung Internet';"
-                + " else if (/DuckDuckGo|Ddg\\//.test(ua)) n = 'DuckDuckGo';"
-                + " else if (/FxiOS|Firefox\\//.test(ua)) n = 'Firefox';"
-                + " else if (/CriOS|Chrome\\//.test(ua)) n = 'Chrome';"
-                + " else if (/Safari\\//.test(ua)) n = 'Safari';"
-                + " if (!n) return;"
-                + " var t = '" + jsText(t(lang, "browser.hinweis")) + "'.split('{0}').join(n);"
-                + " if (n === 'Opera' && /iPhone|iPad|iPod/.test(ua)) t += ' ' + '" + jsText(t(lang, "browser.opera_ios")) + "';"
-                + " var b = document.getElementById('browser-hinweis'); b.textContent = t; b.style.display = 'block'; })();</script>";
     }
 
     /** Text in einem JS-String mit einfachen Anfuehrungszeichen, auch sicher im script-Tag. */

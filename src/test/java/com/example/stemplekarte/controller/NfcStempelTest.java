@@ -116,6 +116,19 @@ class NfcStempelTest {
         return header.substring(header.indexOf('=') + 1, header.indexOf(';'));
     }
 
+    /** Unbekanntes Handy: 302 direkt zum Anmeldeformular, nicht zwischengespeichert. */
+    private static void zurAnmeldung(ResponseEntity<String> antwort, String ziel) {
+        org.assertj.core.api.Assertions.assertThat(antwort.getStatusCode().value()).isEqualTo(302);
+        org.assertj.core.api.Assertions.assertThat(antwort.getHeaders().getLocation()).hasToString(ziel);
+        org.assertj.core.api.Assertions.assertThat(antwort.getHeaders().getCacheControl()).contains("no-store");
+        org.assertj.core.api.Assertions.assertThat(antwort.getBody()).isNull();
+    }
+
+    /** Anmeldeseite der Testkarte ohne eigene Kundenadresse (Serveradresse aus den props). */
+    private static String anmeldung() {
+        return com.example.stemplekarte.config.KundenLink.anmeldung("http://localhost:8080", KARTE);
+    }
+
     // ── Tests ─────────────────────────────────────────────────────────────
 
     @Test
@@ -139,7 +152,7 @@ class NfcStempelTest {
         ResponseEntity<String> antwort = c.tippen(TOKEN, new MockHttpServletRequest(),
                 new MockHttpServletResponse());
 
-        assertTrue(antwort.getBody().contains("Noch keine Karte"));
+        zurAnmeldung(antwort, anmeldung());
         verify(service, never()).processScan(any(QrPayload.class), any(Shop.class), anyInt());
     }
 
@@ -156,7 +169,7 @@ class NfcStempelTest {
                 mitCookie("CUST-FREMD.AAAAgefaelschteSignatur"),
                 new MockHttpServletResponse());
 
-        assertTrue(antwort.getBody().contains("Noch keine Karte"));
+        zurAnmeldung(antwort, anmeldung());
         verify(service, never()).processScan(any(QrPayload.class), any(Shop.class), anyInt());
     }
 
@@ -292,9 +305,7 @@ class NfcStempelTest {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setCookies(new Cookie(KundenCookie.name("CARD-ANDERER-LADEN"), echtesCookie()));
 
-        String html = c.tippen(TOKEN, req, new MockHttpServletResponse()).getBody();
-
-        org.assertj.core.api.Assertions.assertThat(html).contains("Noch keine Karte");
+        zurAnmeldung(c.tippen(TOKEN, req, new MockHttpServletResponse()), anmeldung());
         verify(service, never()).processScan(any(QrPayload.class), any(Shop.class), anyInt());
     }
 
@@ -321,7 +332,7 @@ class NfcStempelTest {
     // ── Zwei Adressen: Serveradresse und Kundenadresse ──────────────────────
     // Das Handy schickt das Kunden-Cookie nur an die Adresse, die es gesetzt
     // hat. Laufen Anmeldung und Tag ueber verschiedene Adressen, kennt der
-    // Tag den Kunden nie ("Noch keine Karte" in Dauerschleife).
+    // Tag den Kunden nie (Anmeldung in Dauerschleife).
 
     @org.junit.jupiter.api.AfterEach
     void kundenadresseZuruecksetzen() {
@@ -366,23 +377,20 @@ class NfcStempelTest {
 
         ResponseEntity<String> antwort = c.tippen(TOKEN, zweite, new MockHttpServletResponse());
 
-        org.assertj.core.api.Assertions.assertThat(antwort.getStatusCode().value()).isEqualTo(200);
-        org.assertj.core.api.Assertions.assertThat(antwort.getBody()).contains("Noch keine Karte");
+        // Beim zweiten Mal kein Sprung mehr zur Kundenadresse, sondern zur Anmeldung.
+        zurAnmeldung(antwort, "https://karte.test/" + KARTE);
     }
 
-    /** Auf der Kundenadresse selbst: keine Weiterleitung (sonst Schleife), Anlegen bleibt dort. */
+    /** Auf der Kundenadresse selbst: kein Sprung zum Tag (sonst Schleife), sondern zur Anmeldung dort. */
     @Test
-    void ohneCookie_aufKundenadresse_anlegenKnopfBleibtAufKundenadresse() {
+    void ohneCookie_aufKundenadresse_gehtZurAnmeldungAufDerKundenadresse() {
         com.example.stemplekarte.config.KundenLink.setze("https://karte.test");
         NfcController c = controller(120);
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setServerName("karte.test");
 
-        String html = c.tippen(TOKEN, req, new MockHttpServletResponse()).getBody();
-
-        org.assertj.core.api.Assertions.assertThat(html).contains("Noch keine Karte");
-        org.assertj.core.api.Assertions.assertThat(html).contains("href='https://karte.test/" + KARTE + "'");
-        org.assertj.core.api.Assertions.assertThat(html).doesNotContain("localhost");
+        zurAnmeldung(c.tippen(TOKEN, req, new MockHttpServletResponse()), "https://karte.test/" + KARTE);
+        verify(service, never()).processScan(any(QrPayload.class), any(Shop.class), anyInt());
     }
 
     /** Wer sein Cookie noch von der Serveradresse hat (alte Kunden, alte Tags), stempelt dort weiter. */
@@ -400,57 +408,16 @@ class NfcStempelTest {
         org.assertj.core.api.Assertions.assertThat(antwort.getBody()).contains("Stempel erhalten");
     }
 
-    // ── Laden mit "Karte ohne Anmeldung" ──────────────────────────────────
-    // Ohne Cookie (privater Tab, anderer Browser, neues Handy) kennt der
-    // Server den Kunden nicht. Auch ohne Anmeldung kommt der Knopf
-    // "Karte anlegen": sonst haette ein neuer Kunde keinen Weg zur Karte.
-
-    private NfcController ohneMailController() {
+    /** Cookie zeigt auf geloeschten Kunden: Cookie weg, direkt zur Anmeldung. */
+    @Test
+    void cookieInsLeere_cookieWeg_undZurAnmeldung() {
         NfcController c = controller(120);
-        Shop shop = cardRepo.findByNfcToken(TOKEN).orElseThrow().getShop();
-        when(shop.isAnmeldungOhneMail()).thenReturn(true);
-        return c;
-    }
-
-    @Test
-    void ohneMailLaden_ohneCookie_anlegenKnopf() {
-        com.example.stemplekarte.config.KundenLink.setze("https://karte.test");
-        NfcController c = ohneMailController();
-        MockHttpServletRequest req = new MockHttpServletRequest();
-        req.setServerName("karte.test");
-
-        String html = c.tippen(TOKEN, req, new MockHttpServletResponse()).getBody();
-
-        org.assertj.core.api.Assertions.assertThat(html)
-                .contains("Noch keine Karte")
-                .contains("Karte anlegen")
-                .contains("href='https://karte.test/" + KARTE + "'");
-        verify(service, never()).processScan(any(QrPayload.class), any(Shop.class), anyInt());
-    }
-
-    /** Cookie zeigt auf geloeschten Kunden: neue Karte anlegen, auch ohne Anmeldung. */
-    @Test
-    void ohneMailLaden_cookieInsLeere_anlegenKnopf() {
-        NfcController c = ohneMailController();
         when(service.getOrCreateCustomerCard(KUNDE, KARTE)).thenThrow(new RuntimeException("weg"));
+        MockHttpServletResponse res = new MockHttpServletResponse();
 
-        String html = c.tippen(TOKEN, mitCookie(echtesCookie()), new MockHttpServletResponse()).getBody();
-
-        org.assertj.core.api.Assertions.assertThat(html)
-                .contains("Noch keine Karte")
-                .contains("Karte anlegen");
-    }
-
-    /** Laden mit Anmeldung: dieselbe E-Mail bzw. Apple/Google findet die alte Karte - Knopf bleibt. */
-    @Test
-    void ladenMitAnmeldung_ohneCookie_anlegenKnopfBleibt() {
-        NfcController c = controller(120);
-
-        String html = c.tippen(TOKEN, new MockHttpServletRequest(), new MockHttpServletResponse()).getBody();
-
-        org.assertj.core.api.Assertions.assertThat(html)
-                .contains("Noch keine Karte")
-                .contains("Karte anlegen");
+        zurAnmeldung(c.tippen(TOKEN, mitCookie(echtesCookie()), res), anmeldung());
+        org.assertj.core.api.Assertions.assertThat(res.getHeader("Set-Cookie")).startsWith(KundenCookie.name(KARTE) + "=").contains("Max-Age=0");
+        verify(service, never()).processScan(any(QrPayload.class), any(Shop.class), anyInt());
     }
 
     @Test
@@ -692,23 +659,19 @@ class NfcStempelTest {
                 .doesNotContain("Geht hier nicht");
     }
 
-    /** Unbekanntes Handy: wie auf der Anmeldeseite waehlt ?lang= die Sprache, und der Knopf nimmt sie mit. */
+    /** Unbekanntes Handy: ?lang= waehlt die Sprache, die Weiterleitung zur Anmeldung nimmt sie mit. */
     @Test
-    void ohneCookie_langParameter_waehltSprache_undKnopfNimmtSieMit() {
+    void ohneCookie_langParameter_gehtMitZurAnmeldung() {
         com.example.stemplekarte.config.KundenLink.setze("https://karte.test");
         NfcController c = controller(120);
-        MockHttpServletRequest req = new MockHttpServletRequest();
-        req.setServerName("karte.test");
-        req.setParameter("lang", "tr");
+        for (String lang : new String[] {"tr", "ar", "en"}) {
+            MockHttpServletRequest req = new MockHttpServletRequest();
+            req.setServerName("karte.test");
+            req.setParameter("lang", lang);
 
-        String html = getippt(c, req);
-
-        org.assertj.core.api.Assertions.assertThat(html)
-                .contains("<html lang=\"tr\" dir=\"ltr\">")
-                .contains(com.example.stemplekarte.i18n.Texts.t("tr", "nfc.no_card_title"))
-                .contains(com.example.stemplekarte.i18n.Texts.t("tr", "nfc.create_button"))
-                .contains("href='https://karte.test/" + KARTE + "?lang=tr'")
-                .doesNotContain("Karte anlegen");
+            zurAnmeldung(c.tippen(TOKEN, req, new MockHttpServletResponse()),
+                    "https://karte.test/" + KARTE + "?lang=" + lang);
+        }
     }
 
     @Test
@@ -717,13 +680,8 @@ class NfcStempelTest {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setParameter("lang", "xx\"><script>");
 
-        String html = getippt(c, req);
-
-        org.assertj.core.api.Assertions.assertThat(html)
-                .contains("<html lang=\"de\" dir=\"ltr\">")
-                .contains("Noch keine Karte")
-                // Der Parameter landet nirgends (die Seite hat eigene Skripte, z. B. browserHinweis)
-                .doesNotContain("xx\"").doesNotContain("\"><script>");
+        // Deutsch ist Standard: kein ?lang=, und der Parameter landet nirgends.
+        zurAnmeldung(c.tippen(TOKEN, req, new MockHttpServletResponse()), anmeldung());
     }
 
     /** Die gespeicherte Wahl des Kunden schlaegt den Parameter. */
@@ -739,26 +697,6 @@ class NfcStempelTest {
         String html = getippt(c, req);
 
         org.assertj.core.api.Assertions.assertThat(html).contains("<html lang=\"ar\" dir=\"rtl\">");
-    }
-
-    /** Laden "ohne Anmeldung": Knopf wie bei allen Laeden, uebersetzt. */
-    @Test
-    void ohneMailLaden_keineKarte_aufArabisch_mitKnopf() {
-        com.example.stemplekarte.config.KundenLink.setze("https://karte.test");
-        NfcController c = ohneMailController();
-        MockHttpServletRequest req = new MockHttpServletRequest();
-        req.setServerName("karte.test");
-        req.setParameter("lang", "ar");
-
-        String html = getippt(c, req);
-
-        org.assertj.core.api.Assertions.assertThat(html)
-                .contains("<html lang=\"ar\" dir=\"rtl\">")
-                .contains(com.example.stemplekarte.i18n.Texts.t("ar", "nfc.no_card_title"))
-                .contains(com.example.stemplekarte.i18n.Texts.t("ar", "nfc.create_button"))
-                .doesNotContain("privaten Tab")
-                .contains("class='knopf'")
-                .contains("href='https://karte.test/" + KARTE + "?lang=ar'");
     }
 
     /** Die Weiterleitung zur Kundenadresse darf die gewaehlte Sprache nicht verlieren. */
@@ -808,7 +746,7 @@ class NfcStempelTest {
     void nfcTexte_vollstaendigUebersetzt_undDeutschWieAmScanner() {
         var de = com.example.stemplekarte.i18n.Texts.alle("de");
         long nfcSchluessel = de.keySet().stream().filter(k -> k.startsWith("nfc.")).count();
-        org.assertj.core.api.Assertions.assertThat(nfcSchluessel).isGreaterThanOrEqualTo(25);
+        org.assertj.core.api.Assertions.assertThat(nfcSchluessel).isGreaterThanOrEqualTo(20);
         for (String lang : new String[] {"en", "tr", "ar"}) {
             var texte = com.example.stemplekarte.i18n.Texts.alle(lang);
             de.forEach((k, v) -> {

@@ -398,13 +398,11 @@ class GuthabenSeitenTest extends GuthabenTestBasis {
     }
 
     @Test
-    void anmeldeseite_sagtAnDerKasse_auchOhneMailPflicht() throws Exception {
+    void anmeldeseite_sagtAnDerKasse() throws Exception {
         Shop s = laden("Anmelden");
         Card c = karte(s);
         assertThat(seite("/karte-neu/" + c.getId(), 200)).contains("Diese Karte bekommst du an der Kasse")
                 .doesNotContain("<form", "<input");
-        s.updateAnmeldungOhneMail(true);
-        shops.save(s);
         assertThat(seite("/karte-neu/" + c.getId() + "?lang=en", 200)).doesNotContain("<form", "<input")
                 .contains(Texts.t("en", "guthaben.till_title"));
     }
