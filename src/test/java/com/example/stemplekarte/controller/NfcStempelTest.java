@@ -412,11 +412,26 @@ class NfcStempelTest {
     @Test
     void cookieInsLeere_cookieWeg_undZurAnmeldung() {
         NfcController c = controller(120);
-        when(service.getOrCreateCustomerCard(KUNDE, KARTE)).thenThrow(new RuntimeException("weg"));
+        when(service.getOrCreateCustomerCard(KUNDE, KARTE)).thenThrow(new java.util.NoSuchElementException("weg"));
         MockHttpServletResponse res = new MockHttpServletResponse();
 
         zurAnmeldung(c.tippen(TOKEN, mitCookie(echtesCookie()), res), anmeldung());
         org.assertj.core.api.Assertions.assertThat(res.getHeader("Set-Cookie")).startsWith(KundenCookie.name(KARTE) + "=").contains("Max-Age=0");
+        verify(service, never()).processScan(any(QrPayload.class), any(Shop.class), anyInt());
+    }
+
+    /** Voruebergehender Fehler: Cookie bleibt, keine Anmeldung (sonst zweite Karte). */
+    @Test
+    void datenbankFehler_cookieBleibt_keineAnmeldung() {
+        NfcController c = controller(120);
+        when(service.getOrCreateCustomerCard(KUNDE, KARTE)).thenThrow(new RuntimeException("DB weg"));
+        MockHttpServletResponse res = new MockHttpServletResponse();
+
+        ResponseEntity<String> antwort = c.tippen(TOKEN, mitCookie(echtesCookie()), res);
+
+        org.assertj.core.api.Assertions.assertThat(antwort.getStatusCode().value()).isEqualTo(200);
+        org.assertj.core.api.Assertions.assertThat(antwort.getHeaders().getLocation()).isNull();
+        org.assertj.core.api.Assertions.assertThat(res.getHeaders("Set-Cookie")).noneMatch(h -> h.contains("Max-Age=0"));
         verify(service, never()).processScan(any(QrPayload.class), any(Shop.class), anyInt());
     }
 

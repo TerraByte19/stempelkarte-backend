@@ -457,6 +457,18 @@ class SelbstScanControllerTest {
     }
 
     @Test
+    void datenbankFehler_cookieBleibt_keineAnmeldung() {
+        // Ein bekannter Kunde darf bei einem kurzen Fehler nicht im Anmeldeformular landen.
+        when(kunden.getOrCreateCustomerCard(KUNDE, KARTE)).thenThrow(new RuntimeException("DB weg"));
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        ResponseEntity<String> r = controller().scannen(code(), mitCookie(), res);
+        assertThat(r.getStatusCode().value()).isEqualTo(200);
+        assertThat(r.getHeaders().getLocation()).isNull();
+        assertThat(res.getHeaders("Set-Cookie")).noneMatch(h -> h.contains("Max-Age=0"));
+        keinStempel();
+    }
+
+    @Test
     void kioskMeldetFremd_cookieWirdGeloescht() {
         when(kiosk.stempelnProCode(any(), anyString(), any(), anyString(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenThrow(new KioskService.Ablehnung("fremd", KioskService.FREMD));

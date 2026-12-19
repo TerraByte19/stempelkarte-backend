@@ -164,11 +164,16 @@ public class SelbstScanController {
         CustomerCard cc;
         try {
             cc = customerService.getOrCreateCustomerCard(customerId, card.getId());
-        } catch (Exception e) {
+        } catch (java.util.NoSuchElementException e) {
             // Kunde geloescht (DSGVO) oder Cookie aus einer alten Datenbank.
             log.warn("[{}] Cookie zeigt auf unbekannten Kunden {} - wird geloescht", QUELLE, customerId);
             KundenCookie.loeschen(response, card.getId());
             return nichtErkannt(lang, card);
+        } catch (RuntimeException e) {
+            // Voruebergehender Fehler (z. B. Datenbank): Cookie behalten und
+            // NICHT zur Anmeldung - sonst legt ein bekannter Kunde eine zweite Karte an.
+            log.error("[{}] Kundenkarte nicht lesbar kunde={} karte={}: {}", QUELLE, customerId, card.getId(), e.toString());
+            return seite(lang, "selbst.denied_title", Texts.t(lang, "nfc.show_card_text"), shop, false, "");
         }
 
         // 5. Stempeln: Pruefung und Stempel in einer Transaktion mit Zeilensperre.

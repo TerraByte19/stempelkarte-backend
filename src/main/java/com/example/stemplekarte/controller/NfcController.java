@@ -169,13 +169,18 @@ public class NfcController {
         CustomerCard cc;
         try {
             cc = customerService.getOrCreateCustomerCard(customerId, card.getId());
-        } catch (Exception e) {
+        } catch (java.util.NoSuchElementException e) {
             // Kunde geloescht (DSGVO) oder Cookie aus einer alten Datenbank:
             // das Cookie zeigt ins Leere und muss weg, sonst laeuft der Kunde
             // bei jedem Antippen in denselben Fehler.
             log.warn("[NFC] Cookie zeigt auf unbekannten Kunden {} - wird geloescht", customerId);
             KundenCookie.loeschen(response, card.getId());
             return nichtErkannt(lang, card);
+        } catch (RuntimeException e) {
+            // Voruebergehender Fehler (z. B. Datenbank): Cookie behalten und
+            // NICHT zur Anmeldung - sonst legt ein bekannter Kunde eine zweite Karte an.
+            log.error("[NFC] Kundenkarte nicht lesbar kunde={} karte={}: {}", customerId, card.getId(), e.toString());
+            return seite(lang, "nfc.not_here_title", Texts.t(lang, "nfc.show_card_text"), shop, false);
         }
 
         // Erkannt: das Jahr des Cookies laeuft neu, egal ob gleich gestempelt wird.
